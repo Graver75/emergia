@@ -38,6 +38,45 @@ async function stop() {
   }
 }
 import { chromium } from 'playwright'
+// Drop inbound frames without a close event, as happens on a sleeping laptop.
+async function interruptStream(page) {
+  let streams = 0,
+    frames = 0,
+    blocked = 0
+  await page.routeWebSocket('**/stream', (socket) => {
+    const id = ++streams
+    const server = socket.connectToServer()
+    server.onMessage((data) => {
+      if (id === blocked) return
+      if (id === streams && JSON.parse(data).tanks) frames++
+      socket.send(data)
+    })
+  })
+  return async () => {
+    const canvas = await page.locator('#sky').elementHandle()
+    for (const delay of [600, 5300]) {
+      const first = streams
+      const before = frames
+      blocked = first
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await page.waitForTimeout(delay)
+      await page.evaluate(() => {
+        Reflect.deleteProperty(document, 'hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      for (let i = 0; i < 100 && (streams === first || frames < before + 3); i++)
+        await page.waitForTimeout(100)
+      assert.equal(streams, first + 1)
+      assert(frames >= before + 3)
+      assert(await page.isVisible('#deploy'))
+      assert(await canvas.evaluate((node) => node.isConnected))
+      await page.waitForSelector('#network:has-text("На связи")')
+    }
+  }
+}
 const browser = await chromium.launch()
 try {
   await start()
@@ -122,7 +161,9 @@ try {
       '**/api/me',
       async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 700))
-        await route.continue()
+        await route.continue().catch((e) => {
+          if (!e.message.includes('already handled')) throw e
+        })
       },
       { times: 1 },
     )
@@ -196,6 +237,13 @@ try {
       await p.waitForSelector('#dock [data-species]')
       await p.click('#openMap')
       await p.waitForSelector('#openLab')
+    }
+    if (width === 1366) {
+      await p.waitForSelector('#clock:has-text("На карте")')
+      const checkResume = await interruptStream(p)
+      await p.reload()
+      await p.waitForSelector('#clock:has-text("На карте")')
+      await checkResume()
     }
     await p.close()
   }

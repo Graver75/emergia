@@ -67,7 +67,7 @@ async function request(path: string, body?: unknown) {
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal: AbortSignal.timeout(10000) },
   )
   const data = await r.json()
   if (!r.ok) throw Object.assign(Error(data.error || 'Ошибка сервера'), { status: r.status })
@@ -93,9 +93,6 @@ function rememberMap() {
   )
 }
 window.addEventListener('pagehide', rememberMap)
-window.addEventListener('pageshow', (e) => {
-  if (e.persisted) location.reload()
-})
 const version = el<HTMLSelectElement>('version')
 import type { Catalog } from '../ui/speciesStore'
 const familySelect = el<HTMLSelectElement>('familySelect')
@@ -558,32 +555,97 @@ el('legend').replaceChildren(...biomes.map((b, i) => row(b, zones[i], descriptio
 const resources = new Map<number, number[]>()
 let previousTanks = new Map<number, number[]>(),
   received = 0
+let lastFrame = 0,
+  hiddenAt = 0,
+  retryAt = 0,
+  backoff = 1000
+let waitingForMap = true
+function recovering() {
+  el('network').textContent = 'Восстанавливаем связь…'
+  el('network').onclick = () => connect()
+  loading('Восстанавливаем соединение…')
+}
+function connected() {
+  lastFrame = Date.now()
+  if (!waitingForMap) return
+  waitingForMap = false
+  backoff = 1000
+  el('network').textContent = '● На связи'
+  el('network').onclick = null
+  readyToPlay()
+}
+function checkStream(wake = false) {
+  if (!ws || document.hidden) return
+  const now = Date.now()
+  const silent = now - lastFrame
+  if (ws.readyState >= WebSocket.CLOSING) {
+    if (wake || now >= retryAt) connect()
+  } else if (
+    (waitingForMap && silent > 10000) ||
+    (!waitingForMap && me.slots.length && silent > 5000)
+  ) {
+    connect()
+  }
+}
+window.setInterval(() => checkStream(), 1000)
+window.addEventListener('online', () => checkStream(true))
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && ws) connect()
+})
 function connect() {
   let packet = 0
-
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/stream')
-  ws.onopen = () => {
-    el('network').textContent = '● На связи'
-    el('network').onclick = null
-  }
-  ws.onclose = () => {
+  if (ws) {
+    ws.onmessage = ws.onclose = ws.onopen = null
+    ws.close()
     endPilot()
-    loading('Восстанавливаем соединение…', true)
-    eye.close()
-    el('network').textContent = 'Связь потеряна · повтор через 2 с'
-    setTimeout(
-      () =>
-        request('me')
-          .then((p) => {
-            profile(p)
-            connect()
-          })
-          .catch(() => {
-            el('network').textContent = 'Нет связи · повторить'
-            el('network').onclick = () => location.reload()
-          }),
-      2000,
-    )
+    recovering()
+  }
+  waitingForMap = true
+  lastFrame = Date.now()
+  retryAt = 0
+  const socket = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/stream',
+  )
+  ws = socket
+  socket.onopen = () => {
+    if (document.hidden) socket.send(JSON.stringify({ op: 'visibility', hidden: true }))
+  }
+  socket.onclose = () => {
+    endPilot()
+    recovering()
+    retryAt = Date.now() + backoff
+    if (socket.readyState === WebSocket.CLOSED && !document.hidden)
+      void request('me').catch((e) => {
+        if (e.status === 401 && ws === socket) {
+          retryAt = Infinity
+          el('network').textContent = 'Войти заново'
+          el('network').onclick = () => location.reload()
+          loading('Войди в колонию заново', true)
+        }
+      })
+    backoff = Math.min(backoff * 2, 15000)
+  }
+  let pending = false
+  async function refreshProfile() {
+    if (pending) return
+    pending = true
+    try {
+      const p = await request('me')
+      if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
+      profile(p)
+      if (!p.slots.length) {
+        draw()
+        connected()
+      }
+    } catch (e: any) {
+      if (ws !== socket) return
+      if (e.status === 401) {
+        el('network').textContent = 'Войти заново'
+        el('network').onclick = () => location.reload()
+      } else if (waitingForMap) socket.close()
+    } finally {
+      pending = false
+    }
   }
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data)
@@ -615,12 +677,8 @@ function connect() {
       resources.clear()
       previousTanks.clear()
       scene = m
-      if (m.protocol)
-        void request('me')
-          .then(profile)
-          .catch(() => {})
-      draw()
-      if (!me.slots.length) readyToPlay()
+      if (m.protocol || waitingForMap) void refreshProfile()
+      if (!me.slots.length) draw()
       return
     }
     if (m.costumes) costumes = m.costumes
@@ -628,9 +686,7 @@ function connect() {
     live = m
     const own = m.players[me.owner]
     if (!own || own.name !== me.name) {
-      void request('me')
-        .then(profile)
-        .catch(() => {})
+      void refreshProfile()
       return
     }
     if (pilot) {
@@ -672,7 +728,7 @@ function connect() {
         : own.count >= me.budget.count
           ? 'Все места заняты'
           : 'Отправить на карту'
-    if (own.count !== me.slots.length || own.revision !== me.revision) void request('me').then(profile)
+    if (own.count !== me.slots.length || own.revision !== me.revision) void refreshProfile()
     const until = me.slots.length ? Math.min(...me.slots.map((s) => s.until)) : 0
     el('clock').textContent = until
       ? 'На карте ' + own.count + ' · до возврата ' + Math.ceil((until - m.time) / 60) + ' мин'
@@ -689,7 +745,7 @@ function connect() {
       )
     }
     draw()
-    readyToPlay()
+    connected()
   }
 }
 let lastTime = -1
@@ -1060,7 +1116,20 @@ for (const name of ['pointerup', 'pointercancel'])
     oldDistance = 0
   })
 document.addEventListener('visibilitychange', () => {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'visibility', hidden: document.hidden }))
+  if (!ws) return
+  if (document.hidden) {
+    hiddenAt = Date.now()
+    keys.clear()
+    steer = undefined
+  } else {
+    const slept = hiddenAt && Date.now() - hiddenAt > 5000
+    hiddenAt = 0
+    if ((slept && ws.readyState !== WebSocket.CONNECTING) || ws.readyState >= WebSocket.CLOSING)
+      return connect()
+    checkStream(true)
+  }
+  if (ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ op: 'visibility', hidden: document.hidden }))
 })
 document.addEventListener('pointerdown', (e) => {
   if (e.target === canvas) document.body.dataset.sheet = ''
