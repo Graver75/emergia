@@ -1,0 +1,432 @@
+import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { statfs, readFile } from 'node:fs/promises'
+import os from 'node:os'
+import { Worker, isMainThread } from 'node:worker_threads'
+import { WebSocketServer } from 'ws'
+import { simulation } from './simulation.mjs'
+import { rooms, guest } from './rooms.mjs'
+import { connect, token, hash, password } from './store.mjs'
+import { candidate } from '../src/beta/arena.ts'
+if (!isMainThread) simulation()
+else await serve()
+
+async function serve() {
+  const env = process.env,
+    port = Number(env.PORT || 4182),
+    origin = env.PUBLIC_ORIGIN || 'http://127.0.0.1:' + port
+  if (!env.EMERGIA_TEST_DB && !origin.startsWith('https://')) throw Error('HTTPS required')
+  const acceptsOrigin = (req) => req.headers.origin === origin ||
+    (origin === 'https://emergia.ru' && req.headers.host === 'emergia.online' && req.headers.origin === 'https://emergia.online')
+  const db = await connect(),
+    { q, tx, event } = db
+  let pending = Promise.resolve()
+  function serial(f) {
+    const r = pending.then(f)
+    pending = r.catch(() => {})
+    return r
+  }
+  const settings = (await q('select data from settings where id=1'))[0]?.data || {
+    mode: 'closed',
+    limit: 1,
+  }
+  const pool = await rooms(db, settings, serial)
+  const rates = new Map()
+  function rate(id, max) {
+    const v = (rates.get(id) || 0) + 1
+    rates.set(id, v)
+    if (v > max) throw Error('Слишком много запросов. Повтори через минуту.')
+  }
+  setInterval(() => rates.clear(), 60000)
+  const digest = (req) => hash(req.headers.cookie?.match(/(?:^|; *)emergia=([a-f0-9]{64})/)?.[1] || '')
+  const auth = async (sid) =>
+    (
+      await q(
+        'select a.id,a.login from accounts a join sessions s on s.uid=a.id where token=$1 and expires>$2 and blocked<=$2',
+        sid,
+        Date.now(),
+      )
+    )[0]
+  const admin = (req) =>
+    env.ADMIN_TOKEN && hash(req.headers.authorization || '') === hash('Bearer ' + env.ADMIN_TOKEN)
+  async function checkSockets() {
+    const valid = new Set(
+      (
+        await q(
+          'select token from sessions s join accounts a on s.uid=a.id where expires>$1 and blocked<=$1',
+          Date.now(),
+        )
+      ).map((x) => x.token),
+    )
+    for (const c of pool.clients) if (!valid.has(c.sid)) c.close(4001)
+  }
+  setInterval(() => serial(checkSockets), 60000)
+  const jobs = new Set()
+  let tail = Promise.resolve()
+  async function trial(uid, version) {
+    if (jobs.has(uid) || jobs.size >= 4) throw Error('Очередь испытаний занята')
+    jobs.add(uid)
+    try {
+      const p = await serial(() => db.load(uid)),
+        model = p.models[version]
+      if (!Number.isInteger(version) || !model || !candidate(model))
+        throw Error('Выбери свою обученную версию')
+      if (p.proofs.some((t) => t.version === version && t.scenario === 1)) return null
+      const job = tail.then(
+        () =>
+          new Promise((resolve, reject) => {
+            const w = new Worker(new URL(import.meta.url), {
+              workerData: { exam: { model, version, tech: p.tech } },
+            })
+            const timer = setTimeout(() => w.terminate(), 45000)
+            w.once('message', resolve)
+            w.once('error', reject)
+            w.once('exit', () => {
+              clearTimeout(timer)
+              reject(Error('Проверка прервана'))
+            })
+          }),
+      )
+      tail = job.catch(() => {})
+      return await job
+    } finally {
+      jobs.delete(uid)
+    }
+  }
+  const http = createServer(async (req, res) => {
+    const send = (data, status = 200) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      res.end(JSON.stringify(data))
+    }
+    const path = req.url.split('?')[0],
+      post = req.method === 'POST',
+      sid = digest(req)
+    try {
+      if (!path.startsWith('/api/')) {
+        const file = path === '/' ? '/beta.html' : path
+        if (!/^\/(?:[\w-]+\.html|assets\/[\w.-]+\.(?:js|css)|emergia\.svg|share\.png)$/.test(file))
+          return send({}, 404)
+        const bytes = await readFile((env.BETA_DIST || 'dist') + file)
+        res.setHeader(
+          'content-type',
+          {
+            js: 'text/javascript',
+            css: 'text/css',
+            html: 'text/html',
+            svg: 'image/svg+xml',
+            png: 'image/png',
+          }[file.split('.').pop()],
+        )
+        return res.end(bytes)
+      }
+      if (
+        post &&
+        (!acceptsOrigin(req) || !req.headers['content-type']?.startsWith('application/json'))
+      )
+        return send({}, 403)
+      if (!post && req.method !== 'GET') return send({}, 405)
+      const ip = env.PUBLIC_ORIGIN ? req.headers['x-real-ip'] : req.socket.remoteAddress
+      const op = path.slice(5)
+      rate(ip + ':all', 3000)
+      if (['login', 'join', 'bind', 'recover'].includes(op)) rate(ip + op, 12)
+      const chunks = []
+      let size = 0
+      for await (const buf of req) {
+        size += buf.length
+        if (size > (op === 'model' ? 131072 : 4096)) return send({}, 413)
+        chunks.push(buf)
+      }
+      const body = size ? JSON.parse(Buffer.concat(chunks).toString()) : {}
+      if (!body || typeof body !== 'object') return send({}, 400)
+      const cookie = (v) =>
+        res.setHeader(
+          'Set-Cookie',
+          'emergia=' +
+            v +
+            '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
+            (v ? 2592000 : 0) +
+            (env.PUBLIC_ORIGIN ? '; Secure' : ''),
+        )
+      let proof
+      if (op === 'trial' && post) {
+        const a = await serial(() => auth(sid))
+        if (!a) return send({}, 401)
+        proof = await trial(a.id, body.version)
+      }
+      await serial(async () => {
+        const now = Date.now()
+        if (op === 'status') return send({ mode: settings.mode, protocol: 2 })
+        if (op === 'admin') {
+          if (!admin(req)) return send({}, 403)
+          if (post) {
+            if (['closed', 'paused', 'open'].includes(body.mode)) {
+              if (body.mode === 'open' && env.ALLOW_PUBLIC !== 'yes')
+                throw Error('Сначала пройди приёмку')
+              settings.mode = body.mode
+            }
+            if (
+              Number.isInteger(body.limit) &&
+              body.limit >= 1 &&
+              body.limit <= Number(env.MAX_ARENAS || 1)
+            )
+              settings.limit = body.limit
+            if (body.block) {
+              await q('update accounts set blocked=$1 where id=$2', now + 3600000, body.block)
+              await checkSockets()
+            }
+            if (body.invite) {
+              const code = token()
+              await q('insert into invites values($1,null,$2)', hash(code), now + 86400000)
+              return send({ link: origin + '/#invite=' + code })
+            }
+            await q(
+              'insert into settings values(1,$1) on conflict(id) do update set data=excluded.data',
+              JSON.stringify(settings),
+            )
+          }
+          const disk = await statfs('.')
+          const cohorts = await q(
+            `with firsts as (
+select a.id,a.created,min(at) filter(where kind='delivery') delivery,min(at) filter(where kind='unlock') research,
+bool_or(kind='monitor') monitor,bool_or(kind='demo') demo,bool_or(kind='model') published,
+bool_or(kind='join' and data->>'mobile'='true') mobile,
+bool_or(at-created>=86400000 and at-created<172800000 and kind='return') d1,
+bool_or(at-created>=604800000 and at-created<691200000 and kind='return') d7
+from accounts a left join events e on e.uid=a.id group by a.id,a.created)
+select mobile,count(*) players,count(delivery) delivered,round(avg(delivery-created)/1000) delivery_sec,
+count(research) researched,round(avg(research-created)/1000) research_sec,count(*) filter(where monitor) monitored,
+count(*) filter(where demo) trained,count(*) filter(where published) published,
+count(*) filter(where created<=$1-172800000::bigint) eligible1,count(*) filter(where d1 and created<=$1-172800000::bigint) returned1,
+count(*) filter(where created<=$1-691200000::bigint) eligible7,count(*) filter(where d7 and created<=$1-691200000::bigint) returned7
+from firsts group by mobile`,
+            now,
+          )
+          return send({
+            cohorts,
+            diskFree: disk.bavail * disk.bsize,
+            settings,
+            online: new Set([...pool.clients].map((c) => c.uid)).size,
+            queue: pool.waiting.size,
+            arenas: [...pool.maps.values()].map((r) => ({
+              id: r.id,
+              players: r.owners.filter(Boolean).length,
+              ...r.metrics,
+            })),
+            memory: process.memoryUsage().rss,
+            free: os.freemem(),
+            load: os.loadavg(),
+            events: await q('select kind,count(*) n from events group by kind'),
+            users: await q(
+              "select uid,name,c.data->>'total' total,jsonb_array_length(r.data) tech from colonies c join research r using(uid) order by name limit 100",
+            ),
+          })
+        }
+        if (post && op === 'visit') {
+          rate(ip + op, 30)
+          await event(null, body.mobile ? 'visitMobile' : 'visitDesktop')
+          return send({})
+        }
+        const user = await auth(sid)
+        let uid = user?.id,
+          login = user?.login,
+          code,
+          target
+        if (!post) {
+          if (!uid) return send({ error: 'Войди в колонию' }, 401)
+          if (op === 'sessions')
+            return send(
+              await q(
+                'select started,token=$1 as current from sessions where uid=$2 and expires>$3',
+                sid,
+                uid,
+                now,
+              ),
+            )
+          if (op === 'history')
+            return send(
+              await q('select at,kind,data from events where uid=$1 order by at desc limit 60', uid),
+            )
+          if (/^model\/\d+$/.test(op))
+            return send((await db.load(uid)).models[Number(op.slice(6))] ?? null)
+          if (/^observe\/\d+$/.test(op))
+            return send(
+              (await pool.active.get(uid)?.call('observe', uid, Number(op.slice(8)))) || {
+                empty: true,
+              },
+            )
+          if (op !== 'me') return send({}, 404)
+        } else if (op === 'join' && !uid) {
+          const name = String(body.name || '').trim()
+          if (!/^[\p{L}\p{N} _-]{2,20}$/u.test(name)) throw Error('Выбери имя от 2 до 20 знаков')
+          if (settings.mode === 'paused') throw Error('Приём новых игроков приостановлен')
+          uid = randomUUID()
+          const secret = await tx(async () => {
+            const invite = String(body.invite || '')
+            const [ticket] = await q(
+              'delete from invites where code=$1 and expires>$2 returning arena',
+              hash(invite),
+              now,
+            )
+            if (
+              settings.mode === 'closed' &&
+              !ticket &&
+              (!env.INVITE || hash(invite) !== hash(env.INVITE))
+            )
+              throw Error('Нужно действующее приглашение')
+            target = ticket?.arena
+            await q('insert into accounts(id,created) values($1,$2)', uid, now)
+            await db.save(guest(uid, name))
+            await event(uid, 'join', { mobile: !!body.mobile })
+            return db.session(uid)
+          })
+          cookie(secret)
+        } else if (op === 'login' || op === 'bind' || op === 'recover') {
+          login = String(body.login || '')
+            .trim()
+            .toLowerCase()
+          if (!/^[a-z0-9_-]{3,30}$/.test(login)) throw Error('Логин от 3 до 30 символов латиницей')
+          rate('auth:' + login, 10)
+          if (op === 'bind') {
+            if (!uid || user.login) throw Error('Нужна гостевая колония')
+            code = token()
+            const pass = await password(body.password)
+            cookie(
+              await tx(async () => {
+                await q(
+                  'update accounts set pass=$1,recovery=$2,login=$3 where id=$4',
+                  pass,
+                  hash(code),
+                  login,
+                  uid,
+                )
+                await q('delete from sessions where uid=$1', uid)
+                return db.session(uid)
+              }),
+            )
+          } else {
+            const [a] = await q('select * from accounts where login=$1 and blocked<=$2', login, now)
+            if (op === 'recover') {
+              if (!a || hash(String(body.code)) !== a.recovery) throw Error('Неверные данные')
+              code = token()
+              const pass = await password(body.password)
+              cookie(
+                await tx(async () => {
+                  await q('update accounts set pass=$1,recovery=$2 where id=$3', pass, hash(code), a.id)
+                  await q('delete from sessions where uid=$1', a.id)
+                  return db.session(a.id)
+                }),
+              )
+            } else {
+              if (!(await password(body.password, a?.pass)) || !a) throw Error('Неверные данные')
+              cookie(await tx(() => db.session(a.id)))
+            }
+            uid = a.id
+          }
+          await checkSockets()
+        } else {
+          if (!uid) return send({ error: 'Войди в колонию' }, 401)
+          if (op === 'revoke') {
+            await q('delete from sessions where uid=$1 and token<>$2', uid, sid)
+            await checkSockets()
+            return send({})
+          }
+          if (op === 'logout' || op === 'logoutAll' || op === 'remove') {
+            if (op === 'remove') {
+              if (
+                body.confirm !== 'УДАЛИТЬ' ||
+                (login &&
+                  !(await password(
+                    body.password,
+                    (await q('select pass from accounts where id=$1', uid))[0].pass,
+                  )))
+              )
+                throw Error('Проверь подтверждение')
+              await pool.command(uid, 'recall', {})
+              await tx(async () => {
+                await q('delete from events where uid=$1', uid)
+                await q('delete from accounts where id=$1', uid)
+              })
+            } else if (op === 'logoutAll') await q('delete from sessions where uid=$1', uid)
+            else await q('delete from sessions where token=$1', sid)
+            cookie('')
+            await checkSockets()
+            return send({})
+          }
+          if (op === 'event') {
+            if (['monitor', 'lesson', 'skip', 'demo', 'clientError', 'return'].includes(body.kind)) {
+              rate(uid + body.kind, 15)
+              await event(uid, body.kind)
+            }
+            return send({})
+          }
+          if (op === 'invite') {
+            rate(uid + 'invite', 6)
+            const arena = pool.active.get(uid)
+            if (!arena) throw Error('Сначала запусти экспедицию')
+            const ticket = token()
+            await q('insert into invites values($1,$2,$3)', hash(ticket), arena.id, now + 3600000)
+            return send({ link: origin + '/#invite=' + ticket })
+          }
+          if (op === 'accept' || (op === 'join' && body.invite)) {
+            const [ticket] = await q(
+              'delete from invites where code=$1 and expires>$2 returning arena',
+              hash(String(body.invite)),
+              now,
+            )
+            target = ticket?.arena
+          } else if (op !== 'join' && (op !== 'trial' || proof)) {
+            rate(uid + 'writes', 80)
+            if (op === 'model') rate(uid + 'models', 12)
+            if (!['deploy', 'recall', 'trial', 'model', 'pin', 'unlock'].includes(op))
+              return send({}, 404)
+            const id = req.headers['idempotency-key']
+            if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')
+            await pool.command(uid, op, proof || body, id)
+          }
+        }
+        send({ ...(await pool.info(uid)), login, code, target })
+      })
+    } catch (e) {
+      if (!res.headersSent)
+        send(
+          {
+            error:
+              e.code === '23505'
+                ? 'Имя уже занято'
+                : e.code
+                  ? 'Ошибка операции'
+                  : e.message.slice(0, 160),
+          },
+          400,
+        )
+    }
+  })
+  const ws = new WebSocketServer({ noServer: true, maxPayload: 512 })
+  http.on('upgrade', (req, socket, head) =>
+    serial(async () => {
+      const sid = digest(req),
+        u = await auth(sid)
+      if (
+        !u ||
+        !acceptsOrigin(req) ||
+        req.url !== '/stream' ||
+        [...pool.clients].filter((c) => c.uid === u.id).length >= 6
+      )
+        return socket.destroy()
+      ws.handleUpgrade(req, socket, head, (c) => {
+        c.sid = sid
+        pool.attach(c, u.id)
+      })
+    }).catch(() => socket.destroy()),
+  )
+  async function stop() {
+    http.close()
+    for (const c of pool.clients) c.terminate()
+    await serial(() => pool.stop())
+    await db.close()
+    process.exit(0)
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  http.listen(port, '127.0.0.1', () => console.log('Emergia ready', origin))
+}

@@ -1,0 +1,160 @@
+#equipment {
+  display: grid;
+  gap: 6px;
+  flex: none;
+  width: 100%;
+  text-align: left;
+  color: var(--text);
+  font-size: 12px;
+}
+#equipment strong {
+  font-size: 14px;
+  margin-top: 8px;
+}
+#equipment details {
+  border: 1px solid var(--edge);
+  background: var(--card, #132131);
+  border-radius: 8px;
+  padding: 8px;
+}
+#equipment summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#equipment label {
+  display: grid;
+  grid-template-columns: 1fr minmax(55px, 1fr) 42px;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+#equipment input,
+#equipment select {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--mint);
+  padding: 0;
+}
+#equipment select {
+  grid-column: 2/4;
+  font-size: 12px;
+  padding: 4px;
+}
+#equipment label:has(select) output {
+  display: none;
+}
+#equipment output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--mint);
+}
+#equipment small {
+  display: block;
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 1.5;
+}
+#equipment small.warn {
+  color: #fac069;
+}
+.device-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.device-summary div {
+  display: grid;
+  gap: 2px;
+  color: var(--sub);
+}
+.device-summary b {
+  color: var(--mint);
+  font-size: 14px;
+}
+#equipment .rack {
+  display: grid;
+  grid-template-columns: 1fr 30px 1fr;
+  gap: 6px;
+  padding: 12px 0;
+  align-items: center;
+}
+#equipment .rack b {
+  grid-area: 1/2/3/3;
+  color: var(--mint);
+  border-radius: 50%;
+  background: #173737;
+  text-align: center;
+  line-height: 30px;
+  font-size: 17px;
+}
+#equipment .rack [data-socket='0'] {
+  grid-area: 1/3;
+}
+#equipment .rack [data-socket='1'] {
+  grid-area: 2/3;
+}
+#equipment .rack [data-socket='2'] {
+  grid-area: 2/1;
+}
+#equipment .rack [data-socket='3'] {
+  grid-area: 1/1;
+}
+#equipment .rack button,
+#equipment .module-catalog button {
+  background: #152637;
+  color: var(--text);
+  font: inherit;
+  border: 1px solid #365069;
+  border-radius: 7px;
+  padding: 7px 4px;
+  cursor: pointer;
+}
+#equipment .rack button[aria-pressed='true'],
+#equipment .module-catalog button:hover:not(:disabled) {
+  border-color: var(--mint);
+  background: #173737;
+}
+#equipment .module-catalog {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+#equipment .module-catalog button {
+  text-align: left;
+  padding-left: 8px;
+}
+#equipment .module-catalog button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+#editor .stage-frame:has(~ #equipment details[open] .rack) :is(.callouts, .leaders) {
+  display: none;
+}
+
+#equipment [data-switch] {
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid #33766e;
+  border-radius: 7px;
+  background: #163434;
+  color: var(--mint);
+  cursor: pointer;
+  font: inherit;
+}
+#equipment [data-switch]:hover {
+  background: #205250;
+}
+#equipment [data-switch] + label {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0;
+}
+#equipment [data-switch] + label input {
+  width: auto;
+  accent-color: var(--mint);
+}
+
+#equipment [hidden] {
+  display: none;
+}

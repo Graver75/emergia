@@ -1,0 +1,215 @@
+#colonyBar,
+#colonyBar * {
+  box-sizing: border-box;
+}
+#colonyBar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5000;
+  height: 54px;
+  background: #0d1824;
+  border-bottom: 1px solid #263948;
+  color: #edf6ff;
+  font: 14px/1.35 system-ui;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 20px;
+}
+#colonyBar strong,
+#colonyBar nav,
+#colonyBar .colony-meta,
+.gameMap #mapTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#colonyBar strong {
+  font-size: 19px;
+  gap: 10px;
+}
+#colonyBar svg,
+#colonyBar b {
+  color: #59dfc8;
+}
+#colonyBar .colony-meta {
+  justify-content: end;
+  gap: 18px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#colonyBar #network {
+  color: #abbfce;
+  font-size: 12px;
+}
+#colonyBar button,
+.gameMap #mapTools button,
+#colonyBar summary {
+  width: auto;
+  margin: 0;
+  padding: 9px 16px;
+  cursor: pointer;
+  background: transparent;
+  color: #bfd0de;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: 600 14px/1.25 system-ui;
+  white-space: nowrap;
+}
+#colonyBar button:hover,
+#colonyBar summary:hover,
+.gameMap #mapTools button:hover {
+  background: #1b2c3c;
+  color: white;
+}
+#colonyBar button[aria-current='page'],
+.gameMap #mapTools button[aria-pressed='true'] {
+  color: #64ead2;
+  background: #163331;
+  border-color: #23524e;
+}
+#colonyBar details {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#colonyBar summary {
+  display: block;
+  list-style: none;
+  padding: 4px 8px;
+  font-size: 20px;
+}
+#colonyBar details div {
+  position: absolute;
+  right: 0;
+  top: 44px;
+  background: #142230;
+  width: 215px;
+  padding: 14px;
+  border: 1px solid #314356;
+  border-radius: 10px;
+}
+#colonyBar details small {
+  display: block;
+  margin-top: 8px;
+  color: #a6bacb;
+}
+#colonyBar a {
+  color: #58dfca;
+  text-decoration: none;
+}
+.gameMap #mapTools,
+.gameLab #hud header {
+  position: fixed;
+  top: 54px;
+  height: 46px;
+  background: #101d2a;
+  border-bottom: 1px solid #293b4b;
+  width: 100%;
+  box-sizing: border-box;
+}
+.gameMap #mapTools {
+  justify-content: center;
+  z-index: 4;
+}
+.gameMap #mapTools button {
+  font-size: 13px;
+  padding: 7px 14px;
+}
+.gameMap aside,
+.gameLab #stats,
+.gameLab #dock.catalog,
+.gameLab #dock.wide {
+  top: 114px;
+  max-height: calc(100dvh - 132px);
+}
+.gameLab .lab-origin {
+  color: #5ce2ca;
+  white-space: nowrap;
+}
+.gameLab #brand {
+  font: 600 13px system-ui;
+  color: #80dece;
+  letter-spacing: 0;
+}
+.gameLab #editor,
+.gameLab #monitor {
+  top: 54px !important;
+  height: calc(100dvh - 54px) !important;
+}
+.gameLab #editor .brand {
+  display: none;
+}
+.gameLab #hud nav button {
+  padding-block: 7px;
+}
+.gameLab #labStep {
+  position: fixed;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #173830;
+  color: #83efd7;
+  border: 1px solid #2b655e;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  z-index: 10;
+}
+.gameLab:has(#editor:not([hidden]), #monitor:not([hidden]), #settings:not([hidden])) #labStep {
+  display: none;
+}
+.gameLab #labTech {
+  position: fixed;
+  inset: 65px 0 0;
+  z-index: 4500;
+  box-shadow: 0 0 0 200vmax #030b15bd;
+  max-height: calc(100dvh - 112px) !important;
+  overflow: auto;
+}
+@media (max-width: 1100px) {
+  #colonyBar #network,
+  .gameLab #context #env {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #colonyBar {
+    padding: 0 4px;
+  }
+  #colonyBar strong {
+    font-size: 0;
+  }
+  #colonyBar button,
+  .gameMap #mapTools button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  #colonyBar .colony-meta {
+    gap: 2px;
+  }
+}
+
+.gameLab #roster,
+.gameLab #sensors,
+.gameLab .lab-tools {
+  top: 114px;
+  max-height: calc(100dvh - 132px);
+}
+.gameLab #editor .topbar,
+.gameLab #monitor .mon-head {
+  box-sizing: border-box;
+}
+.gameLab #labTech[open] {
+  margin: auto;
+}
+.gameMap #intro {
+  margin-top: 0;
+}
+.gameMap:has(#intro:not([hidden])) #colonyNav {
+  visibility: hidden;
+}
+.gameMap:has(#intro:not([hidden])) .colony-meta b {
+  display: none;
+}

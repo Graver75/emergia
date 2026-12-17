@@ -1,0 +1,72 @@
+{
+  "browser": "160.0.8195.19",
+  "saved": "108108 шагов · последнее обновление 0.90 мс",
+  "rows": [
+    {
+      "ticks": 18023,
+      "updates": 276,
+      "deaths": [
+        4,
+        1,
+        2
+      ],
+      "mainHeap": 11789122,
+      "elapsed": 7.551
+    },
+    {
+      "ticks": 36046,
+      "updates": 552,
+      "deaths": [
+        5,
+        4,
+        5
+      ],
+      "mainHeap": 5407676,
+      "elapsed": 15.054
+    },
+    {
+      "ticks": 54098,
+      "updates": 832,
+      "deaths": [
+        8,
+        8,
+        9
+      ],
+      "mainHeap": 9801515,
+      "elapsed": 22.575
+    },
+    {
+      "ticks": 72068,
+      "updates": 1108,
+      "deaths": [
+        11,
+        12,
+        12
+      ],
+      "mainHeap": 8065397,
+      "elapsed": 30.073
+    },
+    {
+      "ticks": 90139,
+      "updates": 1387,
+      "deaths": [
+        14,
+        14,
+        14
+      ],
+      "mainHeap": 4416797,
+      "elapsed": 37.601
+    },
+    {
+      "ticks": 108108,
+      "updates": 1662,
+      "deaths": [
+        18,
+        17,
+        19
+      ],
+      "mainHeap": 9314489,
+      "elapsed": 45.085
+    }
+  ]
+}

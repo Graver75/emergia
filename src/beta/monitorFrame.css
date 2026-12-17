@@ -1,0 +1,52 @@
+#monitor .mon-head :is(.mon-speed, .seg) {
+  display: none;
+}
+@media (max-width: 760px) {
+  #monitor:not([hidden]) {
+    display: block;
+    overflow: auto;
+  }
+  #monitor .mon-head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 4px;
+    padding: 8px;
+  }
+  #monitor .mon-head .live {
+    display: none;
+  }
+  #monitor .mon-body {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  #monitor .mon-body .mon-panel {
+    flex: none;
+  }
+  #monitor #mon-net {
+    order: -1;
+    height: 72dvh;
+  }
+  #monitor .signal-toolbar {
+    flex-wrap: wrap;
+  }
+  #monitor #mon-inputs {
+    max-height: 70dvh;
+    overflow: auto;
+  }
+  #monitor .mon-history {
+    height: 320px;
+  }
+  #monitor .radar-panel {
+    height: 320px;
+  }
+  #monitor .mon-name {
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

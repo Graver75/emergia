@@ -1,0 +1,68 @@
+#editor .net-advisor {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: #10212c;
+  border: 1px solid #2b4654;
+  border-radius: 11px;
+  padding: 11px 14px;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.55;
+  --signal: var(--mint);
+}
+#editor .net-advisor.caution {
+  --signal: #f3c364;
+}
+#editor .net-advisor strong {
+  display: block;
+  color: var(--signal);
+  font-size: 14px;
+}
+#editor .net-advisor > div:nth-child(2) {
+  flex: 1 1 270px;
+  overflow-wrap: anywhere;
+}
+#editor .net-scale {
+  width: 112px;
+  height: 7px;
+  position: relative;
+  background: linear-gradient(to right, #af8545 32%, #4ccfb2 32% 65%, #af8545 65%);
+  border-radius: 8px;
+}
+#editor .net-scale::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: var(--pos);
+  transform: translate(-50%, -50%);
+  width: 4px;
+  height: 15px;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #10212c;
+}
+#editor .net-advisor button {
+  border: 1px solid #308e82;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: #153e3d;
+  color: var(--mint);
+  font-weight: 600;
+  cursor: pointer;
+}
+#editor .net-advisor button:hover:enabled {
+  background: #1b534f;
+}
+#editor .net-advisor button:disabled {
+  background: transparent;
+  color: var(--sub);
+  border-color: var(--edge);
+  cursor: default;
+}
+@media (max-width: 1050px) {
+  #editor .net-scale {
+    display: none;
+  }
+}

@@ -1,0 +1,161 @@
+.word {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  letter-spacing: 5px;
+  font-weight: 850;
+  font-size: 20px;
+  color: #67edd2;
+}
+#intro {
+  width: min(464px, 92vw);
+  border: 1px solid #264056;
+  box-shadow: 0 20px 70px #020a1480;
+  background: #0d1a27f5;
+  scrollbar-width: thin;
+}
+#intro h1 {
+  font-size: clamp(30px, 3vw, 43px);
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+}
+#intro em {
+  font-style: normal;
+  color: #63e4cd;
+}
+#intro .primary {
+  padding: 14px;
+  font-size: 16px;
+}
+#intro #rules {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+}
+#intro summary {
+  padding: 6px 0;
+}
+#panel {
+  position: fixed;
+  max-height: 85dvh;
+  width: min(420px, 94vw);
+  overflow: auto;
+  margin: auto;
+}
+#panel::backdrop {
+  background: #010a15bf;
+}
+#panel canvas {
+  position: static;
+  display: block;
+  width: min(100%, 300px);
+  margin: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+#panel textarea {
+  background: #0b1520;
+  color: white;
+  width: 100%;
+  padding: 12px;
+  min-height: 96px;
+  overflow-wrap: anywhere;
+}
+.dismiss {
+  width: auto;
+  margin: 0 0 0 auto;
+  font-size: 12px;
+}
+#queue,
+#feedback {
+  color: #ffcb72;
+}
+#mobileDock {
+  display: none;
+}
+#sky {
+  touch-action: none;
+}
+@media (max-width: 800px) {
+  .gameMap #mapTools,
+  .gameMap #colonyNav,
+  .gameMap #network {
+    display: none;
+  }
+  .gameMap #colonyBar {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 12px;
+  }
+  .gameMap #colonyBar strong {
+    font-size: 16px;
+  }
+  #intro {
+    left: 4%;
+    top: calc(50dvh + 22px);
+    max-height: calc(100dvh - 82px);
+    padding: 21px;
+    transform: translateY(-50%);
+  }
+  #intro input,
+  #game input,
+  #game select {
+    font-size: 16px;
+  }
+  #mobileDock {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #0d1a27;
+    display: flex;
+    padding: 5px 4px max(5px, env(safe-area-inset-bottom));
+    border-top: 1px solid #365365;
+    z-index: 10;
+  }
+  #mobileDock button {
+    background: transparent;
+    padding: 12px 0;
+    font-size: 12px;
+    margin: 0;
+    border: none;
+  }
+  .gameMap #left,
+  .gameMap #right {
+    position: fixed;
+    top: auto;
+    bottom: calc(61px + env(safe-area-inset-bottom));
+    left: 6px;
+    right: 6px;
+    width: auto;
+    max-height: 55dvh;
+    padding: 14px;
+    display: none;
+  }
+  .gameMap[data-sheet='left'] #left,
+  .gameMap[data-sheet='right'] #right {
+    display: block;
+  }
+  .gameMap footer {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    max-width: 98vw;
+    padding: 4px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .gameMap footer button {
+    font-size: 11px;
+    padding: 8px;
+    margin: 0;
+    flex: 1;
+  }
+  .gameMap[data-sheet='left'] footer,
+  .gameMap[data-sheet='right'] footer {
+    display: none;
+  }
+  .gameMap #toast {
+    top: 64px;
+    max-width: 95vw;
+    padding: 10px;
+  }
+}

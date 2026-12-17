@@ -1,0 +1,159 @@
+#local {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  font:
+    500 13px/1.4 'Segoe UI',
+    sans-serif;
+  color: #f8fafc;
+}
+#bar,
+#settings {
+  background: #151f29f5;
+  border: 1px solid #425361;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px #121e2930;
+}
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px;
+  white-space: nowrap;
+}
+#local button,
+#local select {
+  background: #30404e;
+  color: #fff;
+  border: 1px solid #455766;
+  border-radius: 8px;
+  font: inherit;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+#local button:hover {
+  background: #445e70;
+}
+#local #toggle {
+  background: #49d4bc;
+  color: #0c2425;
+  font-weight: 700;
+  min-width: 72px;
+}
+#local #metrics {
+  font-variant-numeric: tabular-nums;
+}
+#settings {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  width: min(330px, 90vw);
+  box-sizing: border-box;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 16px;
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+}
+#settings label,
+#settings .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 9px 0;
+}
+#settings select {
+  max-width: 70%;
+}
+#settings input[type='range'] {
+  width: 40%;
+  accent-color: #49d4bc;
+}
+#settings .row button {
+  flex: 1;
+}
+#settings p {
+  color: #b4c6d6;
+  font-weight: 400;
+}
+#settings hr {
+  border: none;
+  border-top: 1px solid #455766;
+  margin: 16px 0;
+}
+#status {
+  display: block;
+  color: #78dfcd;
+  overflow-wrap: anywhere;
+}
+#status.error {
+  color: #ffb1a2;
+}
+#load {
+  width: 100%;
+}
+body:has(#editor:not([hidden]), #monitor:not([hidden])) #local {
+  display: none;
+}
+@media (max-width: 500px) {
+  #bar {
+    gap: 5px;
+    font-size: 11px;
+  }
+  #local button {
+    padding: 7px 6px;
+  }
+}
+body.headless {
+  background: #121c26;
+}
+body.headless #view,
+body.headless #dock {
+  display: none;
+}
+body.headless #local {
+  bottom: 45%;
+}
+body.headless #local:has(#settings:not([hidden])) {
+  bottom: 14px;
+}
+#headless {
+  accent-color: #49d4bc;
+}
+
+#assistant {
+  margin: 10px 0;
+  border-block: 1px solid #334956;
+  padding: 10px 0;
+}
+#assistant summary {
+  cursor: pointer;
+  color: #65dfce;
+  font-weight: 600;
+}
+#assistant #lessonReport {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#assistant #confirmLesson {
+  background: #49d4bc;
+  color: #0c2425;
+  font-weight: 700;
+}
+#assistant button[hidden] {
+  display: none;
+}
+
+#tuning{width:min(740px,92vw);border:1px solid #385266;border-radius:16px;background:#101e2b;color:#dfedf9;padding:24px;font:14px/1.5 system-ui}
+#tuning::backdrop{background:#040d18d9}
+#tuning form{float:right}
+#tuning input,#tuning select,#tuning button{font:inherit;background:#20354a;color:inherit;padding:6px;border:1px solid #385266;border-radius:6px}
+#tuning [type=number]{width:80px}
+#tuning [type=range],#tuning canvas{width:100%;accent-color:#54dfc6}
+#tuning label,#tuning footer,#tuning .tPair{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:12px 0}
+#tuning .tPair{align-items:flex-start}
+#tuning section{flex:1;background:#0b1521;padding:12px;border-radius:10px}
+#tuning small{color:#afc4d2}#tuning #tCopy{color:#0c2431;background:#54dfc6}
+#tuning output,#tuning [role=status]{color:#54dfc6}#tWarn{color:#ffc870}

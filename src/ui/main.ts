@@ -1,0 +1,644 @@
+import '../../web/tank.js'
+import '../../web/client.js'
+import '../../web/studio.js'
+import './panel.css'
+import { lessons, type AssistantMessage, type Goal, type Preview } from '../assistant/protocol'
+import { eyes } from './eyes'
+import './behavior'
+import './equipment'
+import { updateHud } from './hud'
+import { updateRoster } from './roster'
+import { updateLab } from './lab'
+import { showSensors } from './sensors'
+import type { Command } from '../protocol/session'
+import type { Snapshot } from '../protocol/snapshot'
+import type { Mode, Control } from '../engine/state'
+declare global {
+  interface Window {
+    localArena: boolean
+    arena: {
+      speciesFacts: (
+        row: Snapshot['species'][number],
+        snap: Snapshot,
+      ) => {
+        grid: string[][]
+        wide: string[][]
+        notes: string[][]
+        flags: { fire: boolean; ore: boolean; divide: boolean }
+      }
+      camera: (restore?: unknown) => unknown
+      followTank: (id: number) => void
+      showWholeWorld: () => void
+      clearBrush: () => void
+      series: (index: number, rate: boolean) => number[]
+      ingest: (s: Snapshot) => void
+      ready: () => void
+      send: (m: Command) => void
+      cssToWorld: (x: number, y: number) => number[]
+      overChrome: (x: number, y: number) => boolean
+    }
+  }
+}
+window.localArena = true
+const panel = document.createElement('section')
+panel.id = 'local'
+panel.innerHTML = `
+<div id="bar">
+<button id="toggle" type="button" disabled>Старт</button>
+<div id="presets"><button>1×</button><button>5×</button><button>20×</button></div><output id="metrics">Загрузка мира…</output>
+<button id="options" aria-expanded="false">На устройстве ▾</button>
+</div>
+<div id="settings" hidden>
+<label>Режим<select id="mode">
+<option value="train">Обучение PPO</option><option value="frozen">Проверка без обучения</option><option value="random">Случайные действия</option><option value="manual">Вручную</option></select></label>
+<p id="hint"></p>
+<label>Скорость <output id="speedLabel"></output><input id="speed" type="range" min="0" max="40" step="1"></label>
+<label>Нагрузка <output id="limitLabel"></output><input id="limit" type="range" min="10" max="95" step="5"></label>
+<label>Без отрисовки<input id="headless" type="checkbox"></label>
+<div class="row"><button id="save">Сохранить</button><button id="stop">Остановить</button></div>
+<div class="row"><button id="restart">Мир заново</button><button id="networks">Сбросить сети</button></div><hr>
+<label>Сеть вида<select id="model"></select></label>
+<details id="assistant"><summary>Помощник уроков</summary>
+<label>Цель<select id="lessonGoal"></select></label>
+<button id="previewLesson">Проверить вид</button>
+<p id="lessonReport" role="status">Локальная проверка входов и команд без ИИ.</p>
+<button id="confirmLesson" hidden>Создать урок на копии</button>
+</details>
+<div class="row"><button id="export">Скачать сеть</button><button id="checkpoint">Скачать миры</button></div>
+<p id="available" hidden></p><button id="publishModel" hidden>Опубликовать версию</button>
+<details id="generator"><summary>Создать учебную карту</summary>
+<label>Шаблон<select id="template"></select></label>
+<label>Размер<select id="mapSize"><option>1024</option><option selected>1600</option><option>2048</option><option>3072</option><option>4096</option></select></label>
+<label>Зерно<input id="mapSeed" type="number" value="731" style="width:105px"></label>
+<div id="biomeList"></div>
+<label>Препятствия<input type="range" min="0" max="1" step=".1" value="1" id="wallDensity"></label>
+<label>Ресурсы<input type="range" min="0" max="2" step=".1" value="1" id="resourceDensity"></label>
+<button id="makeMap">Создать с выбранной сетью</button></details>
+<button id="load">Импорт из JSON</button>
+<input id="file" type="file" accept=".json" hidden>
+<p>Миры и обучение хранятся в этом браузере. При скрытии вкладки обучение приостанавливается. Скачайте копию перед очисткой данных сайта.</p>
+<output id="status" role="status"></output>
+</div>`
+document.body.append(panel)
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const input = (id: string) => el<HTMLInputElement>(id)
+const model = el<HTMLSelectElement>('model'),
+  mode = el<HTMLSelectElement>('mode')
+import { limits } from '../beta/policy'
+import { colonyNav } from './colonyNav'
+import { setupResearch } from './research'
+let initialView = true
+const colony = new URLSearchParams(location.search).get('colony')
+const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
+  type: 'module',
+  name: colony != null ? 'colony-' + colony : 'sandbox',
+})
+const send = (m: Command) => worker.postMessage(m)
+import { setupTuning } from './tuning'
+setupTuning(worker)
+window.arena.send = send
+const goal = el<HTMLSelectElement>('lessonGoal')
+for (const [id, item] of Object.entries(lessons)) goal.add(new Option(item.name, id))
+const lessonReport = el('lessonReport')
+const confirmLesson = el<HTMLButtonElement>('confirmLesson')
+let preview: Preview | undefined
+function resetPreview() {
+  preview = undefined
+  confirmLesson.hidden = true
+  lessonReport.textContent = 'Локальная проверка входов и команд без ИИ.'
+}
+model.addEventListener('change', resetPreview)
+goal.onchange = resetPreview
+el('previewLesson').onclick = () => {
+  resetPreview()
+  worker.postMessage({
+    op: 'previewLesson',
+    index: model.selectedIndex < 0 ? -1 : Number(model.value),
+    proposal: { tool: 'lesson', version: 1, goal: goal.value as Goal },
+  } satisfies AssistantMessage)
+}
+confirmLesson.onclick = () => {
+  if (!preview) return
+  worker.postMessage({ op: 'confirmLesson', ticket: preview.ticket } satisfies AssistantMessage)
+  resetPreview()
+}
+function headless(value: boolean) {
+  input('headless').checked = value
+  document.body.classList.toggle('headless', value)
+  el('view').hidden = value
+  worker.postMessage({ op: 'render', enabled: !value })
+}
+input('headless').onchange = () => headless(input('headless').checked)
+function settings(open: boolean) {
+  el('settings').hidden = !open
+  el('options').setAttribute('aria-expanded', String(open))
+}
+function status(text: string, error = false) {
+  el('status').textContent = text
+  el('status').classList.toggle('error', error)
+  if (error) settings(true)
+}
+const presets = panel.querySelectorAll<HTMLButtonElement>('#presets button')
+presets.forEach((b) => (b.onclick = () => send({ op: 'speed', speed: parseInt(b.textContent!) })))
+el('restart').onclick = () => {
+  if (confirm('Начать этот мир заново?')) send({ op: 'restart' })
+}
+el('networks').onclick = () => {
+  if (confirm('Заменить обученные веса всех видов этого мира случайными?')) send({ op: 'networks' })
+}
+el('options').onclick = () => settings(el('settings').hidden)
+el('toggle').onclick = () => send({ op: 'pause' })
+el('save').onclick = () => send({ op: 'save' })
+el('stop').onclick = () => send({ op: 'stop' })
+import { biomes, templates, recipe } from '../engine/maps'
+el<HTMLSelectElement>('template').replaceChildren(...templates.map((t) => new Option(t, t)))
+el('biomeList').innerHTML = biomes
+  .map((b, i) => '<label>' + b + '<input type="checkbox" checked value="' + i + '"></label>')
+  .join('')
+el('makeMap').onclick = () =>
+  send({
+    op: 'generate',
+    index: Number(model.value),
+    side: Number(input('mapSize').value),
+    recipe: {
+      ...recipe(
+        input('mapSeed').valueAsNumber,
+        templates[el<HTMLSelectElement>('template').selectedIndex],
+      ),
+      density: input('wallDensity').valueAsNumber,
+      resources: input('resourceDensity').valueAsNumber,
+      types: Array.from(el('biomeList').querySelectorAll('input:checked'), (x) =>
+        Number((x as HTMLInputElement).value),
+      ),
+    },
+  })
+let leaving = false,
+  confirmed = false,
+  published = -1,
+  stepButton: HTMLButtonElement | undefined
+let labKey = ''
+function saveLabView() {
+  if (labKey && snap)
+    sessionStorage.setItem(
+      labKey,
+      JSON.stringify({ env: snap.env.id, model: model.value, camera: window.arena.camera() }),
+    )
+}
+window.addEventListener('pagehide', saveLabView)
+function returnToMap() {
+  if (leaving) return
+  if (
+    window.studio.dirty?.() &&
+    !confirm('В конструкторе остались несохранённые изменения. Вернуться на карту без них?')
+  )
+    return
+  if (!snap) {
+    location.assign('./')
+    return
+  }
+  leaving = true
+  el('openMap').textContent = 'Сохраняю…'
+  send({ op: 'leaveLab' })
+}
+if (colony != null) {
+  const { active } = colonyNav(true)
+  el('brand').textContent = 'Копия · v' + colony
+  document.body.dataset.version = 'Локальная копия · v' + colony
+  for (const [key, name] of Object.entries({
+    catalog: 'Мои виды',
+    edit: 'Конструктор',
+    world: 'Учебная карта',
+    monitor: 'Монитор сети',
+  })) {
+    const b = document.querySelector<HTMLButtonElement>('[data-view=' + key + ']')!
+    b.title = name
+    b.querySelector('span')!.textContent = name
+  }
+  window.addEventListener('lesson-controls', () => {
+    const t = snap?.tanks[0]
+    if (t) {
+      window.arena.followTank(t.id)
+      document.querySelectorAll<HTMLDetailsElement>('#sensors details').forEach((d) => {
+        if (d.querySelector('#mirror,#interval,#repeatCount')) d.open = true
+      })
+    } else status('Выбери вид и выпусти особь для показа', true)
+  })
+  setupResearch(() => send({ op: 'syncAccess' }), active)
+  el('openMap').onclick = returnToMap
+  const refreshBank = async () => {
+    if (document.hidden) return
+    try {
+      const r = await fetch('/api/me')
+      if (!r.ok) throw Error()
+      const p = await r.json()
+      el('balance').textContent = p.bank.toFixed(2)
+      el('network').textContent = '● На связи'
+      if (window.colonyLimits && window.colonyLimits.ids.join() !== p.tech?.join())
+        send({ op: 'syncAccess' })
+    } catch {
+      el('network').textContent = 'Нет связи · повтор через 5 с'
+    }
+  }
+  void refreshBank()
+  setInterval(refreshBank, 5000)
+  stepButton = document.createElement('button')
+  stepButton.id = 'labStep'
+  stepButton.hidden = true
+  document.body.append(stepButton)
+  window.addEventListener('beforeunload', (event) => {
+    if (!confirmed && window.studio.dirty?.()) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  })
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload()
+  })
+
+  el('load').hidden = true
+  el('publishModel').hidden = false
+  el('publishModel').onclick = () => send({ op: 'publish', index: Number(model.value) })
+}
+if (colony == null && location.search.includes('sandbox')) {
+  const a = document.createElement('a')
+  a.textContent = '← Главное меню'
+  a.href = './'
+  a.style.cssText =
+    'position:fixed;left:16px;bottom:15px;z-index:90;color:#5ee1ca;background:#112130;border:1px solid #335164;padding:9px;border-radius:8px;text-decoration:none'
+  document.body.append(a)
+}
+el('export').onclick = () => send({ op: 'export', index: Number(model.value) })
+el('checkpoint').onclick = () => send({ op: 'checkpoint' })
+el('load').onclick = () => input('file').click()
+input('file').onchange = async () => {
+  const file = input('file').files?.[0]
+  if (!file) return
+  input('file').value = ''
+  try {
+    const text = await file.text()
+    if (
+      JSON.parse(text).kind === 'checkpoint' &&
+      !confirm('Заменить текущие миры и состояние обучения данными из файла?')
+    )
+      return
+    headless(false)
+    send({ op: 'import', text })
+  } catch {
+    status('Не удалось прочитать JSON.', true)
+  }
+}
+mode.onchange = () => {
+  if (mode.value === 'manual') headless(false)
+  send({ op: 'mode', mode: mode.value as Mode })
+  mode.blur()
+}
+input('speed').oninput = () => send({ op: 'speed', speed: input('speed').valueAsNumber })
+input('limit').oninput = () => send({ op: 'budget', speed: input('limit').valueAsNumber })
+let snap: Snapshot | undefined,
+  signature = '',
+  fps = 0,
+  frames = 0,
+  stamp = performance.now()
+let focused: number | null = null
+function frame(now: number) {
+  const target = window.followedTankId ?? null
+  if (target !== focused) {
+    focused = target
+    worker.postMessage({ op: 'focus', id: target })
+    if (snap) showSensors(snap)
+  }
+  frames++
+  if (now - stamp >= 1000) {
+    fps = Math.round((frames * 1000) / (now - stamp))
+    stamp = now
+    frames = 0
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+function render(next: Snapshot, actual: number) {
+  window.arena.ready()
+  if (!input('headless').checked) window.arena.ingest(next)
+  input('headless').disabled = next.mode === 'manual' || next.teacher !== null || next.piloting
+  if (
+    snap &&
+    (snap.teacher !== next.teacher || snap.piloting !== next.piloting || snap.mode !== next.mode)
+  ) {
+    keys.clear()
+    aim = undefined
+    fire = false
+    cursor = null
+  }
+  if (snap?.env.id !== next.env.id) resetPreview()
+  if ((next.drill || next.teacher != null) && snap?.env.id !== next.env.id && next.tanks[0])
+    window.arena.followTank(next.tanks[0].id)
+  snap = next
+  if (cursor && next.teacher != null && !next.paused) {
+    const [x, y] = window.arena.cssToWorld(cursor[0], cursor[1])
+    if (!aim || Math.hypot(aim.x - x, aim.y - y) > 0.4) {
+      aim = { x, y }
+      manual()
+    }
+  }
+  updateLab(next)
+  updateHud(next)
+  updateRoster(next)
+  showSensors(next)
+  eye.update(next.telemetry, colony == null ? 'Лаборатория' : 'Лаборатория · v' + colony, next)
+
+  const toggle = el<HTMLButtonElement>('toggle')
+  toggle.disabled = false
+  toggle.textContent = next.paused ? 'Старт' : 'Пауза'
+  el('metrics').textContent =
+    (next.paused
+      ? 'Пауза'
+      : actual.toFixed(1) +
+        '× · ' +
+        (input('headless').checked ? Math.floor(next.time) + ' с' : fps + ' FPS')) +
+    ' · PPO ' +
+    next.updates
+  el('metrics').title = next.ticks + ' шагов · последнее обновление ' + next.updateMs.toFixed(2) + ' мс'
+  mode.value = next.mode
+  el('hint').textContent =
+    next.mode === 'manual'
+      ? 'Первый агент мира. WASD — движение, мышь — направление, ЛКМ — действие, F — лечение, R — деление.'
+      : next.mode === 'train'
+        ? 'Выберите танк на поле и нажмите «Взять управление». Во время показа и управления Оператором скорость ограничена до 1×.'
+        : next.mode === 'frozen'
+          ? 'Веса заморожены. Сеть выбирает действия без случайного шума. Мир продолжает меняться.'
+          : 'Случайные решения без обновления весов.'
+  input('speed').value = String(next.speed)
+  const interactive = next.teacher != null || next.piloting
+  input('speed').disabled = interactive
+  presets.forEach((b) => {
+    b.disabled = interactive
+    b.setAttribute('aria-pressed', String(parseInt(b.textContent!) === (interactive ? 1 : next.speed)))
+  })
+  el('speedLabel').textContent = (interactive ? 1 : next.speed) + '×'
+  input('limit').value = String(next.budget)
+  el('limitLabel').textContent = next.budget + '%'
+  const sig = JSON.stringify(next.species.map((x) => [x.name, x.gone]))
+  if (sig !== signature) {
+    signature = sig
+    resetPreview()
+    model.replaceChildren(
+      ...next.species.filter((x) => !x.gone).map((x) => new Option(x.name, String(x.index))),
+    )
+    el<HTMLButtonElement>('export').disabled = !model.options.length
+  }
+  if (stepButton) {
+    const trained = next.species.find(
+      (x) =>
+        x.index === Number(model.value) &&
+        !x.gone &&
+        x.demo.count > 0 &&
+        !x.demo.pending &&
+        !x.demo.practice.remaining,
+    )
+    stepButton.hidden = next.teacher != null || (published < 0 && !trained)
+    if (published >= 0) {
+      stepButton.textContent = 'Выбрать v' + published + ' на карте →'
+      stepButton.onclick = returnToMap
+    } else if (trained) {
+      stepButton.textContent =
+        next.mode === 'frozen'
+          ? 'Опубликовать · ' + trained.name
+          : 'Проверить без обучения · ' + trained.name
+      stepButton.onclick = () => {
+        if (next.mode === 'frozen') send({ op: 'publish', index: trained.index })
+        else {
+          send({ op: 'mode', mode: 'frozen' })
+          send({ op: 'start' })
+        }
+      }
+    }
+  }
+  if (next.notice) status(next.notice)
+}
+import { landscapeLayer } from './landscape'
+const ground = landscapeLayer()
+worker.onmessage = ({ data }) => {
+  if (data.type === 'terrain') {
+    ;(window as any).paintTerrain = data.regions
+      ? (ctx: CanvasRenderingContext2D, walls: number[], side: number, zoom: number) =>
+          ground(ctx, data.regions, walls ?? [], side, zoom)
+      : null
+    return
+  }
+  if (data.type === 'lessonPreview') {
+    const report: Preview = data.report
+    preview = report
+    lessonReport.textContent = [
+      report.description,
+      ...report.warnings.map((x) => '• ' + x),
+      report.hint,
+      'Будет создан отдельный мир с текущей копией сети на паузе. Пробел начнёт показ. ',
+    ].join('\n\n')
+    confirmLesson.hidden = false
+    confirmLesson.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  if (data.type === 'lessonError') {
+    resetPreview()
+    lessonReport.textContent = data.message
+    return
+  }
+  if (data.type === 'lessonCreated') {
+    headless(false)
+    settings(false)
+    return
+  }
+  if (data.type === 'leaveReady') {
+    if (data.ok) {
+      confirmed = true
+      location.assign(published >= 0 ? './?published=' + published : './')
+    } else {
+      leaving = false
+      el('openMap').textContent = 'Карта'
+      settings(true)
+      alert(el('status').textContent || 'Не удалось сохранить лабораторию.')
+    }
+    return
+  }
+  if (data.type === 'snapshot') {
+    render(data.data, data.actual)
+    if (initialView && colony != null && location.hash === '#monitor')
+      window.studio.openNet('species', 0)
+    if (initialView && labKey) {
+      const stored = JSON.parse(sessionStorage.getItem(labKey) ?? 'null')
+      if (stored && stored.env === data.data.env.id) {
+        if (Array.from(model.options).some((o) => o.value === stored.model)) model.value = stored.model
+        window.arena.camera(stored.camera)
+      }
+    }
+    initialView = false
+  }
+  if (data.type === 'status') status(data.text, data.error)
+  if (data.type === 'access') {
+    labKey =
+      (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
+      'lab:' + (data.uid?data.uid+':':'') +
+      data.name +
+      ':' +
+      colony
+    const access = (window.colonyLimits = limits(data.tech))
+    const has = (id: string) => access.ids.includes(id)
+    el('available').hidden = false
+    el('available').textContent =
+      'Лаборатория · ' + data.name + ' · открыто ' + access.ids.length + ' / 50'
+    for (const [key, id] of Object.entries({
+      mapSize: 'geometry',
+      mapSeed: 'procedural',
+      wallDensity: 'walls',
+      resourceDensity: 'density',
+      interval: 'interval',
+      mirror: 'mirror',
+      augment: 'rotate',
+      repeatCount: 'repeat',
+    })) {
+      const control = input(key)
+      if (!control) continue
+      control.disabled = !has(id)
+      control.title = has(id) ? '' : 'Открывается в исследованиях'
+    }
+    el('biomeList').hidden = !has('procedural')
+    for (const option of el<HTMLSelectElement>('template').options)
+      option.disabled = !has('walls') && !['поиск', 'доставка'].includes(option.value)
+    if (el<HTMLSelectElement>('template').selectedOptions[0].disabled) input('template').value = 'поиск'
+    for (const option of goal.options)
+      option.disabled =
+        (option.value === 'wall' && !has('walls')) || (option.value === 'ore' && !has('procedural'))
+    if (goal.selectedOptions[0].disabled) goal.value = 'delivery'
+    window.dispatchEvent(new Event('tech-access'))
+  }
+  if (data.type === 'publication') {
+    void fetch('/api/model', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: data.text,
+    })
+      .then(async (res) => {
+        const p = await res.json()
+        if (res.ok && stepButton) {
+          published = p.versions.length - 1
+          stepButton.hidden = false
+          stepButton.textContent = 'Выбрать v' + published + ' на карте →'
+          stepButton.onclick = returnToMap
+        }
+        if (!res.ok) settings(true)
+        status(res.ok ? 'Опубликована версия v' + (p.versions.length - 1) : p.error, !res.ok)
+      })
+      .catch(() => status('Сервер недоступен', true))
+  }
+  if (data.type === 'download') {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([data.text], { type: 'application/json' }))
+    a.download = data.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  }
+}
+worker.onerror = (e) => status(e.message || 'Ошибка загрузки Worker', true)
+let cursor: [number, number] | null = null
+const keys = new Set<string>()
+let aim: Control['aim'],
+  fire = false
+function manual() {
+  if (!snap || (snap.mode !== 'manual' && snap.teacher == null && !snap.piloting)) return
+  send({
+    op: snap.mode === 'manual' ? 'manual' : 'control',
+    control: {
+      fx: +keys.has('KeyD') - +keys.has('KeyA'),
+      fy: +keys.has('KeyS') - +keys.has('KeyW'),
+      fire,
+      heal: keys.has('KeyF'),
+      bolt: keys.has('KeyE'),
+      divide: keys.has('KeyR'),
+      mount1: keys.has('Digit1'),
+      mount2: keys.has('Digit2'),
+      mount3: keys.has('Digit3'),
+      mount4: keys.has('Digit4'),
+      aim,
+    },
+  })
+}
+function clear() {
+  fire = false
+  keys.clear()
+  aim = undefined
+  cursor = null
+  manual()
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') settings(false)
+  if (!el('editor').hidden || !el('monitor').hidden) return
+  if (
+    !snap ||
+    (snap.mode !== 'manual' && snap.teacher == null && !snap.piloting) ||
+    !/^(Key[WASDFRE]|Digit[1-4])$/.test(e.code) ||
+    (e.target as Element)?.matches('input:not([type=checkbox]):not([type=range]),select,textarea')
+  )
+    return
+  e.preventDefault()
+  keys.add(e.code)
+  manual()
+})
+window.addEventListener('keyup', (e) => {
+  if (keys.delete(e.code)) manual()
+})
+window.addEventListener('blur', clear)
+const eye = eyes({
+  clear,
+  teach: () => el('demonstrate').click(),
+  pause: () => send({ op: 'pause' }),
+  point: (angle, pressed, absolute) => {
+    const tank = snap?.tanks.find((t) => t.id === snap?.telemetry?.id)
+    if (!tank) return
+    if (pressed != null) fire = pressed
+    cursor = null
+    aim =
+      angle == null
+        ? undefined
+        : {
+            x: tank.x + 120 * Math.cos(angle + (absolute ? 0 : tank.angle)),
+            y: tank.y + 120 * Math.sin(angle + (absolute ? 0 : tank.angle)),
+          }
+    manual()
+  },
+})
+el('tankEyes').onclick = eye.show
+const view = el('view')
+function point(e: PointerEvent) {
+  if (
+    (snap?.mode !== 'manual' && snap?.teacher == null) ||
+    window.arena.overChrome(e.offsetX, e.offsetY)
+  )
+    return
+  const [x, y] = window.arena.cssToWorld(e.offsetX, e.offsetY)
+  cursor = [e.offsetX, e.offsetY]
+  aim = { x, y }
+  manual()
+}
+view.addEventListener('pointermove', point)
+view.addEventListener('pointerdown', (e) => {
+  settings(false)
+  if (
+    (snap?.teacher != null || snap?.mode === 'manual') &&
+    e.button === 0 &&
+    !window.arena.overChrome(e.offsetX, e.offsetY)
+  ) {
+    fire = true
+    point(e)
+  }
+})
+window.addEventListener('pointerup', () => {
+  fire = false
+  manual()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clear()
+    send({ op: 'hidden' })
+  }
+})
+window.addEventListener('pagehide', () => send({ op: 'hidden' }))

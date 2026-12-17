@@ -1,0 +1,412 @@
+import { lessonPlanner } from '../assistant/lessons'
+import type { AssistantMessage } from '../assistant/protocol'
+import { command, session, type Command } from '../protocol/session'
+import { compareDelivery, compareWalls } from '../training/compare'
+import { comparisons, snapshot } from '../protocol/snapshot'
+import { tick, flush } from '../engine/loop'
+import { openDB, load, save } from '../storage/db'
+import { importFile, exportModel, checkpoint } from '../storage/codec'
+import { unpack, validateSpecies, budget } from '../beta/policy'
+import { world, spawn } from '../engine/state'
+const lab = (self as unknown as { name: string }).name?.match(/^colony-(\d+)$/)
+let tech: string[] = []
+let s = session(crypto.getRandomValues(new Int32Array(1))[0]),
+  db: IDBDatabase | undefined
+let focused: number | null = null
+let drawing = true
+let pendingSave: ReturnType<typeof setTimeout> | undefined
+function queueSave() {
+  clearTimeout(pendingSave)
+  pendingSave = setTimeout(() => void persist(), 500)
+}
+let last = performance.now(),
+  published = -Infinity,
+  measured = last,
+  actual = 0,
+  steps = 0,
+  acc = 0,
+  savedAt = last,
+  dirty = true,
+  started = false
+const status = (text: string, error = false) => postMessage({ type: 'status', text, error })
+async function persist() {
+  savedAt = performance.now()
+  if (!db) {
+    status('Хранилище недоступно. Экспортируйте файл вручную.', true)
+    return
+  }
+  try {
+    await save(db, s)
+    status('Сохранено в ' + new Date().toLocaleTimeString('ru-RU'))
+    return true
+  } catch (error) {
+    status(
+      'Не удалось сохранить. Проверьте свободное место и экспортируйте файл. ' + String(error),
+      true,
+    )
+  }
+}
+let lastRegions: unknown
+function publish() {
+  const regions = s.runs[s.active].terrain?.regions
+  if (regions !== lastRegions) {
+    postMessage({ type: 'terrain', regions })
+    lastRegions = regions
+  }
+  const data = snapshot(s, drawing ? focused : null)
+  postMessage({
+    type: 'snapshot',
+    data,
+    actual: s.paused ? 0 : actual,
+  })
+  s.notice = ''
+  published = performance.now()
+  dirty = false
+}
+function runningWorlds() {
+  return lab && !tech.includes('parallel') ? [s.runs[s.active]] : s.runs
+}
+function speed() {
+  return s.speed && runningWorlds().some((w) => w.enabled && (w.teacher != null || w.piloting))
+    ? 1
+    : s.speed
+}
+function loop() {
+  const now = performance.now(),
+    elapsed = Math.min(100, now - last)
+  last = now
+  try {
+    progressComparison()
+    if (!s.paused) {
+      const target = speed() * 0.06
+      acc = Math.min(acc + elapsed * target, Math.max(1, 100 * target))
+      const until = now + (10 * s.budget) / 100
+      while (acc >= 1 && performance.now() < until) {
+        for (const w of runningWorlds()) if (w.enabled) tick(w, false)
+        if (s.runs[s.active].enabled) steps++
+        acc--
+      }
+      for (const w of runningWorlds()) if (w.enabled && w.queue.length) flush(w)
+      dirty = true
+      if (now - savedAt >= 30000) void persist()
+    }
+    if (now - measured >= 1000) {
+      actual = steps / ((now - measured) * 0.06)
+      steps = 0
+      measured = now
+    }
+    if (dirty && now - published >= (drawing ? 50 : 500)) publish()
+  } catch (e) {
+    s.paused = true
+    dirty = false
+    status('Ошибка симуляции. ' + String(e), true)
+  }
+  const cost = performance.now() - now
+  setTimeout(
+    loop,
+    s.paused
+      ? 20
+      : Math.max(1, cost * (100 / s.budget - 1), Math.min(12, (1 - acc) / (speed() * 0.06))),
+  )
+}
+let comparing:
+  | { group: object; test: ReturnType<typeof compareDelivery> | ReturnType<typeof compareWalls> }
+  | undefined
+function progressComparison() {
+  if (!comparing) return
+  const { test, group } = comparing
+  const deadline = performance.now() + 3
+  do {
+    const next = test.next()
+    if (next.done) {
+      const { scores, hits, materials } = next.value
+      const result = (i: number) => scores[i].toFixed(2) + ' груза (' + hits[i] + '/4 карт)'
+      comparisons.set(
+        group,
+        materials === 0
+          ? 'До → после · стена ' +
+              ('length' in next.value ? next.value.length : 160) +
+              ' · дошли ' +
+              scores.join(' → ') +
+              ' из 100 · касались стены ' +
+              hits.join(' → ') +
+              ' из 100'
+          : 'Материал ' +
+              materials +
+              ' · до ' +
+              result(0) +
+              ' · после ' +
+              result(1) +
+              ('trials' in next.value
+                ? ' · без обучения · по картам ' +
+                  next.value.trials
+                    .map((t) => t.seed + ' (' + t.before.toFixed(2) + ' → ' + t.after.toFixed(2) + ')')
+                    .join(', ')
+                : ''),
+      )
+      comparing = undefined
+      dirty = true
+      return
+    }
+  } while (performance.now() < deadline)
+}
+const planner = lessonPlanner()
+import { tune, type Tune } from '../brain/tuning'
+type Request = Command | AssistantMessage | Tune
+function receive(m: Request) {
+  if (m.op === 'tuning') {
+    try {
+      const result = tune(s, m, lab ? tech : undefined)
+      if (m.copy) {
+        dirty = true
+        queueSave()
+      }
+      postMessage({ type: 'tuning', ...result })
+    } catch (e) {
+      postMessage({ type: 'tuning', error: String(e) })
+    }
+    return
+  }
+  if (m.op === 'previewLesson' || m.op === 'confirmLesson') {
+    try {
+      const access = lab ? tech : undefined
+      if (m.op === 'previewLesson') {
+        const report = planner.preview(s, m.index, m.proposal, crypto.randomUUID(), access)
+        postMessage({ type: 'lessonPreview', report })
+      } else {
+        planner.confirm(s, m.ticket, access)
+        last = measured = performance.now()
+        acc = actual = steps = 0
+        dirty = true
+        queueSave()
+        postMessage({ type: 'lessonCreated' })
+      }
+    } catch (e) {
+      postMessage({ type: 'lessonError', message: e instanceof Error ? e.message : 'Ошибка плана' })
+    }
+    return
+  }
+  if (m.op === 'leaveLab') {
+    command(s, { op: 'hidden' })
+    dirty = true
+    clearTimeout(pendingSave)
+    void persist().then((ok) => postMessage({ type: 'leaveReady', ok: !!ok }))
+    return
+  }
+  if (m.op === 'syncAccess') {
+    if (lab)
+      void fetch('/api/me')
+        .then((r) => r.json())
+        .then((a) => {
+          if (Array.isArray(a.tech)) {
+            tech = a.tech
+            dirty = true
+            postMessage({ type: 'access', tech, name: a.name })
+          }
+        })
+        .catch(() => status('Не удалось обновить исследования', true))
+    return
+  }
+  try {
+    if (lab) {
+      const locked = (id: string) => !tech.includes(id)
+      if (
+        ((m.op === 'wallLab' || (m.op === 'place' && m.kind === 'wall')) && locked('walls')) ||
+        (m.op === 'practice' &&
+          ((m.mirror !== undefined && locked('mirror')) ||
+            (m.augment !== undefined && locked('rotate')) ||
+            (m.remaining && m.remaining !== 2400 && locked('repeat')))) ||
+        (m.op === 'lesson' && m.interval !== undefined && locked('interval')) ||
+        (m.op === 'env' &&
+          ((m.enabled === true && locked('parallel') && m.key !== s.runs[s.active].id) ||
+            (m.side !== undefined && m.side !== 1600 && locked('geometry')))) ||
+        ((m.op === 'knob' || m.op === 'world') &&
+          ['matFloor', 'oreCap', 'growEvery', 'newEvery', 'cluster', 'autoOre'].includes(m.key) &&
+          locked('density')) ||
+        (m.op === 'generate' &&
+          ((m.side !== 1600 && locked('geometry')) ||
+            (m.recipe.resources !== 1 && locked('density')) ||
+            (!['поиск', 'доставка'].includes(m.recipe.template) && locked('walls')) ||
+            ((m.recipe.seed !== 731 || m.recipe.types.join() !== '0,1,2,3,4,5') &&
+              locked('procedural'))))
+      )
+        throw Error('Сначала открой эту настройку в исследованиях')
+      if (m.op === 'publish') {
+        const b = s.runs[s.active].groups[m.index].b
+        validateSpecies(b.s, tech)
+        postMessage({ type: 'publication', text: exportModel(b) })
+        return
+      }
+      if (
+        ((m.op === 'quota' || m.op === 'cap') && m.value > budget(tech).count) ||
+        (m.op === 'release' && m.spec.population > budget(tech).count)
+      )
+        throw Error('Превышен лимит особей для вида')
+      if (m.op === 'release') validateSpecies(m.spec, tech)
+      if (m.op === 'equipment')
+        validateSpecies({ ...s.runs[s.active].groups[m.index].b.s, kit: m.kit }, tech)
+      if (
+        m.op === 'import' ||
+        m.op === 'reference' ||
+        (m.op === 'env' && m.add === 'arena') ||
+        (m.op === 'drill' && m.fresh)
+      )
+        throw Error('Для свободных опытов откройте песочницу')
+    }
+    if (
+      comparing &&
+      [
+        'hidden',
+        'stop',
+        'import',
+        'compare',
+        'networks',
+        'restart',
+        'clearWorld',
+        'env',
+        'wallLab',
+        'teach',
+      ].includes(m.op)
+    ) {
+      comparisons.delete(comparing.group)
+      comparing = undefined
+      dirty = true
+    }
+    if (m.op === 'teach' || m.op === 'rollback') {
+      for (const group of s.runs[s.active].groups) comparisons.delete(group)
+    }
+    if (m.op === 'compare') {
+      const g = s.runs[s.active].groups[m.index]
+      if (m.materials && g?.demo.backup) {
+        comparing = {
+          group: g,
+          test: m.wall
+            ? compareWalls(g.demo.backup, g.b, m.longWall)
+            : compareDelivery(g.demo.backup, g.b, m.materials === 6 ? 6 : 64),
+        }
+        comparisons.set(g, 'Сравнение…')
+      }
+      dirty = true
+      return
+    }
+    if (m.op === 'export' || m.op === 'checkpoint') {
+      const b = m.op === 'export' ? s.runs[s.active].groups[m.index].b : null
+      postMessage({
+        type: 'download',
+        name: b ? b.s.name + '.model.json' : 'diep.checkpoint.json',
+        text: b ? exportModel(b) : checkpoint(s),
+      })
+      return
+    }
+    const was = s.paused
+    if (m.op === 'import') {
+      s = importFile(m.text, s)
+      s.paused = true
+    } else command(s, m)
+    if (s.paused !== was || m.op === 'env' || m.op === 'clearWorld') {
+      last = measured = performance.now()
+      acc = actual = steps = 0
+    }
+    if (
+      m.op === 'save' ||
+      m.op === 'stop' ||
+      m.op === 'import' ||
+      m.op === 'clearWorld' ||
+      m.op === 'hidden' ||
+      (s.paused && !was)
+    ) {
+      clearTimeout(pendingSave)
+      void persist()
+    } else if (
+      !['drive', 'marker', 'control', 'manual', 'inspect', 'speed', 'pause', 'start'].includes(m.op)
+    )
+      queueSave()
+    dirty = true
+  } catch (e) {
+    status(String(e), true)
+  }
+}
+async function boot() {
+  try {
+    let name = 'diep-local'
+    if (lab) {
+      const res = await fetch('/api/me')
+      if (!res.ok) throw Error('Войдите в колонию')
+      const a = await res.json()
+      tech = a.tech
+      postMessage({
+        type: 'access',
+        tech,
+        uid:a.uid,name: a.name,
+      })
+      name = 'expedition-' + (a.uid??a.owner) + '-' + a.name + '-' + lab[1]
+      const b = unpack(await (await fetch('/api/model/' + lab[1])).json(), tech)
+      b.s.population = b.s.seeded = 1
+      const w = world(427, 'expedition', 'Колония · ' + b.s.name, [b])
+      w.home = { x: 800, y: 800 }
+      for (const f of w.sheet.factors) {
+        f.on = f.key === 'matFloor'
+        if (f.on) f.value = f.max
+      }
+      spawn(w, 0, w.home)
+      s.runs = [w]
+    }
+    db = await openDB((location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + name)
+    s = (await load(db)) ?? s
+  } catch {
+    if (lab) {
+      status('Не удалось открыть колонию. Вернитесь на арену и войдите в аккаунт.', true)
+      return
+    }
+    status('Локальные сохранения недоступны. Используйте экспорт.', true)
+  }
+  started = true
+  publish()
+  loop()
+}
+const pending: Request[] = []
+self.onmessage = (
+  event: MessageEvent<
+    Request | { op: 'render'; enabled: boolean } | { op: 'focus'; id: number | null }
+  >,
+) => {
+  if (event.data.op === 'focus') {
+    focused = event.data.id
+    dirty = true
+    return
+  }
+  if (event.data.op === 'render') {
+    drawing = event.data.enabled
+    dirty = true
+    return
+  }
+  if (!started) {
+    if (pending.length < 100) pending.push(event.data)
+    return
+  }
+  receive(event.data)
+}
+// A reloading tab can overlap its previous worker while IndexedDB finishes a save.
+function startWithLock(attempt = 0) {
+  void navigator.locks.request(lab ? lab[0] : 'diep-writer', { ifAvailable: true }, async (lock) => {
+    if (!lock) {
+      if (attempt < 12) {
+        setTimeout(() => startWithLock(attempt + 1), 150)
+        return
+      }
+      status('Мир открыт в другой вкладке. Закройте её и обновите страницу.', true)
+      return
+    }
+    await boot()
+    for (const m of pending) receive(m)
+    pending.length = 0
+    await new Promise(() => {})
+  })
+}
+if (navigator.locks) startWithLock()
+else {
+  status('Сохранение недоступно без HTTPS или localhost. Используйте экспорт.', true)
+  started = true
+  publish()
+  loop()
+}

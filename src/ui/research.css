@@ -1,0 +1,401 @@
+.gameLab dialog#labTech[open] {
+  inset: 54px 0 0;
+  width: 100%;
+  height: calc(100dvh - 54px);
+  max-width: none;
+  max-height: none !important;
+  display: grid;
+  grid-template-columns: 1fr clamp(300px, 23vw, 410px);
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  background: #09131f;
+  color: #e3edf8;
+  font: 14px/1.5 system-ui;
+}
+#labTech * {
+  box-sizing: border-box;
+}
+#labTech .atlas {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+#labTech header,
+#labTech .stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+#labTech header {
+  padding: 12px 20px;
+  border-bottom: 1px solid #253744;
+}
+#labTech header b {
+  font-size: 17px;
+}
+#labTech header span {
+  margin-right: auto;
+  color: #7ce6d6;
+}
+#labTech button,
+#labTech input,
+#labTech select {
+  padding: 8px 12px;
+  color: #dce7f1;
+  border-radius: 8px;
+  border: 1px solid #304658;
+  background: #152536;
+  font: inherit;
+  max-width: 100%;
+}
+#labTech button {
+  cursor: pointer;
+}
+#labTech button:hover,
+#labTech button[aria-pressed='true'] {
+  border-color: #65ddcd;
+}
+#labTech aside {
+  padding: 24px;
+  min-height: 0;
+  overflow: auto;
+  background: #101d2b;
+  border-left: 1px solid #293d51;
+}
+#labTech h2 {
+  font-size: 26px;
+  margin: 32px 0 6px;
+}
+#labTech h4 {
+  margin: 24px 0 10px;
+}
+#labTech p,
+#labTech small {
+  color: #a7bacd;
+  display: block;
+  margin: 10px 0;
+}
+#labTech .effect {
+  font-size: 16px;
+  margin-bottom: 24px;
+  color: #e6eff9;
+}
+#labTech strong,
+#labTech [role='status'] {
+  color: var(--tone);
+}
+#labTech #sector {
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  font-size: 12px;
+}
+#labTech .actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+#labTech #unlock,
+#labTech #useTech {
+  background: var(--tone);
+  color: #08202c;
+  font-weight: 700;
+}
+#labTech button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#labTech progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--tone);
+}
+#fieldTech {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, #15314388, transparent 68%),
+    radial-gradient(#39506960 1px, transparent 1px);
+  background-size:
+    auto,
+    23px 23px;
+}
+#netTech {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+#netTech text {
+  text-anchor: middle;
+  font-weight: 600;
+  pointer-events: none;
+}
+#netTech .orbits {
+  fill: none;
+  stroke: #254355;
+  stroke-dasharray: 3 9;
+}
+#netTech .sector {
+  font-size: 19px;
+  letter-spacing: 0.6px;
+}
+#netTech .axon {
+  fill: none;
+  stroke-width: 1.75;
+  opacity: 0.34;
+}
+#netTech .axon.active {
+  stroke-width: 3;
+  opacity: 1;
+  stroke-dasharray: 7 4;
+  animation: signal 2s linear infinite;
+}
+#netTech .core {
+  fill: #123338;
+  stroke: #60e6cd;
+  stroke-width: 1.6;
+}
+#netTech .core circle:first-child {
+  stroke-dasharray: 6 5;
+  animation: signal 8s linear infinite;
+}
+#netTech .core text {
+  fill: #8ff6e4;
+  stroke: none;
+  font-size: 15px;
+}
+#netTech .syn {
+  cursor: pointer;
+  fill: var(--t);
+}
+#netTech .syn circle {
+  stroke: var(--t);
+  stroke-width: 2;
+  fill: #142635;
+}
+#netTech .syn .halo {
+  opacity: 0;
+}
+#netTech .syn:is(:hover, :focus, .selected) .halo {
+  opacity: 1;
+  fill: #09131f;
+  filter: drop-shadow(0 0 5px var(--t));
+}
+#netTech .icon {
+  font:
+    700 22px 'Segoe UI Symbol',
+    system-ui;
+}
+#netTech .badge {
+  font-size: 17px;
+  stroke: #09131f;
+  stroke-width: 4;
+  paint-order: stroke;
+}
+#netTech .done circle:not(.halo) {
+  fill: var(--t);
+}
+#netTech .done .icon {
+  fill: #102132;
+}
+#netTech .can circle {
+  stroke-width: 4;
+}
+#netTech .exam circle {
+  stroke-dasharray: 8 4;
+}
+#netTech .locked {
+  --t: #829bae !important;
+}
+#netTech .dim {
+  opacity: 0.65;
+}
+#netTech .caption,
+#netTech .detail {
+  font-size: 13px;
+  stroke: #09131f;
+  stroke-width: 5;
+  paint-order: stroke;
+  fill: #dce7f1;
+}
+#netTech.far .caption,
+#netTech:not(.close) .detail {
+  display: none;
+}
+#netTech .detail {
+  font-size: 11px;
+  fill: var(--t);
+}
+#treeResults:not([hidden]) {
+  position: absolute;
+  right: 16px;
+  top: 8px;
+  background: #102031;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  max-height: 70%;
+  overflow: auto;
+  border-radius: 10px;
+}
+#fieldTech .treeControls,
+#fieldTech .legend {
+  position: absolute;
+  bottom: 15px;
+  left: 16px;
+  display: flex;
+  gap: 6px;
+}
+#fieldTech .legend {
+  left: auto;
+  right: 16px;
+  color: #9eb8ca;
+  font-size: 12px;
+  background: #09131fcc;
+  padding: 6px;
+}
+@keyframes signal {
+  to {
+    stroke-dashoffset: -110;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #netTech * {
+    animation: none !important;
+  }
+}
+@media (max-width: 980px) {
+  #fieldTech .legend,
+  #labTech header b {
+    display: none;
+  }
+  #labTech header {
+    flex-wrap: wrap;
+  }
+}
+#netTech .caption {
+  font-size: 16px;
+}
+#netTech .syn.dim {
+  opacity: 0.82;
+}
+#netTech .syn.exam circle:not(.halo) {
+  transform: scale(0.88);
+}
+#netTech .syn.locked circle:not(.halo) {
+  stroke-dasharray: 3 3;
+}
+#netTech .syn:not(.selected):not(:hover) .detail {
+  display: none;
+}
+#netTech .syn:is(:hover, :focus) .caption {
+  visibility: visible !important;
+}
+#labTech .nodeTip {
+  pointer-events: none;
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: min(292px, 100% - 16px);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #101f2e;
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, #142638);
+  box-shadow: 0 6px 20px #02070c88;
+}
+#labTech .nodeTip > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+}
+#labTech .nodeTip span {
+  color: var(--tone);
+  white-space: nowrap;
+  font: 600 13px system-ui;
+}
+#labTech .tipInfo {
+  margin-top: 4px;
+  color: #bed1e2;
+  font-size: 13px;
+}
+
+#labTech .buyNow,
+#labTech .nodeTip[data-status='ready'] .tipStatus {
+  color: #78f3b4;
+}
+#labTech .legend .funded,
+#labTech .nodeTip[data-status='funded'] .tipStatus {
+  color: #ffd080;
+}
+#netTech .funded:not(.can) :is(.badge, .detail) {
+  fill: #ffd080;
+}
+#netTech .syn.can {
+  opacity: 1;
+}
+#netTech .can circle:not(.halo) {
+  stroke: #78f3b4;
+  fill: #103b35;
+  filter: drop-shadow(0 0 5px #4de59d66);
+}
+#netTech .can :is(.icon, .badge, .detail) {
+  fill: #78f3b4;
+}
+#netTech .can .caption {
+  fill: #aeffcf;
+}
+#netTech .funded .badge {
+  font-size: 21px;
+}
+#labTech .tipStatus:not(:empty) {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #acc3d6;
+}
+#labTech #readyOnly {
+  white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+  .gameLab dialog#labTech[open] {
+    grid-template-columns: 100%;
+    grid-template-rows: 52% 48%;
+  }
+  #labTech header {
+    padding: 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  #labTech header b,
+  #labTech .nodeTip {
+    display: none;
+  }
+  #labTech #techSearch {
+    width: 35%;
+    font-size: 16px;
+  }
+  #labTech aside {
+    padding: 12px;
+    border-top: 1px solid #33515c;
+  }
+  #labTech h2 {
+    margin: 8px 0;
+    font-size: 20px;
+  }
+  #labTech #treeResults:not([hidden]) {
+    max-height: 75%;
+    width: 92%;
+    left: 4%;
+  }
+  #labTech aside button {
+    margin: 4px 0;
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "browser": "160.0.8195.19",
+  "reports": [
+    {
+      "count": 4,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 59.7,
+      "stepsSec": 59.9,
+      "updates": 4,
+      "meanSampledUpdateMs": 2.5,
+      "mainHeapMiB": 4.6,
+      "cpuCores": 1.28
+    },
+    {
+      "count": 12,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 46.4,
+      "stepsSec": 60.1,
+      "updates": 12,
+      "meanSampledUpdateMs": 2.63,
+      "mainHeapMiB": 9.2,
+      "cpuCores": 1.38
+    },
+    {
+      "count": 50,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 42.5,
+      "stepsSec": 60.1,
+      "updates": 50,
+      "meanSampledUpdateMs": 1.45,
+      "mainHeapMiB": 8.8,
+      "cpuCores": 1.42
+    },
+    {
+      "count": 100,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 31.5,
+      "stepsSec": 59.9,
+      "updates": 100,
+      "meanSampledUpdateMs": 1.51,
+      "mainHeapMiB": 35.1,
+      "cpuCores": 1.49
+    },
+    {
+      "count": 12,
+      "mobile": true,
+      "seconds": 18,
+      "fps": 19.4,
+      "stepsSec": 60,
+      "updates": 12,
+      "meanSampledUpdateMs": 1.77,
+      "mainHeapMiB": 20.4,
+      "cpuCores": 1.35
+    }
+  ]
+}

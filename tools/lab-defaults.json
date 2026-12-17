@@ -1,0 +1,186 @@
+{
+  "sheet": {
+    "rewards": [
+      {
+        "group": "rewards",
+        "key": "healGain",
+        "label": "Лечение",
+        "value": 4,
+        "on": true,
+        "min": 0,
+        "max": 10,
+        "step": 0.05,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "markerToward",
+        "label": "Приближение",
+        "value": 1,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "markerAway",
+        "label": "Удаление",
+        "value": 1,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "markerStay",
+        "label": "Удержание дистанции",
+        "value": 1,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "markerRadius",
+        "label": "Дистанция",
+        "value": 64,
+        "on": true,
+        "min": 0,
+        "max": 1100,
+        "step": 1,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "markerBand",
+        "label": "Допуск",
+        "value": 24,
+        "on": true,
+        "min": 0,
+        "max": 500,
+        "step": 1,
+        "kind": "float"
+      },
+      {
+        "group": "rewards",
+        "key": "delivery",
+        "label": "Доставка на базу за единицу",
+        "value": 1,
+        "on": true,
+        "min": 0,
+        "max": 10,
+        "step": 0.05,
+        "kind": "float"
+      }
+    ],
+    "penalties": [
+      {
+        "group": "penalties",
+        "key": "hitLoss",
+        "label": "Полученный урон",
+        "value": 40,
+        "on": true,
+        "min": 0,
+        "max": 80,
+        "step": 1,
+        "kind": "float"
+      },
+      {
+        "group": "penalties",
+        "key": "markerAvoid",
+        "label": "Приближение",
+        "value": 0.5,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
+      },
+      {
+        "group": "penalties",
+        "key": "markerLeave",
+        "label": "Удаление",
+        "value": 0.5,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
+      }
+    ]
+  },
+  "catalog": {
+    "inputs": [
+      {
+        "key": "marker",
+        "label": "маркер",
+        "count": 6,
+        "start": 87
+      },
+      {
+        "key": "point",
+        "label": "точка",
+        "count": 4,
+        "start": 93
+      }
+    ],
+    "wires": [
+      {
+        "index": 87,
+        "group": "marker",
+        "label": "маркер активен"
+      },
+      {
+        "index": 88,
+        "group": "marker",
+        "label": "маркер даль"
+      },
+      {
+        "index": 89,
+        "group": "marker",
+        "label": "маркер направление X"
+      },
+      {
+        "index": 90,
+        "group": "marker",
+        "label": "маркер направление Y"
+      },
+      {
+        "index": 91,
+        "group": "marker",
+        "label": "маркер скорость X"
+      },
+      {
+        "index": 92,
+        "group": "marker",
+        "label": "маркер скорость Y"
+      },
+      {
+        "index": 93,
+        "group": "point",
+        "label": "точка активна"
+      },
+      {
+        "index": 94,
+        "group": "point",
+        "label": "точка даль"
+      },
+      {
+        "index": 95,
+        "group": "point",
+        "label": "точка направление X"
+      },
+      {
+        "index": 96,
+        "group": "point",
+        "label": "точка направление Y"
+      }
+    ]
+  }
+}

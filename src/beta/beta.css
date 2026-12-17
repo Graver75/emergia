@@ -1,0 +1,273 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #091119;
+  color: #e3eef6;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  overflow: hidden;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+header,
+footer,
+.line,
+#ledger,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  position: relative;
+  background: #0e1925ed;
+  padding: 0 24px;
+  height: 62px;
+  border-bottom: 1px solid #293849;
+}
+header span {
+  margin-left: auto;
+  color: #9eb4c6;
+  font-size: 12px;
+}
+.brand {
+  font-weight: 750;
+  font-size: 20px;
+  color: white;
+}
+a,
+summary,
+b {
+  color: #61e0cf;
+  text-decoration: none;
+  cursor: pointer;
+}
+small {
+  display: block;
+  color: #90abba;
+  font:
+    11px/1.55 ui-monospace,
+    monospace;
+  letter-spacing: 0.055em;
+}
+main,
+aside,
+dialog,
+footer,
+#toast {
+  position: absolute;
+  color: inherit;
+  background: #101d2af5;
+  border: 1px solid #2a4053;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 12px 32px #0002;
+}
+main {
+  top: 50%;
+  left: 12%;
+  width: min(420px, 90vw);
+  transform: translateY(-46%);
+  padding: 32px;
+  max-height: 85vh;
+  overflow: auto;
+}
+h1 {
+  font-size: 44px;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  margin: 14px 0;
+}
+h2 {
+  font-size: 21px;
+  margin: 6px 0 16px;
+  overflow-wrap: anywhere;
+}
+p,
+label,
+.sandbox,
+.row {
+  color: #aec2d0;
+  font-size: 13px;
+}
+input,
+select,
+button,
+.file {
+  display: block;
+  background: #1a2c3d;
+  color: #eef6fa;
+  border: 1px solid #32495c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  width: 100%;
+  margin: 7px 0 10px;
+  font: inherit;
+}
+button,
+.file {
+  text-align: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover,
+.file:hover {
+  border-color: #65dac4;
+}
+.primary {
+  background: #5adbc4;
+  color: #082225;
+  border-color: transparent;
+}
+.primary:hover {
+  background: #76edd7;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+[hidden] {
+  display: none !important;
+}
+.sandbox,
+section {
+  display: block;
+  margin-top: 18px;
+  border-top: 1px solid #293f51;
+  padding-top: 16px;
+}
+.sandbox strong {
+  color: #fff;
+}
+aside {
+  width: 274px;
+  top: 80px;
+  max-height: calc(100vh - 175px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #32465b transparent;
+}
+#left {
+  left: 16px;
+}
+#right {
+  right: 16px;
+  width: 248px;
+}
+#ledger div {
+  flex: 1;
+  background: #192b39;
+  padding: 10px;
+  color: #99b2c4;
+  border-radius: 10px;
+  font-size: 12px;
+}
+b {
+  display: block;
+  font: 600 22px/1.4 monospace;
+}
+.line,
+.row {
+  justify-content: space-between;
+}
+.line input {
+  width: 76px;
+}
+.row {
+  margin: 8px 0;
+}
+.row strong {
+  overflow-wrap: anywhere;
+}
+footer {
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  padding: 8px;
+  white-space: nowrap;
+}
+footer button {
+  margin: 0;
+  width: auto;
+}
+footer small {
+  padding: 0 12px;
+}
+dialog {
+  max-width: 440px;
+}
+dialog::backdrop {
+  background: #040b15bb;
+}
+#toast {
+  left: 50%;
+  top: 80px;
+  transform: translateX(-50%);
+  border-color: #62d8c8;
+  max-width: 45vw;
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+#tech div {
+  padding: 9px 0;
+  border-top: 1px solid #294052;
+}
+#tech p,
+#clock {
+  margin: 4px 0;
+  font-size: 12px;
+}
+#tech .owned {
+  color: #60d7bf;
+}
+#capacity {
+  letter-spacing: 0;
+}
+@media (max-width: 900px) {
+  footer small,
+  header small {
+    display: none;
+  }
+  aside {
+    width: 220px;
+    padding: 12px;
+  }
+  #right {
+    width: 200px;
+  }
+  main {
+    left: 5%;
+  }
+}
+.gameMap #toast {
+  top: 110px;
+  z-index: 6;
+}
+#stageBar {
+  width: 100%;
+  accent-color: #5ce2ca;
+}
+.neurons {
+  font-size: 12px;
+  margin: 12px 0;
+  color: #a6c1d0;
+}
+.neurons i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin: 2px;
+  vertical-align: middle;
+}

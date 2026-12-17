@@ -1,0 +1,847 @@
+import './beta.css'
+import './mobile.css'
+import { attach, expedition, track } from './access'
+import { demo } from './welcome'
+import '../../web/tank.js'
+import defaults from '../protocol/defaults.json'
+import { appearance, type Appearance } from './appearance'
+
+declare global {
+  interface Window {
+    tankArt: {
+      paint(
+        ctx: CanvasRenderingContext2D,
+        tank: Point & { angle: number },
+        recipe: Appearance,
+        color: string,
+        detail: boolean,
+        geometry: typeof defaults.snapshot,
+      ): void
+      glow(ctx: CanvasRenderingContext2D, tank: Point, color: string, radius: number): void
+    }
+  }
+}
+import { catalogBase, outputs, type Spec } from '../brain/net'
+import { stats } from '../engine/design'
+import { eyes } from '../ui/eyes'
+import { colonyNav } from '../ui/colonyNav'
+colonyNav(false)
+
+import { byId, ready, researchGoal, research } from './tree'
+import { biomes, type Region } from '../engine/maps'
+import type { account, frame } from './arena'
+import type { Point } from '../engine/state'
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const input = (id: string) => el<HTMLInputElement>(id)
+import { pigments, descriptions, landscapeLayer, veinArt, station } from '../ui/landscape'
+const ground = landscapeLayer()
+const colors = ['#5ce2ca', '#ff8e84', '#e2a0ff', '#80b8ff'],
+  zones = pigments
+let me: ReturnType<typeof account>, live: ReturnType<typeof frame> | undefined, ws: WebSocket
+let scene:
+  | {
+      map: { bases: Point[]; regions: Region[] }
+      walls: number[]
+      ores: { chunks: Point[] }[]
+      side: number
+    }
+  | undefined
+let timer = 0,
+  placing = false
+function note(msg: string) {
+  el('toast').textContent = msg
+  el('toast').hidden = false
+  clearTimeout(timer)
+  timer = window.setTimeout(() => (el('toast').hidden = true), 6000)
+}
+async function request(path: string, body?: unknown) {
+  const r = await fetch(
+    '/api/' + path,
+    body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+          body: JSON.stringify(body),
+        }
+      : {},
+  )
+  const data = await r.json()
+  if (!r.ok) throw Error(data.error || 'Ошибка сервера')
+  return data
+}
+function rememberMap() {
+  if (!me) return
+  sessionStorage.setItem(
+    (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
+      'map:' +
+      me.owner +
+      ':' +
+      me.name,
+    JSON.stringify({ cx, cy, zoom, observed, view: currentTab, version: version.selectedIndex }),
+  )
+}
+window.addEventListener('pagehide', rememberMap)
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload()
+})
+const version = el<HTMLSelectElement>('version')
+function mapGoal(me: ReturnType<typeof account>) {
+  const passed = me.proofs.filter((t) => t.scenario === 1).flatMap((t) => t.passed)
+  const next = researchGoal(me.tech, passed, me.pin)
+  const missing = next?.needs.filter((id) => !me.tech.includes(id)).map((id) => byId.get(id)!.name)
+  const available = next && ready(next, me.tech, passed)
+  const choice = !me.pin && !me.tech.length
+  el('goal').textContent = choice
+    ? 'Первое исследование'
+    : next
+      ? (me.pin ? 'Цель · ' : 'Следующее · ') + next.name
+      : 'Всё исследовано'
+  el('objective').textContent = choice
+    ? 'Улучшений на выбор за ' +
+      next.cost +
+      ' ◆ — ' +
+      research.filter((t) => ready(t, [], []) && t.cost === next.cost).length
+    : (next?.info ?? 'Сравни свои версии на карте.')
+  return { next, available, missing }
+}
+let goal: ReturnType<typeof mapGoal>
+function profile(p: typeof me) {
+  const selected = version.selectedIndex
+  const changed = me && me.owner !== p.owner
+  me = p
+  updateAccess(p)
+  if (changed) home()
+  el('bank').textContent = p.bank.toFixed(2)
+  el('total').textContent = p.total.toFixed(2)
+  if (!p.slots.length) el('clock').textContent = ''
+  goal = mapGoal(me)
+  el('mapTools').hidden = false
+  el('balance').textContent = p.bank.toFixed(2)
+  el('intro').hidden = true
+  el('game').hidden = false
+  el('colony').textContent = p.name
+  version.replaceChildren(
+    ...p.versions.map((v, i) => new Option((i ? 'v' + i : 'Заводская') + ' · ' + v, String(i))),
+  )
+  version.selectedIndex = selected < 0 ? 0 : selected
+  const b = p.budget
+  el('capacity').textContent =
+    'Масса ' +
+    p.used.mass.toFixed(1) +
+    ' / ' +
+    b.mass +
+    ' · энергия ' +
+    p.used.energy.toFixed(1) +
+    ' / ' +
+    b.energy +
+    ' · вычисления ' +
+    p.used.compute +
+    ' / ' +
+    b.compute
+  const free = b.count - p.slots.length
+  input('count').max = String(free)
+  input('count').value = String(Math.max(1, Math.min(free, input('count').valueAsNumber || 1)))
+  el<HTMLButtonElement>('deploy').disabled = free === 0
+  el('deploy').textContent = free === 0 ? 'Все места заняты' : 'Отправить на карту'
+  el('colonyNav').hidden = false
+  el('marker').hidden = el('clear').hidden = !p.tech.includes('marker')
+  el('guide').textContent = p.slots.length
+    ? 'Груз поступает при возвращении на базу. При отзыве груз останется в мире.'
+    : 'Запусти заводских курьеров. Проверь цель справа и открой исследования в лаборатории.'
+  el('recall').hidden = !p.slots.length
+  let groups = document.getElementById('fleets')
+  if (!groups) {
+    groups = document.createElement('div')
+    groups.id = 'fleets'
+    el('recall').after(groups)
+  }
+  groups.replaceChildren()
+  if (p.tech.includes('mixed'))
+    for (const v of new Set(p.slots.map((x) => x.version))) {
+      const btn = document.createElement('button')
+      btn.textContent =
+        'Отозвать v' + v + ' · ' + p.versions[v] + ' × ' + p.slots.filter((x) => x.version === v).length
+      btn.onclick = () => void action('recall', { version: v })
+      groups.append(btn)
+    }
+  if (!ws) {
+    home()
+    const previous = JSON.parse(
+      sessionStorage.getItem(
+        (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
+          'map:' +
+          me.owner +
+          ':' +
+          me.name,
+      ) ?? 'null',
+    )
+    if (previous) {
+      cx = previous.cx
+      cy = previous.cy
+      zoom = previous.zoom
+      observed = previous.observed
+      version.selectedIndex = previous.version < p.versions.length ? previous.version : 0
+    }
+    const published = new URLSearchParams(location.search).get('published')
+    if (published && p.versions[Number(published)]) {
+      version.selectedIndex = Number(published)
+      note('Выбрана версия v' + published + ' · проверь численность и отправь на карту')
+      history.replaceState(null, '', './')
+    }
+    tab(published ? 'expedition' : (previous?.view ?? 'expedition'))
+    if (p.slots.length && !published) document.body.dataset.sheet = ''
+    connect()
+  }
+}
+async function action(path: string, body: unknown = {}) {
+  try {
+    if (
+      path === 'logout' &&
+      (me as any)?.uid &&
+      !(me as any)?.login &&
+      !confirm('Гостевая колония станет недоступна. Выйти без сохранения доступа?')
+    )
+      return
+    const p = await request(path, body)
+    if (path === 'logout') return location.reload()
+    if (path === 'deploy' && p.slots.length) document.body.dataset.sheet = ''
+    if (p.secret) {
+      input('recovery').value = p.secret
+      el<HTMLDialogElement>('key').showModal()
+    }
+    profile(p)
+    if (path === 'model') version.selectedIndex = p.versions.length - 1
+    if (path === 'deploy' && p.queue) note('Ожидание свободной базы')
+    else if (path === 'deploy') note('Экспедиция запущена на 2 часа')
+  } catch (e) {
+    note(String(e))
+  }
+}
+el('enter').onsubmit = (e) => {
+  e.preventDefault()
+  void action('join', { name: input('name').value, invite: input('invite').value })
+}
+el('login').onsubmit = (e) => {
+  e.preventDefault()
+  void action('login', { secret: input('secret').value.trim() })
+}
+el('continue').onclick = () => el<HTMLDialogElement>('key').close()
+el('copy').onclick = async () => {
+  input('recovery').select()
+  try {
+    await navigator.clipboard.writeText(input('recovery').value)
+    el('copy').textContent = 'Скопировано'
+  } catch {
+    el('copy').textContent = 'Нажми Ctrl+C'
+  }
+}
+for (const op of ['recall', 'logout']) el(op).onclick = () => void action(op)
+el('deploy').onclick = () => void action('deploy', expedition())
+input('file').onchange = async () => {
+  try {
+    const f = input('file').files?.[0]
+    if (f && f.size < 131072) await action('model', JSON.parse(await f.text()))
+    else note('Выбери JSON сети до 128 КБ')
+  } catch {
+    note('Некорректный файл')
+  }
+  input('file').value = ''
+}
+function laboratory(hash = '', v = version.selectedIndex) {
+  if (
+    innerWidth <= 800 &&
+    !hash &&
+    !confirm(
+      'Полный конструктор удобнее открыть на ПК. Сохрани доступ к колонии через аккаунт и войди там. Продолжить здесь?',
+    )
+  )
+    return
+  rememberMap()
+  location.assign('./index.html?colony=' + v + hash)
+}
+el('openMap').onclick = () => tab('expedition')
+el('lab').onclick = el('openLab').onclick = () => laboratory()
+el('openTech').onclick = () => laboratory('#research')
+el('researchLink').onclick = () => {
+  sessionStorage.setItem(
+    (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
+    el('researchLink').dataset.goal || '',
+  )
+  laboratory('#research')
+}
+let observed = 0,
+  polling = false
+import { liveNet } from './liveNet'
+const eye = eyes()
+const net = liveNet(
+  (v) => request('model/' + v),
+  () => {
+    const species: unknown[] = []
+    const tanks = (live?.tanks ?? []).map(([id, x, y, owner, material, r, angle, key]) => {
+      const index = key ?? id
+      species[index] = {
+        index,
+        name: '№ ' + id,
+        color: costumes[index]?.color ?? colors[owner],
+        body: costumes[index],
+      }
+      return { id, x, y, species: index, selectable: owner === me.owner, r, angle, material }
+    })
+    return {
+      tech: me.tech,
+      arena: scene?.side,
+      home: scene?.map.bases[me.owner],
+      marker: me.marker && { ...me.marker, active: true },
+      walls: scene?.walls,
+      ores: scene?.ores.map((o) => ({ chunks: o.chunks.map((p) => [p.x, p.y]) })),
+      loot: live?.loot.map(([x, y]) => ({ x, y, kind: 'material' })),
+      tanks,
+      species,
+      ring: 64,
+    }
+  },
+  (id) => {
+    observed = id
+    void observe()
+  },
+)
+el('showNet').onclick = net.show
+const eyeNet = document.createElement('button')
+eyeNet.textContent = 'Монитор сети'
+eyeNet.onclick = net.show
+el('diagnose').after(eyeNet)
+el('serverEyes').onclick = eye.show
+const monitor = el('monitorView')
+let currentTab = 'expedition'
+function tab(id: string) {
+  currentTab = id
+  if (id === 'liveMonitor') track('monitor')
+  if (innerWidth <= 800) document.body.dataset.sheet = id === 'expedition' ? 'left' : 'right'
+  for (const button of document.querySelectorAll('#mapTools button'))
+    button.setAttribute('aria-pressed', String(button.id === id))
+  monitor.hidden = id !== 'liveMonitor'
+  el('mission').hidden = id !== 'expedition'
+  el('others').hidden = id !== 'ranking'
+  el('biomePanel').hidden = id !== 'regions'
+  el('right').scrollTop = 0
+  if (!monitor.hidden) void observe()
+}
+function showMonitor(id: number) {
+  eye.close()
+  el('showNet').hidden = el('serverEyes').hidden = true
+  observed = id
+  tab('liveMonitor')
+}
+for (const id of ['liveMonitor', 'expedition', 'ranking', 'regions']) el(id).onclick = () => tab(id)
+el('backStats').onclick = () => tab('expedition')
+// Older arenas report ordered input pairs, without wire indices or policy predictions.
+const observedSpecs = new Map<number, Promise<Spec>>()
+function modelSpec(version: number) {
+  let pending = observedSpecs.get(version)
+  if (!pending) {
+    pending = request('model/' + version)
+      .then((model) => model.spec as Spec)
+      .catch((error) => {
+        observedSpecs.delete(version)
+        throw error
+      })
+    observedSpecs.set(version, pending)
+  }
+  return pending
+}
+let costumes: Record<number, Appearance> = {}
+// Older servers only expose the deployed version through the owner's monitor.
+const legacy = new Map<number, { look?: Appearance; retry?: number }>()
+function resolveLegacy(tanks: number[][]) {
+  const ids = new Set(tanks.filter((t) => t[3] === me.owner).map((t) => t[0]))
+  for (const id of legacy.keys()) if (!ids.has(id)) legacy.delete(id)
+  for (const id of ids) {
+    const current = legacy.get(id)
+    if (current && (!current.retry || performance.now() < current.retry)) continue
+    const entry: { look?: Appearance; retry?: number } = {}
+    legacy.set(id, entry)
+    void request('observe/' + id)
+      .then(async (d) => {
+        if (d.id !== id) throw Error('Нет особи')
+        entry.look = appearance(await modelSpec(d.version))
+      })
+      .catch(() => {
+        entry.retry = performance.now() + 10000
+      })
+  }
+}
+async function legacySensors(d: {
+  version: number
+  id: number
+  inputs: [string, number][]
+  actions: [string, number][]
+  layers: number[][]
+}) {
+  const spec = await modelSpec(d.version)
+  const { wires, kit } = spec
+  if (wires.length !== d.inputs.length) throw Error('Несовместимая телеметрия')
+  return {
+    id: d.id,
+    hz: stats(spec).hz,
+    arc: kit?.arc ?? 67,
+    lidar: kit?.lidar ?? 256,
+    memory: spec.activations[0] === 'gru' ? { values: d.layers[0], keep: [], history: [] } : null,
+    inputs: d.inputs.map(([name, value], i) => ({
+      index: wires[i],
+      group: catalogBase.wires[wires[i]].group,
+      name,
+      value,
+    })),
+    actions: d.actions.map(([key, value]) => ({
+      key,
+      label: outputs.find((o) => o.key === key)?.label ?? key,
+      value,
+    })),
+  }
+}
+async function observe() {
+  if (monitor.hidden || document.hidden || polling) return
+  polling = true
+  const id = observed,
+    view = el('telemetry')
+  try {
+    const d = await request('observe/' + id)
+    if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
+    if (observed !== id || monitor.hidden) return
+    net.update(d.empty ? null : d)
+    el('showNet').hidden = !!d.empty
+    el('serverEyes').hidden = !d.sensors
+    eye.update(d.sensors ?? null, 'Карта · v' + d.version)
+    el('deepView').hidden = !!d.empty
+    if (d.empty) {
+      el('focusTitle').textContent = 'Нет особи'
+      view.textContent = 'Выбери другую особь или отправь экспедицию.'
+      observed = 0
+      return
+    }
+    observed = d.id
+    el('focusTitle').textContent = 'Сервер · № ' + d.id + ' · v' + d.version
+    el('deepView').onclick = () => laboratory('#monitor', d.version)
+    view.replaceChildren(
+      row('Скорость', colors[0], d.speed.toFixed(1)),
+      row('Груз', colors[0], d.material.toFixed(1)),
+    )
+    for (const [key, n] of d.inputs) view.append(row(key, '#aec7db', n.toFixed(2)))
+    d.layers.forEach((layer: number[], i: number) => {
+      const cells = document.createElement('div')
+      cells.className = 'neurons'
+      cells.textContent = 'Слой ' + (i + 1) + ' '
+      for (const y of layer) {
+        const cell = document.createElement('i')
+        cell.style.background = y < 0 ? colors[1] : colors[0]
+        cell.style.opacity = String(0.15 + 0.85 * Math.abs(y))
+        cell.title = y.toFixed(3)
+        cells.append(cell)
+      }
+      view.append(cells)
+    })
+    for (const [key, n] of d.actions)
+      view.append(
+        row(key === 'fx' ? 'Тяга X' : key === 'fy' ? 'Тяга Y' : 'Поворот', colors[0], n.toFixed(2)),
+      )
+  } catch {
+    net.update(null)
+    el('showNet').hidden = true
+    eye.close()
+    el('serverEyes').hidden = true
+    view.textContent = 'Нет связи с монитором'
+  } finally {
+    polling = false
+  }
+}
+setInterval(() => {
+  if (!eye.open() && !net.open()) void observe()
+}, 350)
+setInterval(() => {
+  if (eye.open() || net.open()) void observe()
+}, 100)
+function row(name: string, color: string, text = '') {
+  const e = document.createElement('div')
+  e.className = 'row'
+  const n = document.createElement('strong')
+  n.textContent = name
+  n.style.color = color
+  e.append(n, text)
+  return e
+}
+el('legend').replaceChildren(...biomes.map((b, i) => row(b, zones[i], descriptions[i])))
+const resources = new Map<number, number[]>()
+let previousTanks = new Map<number, number[]>(),
+  received = 0
+function connect() {
+  let packet = 0
+
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/stream')
+  ws.onopen = () => {
+    el('network').textContent = '● На связи'
+    el('network').onclick = null
+  }
+  ws.onclose = () => {
+    eye.close()
+    el('network').textContent = 'Связь потеряна · повтор через 2 с'
+    setTimeout(
+      () =>
+        request('me')
+          .then((p) => {
+            profile(p)
+            connect()
+          })
+          .catch(() => {
+            el('network').textContent = 'Нет связи · повторить'
+            el('network').onclick = () => location.reload()
+          }),
+      2000,
+    )
+  }
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data)
+    if (m.protocol && m.protocol !== 2) {
+      ws.close()
+      note('Обнови страницу для новой версии')
+      return
+    }
+    if (m.diff) {
+      if (m.reset) resources.clear()
+      else if (m.seq !== packet + 1) {
+        ws.close()
+        return
+      }
+      packet = m.seq
+      for (const [id, x, y] of m.diff) resources.set(id, [x, y])
+      for (const id of m.gone) resources.delete(id)
+      m.loot = Array.from(resources.values())
+      previousTanks = new Map(live?.tanks.map((t) => [t[0], t]))
+      received = performance.now()
+    }
+    if (m.oreUpdate) {
+      if (scene) scene.ores = m.oreUpdate
+      return
+    }
+    if (m.map) {
+      live = undefined
+      resources.clear()
+      previousTanks.clear()
+      scene = m
+      if (m.protocol)
+        void request('me')
+          .then(profile)
+          .catch(() => {})
+      draw()
+      return
+    }
+    if (m.costumes) costumes = m.costumes
+    if (m.tanks[0]?.length === 7) resolveLegacy(m.tanks)
+    live = m
+    const own = m.players[me.owner]
+    if (!own || own.name !== me.name) {
+      void request('me')
+        .then(profile)
+        .catch(() => {})
+      return
+    }
+    if (
+      own &&
+      own.total > 0 &&
+      !(me as any).login &&
+      (me as any).uid &&
+      !sessionStorage.getItem('hint:' + me.name)
+    ) {
+      sessionStorage.setItem('hint:' + me.name, '1')
+      el('guide').after(el('quick'))
+      note('Первая доставка! Открой короткий урок или сохрани доступ к колонии.')
+    }
+    if (own && el('bank').textContent !== own.bank.toFixed(2)) {
+      el('bank').textContent = el('balance').textContent = own.bank.toFixed(2)
+      el('total').textContent = own.total.toFixed(2)
+    }
+    const { next, available, missing } = goal
+    const bar = el<HTMLProgressElement>('stageBar')
+    bar.hidden = !next
+    bar.value = next ? Math.min(1, own.bank / next.cost) : 1
+    el('stageValue').textContent = next
+      ? 'На базе ' +
+        Math.floor(own.bank) +
+        ' / ' +
+        next.cost +
+        (missing?.length ? ' · Сначала ' + missing.join(', ') : !available ? ' · Нужно испытание' : '')
+      : ''
+    el('researchLink').textContent =
+      available && bar.value === 1 ? 'Доступно исследование →' : 'К исследованиям →'
+    el('researchLink').dataset.goal = next?.id ?? ''
+    el('deploy').textContent =
+      own.count === 0 && version.selectedIndex === 0
+        ? 'Отправить первых курьеров'
+        : own.count >= me.budget.count
+          ? 'Все места заняты'
+          : 'Отправить на карту'
+    if (own.count !== me.slots.length || own.revision !== me.revision) void request('me').then(profile)
+    const until = me.slots.length ? Math.min(...me.slots.map((s) => s.until)) : 0
+    el('clock').textContent = until
+      ? 'На карте ' + own.count + ' · до возврата ' + Math.ceil((until - m.time) / 60) + ' мин'
+      : ''
+    if (m.time !== lastTime) {
+      lastTime = m.time
+      el('list').replaceChildren(
+        ...m.players
+          .map((p: typeof own, i: number) => ({ p, i }))
+          .sort((a: { p: typeof own }, b: { p: typeof own }) => b.p.total - a.p.total)
+          .map(({ p, i }: { p: typeof own; i: number }) =>
+            row(p.name, colors[i], p.count + ' шт · ' + Math.floor(p.total)),
+          ),
+      )
+    }
+    draw()
+  }
+}
+let lastTime = -1
+const canvas = el<HTMLCanvasElement>('sky'),
+  ctx = canvas.getContext('2d')!
+let zoom = 1,
+  cx = 0,
+  cy = 0,
+  drag = false
+function home() {
+  cx = me.base.x
+  cy = me.base.y
+  zoom = Math.max(0.4, Math.min(innerWidth - 600, innerHeight - 160) / 640)
+  draw()
+}
+el('home').onclick = home
+el('all').onclick = () => {
+  cx = cy = 2048
+  zoom = Math.max(
+    0.05,
+    Math.min(innerWidth <= 800 ? innerWidth - 24 : innerWidth - 590, innerHeight - 206) / 4096,
+  )
+  cy -= 12 / zoom
+  draw()
+}
+el('marker').onclick = () => {
+  placing = true
+  note('Щёлкни на карте, чтобы поставить метку')
+}
+el('clear').onclick = () => {
+  ws.send(JSON.stringify({ op: 'marker', clear: true }))
+  me.marker = null
+  placing = false
+}
+canvas.onpointerdown = (e) => {
+  if (!me) return
+  if (placing) {
+    const x = cx + (e.clientX - innerWidth / 2) / zoom,
+      y = cy + (e.clientY - innerHeight / 2) / zoom
+    if (x >= 0 && y >= 0 && x < 4096 && y < 4096) {
+      me.marker = { x, y }
+      ws.send(JSON.stringify({ op: 'marker', x, y }))
+      placing = false
+    }
+    return
+  }
+  const tank = live?.tanks.find(
+    ([_, x, y, owner, , r]) =>
+      owner === me.owner &&
+      Math.hypot(
+        cx + (e.clientX - innerWidth / 2) / zoom - x,
+        cy + (e.clientY - innerHeight / 2) / zoom - y,
+      ) <=
+        r + 4 / zoom,
+  )
+  if (tank) {
+    showMonitor(tank[0])
+    return
+  }
+  drag = true
+  canvas.setPointerCapture(e.pointerId)
+}
+canvas.onlostpointercapture = () => (drag = false)
+canvas.onpointermove = (e) => {
+  if (drag) {
+    cx = Math.max(0, Math.min(4096, cx - e.movementX / zoom))
+    cy = Math.max(0, Math.min(4096, cy - e.movementY / zoom))
+    draw()
+  }
+}
+canvas.onwheel = (e) => {
+  if (me) zoom = Math.max(0.06, Math.min(3, zoom * Math.exp(-e.deltaY * 0.001)))
+  draw()
+}
+function disk(x: number, y: number, r: number, color: string, outline = false) {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fillStyle = ctx.strokeStyle = color
+  if (outline) ctx.stroke()
+  else ctx.fill()
+}
+function draw() {
+  const w = innerWidth,
+    h = innerHeight
+  ctx.fillStyle = '#09131e'
+  ctx.fillRect(0, 0, w, h)
+  ctx.save()
+  ctx.translate(w / 2, h / 2)
+  ctx.scale(zoom, zoom)
+  ctx.translate(-cx, -cy)
+  ctx.lineWidth = 1 / zoom
+  const side = scene?.side ?? Math.max(w, h) * 2
+  ctx.fillStyle = '#132232'
+  ctx.fillRect(scene ? 0 : -w, scene ? 0 : -h, side, side)
+  ctx.fillStyle = '#1d3042'
+  for (let i = scene ? 0 : -side; i <= side; i += 64) {
+    ctx.fillRect(i, scene ? 0 : -side, 1 / zoom, scene ? side : side * 2)
+    ctx.fillRect(scene ? 0 : -side, i, scene ? side : side * 2, 1 / zoom)
+  }
+  if (!scene) {
+    if (innerWidth > 800) preview(performance.now())
+    ctx.restore()
+    return
+  }
+  if (scene.map.regions.some((r) => r.outline) && input('relief').checked)
+    ground(ctx, scene.map.regions, scene.walls, side, zoom)
+  else {
+    for (const z of scene.map.regions) if (!z.outline) disk(z.x, z.y, z.r, zones[z.kind] + '20')
+    ctx.fillStyle = '#536677'
+    for (const k of scene.walls) ctx.fillRect((k % 128) * 32, Math.floor(k / 128) * 32, 31, 31)
+  }
+  veinArt(ctx, scene.ores, zoom)
+  for (const [x, y] of live?.loot ?? []) {
+    if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
+    disk(x, y, Math.max(1.25 / zoom, 5), '#ffe07d')
+  }
+  scene.map.bases.forEach((p, i) => {
+    const c = colors[i]
+    station(ctx, p, c, zoom)
+    ctx.fillStyle = c
+    ctx.font = 'bold ' + 12 / zoom + 'px system-ui'
+    ctx.textAlign = 'center'
+    ctx.fillText(i === me.owner ? 'МОЯ БАЗА' : (live?.players[i]?.name ?? ''), p.x, p.y - 48 - 4 / zoom)
+  })
+  const alpha = Math.min(1, (performance.now() - received) / 67)
+  const tanks = (live?.tanks ?? []).map((t) => {
+    const last = previousTanks.get(t[0])
+    if (!last || alpha === 1 || Math.hypot(last[1] - t[1], last[2] - t[2]) > 100) return t
+    const copy = t.slice()
+    for (const i of [1, 2]) copy[i] = last[i] + (t[i] - last[i]) * alpha
+    return copy
+  })
+  const look = (t: number[]) => (t.length === 7 ? legacy.get(t[0])?.look : costumes[t[7]])
+  const selected = monitor.hidden
+    ? undefined
+    : tanks.find((t) => t[0] === observed && t[3] === me.owner)
+  if (selected) {
+    const style = look(selected)
+    if (style?.inputs.includes('ring')) {
+      disk(selected[1], selected[2], style.kit.ring, style.color + '1f')
+      disk(selected[1], selected[2], style.kit.ring, style.color + '66', true)
+    }
+  }
+  for (const t of tanks) {
+    const [, x, y, i, load, r, angle] = t
+    const style = look(t) ?? {
+      color: colors[i],
+      inputs: [],
+      outputs: [],
+      hidden: [],
+      activations: [],
+      kit: { radius: r, ring: 0 },
+    }
+    const tank = { x, y, angle }
+    ctx.save()
+    if (r * zoom >= 5) window.tankArt.glow(ctx, tank, style.color, r * 2.8)
+    window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
+    ctx.restore()
+    const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
+    if (load > 0) disk(x, y, rim, '#ffcb5b', true)
+    if (t === selected) disk(x, y, rim + 3 / zoom, '#ffffff', true)
+    // Ownership follows the base colour, independent of the species paint.
+    ctx.save()
+    ctx.lineWidth = 2.5 / zoom
+    ctx.strokeStyle = colors[i]
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(x, y, rim + 1 / zoom, Math.PI * 0.33, Math.PI * 0.67)
+    ctx.stroke()
+    ctx.restore()
+  }
+  if (me.marker) {
+    disk(me.marker.x, me.marker.y, 16, '#fff', true)
+    disk(me.marker.x, me.marker.y, 4, '#fff')
+  }
+  ctx.restore()
+}
+function resize() {
+  canvas.width = innerWidth
+  canvas.height = innerHeight
+  draw()
+}
+const preview = demo(ctx)
+const fingers = new Map<number, PointerEvent>()
+let oldDistance = 0
+canvas.addEventListener(
+  'pointerdown',
+  (e) => {
+    fingers.set(e.pointerId, e)
+    if (fingers.size > 1) {
+      drag = false
+      e.stopImmediatePropagation()
+    }
+  },
+  true,
+)
+canvas.addEventListener(
+  'pointermove',
+  (e) => {
+    if (!fingers.has(e.pointerId)) return
+    fingers.set(e.pointerId, e)
+    if (fingers.size !== 2) return
+    const [a, b] = Array.from(fingers.values()),
+      d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    if (oldDistance) zoom = Math.max(0.06, Math.min(3, (zoom * d) / oldDistance))
+    oldDistance = d
+    draw()
+  },
+  true,
+)
+for (const name of ['pointerup', 'pointercancel'])
+  window.addEventListener(name, (e) => {
+    fingers.delete((e as PointerEvent).pointerId)
+    oldDistance = 0
+  })
+document.addEventListener('visibilitychange', () => {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'visibility', hidden: document.hidden }))
+})
+document.addEventListener('pointerdown', (e) => {
+  if (e.target === canvas) document.body.dataset.sheet = ''
+})
+const dock = document.createElement('nav')
+dock.id = 'mobileDock'
+for (const [title, fn] of Object.entries({
+  Карта: () => {
+    document.body.dataset.sheet = ''
+  },
+  Рой: () => tab('expedition'),
+  Сенсоры: () => tab('liveMonitor'),
+  Наука: () => el('openTech').click(),
+  Меню: () => {
+    tab('expedition')
+    el('left').scrollTop = el('left').scrollHeight
+  },
+})) {
+  const btn = document.createElement('button')
+  btn.textContent = title
+  btn.onclick = fn
+  dock.append(btn)
+}
+el('game').append(dock)
+window.onresize = resize
+resize()
+const updateAccess = attach(request, profile, note)
+function animate() {
+  if (!document.hidden && (!scene || performance.now() - received < 75)) draw()
+  requestAnimationFrame(animate)
+}
+animate()

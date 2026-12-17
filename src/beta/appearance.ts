@@ -1,0 +1,14 @@
+import type { Spec } from '../brain/net'
+
+// Public drawing data only. Keep weights, wire order and training state private.
+export function appearance(s: Spec) {
+  return {
+    color: '#' + s.color.map((x) => x.toString(16).padStart(2, '0')).join(''),
+    inputs: s.inputs.filter((k) => ['dome', 'memory', 'touch', 'ring', 'body', 'marker'].includes(k)),
+    outputs: s.outputs.filter((k) => ['fx', 'fy', 'turn', 'fire', 'bolt', 'divide'].includes(k)),
+    hidden: s.hidden,
+    activations: s.activations,
+    kit: { radius: s.kit!.radius, ring: s.kit!.ring },
+  }
+}
+export type Appearance = ReturnType<typeof appearance>

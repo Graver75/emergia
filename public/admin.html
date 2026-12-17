@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Emergia · Центр управления</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1180px;
+      padding: 4vw;
+      background: #091522;
+      color: #e3eff7;
+      font: 15px/1.5 system-ui;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 17px;
+      margin: 0 0 12px;
+    }
+    strong,
+    output,
+    .good {
+      color: #62e1cb;
+    }
+    .bad {
+      color: #ff9979;
+    }
+    small,
+    label {
+      color: #abbfd1;
+    }
+    section,
+    article {
+      background: #102131;
+      border: 1px solid #264359;
+      border-radius: 16px;
+      padding: 18px;
+      margin: 15px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+    }
+    article {
+      margin: 0;
+      padding: 14px;
+    }
+    article b {
+      display: block;
+      font: 600 22px/1.6 monospace;
+    }
+    button,
+    input {
+      padding: 10px;
+      border: 1px solid #395c73;
+      border-radius: 9px;
+      color: white;
+      background: #152e43;
+      font: inherit;
+      max-width: 100%;
+    }
+    button,
+    summary {
+      cursor: pointer;
+    }
+    button:hover,
+    button:focus {
+      border-color: #5ce4cf;
+    }
+    output {
+      overflow-wrap: anywhere;
+      display: block;
+      margin: 10px 0;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 10px;
+      text-align: right;
+      border-bottom: 1px solid #233b50;
+      font-variant-numeric: tabular-nums;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    th {
+      font-size: 13px;
+      color: #a8bed0;
+    }
+    details {
+      margin-top: 16px;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <header>
+    <h1><strong>EMERGIA</strong> / Управление</h1>
+    <small id="status">Вход для владельца</small>
+  </header>
+  <form class="row">
+    <input
+      type="password"
+      id="token"
+      autocomplete="off"
+      placeholder="Ключ администратора"
+      required
+    /><button>Обновить</button><label><input id="auto" type="checkbox" checked /> Каждые 15 с</label>
+  </form>
+  <output role="status"></output>
+  <main hidden>
+    <div id="summary" class="grid"></div>
+    <section>
+      <h2>Арены</h2>
+      <div id="arenas" class="scroll"></div>
+      <small
+        >Пороги быстродействия за последний интервал · p95 &lt; 12 мс · p99 &lt; 16,67 мс · скорость ≥
+        0,98×</small
+      >
+    </section>
+    <section>
+      <h2>Путь игрока</h2>
+      <div id="cohorts" class="scroll"></div>
+      <small
+        >Группы по устройству при создании колонии. Возвраты показаны для игроков с завершившимся окном
+        наблюдения.</small
+      >
+    </section>
+    <section>
+      <h2>Сервер</h2>
+      <div id="server" class="grid"></div>
+    </section>
+    <section>
+      <h2>Колонии</h2>
+      <div id="users" class="scroll"></div>
+      <small>Первые 100 по имени. Выбор колонии подставит её ID в настройки.</small>
+    </section>
+    <section>
+      <h2>Управление доступом</h2>
+      <div class="row">
+        <button id="invite">Приглашение на сутки</button
+        ><button data-mode="paused">Пауза регистрации</button
+        ><button data-mode="closed">По приглашениям</button
+        ><button data-mode="open">Свободный вход</button>
+      </div>
+      <output id="gift"></output>
+      <div class="row">
+        <input id="limit" type="number" min="1" value="1" aria-label="Число арен" /><button id="apply">
+          Задать лимит арен
+        </button>
+      </div>
+      <details id="ban">
+        <summary>Временная блокировка</summary>
+        <input id="uid" placeholder="ID колонии" /><button id="block">Заблокировать на час</button>
+      </details>
+    </section>
+    <details>
+      <summary>Данные API</summary>
+      <pre></pre>
+    </details>
+  </main>
+  <script>
+    const el = (s) => document.querySelector(s),
+      modes = { closed: 'По приглашениям', open: 'Свободный вход', paused: 'Пауза' }
+    function node(tag, text) {
+      const n = document.createElement(tag)
+      n.textContent = text
+      return n
+    }
+    function cards(id, items) {
+      el(id).replaceChildren(
+        ...items.map(([name, value]) => {
+          const a = node('article', '')
+          a.append(node('small', name), node('b', value))
+          return a
+        }),
+      )
+    }
+    function table(id, labels, rows) {
+      const t = node('table', '')
+      for (const [i, row] of [labels, ...rows].entries()) {
+        const tr = t.insertRow()
+        for (const value of row) {
+          const cell = node(i ? 'td' : 'th', '')
+          cell.append(value instanceof Node ? value : String(value ?? '—'))
+          tr.append(cell)
+        }
+      }
+      el(id).replaceChildren(rows.length ? t : node('small', 'Пока нет данных'))
+    }
+    function metric(n, limit, unit) {
+      if (n == null) return '—'
+      const v = node('b', n.toFixed(2) + unit)
+      v.className = limit(n) ? 'good' : 'bad'
+      return v
+    }
+    function render(p) {
+      const count = (k) => p.events.find((e) => e.kind === k)?.n || 0
+      cards('#summary', [
+        ['Игроков онлайн', p.online],
+        ['В экспедициях', p.arenas.reduce((s, r) => s + r.players, 0)],
+        ['Организмов', p.arenas.reduce((s, r) => s + (r.players ? r.tanks || 0 : 0), 0)],
+        ['Очередь', p.queue],
+        ['Арен / лимит', p.arenas.length + ' / ' + p.settings.limit],
+        ['Колоний', p.cohorts.reduce((s, c) => s + Number(c.players), 0)],
+      ])
+      table(
+        '#arenas',
+        ['Карта', 'Базы', 'Организмы', 'p95', 'p99', 'Скорость'],
+        p.arenas.map((a) => [
+          a.id.slice(0, 8),
+          a.players + ' / 4',
+          a.players ? a.tanks : 0,
+          ...(a.players
+            ? [
+                metric(a.p95, (n) => n < 12, ' мс'),
+                metric(a.p99, (n) => n < 16.67, ' мс'),
+                metric(a.speed, (n) => n >= 0.98, '×'),
+              ]
+            : ['—', '—', 'Спит']),
+        ]),
+      )
+      const ratio = (n, d) => (Number(d) ? n + ' / ' + d : '—')
+      table(
+        '#cohorts',
+        [
+          'Устройство',
+          'Создано',
+          'Доставили',
+          'Среднее до доставки',
+          'Монитор',
+          'Показ',
+          'Публикация',
+          'Изучили',
+          'Среднее до открытия',
+          'День 1',
+          'День 7',
+        ],
+        p.cohorts.map((c) => [
+          c.mobile ? 'Телефон' : 'ПК',
+          c.players,
+          c.delivered,
+          c.delivery_sec == null ? '—' : c.delivery_sec + ' с',
+          c.monitored,
+          c.trained,
+          c.published,
+          c.researched,
+          c.research_sec == null ? '—' : c.research_sec + ' с',
+          ratio(c.returned1, c.eligible1),
+          ratio(c.returned7, c.eligible7),
+        ]),
+      )
+      cards('#server', [
+        ['Процесс игры', Math.round(p.memory / 1048576) + ' МБ'],
+        ['Свободно RAM', (p.free / 1073741824).toFixed(1) + ' ГБ'],
+        ['Свободно на диске', (p.diskFree / 1073741824).toFixed(1) + ' ГБ'],
+        ['Нагрузка за 1 мин', p.load[0].toFixed(2)],
+        ['Ошибки клиента', count('clientError')],
+      ])
+      table(
+        '#users',
+        ['Колония', 'Доставлено', 'Технологии'],
+        p.users.map((u) => {
+          const btn = node('button', u.name)
+          btn.onclick = () => {
+            el('#uid').value = u.uid
+            el('#ban').open = true
+            el('#uid').focus()
+          }
+          return [btn, Number(u.total).toFixed(2), u.tech]
+        }),
+      )
+      el('pre').textContent = JSON.stringify(p, null, 2)
+      if (el('main').hidden) el('#limit').value = p.settings.limit
+      el('main').hidden = false
+      el('#status').textContent = modes[p.settings.mode] + ' · ' + new Date().toLocaleTimeString()
+    }
+    let busy = false
+    async function load(data) {
+      if (busy) return
+      busy = true
+      try {
+        const r = await fetch('/api/admin', {
+          method: data ? 'POST' : 'GET',
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + el('#token').value, 'Content-Type': 'application/json' },
+          body: data ? JSON.stringify(data) : undefined,
+        })
+        const p = await r.json()
+        if (r.status === 403) {
+          el('main').hidden = true
+          el('#gift').textContent = ''
+        }
+        if (!r.ok) throw Error(p.error || 'Нет доступа')
+        el('output').textContent = ''
+        if (p.link) el('#gift').textContent = p.link
+        else render(p)
+      } catch (e) {
+        el('output').textContent = e.message
+        el('#status').textContent = 'Данные не обновлены'
+      } finally {
+        busy = false
+      }
+    }
+    el('form').onsubmit = (e) => {
+      e.preventDefault()
+      load()
+    }
+    el('#invite').onclick = () => load({ invite: true })
+    el('#apply').onclick = () => load({ limit: +el('#limit').value })
+    el('#block').onclick = () => {
+      const block = el('#uid').value.trim()
+      if (block && confirm('Заблокировать ' + block + ' на час?')) load({ block })
+    }
+    for (const b of document.querySelectorAll('[data-mode]'))
+      b.onclick = () => {
+        if (confirm('Изменить режим входа на «' + modes[b.dataset.mode] + '»?'))
+          load({ mode: b.dataset.mode })
+      }
+    setInterval(() => {
+      if (!document.hidden && !el('main').hidden && el('#auto').checked) load()
+    }, 15000)
+  </script>
+</html>

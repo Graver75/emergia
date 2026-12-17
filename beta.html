@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Emergia · Создай вид. Научи его выживать.</title>
+    <link rel="icon" href="/emergia.svg" />
+    <meta property="og:image" content="https://emergia.ru/share.png" />
+    <meta property="og:title" content="Emergia" />
+    <meta property="og:description" content="Обучи свой рой на примерах и отправь его в общий мир." />
+  </head>
+  <body>
+    <canvas id="sky"></canvas>
+    <nav id="mapTools" aria-label="Инструменты карты" hidden>
+      <button id="expedition">Экспедиция</button><button id="liveMonitor">Монитор роя</button>
+      <button id="ranking">Рейтинг</button><button id="regions">Биомы</button>
+    </nav>
+    <main id="intro">
+      <div class="word"><img width="48" src="/emergia.svg" /> EMERGIA</div>
+      <h1>Создай вид.<br />Научи его <em>выживать.</em></h1>
+      <p>Покажи танчикам, как добывать материал. Наблюдай за решениями их нейросетей в общем мире.</p>
+      <form id="enter">
+        <label
+          >Название колонии<input
+            id="name"
+            maxlength="20"
+            minlength="2"
+            required
+            placeholder="От 2 до 20 символов"
+        /></label>
+        <label
+          >Приглашение<input id="invite" type="password" placeholder="Для локальной игры оставь пустым"
+        /></label>
+        <button class="primary">Начать →</button>
+      </form>
+      <details>
+        <summary>У меня уже есть колония</summary>
+        <form id="login">
+          <input hidden autocomplete="username" id="handle" placeholder="Логин" /><input
+            type="password"
+            autocomplete="current-password"
+            id="secret"
+            placeholder="Личный ключ"
+            required
+          /><button>Продолжить</button>
+        </form>
+        <button hidden id="lost">Восстановить по коду</button>
+      </details>
+      <a href="/rules.html" id="rules" hidden target="_blank" rel="noopener">Правила и данные</a>
+      <a class="sandbox" href="./index.html?sandbox"
+        ><strong>Свободная песочница ↗</strong><br />Все инструменты · отдельные сохранения</a
+      >
+    </main>
+    <div id="game" hidden>
+      <aside id="left">
+        <small>МОЯ КОЛОНИЯ</small>
+        <h2 id="colony"></h2>
+        <div id="ledger">
+          <div><b id="bank">0</b>На базе</div>
+          <div><b id="total">0</b>Доставлено</div>
+        </div>
+        <section>
+          <strong>Экспедиция</strong>
+          <p id="guide"></p>
+          <div id="queue" hidden></div>
+          <select aria-label="Версия сети" id="version"></select>
+          <label class="line">Особей<input type="number" id="count" value="3" min="1" max="8" /></label>
+          <button id="deploy" class="primary">Отправить на карту</button
+          ><button id="recall">Отозвать всех</button> <small id="capacity"></small>
+          <p id="clock"></p>
+        </section>
+        <section>
+          <strong>Лаборатория</strong>
+          <p>Обучи копию выбранной версии на устройстве. После показа опубликуй новую версию.</p>
+          <button id="lab">Обучить выбранную версию</button>
+          <label class="file"
+            >Загрузить сеть из файла<input type="file" id="file" accept=".json" hidden
+          /></label>
+        </section>
+        <button id="quick">Короткий урок</button><button id="share" hidden>Пригласить друга</button
+        ><button id="identity" hidden>Аккаунт</button
+        ><button id="report" hidden>История экспедиций</button>
+        <button id="logout">Выйти</button>
+      </aside>
+      <aside id="right">
+        <small>МЕСТОРОЖДЕНИЕ &nbsp; / &nbsp; 01</small>
+        <div id="mission">
+          <h2 id="goal"></h2>
+          <p id="objective"></p>
+          <progress id="stageBar" max="1"></progress>
+          <p id="stageValue"></p>
+          <button id="researchLink">К исследованиям →</button>
+        </div>
+        <div id="monitorView" hidden>
+          <button id="backStats">← К экспедиции</button>
+          <h2 id="focusTitle"></h2>
+          <p>Выбери свою особь на карте. Здесь видны её последние решения с сервера.</p>
+          <button id="showNet" hidden>Монитор сети</button><button id="serverEyes" hidden>◉ Глазами танчика</button>
+          <div id="telemetry"></div>
+          <button id="deepView">Открыть копию в лаборатории</button>
+        </div>
+        <section id="others">
+          <strong>Рейтинг по доставке</strong>
+          <div id="list"></div>
+        </section>
+        <section id="biomePanel">
+          <strong>Биомы</strong>
+          <style>
+            #legend .row {
+              display: grid;
+              gap: 4px;
+              font-size: 12px;
+              margin: 12px 0;
+            }</style
+          ><label><input id="relief" type="checkbox" checked /> Рельеф карты</label>
+          <div id="legend"></div>
+        </section>
+      </aside>
+      <footer>
+        <button id="home">⌖ Моя база</button><button id="all">Вся карта</button
+        ><button id="marker" hidden>Метка</button><button id="clear" hidden>Снять метку</button
+        ><small>Колесо — масштаб · тяни карту мышью</small>
+      </footer>
+    </div>
+    <dialog id="key">
+      <h2>Сохрани ключ входа</h2>
+      <p>
+        Он даёт доступ к колонии с другого устройства. Не передавай его другим игрокам. Ключ
+        показывается один раз.
+      </p>
+      <input readonly id="recovery" /><button id="copy">Копировать</button
+      ><button class="primary" id="continue">Сохранил, к игре</button>
+    </dialog>
+    <dialog id="panel">
+      <form method="dialog"><button class="dismiss">Закрыть ×</button></form>
+      <div id="inside"></div>
+      <p role="status" id="feedback"></p>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+    <script type="module" src="/src/beta/client.ts"></script>
+  </body>
+</html>
+

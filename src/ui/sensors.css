@@ -1,0 +1,618 @@
+#sensors {
+  position: fixed;
+  top: 76px;
+  left: 16px;
+  width: 280px;
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  max-height: calc(100dvh - 270px);
+  overflow: auto;
+  padding: 12px;
+  scrollbar-width: thin;
+  font-size: 13px;
+}
+body.sensing #stats,
+body.focus #sensors,
+body.brush-mode #sensors,
+#sensors [hidden],
+#sensors.compact .sense-detail {
+  display: none !important;
+}
+#sensors.compact {
+  top: auto;
+  bottom: 190px;
+  padding: 8px 12px;
+}
+body:has(#sensors.compact:not([hidden])) #stats {
+  max-height: calc(100dvh - 332px);
+}
+#sensors .sense-head,
+#sensors .sense-controls,
+.sense-summary,
+.sense-summary > div > div,
+.gauge span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#sensors .sense-head strong {
+  font-size: 15px;
+}
+#sensors button {
+  border: 1px solid var(--edge);
+  padding: 6px 9px;
+  font-size: 12px;
+}
+#sensors #demonstrate {
+  flex: 1;
+  background: #193735;
+  color: var(--mint);
+}
+.sense-summary {
+  margin: 10px 0;
+  gap: 16px;
+}
+.sense-summary > div {
+  flex: 1;
+  color: var(--sub);
+}
+.sense-summary output {
+  color: var(--text);
+  font-weight: 600;
+}
+.sense-summary > div > div:nth-child(2) output {
+  color: var(--mint);
+}
+#sense-actions {
+  font-size: 12px;
+  color: #c4d4e4;
+  line-height: 1.55;
+  margin-bottom: 10px;
+}
+#sense-inputs h3 {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+#sense-inputs .gauge,
+#mon-inputs .gauge {
+  flex: 0 0 auto;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--edge);
+  margin-top: 8px;
+  padding: 8px 0 0;
+}
+#sense-inputs .gauge canvas,
+#mon-inputs .gauge canvas {
+  width: 100%;
+  height: 118px;
+  flex: none;
+}
+:is(#mon-inputs, #sense-inputs) .gauge canvas[data-gauge='ring'] {
+  height: 160px;
+}
+:is(#mon-inputs, #sense-inputs) .gauge canvas[data-gauge='touch'] {
+  height: 76px;
+}
+:is(#mon-inputs, #sense-inputs) .gauge canvas[data-gauge='body'] {
+  height: 96px;
+}
+#mon-inputs .gauge:only-of-type canvas {
+  height: clamp(135px, 28vh, 285px);
+}
+.gauge small {
+  font-weight: 400;
+  color: var(--sub);
+  font-size: 11px;
+}
+.gauge-values {
+  white-space: pre-line;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #cadaea;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 799px) {
+  #sensors {
+    max-height: calc(100dvh - 238px);
+  }
+  #sensors.compact {
+    bottom: 158px;
+  }
+}
+@media (max-width: 780px), (max-height: 580px) {
+  #sensors {
+    max-height: calc(100dvh - 166px);
+    width: min(252px, 100vw - 32px);
+  }
+  #sensors.compact {
+    bottom: 85px;
+  }
+}
+#lessonTools {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.teach-title,
+#replayLive,
+#lessonTools label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.teach-title {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#lessonState,
+#historySize {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+#lessonTools label {
+  min-height: 26px;
+  padding: 0;
+  cursor: pointer;
+}
+#lessonTools input[type='checkbox'] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+#lessonTools details {
+  border-top: 1px solid var(--edge);
+  margin-top: 5px;
+}
+#lessonTools summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 2.3;
+  color: var(--text);
+}
+#historySize {
+  float: right;
+}
+#lessonTools small,
+#lessonTools p {
+  display: block;
+  line-height: 1.45;
+  color: var(--sub);
+  margin: 5px 0;
+}
+#lessonTools details button {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+#lessonTools select,
+#lessonTools input[type='number'] {
+  margin: 4px 0 4px auto;
+  color: var(--text);
+  background: var(--card, #192b3b);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 4px;
+  max-width: 100%;
+}
+#lessonTools input[type='number'] {
+  width: 60px;
+}
+#lessonTools > details > select,
+#copyPanel select,
+#testDensity {
+  width: 100%;
+}
+#lessonTools #lessonCount {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+#replayLive {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--mint);
+  margin: 7px 0;
+}
+#replayLive progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--mint);
+}
+#drillProgress {
+  color: var(--mint);
+}
+#monitor .mon-body {
+  grid-template-columns: clamp(300px, 26vw, 490px) minmax(0, 1fr);
+  grid-template-rows: minmax(180px, 0.84fr) minmax(260px, 1.16fr);
+  padding: 14px;
+  gap: 12px;
+  overflow: auto;
+}
+#monitor .mon-panel {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 14px;
+  background: #12202f;
+  border: 1px solid #293d51;
+}
+#monitor #mon-net {
+  grid-column: 2;
+  grid-row: 1/3;
+  gap: 12px;
+}
+#monitor #mon-inputs {
+  grid-column: 1;
+  grid-row: 2;
+  scrollbar-width: thin;
+}
+#monitor.wide-net .mon-body {
+  grid-template-columns: 1fr;
+}
+#monitor.wide-net #mon-net {
+  grid-column: 1;
+}
+#monitor.wide-net :is(#mon-inputs, .radar-panel),
+#monitor:not(.timeline-open) .mon-history,
+#monitor #mon-inputs .gauge[hidden] {
+  display: none !important;
+}
+#monitor .signal-toolbar,
+#monitor .gauge-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#monitor .signal-toolbar h3 {
+  margin-right: 15px;
+}
+#monitor .signal-toolbar span {
+  font-size: 12px;
+}
+#monitor .pos {
+  color: #55dfc8;
+}
+#monitor .neg {
+  color: #fc8073;
+  margin-right: auto;
+}
+#monitor :is(.signal-toolbar, .gauge-tabs) button {
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+  border: 1px solid #304658;
+  background: #192b3c;
+  color: #c5d6e7;
+  cursor: pointer;
+}
+#monitor :is(.signal-toolbar, .gauge-tabs) button:is([aria-pressed='true'], :hover) {
+  color: var(--mint);
+  background: #163738;
+  border-color: #337970;
+}
+#monitor #mon-inputs .gauge {
+  flex: 1;
+  min-height: 170px;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+#monitor #mon-inputs .gauge canvas[data-gauge] {
+  height: 0;
+  min-height: 120px;
+  flex: 1;
+  width: 100%;
+}
+#monitor #mon-inputs .gauge-values {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #d4e5f3;
+  font-variant-numeric: tabular-nums;
+}
+#monitor .mon-layers {
+  overflow: auto;
+  scrollbar-width: thin;
+  align-items: start;
+  gap: 20px;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 10px;
+  background:
+    radial-gradient(#25384b 0.8px, transparent 1px) center / 18px 18px,
+    #0d1824;
+}
+#monitor .mon-col {
+  min-width: 98px;
+  height: max(100%, var(--layer-h));
+  padding-block: 10px;
+  box-sizing: border-box;
+}
+#monitor .mon-title-col {
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 10px;
+}
+#monitor .neurons {
+  gap: 6px;
+}
+#monitor #mon-net .io-ball {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 9px;
+  width: 100%;
+  max-width: none;
+  justify-content: center;
+  cursor: pointer;
+}
+#monitor #mon-net .mon-col:first-child {
+  min-width: 195px;
+  max-width: 225px;
+}
+#monitor #mon-net .mon-col:last-of-type {
+  min-width: 158px;
+  max-width: 184px;
+}
+#monitor #mon-net .io-ball[data-kind='in'] {
+  flex-direction: row-reverse;
+}
+#monitor #mon-net .io-ball[data-kind='in'] .io-name {
+  text-align: right;
+  margin-left: auto;
+}
+#monitor #mon-net .io-ball[data-kind='out'] .io-name {
+  text-align: left;
+  margin-right: auto;
+}
+#monitor #mon-net .io-ball[data-kind='hid'] .io-name {
+  display: none;
+}
+#monitor #mon-net .io-ball:not([data-kind='hid']) .io-name {
+  order: 2;
+  max-width: 114px;
+  font-size: 13px;
+  white-space: normal;
+}
+#monitor #mon-net .io-val {
+  font-size: 12px;
+  font-weight: 550;
+  color: #cfdfec;
+  min-width: 38px;
+  background: #0d1824;
+  border-radius: 4px;
+  padding: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#monitor #mon-net .neuron {
+  position: relative;
+  cursor: pointer;
+  width: var(--node);
+  height: var(--node);
+  font: 600 12px system-ui;
+  color: #d1e4f2;
+  background:
+    radial-gradient(circle, #172b3b 52%, transparent 55%),
+    conic-gradient(rgb(var(--signal)) var(--arc), #35495e 0);
+  box-shadow: 0 0 12px rgb(var(--signal) / calc(var(--power) * 0.22));
+}
+#monitor #mon-net .neuron:empty::after {
+  content: '';
+  position: absolute;
+  inset: 37%;
+  background: rgb(var(--signal) / calc(0.18 + var(--power) * 0.82));
+  border-radius: 50%;
+}
+#monitor #mon-net .neuron:is(:hover, [aria-pressed='true']) {
+  outline: 2px solid #f5fafc;
+  outline-offset: 1px;
+}
+#monitor .mon-note {
+  color: #b4cadf;
+  line-height: 1.5;
+  font-size: 13px;
+  min-height: 20px;
+}
+@media (max-width: 1050px) {
+  #monitor .mon-body {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
+}
+
+#correctHint {
+  display: block;
+  color: var(--sub);
+  margin-top: 7px;
+  line-height: 1.4;
+}
+#practice select {
+  max-width: 100%;
+}
+#monitor #mon-net .io-ball[data-kind='in'] .io-name {
+  font-size: 12px;
+}
+
+#monitor.timeline-open .radar-panel {
+  display: none;
+}
+#monitor .mon-body .mon-history {
+  grid-area: 1/1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#monitor #mon-arena {
+  min-height: 0;
+}
+#monitor .mon-history #mon-history-plot {
+  max-height: calc(100% - 25px);
+}
+#monitor .mon-col .neurons {
+  justify-content: safe center;
+}
+#monitor .mon-title-col {
+  white-space: nowrap;
+}
+#monitor .mon-body .mon-net .mon-layers {
+  background:
+    radial-gradient(#25384b 0.8px, transparent 1px) center / 18px 18px,
+    #0d1824;
+}
+
+#editor #newCourierLesson {
+  background: #16413e;
+  color: #79ebd8;
+  border: 1px solid #35897e;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 8px 12px;
+  white-space: nowrap;
+  font: inherit;
+}
+#editor .editor-main > .field:has(#newCourierLesson) {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+#editor .editor-main > .field:has(#newCourierLesson) small {
+  order: 5;
+  color: var(--sub);
+}
+
+#sceneCard {
+  background: #122c36;
+  border: 1px solid #29505a;
+  padding: 9px;
+  border-radius: 9px;
+  margin: 9px 0;
+}
+#sceneCard > div {
+  display: flex;
+  justify-content: space-between;
+  margin: 9px 0;
+  align-items: center;
+}
+#sceneCard span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#sceneCard b {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 23px;
+}
+#sceneCard #homeBearing {
+  color: var(--mint);
+}
+#sceneCard #lootBearing {
+  color: #f7ce58;
+}
+#recordedTime {
+  color: #afc6db;
+  line-height: 1.45;
+}
+
+#trainingReport {
+  background: #112638;
+  border: 1px solid #2e495d;
+  border-radius: 10px;
+  padding: 10px;
+  margin: 9px 0;
+  font-variant-numeric: tabular-nums;
+}
+#trainingReport #reportWarning {
+  color: #ffd18b;
+}
+#trainingReport .reportHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+#reportGain {
+  font-weight: 700;
+  color: var(--sub);
+}
+#reportGain[data-sign='1'] {
+  color: var(--mint);
+}
+#reportGain[data-sign='-1'] {
+  color: #ff9797;
+}
+#reportStages > div {
+  display: grid;
+  grid-template-columns: 94px 1fr 35px;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.75;
+}
+#reportStages b {
+  text-align: right;
+}
+#reportStages i {
+  height: 6px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--fill, #7a99af) var(--level), #294154 var(--level));
+}
+#reportStages > div:nth-child(2) {
+  --fill: #75bcf7;
+}
+#reportStages > div:last-child {
+  --fill: var(--mint);
+}
+#reportBreakdown,
+#reportStats {
+  color: var(--sub);
+  line-height: 1.5;
+  margin: 6px 0;
+}
+#reportBreakdown > div {
+  color: var(--text);
+}
+#trainingReport summary {
+  color: var(--mint);
+  line-height: 1.7;
+  padding-top: 5px;
+}
+
+#tankHelp {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(264px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  white-space: pre-line;
+  background: #122231;
+  color: #e3edf5;
+  border: 1px solid #405b71;
+  border-left: 3px solid #55dfc8;
+  border-radius: 8px;
+  font:
+    13px/1.48 system-ui,
+    sans-serif;
+  padding: 10px 12px;
+  box-shadow: 0 6px 18px #0005;
+}
+#sensors [data-help][tabindex='0'] {
+  cursor: help;
+}
+#sensors [data-help][tabindex='0']:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}

@@ -1,0 +1,308 @@
+import { replenish } from './terrain'
+import { sensingIndex } from './spatial'
+import { geometry } from './geometry'
+import { actionWidth, deterministic, forward, advanceMemory } from '../brain/net'
+import { stats } from './design'
+import { finishShowing, complete, processLessons, playerAction, review } from '../training/demo'
+import { protectedTank, value } from './rules'
+import { type World, type Tank, rates, dt, spawn, angle, reward, tau, initialHeading } from './state'
+import { fields } from './ore'
+import { uniform } from './random'
+import { random } from '../brain/net'
+import { decide, finish, train } from '../training/population'
+import { observe, steering, scanDue } from './senses'
+import { mote, execute, fill, launch, move, objects } from './physics'
+export function populate(w: World, i: number) {
+  const g = w.groups[i]
+  let count = 0
+  w.tanks = w.tanks.filter((t) => t.species !== i || ++count <= g.cap)
+  while (count++ < g.quota)
+    if (!spawn(w, i)) {
+      g.respawn = w.time + 3
+      return
+    }
+  g.respawn = 0
+}
+export function init(w: World) {
+  if (!w.terrain && rates(w).autoOre) fields(w)
+  w.groups.forEach((g, i) => populate(w, i))
+  fill(w, rates(w))
+  return w
+}
+export function kill(w: World, t: Tank) {
+  const p = rates(w),
+    g = w.groups[t.species]
+  reward(w, t, -value(w, t, p, 'death'), 'смерть')
+  for (let j = 0; j < p.deathDrop; j++) {
+    const a = (tau * j) / p.deathDrop + uniform(w.stream) * 0.4 - 0.2
+    launch(w, t, a, 24, t.species)
+  }
+  w.tanks = w.tanks.filter((x) => x !== t)
+  g.deaths++
+  g.retiredScore += t.score
+  g.retiredAge += t.age
+  g.lastDeath = 'HP · ' + t.age.toFixed(1) + ' с · ' + t.score.toFixed(2)
+  const count = w.tanks.filter((x) => x.species === t.species).length
+  if (count < g.quota) g.respawn = w.time + 3
+  if (w.teacher === t.id) {
+    finishShowing(w, t)
+    w.teacher = null
+    w.control = { fx: 0, fy: 0 }
+  }
+  if (w.mode === 'train') {
+    const steps = t.l.updates
+    finish(g, t.l, t.origin, t.score, !count, t.rng)
+    w.updates += t.l.updates - steps
+  }
+}
+export function physics(w: World, p = rates(w)) {
+  w.ticks++
+  w.time += dt
+  if (w.reports.length) w.reports = w.reports.filter((r) => w.ticks - r.at <= 300)
+  if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
+    w.loot = w.loot.filter((m) => !m.lure)
+  move(w, p)
+  if (!w.deposits || w.rewardsEnabled || p.cruise) {
+    const index = sensingIndex(w)
+    for (const t of w.tanks) steering(w, t, p, index)
+  }
+  objects(w, p)
+  if (w.terrain) replenish(w, w.terrain)
+  w.groups.forEach((g, i) => {
+    if (g.respawn && g.respawn <= w.time) populate(w, i)
+  })
+  for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
+  w.popups = w.popups.filter((x) => w.time - x.time < 1.5)
+}
+export function flush(w: World) {
+  if (w.mode === 'frozen') return
+  const t = w.tanks.find((t) => t.id === w.queue[0])
+  if (!t) {
+    w.queue.shift()
+    return
+  }
+  let cut = t.l.rows.length - 1
+  for (const s of w.shots)
+    if (s.owner === t.id && s.decision && !s.bolt) {
+      const i = t.l.rows.indexOf(s.decision)
+      if (i >= 0) cut = Math.min(i, cut)
+    }
+  if (cut <= 0) return
+  const start = performance.now()
+  train(t.l, t.rng, cut)
+  w.updateMs = performance.now() - start
+  w.updates++
+  w.queue.shift()
+}
+export function tick(w: World, drain = true) {
+  const p = rates(w),
+    c = w.control
+  if (w.teacher !== null && w.drill?.flash && w.drill.wait) {
+    // Require a release between trials. Idle time is never recorded as a lesson.
+    const moving = !!(c.fx || c.fy)
+    if (!moving) w.drill.wait = 1
+    else if (w.drill.wait === 1) w.drill.wait = 0
+    if (w.drill.wait) return
+  }
+  if (w.mode === 'manual') {
+    const { delta } = geometry(w.side)
+    const t = w.tanks[0]
+    if (t) {
+      if (scanDue(w, t) || w.ticks % stats(t.l.b.s).period === 0)
+        t.decisionInput = observe(w, t, p.sense, true)
+      const turn = c.aim
+        ? angle(Math.atan2(delta(c.aim.y - t.y), delta(c.aim.x - t.x)) - t.angle) / 4
+        : 0
+      execute(
+        w,
+        t,
+        [c.fx, c.fy, turn, Number(!!c.fire), Number(!!c.divide), 0, ...playerAction(w, t).slice(6)],
+        p,
+        true,
+      )
+    }
+  } else {
+    const teacher = w.tanks.find((t) => t.id === w.teacher)
+    const period = teacher ? stats(teacher.l.b.s).period : 6
+    if (teacher && w.ticks % period === 0) {
+      complete(w, teacher)
+      processLessons(w, teacher)
+    }
+    let index: ReturnType<typeof sensingIndex> | null = null
+    const sense = (t: Tank) => {
+      if (index === null) index = sensingIndex(w)
+      return observe(w, t, p.sense, true, index)
+    }
+    const decisions = w.tanks
+      .filter((t) => {
+        if (w.ticks % stats(t.l.b.s).period === 0) return true
+        if (scanDue(w, t)) sense(t)
+        return false
+      })
+      .map((t) => {
+        const obs = sense(t),
+          g = w.groups[t.species]
+        t.decisionInput = obs
+        if (w.mode === 'random')
+          return [
+            t,
+            Float32Array.from({ length: actionWidth(t.l.b) }, (_, i) =>
+              i < 3 ? 2 * random(w.rng) - 1 : +(random(w.rng) < 0.5),
+            ),
+          ] as const
+        g.obs.push(obs)
+        if (g.obs.length > 512) g.obs.shift()
+        if (t.id === w.teacher) {
+          if (t.l.b.s.activations[0] === 'gru') advanceMemory(t.l.b, forward(t.l.b, obs))
+          const force = playerAction(w, t, period)
+          w.pressed = {}
+          if (w.lessonSettings.record) t.lesson = { obs, force, reward: 0, time: w.time }
+          return [t, force] as const
+        }
+        if (w.mode === 'frozen') return [t, deterministic(t.l.b, obs)] as const
+        const result = decide(g, t.l, obs, t.rng, w.time)
+        if (g.demo.practice.success) {
+          const trail = (t.trail ??= [])
+          trail.push({
+            obs,
+            force: Array.from(result),
+            time: w.time,
+            weight: 0.35,
+            reward: 0,
+            lessonId: 0,
+          })
+          if (trail.length > 60) trail.shift()
+        }
+        t.l.rows.at(-1)!.duration = stats(t.l.b.s).period / 60
+        return [t, result] as const
+      })
+    for (const [t, a] of decisions) execute(w, t, a, p)
+    const t = teacher
+    if (t && w.ticks % period !== 0) {
+      // Pilot at physics rate. Keep a single averaged example per policy decision.
+      const current = playerAction(w, t, period - (w.ticks % period))
+      const n = (w.ticks % period) + 1
+      for (let i = 0; i < 3; i++) {
+        t.action[i] = current[i]
+        if (t.lesson) t.lesson.force[i] += (current[i] - t.lesson.force[i]) / n
+      }
+    }
+  }
+  if (w.teacher !== null) {
+    const t = w.tanks.find((t) => t.id === w.teacher)
+    if (t?.lesson) {
+      const set = w.groups[t.species].demo.recording
+      if (set) set.ticks++
+    }
+  }
+  physics(w, p)
+  if (w.drill) advanceDrill(w)
+  if (w.mode === 'train') {
+    // Spend one bounded review slot per world; idle species don't slow down the active learner.
+    for (let i = 0; i < w.groups.length; i++) {
+      const g = w.groups[(w.ticks + i) % w.groups.length]
+      if (
+        g.demo.practice.remaining &&
+        !g.b.s.removed &&
+        !w.tanks.some((t) => t.id === w.teacher && w.groups[t.species] === g)
+      ) {
+        review(w, g)
+        break
+      }
+    }
+  }
+  for (const g of w.groups)
+    if (
+      w.mode === 'train' &&
+      g.demo.pending.length &&
+      !w.tanks.some((t) => t.id === w.teacher && w.groups[t.species] === g)
+    )
+      processLessons(w, g, true)
+  if (w.mode === 'train') {
+    for (const t of w.tanks)
+      if (t.id !== w.teacher && t.l.rows.length >= 128 && !w.queue.includes(t.id)) w.queue.push(t.id)
+    if (drain && w.queue.length) flush(w)
+  }
+}
+
+export function advanceDrill(w: World, reset = false) {
+  const d = w.drill,
+    t = w.tanks[0]
+  if (!d || !t || !w.home) return
+  // A pickup lesson should show the target inside the installed material sensor.
+  const sight = t.l.b.s.wires.includes(63) ? (t.l.b.s.kit?.ring ?? 64) : Infinity
+  if (d.flash && w.teacher === t.id) {
+    if (!reset && w.time - d.start < 0.5 - 1e-8) return
+    if (t.lesson) complete(w, t)
+    if (!reset) d.attempts++
+    d.start = w.time
+    d.wait = 2
+    const a = random(w.rng) * 2 * Math.PI,
+      b = random(w.rng) * 2 * Math.PI
+    const r = 85 + random(w.rng) * 630
+    Object.assign(t, {
+      x: w.side / 2,
+      y: w.side / 2,
+      vx: random(w.rng) * 110 - 55,
+      vy: random(w.rng) * 110 - 55,
+      angle: initialHeading(t.l.b, random(w.rng) * tau),
+      material: d.attempts % 2,
+      samples: {},
+      near: {},
+      bearings: {},
+    })
+    w.home = { x: w.side / 2 + r * Math.cos(a), y: w.side / 2 + r * Math.sin(a) }
+    t.last.fill(0)
+    t.prev.fill(0)
+    t.action.fill(0)
+    w.loot = []
+    if (!t.material || random(w.rng) < 0.75) {
+      const fraction = random(w.rng)
+      const range = Math.min(75 + fraction * 145, sight * (0.55 + 0.4 * fraction))
+      mote(w, { x: t.x + Math.cos(b) * range, y: t.y + Math.sin(b) * range })
+    }
+    t.decisionInput = observe(w, t, 1, false)
+    return
+  }
+  const won = w.delivered > d.last
+  if (!reset && !won && w.time - d.start < 18) return
+  if (!reset) {
+    d.attempts++
+    if (won) d.wins++
+    if (d.attempts >= 5 && d.auto) {
+      if (d.wins >= 4) d.level = Math.min(5, d.level + 1)
+      else if (d.wins <= 1) d.level = Math.max(0, d.level - 1)
+      d.wins = d.attempts = 0
+    }
+  }
+  if (t.lesson) complete(w, t)
+  if (t.l.rows.length) t.l.rows.at(-1)!.done = true
+  d.start = w.time
+  d.last = w.delivered
+  const a = random(w.rng) * 2 * Math.PI,
+    r = d.distance * (1 + d.level * 0.5)
+  Object.assign(t, {
+    x: w.side / 2 + r * Math.cos(a),
+    y: w.side / 2 + r * Math.sin(a),
+    angle: initialHeading(t.l.b, random(w.rng) * tau),
+    vx: 0,
+    vy: 0,
+    material: d.loaded ? 1 : 0,
+    hp: 100,
+    near: {},
+    bearings: {},
+    samples: {},
+    trail: [],
+  })
+  t.action.fill(0)
+  t.last.fill(0)
+  t.prev.fill(0)
+  w.loot = []
+  if (!d.loaded) {
+    const bearing = random(w.rng) * 2 * Math.PI
+    mote(w, {
+      x: t.x + Math.cos(bearing) * Math.min(r, 150, sight * 0.9),
+      y: t.y + Math.sin(bearing) * Math.min(r, 150, sight * 0.9),
+    })
+  }
+}

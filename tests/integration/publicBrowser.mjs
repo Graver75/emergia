@@ -1,0 +1,122 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import assert from 'node:assert/strict'
+import { WebSocket } from 'ws'
+const dir = await mkdtemp(join(tmpdir(), 'emergia-')),
+  url = 'http://127.0.0.1:4293'
+let child
+async function start() {
+  child = spawn(process.execPath, ['.tools/emergia.mjs'], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PORT: '4293',
+      DATABASE_URL: '',
+      PUBLIC_ORIGIN: '',
+      EMERGIA_TEST_DB: dir,
+      INVITE: 'test',
+      MAX_ARENAS: '2',
+      ADMIN_TOKEN: 'test-only',
+      BETA_DIST: '.tools/publicdist',
+    },
+  })
+  child.stderr.pipe(process.stderr)
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => {
+      throw Error('server quit')
+    }),
+  ])
+}
+async function stop() {
+  if (child.exitCode === null) {
+    child.kill()
+    await once(child, 'exit')
+  }
+}
+import { chromium } from 'playwright'
+const browser = await chromium.launch()
+try {
+  await start()
+  const errors = []
+  for (const width of [1366, 390]) {
+    const p = await browser.newPage({
+      viewport: { width, height: width === 390 ? 844 : 768 },
+      hasTouch: width === 390,
+    })
+    p.on('pageerror', (e) => {
+      errors.push(e.message)
+      console.log(e.message)
+    })
+    p.setDefaultTimeout(7500)
+    await p.goto(url + '/#invite=test')
+    await p.waitForSelector('body.public #intro')
+    await p.screenshot({ path: '.tools/title' + width + '.png' })
+    await p.fill('#name', 'Guest ' + width)
+    await p.click('#enter button')
+    await p.click('#deploy')
+    await p.waitForFunction(() => document.querySelector('#clock').textContent.includes('На карте'))
+    await p.screenshot({ path: '.tools/play' + width + '.png' })
+    if (width === 390) await p.getByText('Меню', { exact: true }).click()
+    const lab = p.frameLocator('#liveNet iframe')
+    if (width === 390) {
+      await p.getByText('Сенсоры', { exact: true }).click()
+      await p.click('#showNet')
+      await lab.locator('#mon-net .neuron').first().waitFor({ state: 'visible' })
+      await lab.locator('#mon-net .neuron').first().click()
+      await p.screenshot({ path: '.tools/monitor' + width + '.png' })
+      await lab.locator('.mon-x').click()
+      await p.getByText('Меню', { exact: true }).click()
+    }
+    if (width > 800) {
+      await p.click('#liveMonitor')
+      await p.click('#showNet')
+      await lab.locator('#mon-net .neuron').first().waitFor({ state: 'visible' })
+      await lab.locator('#mon-net .neuron').first().click()
+      await p.screenshot({ path: '.tools/monitor' + width + '.png' })
+      await lab.getByText('Все связи', { exact: true }).click()
+      await lab.getByText('Развернуть', { exact: true }).click()
+      await lab.getByText('История', { exact: true }).click()
+      await lab.locator('.mon-history').waitFor({ state: 'visible' })
+      const title = await lab.locator('.mon-name').textContent()
+      await lab.locator('.mon-step').last().click()
+      await lab.locator('.mon-name').filter({ hasNotText: title }).waitFor({ state: 'visible' })
+      await p.keyboard.press('Escape')
+      await p.click('#serverEyes')
+      await p.click('#eyes nav button:last-child')
+      await lab.locator('#mon-net .neuron').first().waitFor({ state: 'visible' })
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('#eyes[open]')
+      await p.keyboard.press('Escape')
+      await p.click('#expedition')
+    }
+    await p.click('#quick')
+    await p.locator('#inside canvas').click({ position: { x: 225, y: 150 } })
+    await p.waitForSelector('#meter:text("Примеров")')
+    await p.click('.dismiss')
+    await p.click('#share')
+    await p.waitForSelector('#gift')
+    await p.click('.dismiss')
+    await p.click('#identity')
+    await p.fill('#username', 'login' + width)
+    await p.fill('#pass', 'test-password-only')
+    await p.click('#bindBtn')
+    await p.waitForSelector('#backupCode')
+    await p.click('.dismiss')
+    await p.reload()
+    await p.waitForSelector('#game:not([hidden])', { state: 'attached' })
+    if (width === 390) await p.getByText('Наука', { exact: true }).click()
+    else await p.click('#openTech')
+    await p.waitForSelector('#netTech')
+    await p.screenshot({ path: '.tools/science' + width + '.png' })
+    await p.close()
+  }
+  assert.deepEqual(errors, [])
+  console.log('OK desktop and touch')
+} finally {
+  await browser.close()
+  await stop()
+}

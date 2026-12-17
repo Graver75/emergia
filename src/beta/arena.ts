@@ -1,0 +1,312 @@
+import { appearance } from './appearance'
+import { world, spawn, rates, type Point } from '../engine/state'
+import { physics } from '../engine/loop'
+import { sensingIndex } from '../engine/spatial'
+import { execute, mote } from '../engine/physics'
+import { observe, scanDue } from '../engine/senses'
+import { deterministic } from '../brain/net'
+import { group } from '../training/population'
+import { stats } from '../engine/design'
+import { generate, recipe } from '../engine/maps'
+import { byId, legacy, ready, type Trial } from './tree'
+import { budget, unpack, starter } from './policy'
+
+export function newArena(seed = 71831) {
+  const w = world(seed, 'shared', 'Месторождение', [], 4096)
+  w.mode = 'frozen'
+  w.rewardsEnabled = false
+  w.bases = []
+  w.deposits = []
+  const map = generate(w, recipe(seed))
+  for (const f of w.sheet.factors) f.on = false
+  return { w, map, players: [] as Player[] }
+}
+type Arena = ReturnType<typeof newArena>
+export type Player = {
+  key: string
+  name: string
+  level?: number
+  tech: string[]
+  revision: number
+  proofs: Proof[]
+  pin?: string
+  bank: number
+  total: number
+  earned?: number
+  personal?: number
+  deliveries?: number[]
+  custom?: boolean[]
+  models: (typeof starter)[]
+  marker: Point | null
+  slots: { id: number; version: number; until: number }[]
+}
+export function join(a: Arena, key: string, name: string) {
+  if (a.players.length >= 4) throw Error('Арена заполнена')
+  const p: Player = {
+    key,
+    name,
+    tech: [],
+    revision: 0,
+    proofs: [],
+    bank: 0,
+    total: 0,
+    models: [structuredClone(starter)],
+    marker: null,
+    slots: [],
+  }
+  a.players.push(p)
+  return p
+}
+export type Proof = { version: number; scenario: number; passed: Trial[]; summary: string }
+export function migrate(p: Player) {
+  if (!p.tech) {
+    p.tech = [
+      ...new Set([
+        ...legacy(p.level ?? 0),
+        'parallel',
+        'walls',
+        'procedural',
+        'geometry',
+        'density',
+        'repeat',
+        'mirror',
+        'rotate',
+        'interval',
+        ...((p.level ?? 0) >= 2 ? ['mixed'] : []),
+        ...((p.level ?? 0) >= 4 ? ['memory'] : []),
+      ]),
+    ]
+    p.revision = 0
+    p.proofs = []
+    delete p.level
+  }
+}
+export function account(a: Arena, p: Player) {
+  const { key, models, ...profile } = p
+  const i = a.players.indexOf(p)
+  const used = { mass: 0, energy: 0, compute: 0 }
+  for (const s of p.slots) {
+    const d = stats(a.w.groups[s.id].b.s)
+    used.mass += d.mass
+    used.energy += d.energy
+    used.compute += d.load
+  }
+  return {
+    used,
+    ...profile,
+    owner: i,
+    base: a.map.bases[i],
+    budget: budget(p.tech),
+    versions: models.map((m) => m.spec.name),
+    time: a.w.time,
+  }
+}
+export function isPersonal(model: typeof starter) {
+  return Object.entries(model.weights).some(([k, v]) => {
+    if (k.startsWith('value_head') || k === 'log_std') return false
+    const initial = (starter.weights as Record<string, number[]>)[k]
+    return !initial || initial.length !== v.length || v.some((x, i) => Math.abs(x - initial[i]) > 1e-5)
+  })
+}
+// Tiny edits to a factory file must not qualify as a trained submission.
+export function candidate(model: typeof starter) {
+  let distance = 0
+  for (const [key, values] of Object.entries(model.weights)) {
+    if (key.startsWith('value_head') || key === 'log_std') continue
+    const base = (starter.weights as Record<string, number[]>)[key]
+    if (!base || base.length !== values.length) return true
+    for (let i = 0; i < values.length; i++) distance += (base[i] - values[i]) ** 2
+  }
+  return distance >= 0.05 ** 2
+}
+export function publish(p: Player, model: typeof starter) {
+  if (p.models.length >= 32) throw Error('Лимит 32 версии')
+  const b = unpack(model, p.tech)
+  const custom = (p.custom ??= [])
+  custom[p.models.length] = isPersonal(model)
+  p.models.push({
+    version: 1,
+    kind: 'model',
+    spec: b.s,
+    weights: Object.fromEntries(
+      Object.entries(b.p).map(([k, v]) => [k, Array.from(v)]),
+    ) as typeof starter.weights,
+  })
+}
+export function unlock(p: Player, id: string, revision: number) {
+  const item = byId.get(id)
+  if (!item || revision !== p.revision || p.tech.includes(id))
+    throw Error('Обновите список исследований')
+  if (
+    !ready(
+      item,
+      p.tech,
+      p.proofs.filter((t) => t.scenario === 1).flatMap((t) => t.passed),
+    )
+  )
+    throw Error('Нужны зависимости или испытание')
+  if (p.bank < item.cost) throw Error('Недостаточно груза')
+  p.bank -= item.cost
+  p.tech.push(id)
+  if (p.pin === id) delete p.pin
+  p.revision++
+}
+function respawn(a: Arena, id: number) {
+  const w = a.w,
+    b = w.bases![id]
+  for (let j = 0; j < 20; j++) {
+    const angle = id * 2.399963 + (j * Math.PI) / 4,
+      r = 48 + Math.floor(j / 8) * 44
+    const born = spawn(w, id, { x: b.x + r * Math.cos(angle), y: b.y + r * Math.sin(angle) })
+    if (born) {
+      born.vx = 50 * Math.cos(angle)
+      born.vy = 50 * Math.sin(angle)
+      return
+    }
+  }
+}
+export function deploy(a: Arena, p: Player, version: number, count: number) {
+  if (
+    !Number.isInteger(version) ||
+    !p.models[version] ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 8
+  )
+    throw Error('Проверь версию и численность')
+  const b = unpack(p.models[version], p.tech),
+    w = a.w,
+    lim = budget(p.tech)
+  if (!p.tech.includes('mixed') && p.slots.some((s) => s.version !== version))
+    throw Error('Для разных версий нужен «Смешанный рой». Сначала отзови экспедицию.')
+  const costs = [...p.slots.map((s) => stats(w.groups[s.id].b.s)), ...Array(count).fill(stats(b.s))]
+  if (
+    costs.length > lim.count ||
+    costs.reduce((s, v) => s + v.mass, 0) > lim.mass ||
+    costs.reduce((s, v) => s + v.energy, 0) > lim.energy ||
+    costs.reduce((s, v) => s + v.load, 0) > lim.compute
+  )
+    throw Error('Бюджет колонии исчерпан. Уменьши численность или отзови экспедицию.')
+  for (let j = 0; j < count; j++) {
+    let id = w.groups.findIndex((g) => g.b.s.removed)
+    if (id < 0) id = w.groups.length
+    const g = group(structuredClone(b))
+    g.cap = 1
+    g.quota = 0
+    w.groups[id] = g
+    w.bases![id] = a.map.bases[a.players.indexOf(p)]
+    w.deposits![id] = 0
+    p.slots.push({ id, version, until: w.time + 7200 })
+    respawn(a, id)
+  }
+}
+export function recall(a: Arena, p: Player, expired = false, version?: number) {
+  if (version !== undefined && (!Number.isInteger(version) || !p.tech.includes('mixed')))
+    throw Error('Нужен смешанный рой')
+  const w = a.w
+  p.slots = p.slots.filter((s) => {
+    if (version !== undefined && s.version !== version) return true
+    if (expired && s.until > w.time) return true
+    const t = w.tanks.find((t) => t.species === s.id)
+    if (t) for (let j = 0; j < Math.floor(t.material); j++) mote(w, t)
+    w.tanks = w.tanks.filter((t) => t.species !== s.id)
+    w.groups[s.id].b.s.removed = true
+    return false
+  })
+}
+export function step(a: Arena) {
+  const w = a.w,
+    p = rates(w)
+  let ix: ReturnType<typeof sensingIndex> | undefined
+  for (const player of a.players) {
+    if (player.slots.some((s) => s.until <= w.time)) recall(a, player, true)
+    if (w.ticks % 180 === 0)
+      for (const s of player.slots) if (!w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
+  }
+  const alive = w.tanks.slice()
+  for (const t of alive) {
+    const owner = a.players.find((x) => x.slots.some((s) => s.id === t.species))!
+    const mark = owner.marker
+    w.marker.active = !!mark
+    if (mark) Object.assign(w.marker, mark)
+    const due = w.ticks % stats(t.l.b.s).period === 0
+    if (due || scanDue(w, t)) {
+      const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)))
+      if (due) {
+        t.decisionInput = obs
+        execute(w, t, deterministic(t.l.b, obs), p)
+      }
+    }
+  }
+  physics(w, p)
+  for (const t of alive)
+    if (!w.tanks.includes(t)) for (let j = 0; j < Math.floor(t.material); j++) mote(w, t)
+  for (const player of a.players)
+    for (const slot of player.slots) {
+      const value = w.deposits![slot.id] ?? 0
+      if (value > 0) {
+        player.earned = (player.earned ?? 0) + value
+        const versions = (player.custom ??= [])
+        if ((versions[slot.version] ??= isPersonal(player.models[slot.version])))
+          player.personal = (player.personal ?? 0) + value
+        const log = (player.deliveries ??= [])
+        log[slot.version] = (log[slot.version] ?? 0) + value
+      }
+      player.total += value
+      player.bank += value
+      w.deposits![slot.id] = 0
+    }
+  if (w.terrain) return
+  if (w.ticks % 600 === 0 && w.loot.length < 750) {
+    for (const z of a.map.regions) {
+      if (z.kind !== 1 && z.kind !== 4 && z.kind !== 2) continue
+      const limit = z.kind === 4 ? 14 : z.kind === 1 ? 8 : 3
+      if (w.loot.filter((m) => Math.hypot(m.x - z.x, m.y - z.y) < z.r).length >= limit) continue
+      const angle = w.ticks * 0.031 + z.x
+      const x = z.x + Math.cos(angle) * z.r * 0.65,
+        y = z.kind === 2 ? z.y : z.y + Math.sin(angle) * z.r * 0.65
+      if (w.ores.every((o) => o.chunks.every((c) => Math.hypot(c.x - x, c.y - y) > 18)))
+        mote(w, { x, y }, true)
+    }
+  }
+  if (w.ticks % 180 === 0)
+    for (const b of a.map.bases) {
+      const near = w.loot.filter((m) => Math.hypot(m.x - b.x, m.y - b.y) < 230).length
+      for (let j = near; j < 12; j++) {
+        const angle = j * 2.4 + w.ticks * 0.01
+        mote(w, { x: b.x + Math.cos(angle) * 155, y: b.y + Math.sin(angle) * 155 }, true)
+      }
+    }
+}
+export function costumes(a: Arena) {
+  return Object.fromEntries(
+    a.players.flatMap((p) => p.slots.map(({ id }) => [id, appearance(a.w.groups[id].b.s)] as const)),
+  )
+}
+
+export function frame(a: Arena) {
+  const { w } = a
+  return {
+    time: Math.floor(w.time),
+    players: a.players.map((p) => ({
+      name: p.name,
+      bank: p.bank,
+      total: p.total,
+      count: p.slots.length,
+      revision: p.revision,
+      earned: p.earned ?? 0,
+      personal: p.personal ?? 0,
+    })),
+    tanks: w.tanks.map((t) => [
+      t.id,
+      Math.round(t.x),
+      Math.round(t.y),
+      a.players.findIndex((p) => p.slots.some((s) => s.id === t.species)),
+      Math.round(t.material * 10) / 10,
+      t.l.b.s.kit!.radius,
+      t.angle,
+      t.species,
+    ]),
+    loot: w.loot.map((m) => [Math.round(m.x), Math.round(m.y)]),
+  }
+}

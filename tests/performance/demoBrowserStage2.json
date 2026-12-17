@@ -1,0 +1,75 @@
+{
+  "browser": "160.0.8195.19",
+  "reports": [
+    {
+      "count": 4,
+      "latencyP95ms": 65.5,
+      "learnMs": 0.9249999970197678,
+      "syncMs": 0.6625000014901161,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 60,
+      "stepsSec": 59.9,
+      "updates": 3,
+      "meanSampledUpdateMs": 2.6,
+      "mainHeapMiB": 7.3,
+      "cpuCores": 0.79
+    },
+    {
+      "count": 12,
+      "latencyP95ms": 66.30000001192093,
+      "learnMs": 0.9375,
+      "syncMs": 0.7875000014901161,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 60,
+      "stepsSec": 60.1,
+      "updates": 11,
+      "meanSampledUpdateMs": 2.02,
+      "mainHeapMiB": 10.3,
+      "cpuCores": 1.07
+    },
+    {
+      "count": 50,
+      "latencyP95ms": 75.69999998807907,
+      "learnMs": 0.5875000059604645,
+      "syncMs": 1.537499986588955,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 46.2,
+      "stepsSec": 59.9,
+      "updates": 49,
+      "meanSampledUpdateMs": 1.76,
+      "mainHeapMiB": 6.1,
+      "cpuCores": 1.42
+    },
+    {
+      "count": 100,
+      "latencyP95ms": 81.69999998807907,
+      "learnMs": 0.7444444497426351,
+      "syncMs": 1.466666665342119,
+      "mobile": false,
+      "seconds": 18,
+      "fps": 38.1,
+      "stepsSec": 60,
+      "updates": 99,
+      "meanSampledUpdateMs": 1.3,
+      "mainHeapMiB": 29.2,
+      "cpuCores": 1.49
+    },
+    {
+      "count": 12,
+      "latencyP95ms": 76.30000001192093,
+      "learnMs": 0.6750000044703484,
+      "syncMs": 0.48749998211860657,
+      "mobile": true,
+      "seconds": 18,
+      "fps": 30.3,
+      "stepsSec": 59.9,
+      "updates": 11,
+      "meanSampledUpdateMs": 1.63,
+      "mainHeapMiB": 4.1,
+      "cpuCores": 1.36
+    }
+  ]
+}

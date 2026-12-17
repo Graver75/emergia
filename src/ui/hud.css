@@ -1,0 +1,487 @@
+body {
+  --mint: #55dfc8;
+  --edge: #304052;
+  --panel: #111c29f7;
+  --sub: #9eb1c5;
+  --text: #edf5fc;
+  color-scheme: dark;
+  scrollbar-color: #44586a transparent;
+  scrollbar-width: thin;
+}
+#hud {
+  font:
+    500 14px/1.35 'Segoe UI',
+    sans-serif;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+#hud header,
+#hud nav,
+#hud #brand,
+#context,
+#hud button,
+#statHead,
+#statHead strong,
+.tabs,
+#scores > div > div,
+#presets {
+  display: flex;
+  align-items: center;
+}
+#hud header {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 60px;
+  background: #0d1621;
+  border-bottom: 1px solid var(--edge);
+  justify-content: space-between;
+  padding: 0 18px;
+  z-index: 5;
+}
+#hud #brand {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+#brand svg {
+  margin-right: 10px;
+}
+#brand span {
+  color: var(--mint);
+  margin-left: 4px;
+}
+#hud nav {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 4px;
+}
+#hud button,
+#local #presets button {
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: transparent;
+  color: #b4c6d6;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 8px;
+  justify-content: center;
+  padding: 9px 14px;
+  border-radius: 8px;
+}
+#hud button:hover,
+#local #presets button:hover {
+  background: #233445;
+  color: white;
+}
+body:has(#dock.catalog:not([hidden])):not(.focus) #hud [data-view='catalog'],
+body:has(#dock.wide:not([hidden])) #hud [data-view='world'],
+#hud button[aria-pressed='true'],
+#local #presets button[aria-pressed='true'] {
+  color: var(--mint);
+  background: #193735;
+  border-color: #28504e;
+}
+#context {
+  gap: 4px;
+}
+#context button {
+  padding: 9px;
+}
+#env {
+  max-width: 12vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#context time {
+  margin: 0 8px;
+  padding: 0 14px 0 2px;
+  color: var(--sub);
+  border-right: 1px solid var(--edge);
+}
+#stats,
+body #dock.catalog,
+body #dock.wide,
+#local #bar,
+#local #settings {
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  box-shadow: 0 8px 26px #050d1733;
+}
+#stats {
+  position: fixed;
+  top: 76px;
+  left: 16px;
+  width: 280px;
+  padding: 12px;
+  max-height: calc(100dvh - 270px);
+  overflow: auto;
+}
+#statHead {
+  justify-content: space-between;
+}
+#statHead strong {
+  gap: 9px;
+  font-size: 16px;
+  margin-left: 4px;
+}
+#statHead svg {
+  color: var(--mint);
+}
+#statHead #brush {
+  border: 1px solid var(--edge);
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.tabs,
+#presets {
+  background: #0b1520;
+  padding: 3px;
+  border-radius: 9px;
+  gap: 2px;
+}
+.tabs {
+  margin-top: 12px;
+}
+#hud .tabs button,
+#local #presets button {
+  padding: 6px 8px;
+  font-size: 12px;
+  flex: 1;
+}
+#scores > div {
+  padding: 13px 4px 4px;
+}
+#scores > div + div {
+  border-top: 1px solid var(--edge);
+}
+#scores > div > div {
+  gap: 9px;
+}
+#scores small {
+  color: var(--sub);
+}
+#scores b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#scores output {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+}
+#scores svg {
+  margin-top: 7px;
+  width: 100%;
+  height: clamp(22px, 5vh, 52px);
+}
+body.brush-mode #graphs,
+body.compare #scores,
+body.focus :is(#dock, #stats),
+body:has(#editor:not([hidden]), #monitor:not([hidden])) #hud,
+body.headless #hud {
+  display: none !important;
+}
+body #dock.catalog,
+body #dock.wide {
+  top: 76px;
+  right: 16px;
+  bottom: auto;
+  height: auto;
+  max-height: calc(100dvh - 92px);
+  padding: 14px;
+  width: min(322px, 100vw - 32px);
+  font-size: 14px;
+}
+body #dock.wide {
+  width: min(510px, 100vw - 32px);
+}
+body #dock.catalog h2 {
+  font-size: 17px;
+}
+#dock.catalog .dock-bar {
+  margin: 0 2px 14px;
+}
+#dock .species-card {
+  background: #192736;
+  grid-template-columns: 68px minmax(0, 1fr);
+  padding: 11px;
+  border: 1px solid #29394b;
+  gap: 12px;
+  border-radius: 11px;
+}
+#dock .species-card.selected {
+  border-color: color-mix(in srgb, var(--species), #344355 30%);
+}
+#dock .species-card strong {
+  color: color-mix(in srgb, var(--species), white 22%);
+  font-size: 15px;
+}
+#dock .species-card canvas.thumb {
+  width: 68px;
+  height: 68px;
+  border: 1px solid #304153;
+}
+#dock .card-pop {
+  grid-template-columns: 58px 1fr 17px;
+  gap: 6px;
+  color: #b7c8db;
+}
+#dock .card-pop input {
+  margin: 0;
+  height: 14px;
+  accent-color: var(--species);
+}
+#dock .card-actions {
+  gap: 10px;
+  margin-top: 8px;
+}
+#dock .card-actions button {
+  font-size: 12px;
+  color: #c5d6e8;
+}
+#dock button:hover,
+#monitor button:hover,
+#editor button:hover {
+  filter: brightness(1.2);
+}
+#dock .card-actions button:hover {
+  color: var(--mint);
+}
+#dock .card-actions button:last-child:hover {
+  color: #ff9090;
+}
+#dock .reference-card {
+  background: #192736;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+#dock .reference-card,
+#dock.catalog p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+body :is(#editor, #monitor, #dock) .primary {
+  background: var(--mint);
+  color: #082925;
+  font-weight: 650;
+}
+body :is(#editor, #monitor, #dock) .ghost {
+  border-color: #354758;
+  background: #1a2939;
+  color: #dee8f4;
+}
+body :is(#editor, #monitor) {
+  background: #0d1621;
+}
+body :is(#editor, #monitor) :is(.mon-head, .topbar, .mon-panel, .mon-history, .mon-layers, .stage) {
+  background: #142131;
+  border-color: var(--edge);
+}
+body :is(#editor, #monitor, #dock) :is(input, select) {
+  accent-color: var(--mint);
+}
+#local #bar {
+  padding: 8px;
+  gap: 10px;
+}
+#local #metrics {
+  font-size: 12px;
+  color: #c3d4e4;
+  padding: 0 4px;
+}
+#local #options {
+  background: #223344;
+  border-color: #344658;
+}
+#local #settings {
+  max-height: calc(100dvh - 155px);
+  width: min(365px, 94vw);
+}
+#local #toggle {
+  background: var(--mint);
+}
+@media (max-height: 799px) {
+  #stats {
+    max-height: calc(100dvh - 238px);
+  }
+  #scores svg {
+    height: 24px;
+  }
+  #dock .species-card {
+    padding: 8px;
+  }
+}
+@media (max-width: 1180px) {
+  #env,
+  #context time {
+    display: none;
+  }
+  #local #metrics {
+    display: none;
+  }
+  body #dock.catalog,
+  body #dock.wide {
+    max-height: calc(100dvh - 163px);
+  }
+}
+@media (max-width: 900px) {
+  #hud nav span,
+  #brand span {
+    display: none;
+  }
+  #hud nav button {
+    padding: 9px;
+  }
+  #stats {
+    max-height: calc(100dvh - 260px);
+  }
+}
+@media (max-width: 780px) {
+  #stats {
+    display: none;
+  }
+  #hud #brand {
+    font-size: 0;
+  }
+  #hud header {
+    padding: 0 6px;
+  }
+  #local #bar {
+    gap: 4px;
+  }
+  #local #presets button {
+    padding: 5px;
+  }
+}
+@media (max-width: 380px) {
+  #local #presets {
+    display: none;
+  }
+}
+
+#dock .references {
+  border-top: 1px solid var(--edge);
+  margin-top: 5px;
+  padding-top: 5px;
+}
+#dock .references summary {
+  cursor: pointer;
+  padding: 9px 3px;
+  color: #c7d7e6;
+  font-weight: 600;
+}
+#dock .references p {
+  margin: 4px 0 10px;
+}
+#editor #costume-name {
+  color: var(--text);
+}
+#editor .layer-add,
+#editor .schema-card,
+#editor .editor-main input[type='text'],
+#editor .callout {
+  background: #192736;
+  border: 1px solid var(--edge);
+  color: var(--text);
+}
+#editor .layer-add {
+  border-radius: 8px;
+  color: var(--mint);
+  cursor: pointer;
+}
+#editor .schema .node[aria-pressed='true'] {
+  border-color: var(--mint);
+  background: #173737;
+  box-shadow: none;
+}
+#editor .brand .logo {
+  background: radial-gradient(circle, #55dfc8 22%, transparent 23% 46%, #55dfc8 47%);
+  clip-path: polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%);
+  border-radius: 0;
+  width: 25px;
+  height: 25px;
+}
+body :is(#local, #editor, #dock, #monitor) input[type='range'] {
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  height: 16px;
+  min-width: 0;
+}
+body input[type='range']::-webkit-slider-runnable-track {
+  background: #415467;
+  height: 4px;
+  border-radius: 4px;
+}
+body input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--species, var(--mint));
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: -4px;
+}
+body input[type='range']:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #ffffff18;
+}
+body input[type='range']::-moz-range-track {
+  background: #415467;
+  height: 4px;
+}
+body input[type='range']::-moz-range-thumb {
+  background: var(--species, var(--mint));
+  border: none;
+}
+#dock .card-actions button::first-letter {
+  text-transform: uppercase;
+}
+#dock .card-actions button {
+  font-weight: 500;
+}
+#dock .species-card.selected {
+  background: color-mix(in srgb, var(--species) 7%, #192736);
+}
+#dock .species-card:hover {
+  border-color: #536981;
+}
+#scores svg {
+  display: block;
+  margin-bottom: 6px;
+}
+
+@media (min-width: 781px) and (max-width: 1179px) {
+  body #dock.catalog {
+    width: 294px;
+  }
+  #dock .species-card {
+    gap: 8px;
+    grid-template-columns: 54px minmax(0, 1fr);
+    padding: 8px;
+  }
+  #dock .species-card canvas.thumb {
+    width: 54px;
+    height: 54px;
+  }
+  #stats {
+    max-height: calc(100dvh - 260px);
+  }
+}
+@media (max-width: 1180px) {
+  #local #metrics {
+    display: block;
+  }
+  #local #bar {
+    gap: 5px;
+  }
+}
+@media (max-width: 780px) {
+  #local #metrics {
+    display: none;
+  }
+}

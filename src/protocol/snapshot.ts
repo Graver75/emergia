@@ -1,0 +1,377 @@
+import { timings } from '../training/demo'
+import { totals } from '../engine/rules'
+import { sizes } from '../engine/geometry'
+import { center } from '../engine/ore'
+import defaults from './defaults.json'
+import { catalogBase, forward, sigmoid, outputs, slots } from '../brain/net'
+import courier from './courier.json'
+import { stats } from '../engine/design'
+import { lidarPose, observe } from '../engine/senses'
+import { rates, type Tank } from '../engine/state'
+import type { Session } from './session'
+import { supply } from '../engine/physics'
+import { lessonSignature, capacity } from '../engine/design'
+const catalog = { ...catalogBase, outputs }
+const hex = (rgb: number[]) => '#' + rgb.map((x) => x.toString(16).padStart(2, '0')).join('')
+const name = (t: Tank) => ('RBG'[t.species] ?? String(t.species + 1) + '·') + t.id
+function activity(t: Tank) {
+  if (t.cd[2] > 7.6) return 'делится'
+  return (
+    [
+      t.cd[0] > 0.825 ? 'стреляет' : '',
+      Math.abs(t.action[2]) > 0.35 ? 'крутит ствол' : '',
+      Math.hypot(t.vx, t.vy) > 18 ? 'едет' : '',
+    ]
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' · ') || 'стоит'
+  )
+}
+function readings(indices: number[], obs: Float32Array) {
+  return indices.map((index) => ({
+    index,
+    group: catalog.wires[index].group,
+    name: catalog.wires[index].label,
+    value: obs[index],
+  }))
+}
+
+function displayObservation(
+  w: Session['runs'][number],
+  tank: Session['runs'][number]['tanks'][number],
+  scale: number,
+) {
+  return tank.decisionInput ?? observe(w, tank, scale, false)
+}
+function telemetry(s: Session, id: number | null, scale: number) {
+  const w = s.runs[s.active]
+  const target = w.teacher ?? (w.mode === 'manual' ? w.tanks[0]?.id : id)
+  if (target == null) return null
+  const tank = w.tanks.find((t) => t.id === target)
+  if (!tank) return null
+  return sensorFrame(tank, displayObservation(w, tank, scale))
+}
+export function sensorFrame(tank: Tank, observation: Float32Array, pass?: ReturnType<typeof forward>) {
+  const b = tank.l.b
+  const f = pass ?? forward(b, observation, b.lastMemory)
+  return {
+    id: tank.id,
+    memory:
+      tank.l.b.s.activations[0] === 'gru'
+        ? {
+            values: Array.from(tank.l.b.memory ?? new Float32Array(tank.l.b.s.hidden[0])),
+            keep: Array.from(tank.l.b.gates ?? []),
+            history: tank.l.b.history ?? [],
+          }
+        : null,
+    power: stats(tank.l.b.s).peak
+      ? {
+          draw: supply(tank).total,
+          charge: tank.l.b.s.kit?.battery ? (tank.charge ?? capacity) / capacity : null,
+          cooling: !!(tank.l.b.s.kit?.battery && tank.cooling),
+        }
+      : null,
+    lidar: tank.l.b.s.kit?.lidar ?? 256,
+    arc: tank.l.b.s.kit?.arc ?? 67,
+    hz: stats(tank.l.b.s).hz,
+    lidarPose: lidarPose.get(observation),
+    inputs: readings(tank.l.b.s.wires, observation),
+    actions: tank.l.b.s.outputs.map((key) => ({
+      key,
+      label: catalog.outputs[slots.indexOf(key)].label,
+      value: tank.action[slots.indexOf(key)],
+      predicted:
+        slots.indexOf(key) < 3
+          ? Math.tanh(f.mean[b.cont.indexOf(slots.indexOf(key))])
+          : Number(f.logits[b.bin.indexOf(slots.indexOf(key))] >= 0),
+    })),
+  }
+}
+
+function trace(s: Session, scale: number) {
+  if (!s.watch) return null
+  const { kind, id } = s.watch,
+    w = s.runs[s.active],
+    local = kind === 'tank'
+  const t = w.tanks.find((x) => (local ? x.id === id : x.species === id))
+  const b = local ? t?.l.b : w.groups[id]?.b,
+    title = local ? 'Личная сеть' : 'Сеть вида'
+  if (!b) return { title, who: String(id), inputs: undefined, live: false, empty: 'Этой сети уже нет в мире.' }
+  const obs = t ? displayObservation(w, t, scale) : new Float32Array(catalog.wires.length),
+    f = forward(b, obs, local ? b.lastMemory : undefined)
+  return {
+    ...networkDetails(b, obs, f),
+    title,
+    gates: local && t?.l.b.gates ? Array.from(t.l.b.gates) : null,
+    history: local ? t?.l.b.history : null,
+    memory: local && t?.l.b.memory ? Array.from(t.l.b.memory) : null,
+    who: local ? String(id) : b.s.name,
+    live: !!t,
+    empty: t ? '' : 'Нет живого агента',
+  }
+}
+
+// Shared by the laboratory and the live expedition viewer.
+export function networkDetails(b: Parameters<typeof forward>[0], obs: Float32Array, f: ReturnType<typeof forward>) {
+  const inputs = readings(b.s.wires, obs)
+  function row(k: string, i: number, x: Float32Array) {
+    return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
+  }
+  function top(weights: number[], x: Float32Array, layer: number) {
+    return weights
+      .map((weight, j) => ({
+        name: layer ? 'слой ' + layer + ' · ' + (j + 1) : inputs[j].name,
+        weight,
+        value: x[j],
+        product: weight * x[j],
+      }))
+      .sort((a, b) => Math.abs(b.product) - Math.abs(a.product))
+      .slice(0, 3)
+  }
+  const layers = f.layers.map(({ k, x, y, z, a }, i) => {
+    const weights = Array.from(y, (_, j) => row(k, j, x))
+    return {
+      activation: a,
+      label: catalog.activations.find((v) => v.key === a)?.label,
+      weights,
+      units: Array.from(y, (out, j) => ({
+        out,
+        sum: z[j],
+        bias: b.p[k + '.bias'][j] - (b.s.thresholds?.[i] ?? 0),
+        top: top(weights[j], x, i),
+      })),
+    }
+  })
+  const commands = b.s.outputs.map((key) => {
+    const slot = slots.indexOf(key),
+      bin = slot >= 3,
+      i = (bin ? b.bin : b.cont).indexOf(slot),
+      k = bin ? 'policy_binary' : 'policy_mean',
+      weights = row(k, i, f.h)
+    const raw = bin ? f.logits[i] : f.mean[i]
+    return {
+      key,
+      name: catalog.outputs[slot].label,
+      kind: bin ? 'binary' : 'continuous',
+      value: bin ? sigmoid(raw) : Math.tanh(raw),
+      raw,
+      weights,
+      bias: b.p[k + '.bias'][i],
+      top: top(weights, f.h, layers.length),
+    }
+  })
+  return {
+    lidar: b.s.kit?.lidar ?? 256,
+    arc: b.s.kit?.arc ?? 67,
+    inputs,
+    layers,
+    commands,
+    value: f.value,
+  }
+}
+export const comparisons = new WeakMap<object, string>()
+export function snapshot(s: Session, focused: number | null = null) {
+  const w = s.runs[s.active],
+    p = rates(w),
+    colors = w.groups.map((g) => hex(g.b.s.color))
+  const tanks = w.tanks.map((t) => ({
+    id: t.id,
+    species: t.species,
+    activePods: stats(t.l.b.s).peak ? supply(t).mask : undefined,
+    charging: t.l.b.s.kit?.battery && t.cooling,
+    radius: t.l.b.s.kit?.radius ?? 16,
+    x: t.x,
+    y: t.y,
+    vx: t.vx,
+    vy: t.vy,
+    hp: t.hp,
+    fuel: t.fuel,
+    material: t.material,
+    angle: t.angle,
+    name: name(t),
+    activity: activity(t),
+  }))
+  const species = w.groups.map((g, index) => {
+    const body = g.b.s,
+      a = w.tanks.filter((t) => t.species === index)
+    const sum = (k: 'score' | 'shots' | 'friendly' | 'enemy' | 'oreHits' | 'splits') =>
+      a.reduce((acc, t) => acc + t[k], 0)
+    const rows = a.map((t) => ({
+      tankId: t.id,
+      id: name(t),
+      birth: t.origin === 'split' ? 'Деление' : 'Подсев',
+      age: t.age.toFixed(1),
+      hp: t.hp.toFixed(0),
+      fuel: t.fuel.toFixed(0),
+      material: t.material.toFixed(1),
+      hpFrac: t.hp / 100,
+      fuelFrac: t.fuel / 100,
+      matFrac: t.material / 12,
+      ret: t.score.toFixed(2),
+      shots: String(t.shots),
+      ore: t.oreHits + ' · ' + (t.shots ? Math.round((t.oreHits / t.shots) * 100) + '%' : '—'),
+      hits: t.friendly + ' · ' + t.enemy,
+      splits: String(t.splits),
+      ppo: String(t.l.updates),
+      activity: activity(t),
+    }))
+    const merges = g.merges + '/' + g.rejected
+    const seconds = g.retiredAge + a.reduce((n, t) => n + t.age, 0)
+    const per100 = (value: number) => (seconds > 0 ? ((100 * value) / seconds).toFixed(1) : '—')
+    const lines = [
+      a.length + '/' + g.cap + ' · рожд ' + g.born + ' · см ' + g.deaths + ' · сл ' + merges,
+      'выстр ' +
+        g.shots +
+        ' · руда ' +
+        (g.shots ? Math.round((g.oreHits * 100) / g.shots) + '%' : '—') +
+        ' · св ' +
+        g.friendly +
+        ' · чуж ' +
+        g.enemy +
+        ' · леч ' +
+        g.heals,
+      'мат/100с выб ' +
+        per100(g.oreHits) +
+        '·' +
+        per100(0) +
+        ' под ' +
+        per100(g.own) +
+        '·' +
+        per100(g.collected - g.own) +
+        ' · дел ' +
+        (g.deaths ? ((100 * g.splits) / g.deaths).toFixed(1) : '—'),
+      'смерть ' + (g.lastDeath || '—'),
+      'оценка —',
+      'снимок —',
+    ]
+    return {
+      index,
+      name: body.name,
+      overrides: g.overrides,
+      totals: totals(g, w.ticks),
+      demo: {
+        blindRewards: (
+          [
+            ['материал', 'material', [3, 10, 17, 63, 72, 81, 45, 49, 53]],
+            ['руду', 'ore', [0, 7, 14, 60, 69, 78, 42, 46, 50]],
+          ] as const
+        )
+          .filter(
+            ([, key, indices]) =>
+              w.rewardsEnabled &&
+              (g.overrides[key] ?? w.sheet.rewards.find((r) => r.key === key && r.on)?.value ?? 0) >
+                0 &&
+              !indices.some((i) => body.wires.includes(i)),
+          )
+          .map(([label]) => label),
+        report: g.demo.report,
+        practice: g.demo.practice,
+        comparison: comparisons.get(g),
+        cost: timings.get(g),
+        count: g.demo.count,
+        version: g.demo.version,
+        sent: g.demo.sent,
+        backup: !!g.demo.backup,
+        pending: g.demo.pending.length,
+      },
+      color: colors[index],
+      body,
+      gone: !!body.removed,
+      score: g.retiredScore + sum('score'),
+      merges,
+      rows,
+      lines,
+      deaths: g.deaths,
+      alive: a.length,
+      quota: g.quota,
+      cap: g.cap,
+      sensor: { seen: g.seen, taken: g.taken },
+    }
+  })
+  const shots = w.shots.map(({ id, species, x, y, vx, vy, x0, y0, left, bolt }) => ({
+    id,
+    species,
+    x,
+    y,
+    vx,
+    vy,
+    x0,
+    y0,
+    straight: true,
+    left: left / 0.45,
+    bolt,
+  }))
+  const gen = { ...defaults.snapshot.gen, matFloor: p.matFloor }
+  for (const k of w.sheet.factors)
+    if (k.key in gen && k.key !== 'matFloor') gen[k.key as keyof typeof gen] = k.value
+  return {
+    ...defaults.snapshot,
+    walls: w.walls,
+    arena: w.side,
+    worldSizes: sizes,
+    catalog,
+    mode: w.mode,
+    speed: s.speed,
+    paused: s.paused,
+    budget: s.budget,
+    time: w.time,
+    ticks: w.ticks,
+    updates: w.updates,
+    updateMs: w.updateMs,
+    vision: 288 * p.sense,
+    ring: 64 * p.sense,
+    gen,
+    sheet: w.sheet,
+    rewardsEnabled: w.rewardsEnabled !== false,
+    teacher: w.teacher,
+    lessonSettings: w.lessonSettings,
+    operator: w.operator,
+    piloting: w.piloting,
+    home: w.home,
+    delivered: w.delivered,
+    drill: w.drill,
+    lessonSources: s.runs.flatMap((run, from) =>
+      run.groups.flatMap((g, species) =>
+        g.demo.replay.length && !g.b.s.removed
+          ? [
+              {
+                from,
+                species,
+                current: w === run,
+                name: run.name + ' · ' + g.b.s.name,
+                signature: lessonSignature(g.b.s),
+              },
+            ]
+          : [],
+      ),
+    ),
+    report: w.reports[0] ?? null,
+    marker: w.marker,
+    tanks,
+    species,
+    colors,
+    loot: w.loot,
+    popups: w.popups,
+    bullets: shots.filter((x) => !x.bolt),
+    bolts: shots.filter((x) => x.bolt),
+    ores: w.ores.map((o) => ({
+      id: o.id,
+      ...center(o, w.side),
+      r: 10,
+      color: '#e8bc3e',
+      chunks: o.chunks.map((c) => [c.x, c.y]),
+    })),
+    env: { id: w.id, name: w.name, autoOre: !!p.autoOre, materialFloor: p.matFloor },
+    envs: s.runs.map((x) => ({ id: x.id, name: x.name, on: x.enabled })),
+    telemetry: telemetry(s, focused, p.sense),
+    inspect: trace(s, p.sense),
+    notice: s.notice || null,
+    courier: courier.spec,
+    references: defaults.snapshot.references.map((ref) => ({
+      ...ref,
+      hasWeights: !!s.reference,
+      spec: defaults.hunter,
+    })),
+  }
+}
+export type Snapshot = ReturnType<typeof snapshot>
