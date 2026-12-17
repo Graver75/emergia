@@ -86,7 +86,9 @@ const model = el<HTMLSelectElement>('model'),
   mode = el<HTMLSelectElement>('mode')
 import { limits } from '../beta/policy'
 import { colonyNav } from './colonyNav'
-import { setupResearch } from './research'
+import { loading, readyToPlay } from './boot'
+loading('Готовим лабораторию…')
+import { applyTechnology, setupResearch } from './research'
 let initialView = true
 const colony = new URLSearchParams(location.search).get('colony')
 const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
@@ -485,9 +487,22 @@ worker.onmessage = ({ data }) => {
         window.arena.camera(stored.camera)
       }
     }
+    if (initialView && colony != null) {
+      const url = new URL(location.href),
+        id = url.searchParams.get('applyTech')
+      if (id) {
+        url.searchParams.delete('applyTech')
+        history.replaceState(history.state, '', url)
+        applyTechnology(id)
+      }
+    }
+    if (initialView) readyToPlay()
     initialView = false
   }
-  if (data.type === 'status') status(data.text, data.error)
+  if (data.type === 'status') {
+    if (data.error) loading(data.text, true)
+    status(data.text, data.error)
+  }
   if (data.type === 'access') {
     shelf.access(data.uid)
     labKey =
@@ -550,7 +565,10 @@ worker.onmessage = ({ data }) => {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   }
 }
-worker.onerror = (e) => status(e.message || 'Ошибка загрузки Worker', true)
+worker.onerror = (e) => {
+  loading('Не удалось запустить лабораторию', true)
+  status(e.message || 'Ошибка загрузки Worker', true)
+}
 let cursor: [number, number] | null = null
 const keys = new Set<string>()
 let aim: Control['aim'],

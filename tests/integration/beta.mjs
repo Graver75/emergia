@@ -94,7 +94,7 @@ try {
   await p.waitForSelector('#unlock')
   await p.waitForFunction(() => !document.querySelector('#unlock').disabled, null, { timeout: 600000 })
   await p.click('#unlock')
-  await p.waitForFunction(() => window.colonyLimits?.ids.includes('r1'))
+  await p.waitForFunction(() => document.querySelector('#labTech #useTech') !== null)
   await p.goto(url)
   await p.waitForSelector('#deploy')
   assert.equal(await p.isVisible('#marker'),false)

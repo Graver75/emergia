@@ -1,3 +1,4 @@
+import { loading, readyToPlay } from '../ui/boot'
 import { lesson } from './welcome'
 const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement
@@ -97,15 +98,31 @@ export function attach(
         void request('visit', { mobile }).catch(() => {})
       }
       window.addEventListener('error', () => track('clientError'))
-    } catch {}
+    } catch (e: any) {
+      if (![401, 404].includes(e.status)) throw e
+    }
   }
-  void boot().then(async () => {
-    try {
-      const p = await request('me')
-      profile(invite && online ? await request('accept', { invite }) : p)
-      track('return')
-    } catch {}
-  })
+  loading('Подключаемся к колонии…')
+  void boot()
+    .then(async () => {
+      try {
+        const p = await request('me')
+        profile(
+          invite && online
+            ? await request('accept', { invite }).catch((e) => {
+                note(String(e))
+                return p
+              })
+            : p,
+        )
+        track('return')
+      } catch (e: any) {
+        if (e.status !== 401) throw e
+        el('intro').hidden = false
+        readyToPlay()
+      }
+    })
+    .catch(() => loading('Не удалось подключиться к серверу', true))
   handler('share', async () => {
     const p = await request('invite', {})
     panel(

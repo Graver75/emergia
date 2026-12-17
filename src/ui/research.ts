@@ -113,7 +113,26 @@ function impact(t: Tech) {
       .join('')
   )
 }
-export function setupResearch(sync: () => void, active: (id: string) => void) {
+export function applyTechnology(id: string) {
+  const t = byId.get(id)
+  if (!t) return
+  if (t.branch === 4) document.getElementById('openMap')!.click()
+  else if (t.id === 'memory') window.studio.open('monitor')
+  else if (['density', 'geometry', 'procedural', 'walls', 'parallel'].includes(t.id)) {
+    if (document.getElementById('settings')!.hidden) document.getElementById('options')!.click()
+    ;(document.getElementById('generator') as HTMLDetailsElement).open = true
+  } else if (['repeat', 'interval', 'mirror', 'rotate'].includes(t.id))
+    window.dispatchEvent(new Event('lesson-controls'))
+  else {
+    if (document.querySelector('#editor[hidden]')) window.studio.open('create')
+    if (['gain', 'threshold'].includes(t.id)) document.getElementById('tuneNetwork')?.click()
+  }
+}
+export function setupResearch(
+  sync: () => void,
+  active: (id: string) => void,
+  map?: { current: () => Profile; apply: (id: string) => void; updated: (p: Profile) => void },
+) {
   const launch = document.getElementById('openTech')!
   const panel = document.createElement('dialog')
   panel.id = 'labTech'
@@ -413,17 +432,8 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
     if (done)
       get('#useTech').onclick = () => {
         dismiss()
-        if (t.branch === 4) document.getElementById('openMap')!.click()
-        else if (t.id === 'memory') window.studio.open('monitor')
-        else if (['density', 'geometry', 'procedural', 'walls', 'parallel'].includes(t.id)) {
-          if (document.getElementById('settings')!.hidden) document.getElementById('options')!.click()
-          ;(document.getElementById('generator') as HTMLDetailsElement).open = true
-        } else if (['repeat', 'interval', 'mirror', 'rotate'].includes(t.id))
-          window.dispatchEvent(new Event('lesson-controls'))
-        else {
-          if (document.querySelector('#editor[hidden]')) window.studio.open('create')
-          if (['gain', 'threshold'].includes(t.id)) document.getElementById('tuneNetwork')?.click()
-        }
+        if (map && t.branch !== 4) map.apply(t.id)
+        else applyTechnology(t.id)
       }
     else {
       get('#unlock').onclick = () => void post('unlock', { id: chosen, revision: p!.revision })
@@ -463,12 +473,14 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
       key =
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
         'tech-v1:' +
-        ((profile as any).uid??profile.owner) +
+        ((profile as any).uid ?? profile.owner) +
         ':' +
         profile.name
       const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
       if (saved && byId.has(saved.chosen)) ({ x, y, zoom, chosen } = saved)
       else chosen = profile.pin ?? 'r1'
+    }
+    {
       const target = sessionStorage.getItem(
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
       )
@@ -476,12 +488,13 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
       )
       if (target && byId.has(target) && location.hash === '#research') {
+        last = ''
         chosen = target
         if (zoom !== 1 || x || y) [x, y] = point(byId.get(target)!)
       }
     }
     p = profile
-    if (window.colonyLimits?.ids.join() !== p.tech.join()) sync()
+    if (!map && window.colonyLimits?.ids.join() !== p.tech.join()) sync()
     const sig = [
       p.revision,
       p.versions.length,
@@ -523,6 +536,7 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
             ? 'Исследование завершено'
             : 'Цель обновлена'
       busy = false
+      map?.updated(data)
       draw(data)
     } catch (e) {
       status.textContent = String(e)
@@ -637,9 +651,8 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
   svg.addEventListener('focusout', () => (tip.hidden = true))
   let fromMap = location.hash === '#research' && history.state?.fromLab === undefined
   function leave() {
-    const back = fromMap
-    dismiss()
-    if (back) document.getElementById('openMap')!.click()
+    if (fromMap && !map) document.getElementById('openMap')!.click()
+    else dismiss()
   }
   get('#leaveTech').onclick = leave
   const targets = () =>
@@ -651,6 +664,8 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
     active('openTech')
     targets().forEach((n) => (n.inert = true))
     panel.show()
+    if (matchMedia('(pointer:coarse)').matches) get('#leaveTech').focus({ preventScroll: true })
+    if (map) draw(map.current())
     void refresh()
     timer = window.setInterval(refresh, 2000)
   }
@@ -661,7 +676,7 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
     panel.close()
     targets().forEach((n) => (n.inert = false))
     clearInterval(timer)
-    active('openLab')
+    active(map ? 'openMap' : 'openLab')
     if (location.hash === '#research')
       history.replaceState(
         null,
@@ -673,10 +688,18 @@ export function setupResearch(sync: () => void, active: (id: string) => void) {
     if (location.hash !== '#research') history.pushState({ fromLab: location.hash }, '', '#research')
     display()
   }
-  document.getElementById('openLab')!.onclick = () => {
-    if (panel.open) dismiss()
-    else window.studio.open('catalog')
-  }
+  if (map) {
+    const home = document.getElementById('openMap')!
+    const original = home.onclick
+    home.onclick = (e) => {
+      if (panel.open) dismiss()
+      else original?.call(home, e)
+    }
+  } else
+    document.getElementById('openLab')!.onclick = () => {
+      if (panel.open) dismiss()
+      else window.studio.open('catalog')
+    }
   window.addEventListener(
     'keydown',
     (e) => {

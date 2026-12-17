@@ -1,0 +1,110 @@
+<style>
+  html:has(#emBoot) {
+    background: #0b1521;
+  }
+  body:has(#emBoot) > :not(#emBoot) {
+    visibility: hidden !important;
+  }
+  #emBoot {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    background:
+      radial-gradient(ellipse at center, #15334088, transparent 58%),
+      radial-gradient(#29425680 0.8px, transparent 1px) center/26px 26px,
+      #0b1521;
+    color: #e7f6ff;
+    font: 14px/1.5 system-ui;
+    text-align: center;
+  }
+  #emBoot > * {
+    animation: emReveal 0.22s 0.18s both;
+  }
+  #emBoot svg {
+    width: 142px;
+    height: 142px;
+    overflow: visible;
+  }
+  #emBoot .orbit {
+    transform-origin: center;
+    animation: emSpin 9s linear infinite;
+  }
+  #emBoot b {
+    letter-spacing: 0.24em;
+    font-size: 21px;
+    padding-left: 0.24em;
+  }
+  #emBoot span {
+    color: #8eafc5;
+    margin-top: 8px;
+    max-width: 85vw;
+  }
+  #emBoot button {
+    width: auto;
+    margin: 18px auto;
+    padding: 10px 24px;
+    border-radius: 10px;
+    border: 1px solid #43847d;
+    color: #68ebd8;
+    background: #163734;
+    cursor: pointer;
+    animation-delay: 10s;
+  }
+  #emBoot[data-error] button {
+    animation-delay: 0s;
+  }
+  #emBoot:not([data-error]) button {
+    visibility: hidden;
+    animation: emRetry 0s 10s forwards;
+  }
+  @keyframes emRetry {
+    to {
+      visibility: visible;
+    }
+  }
+  @keyframes emReveal {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes emSpin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #emBoot > *,
+    #emBoot .orbit {
+      animation: none;
+    }
+  }
+</style>
+<div id="emBoot" role="status" aria-live="polite">
+  <svg viewBox="0 0 140 140" aria-hidden="true" fill="none" stroke="#52e3ca">
+    <g transform="translate(70 70)"><circle r="49" stroke-opacity=".24" stroke-dasharray="2 5" /></g>
+    <g class="orbit">
+      <g transform="translate(70 70)">
+        <path d="M0 -49 42 24 -42 24Z M0 49 42 -24 -42 -24Z" stroke-opacity=".25" />
+        <path d="M0 -49A49 49 0 0 1 42 24" stroke-width="2" />
+        <circle cx="42" cy="24" r="4" fill="#63ffdf" />
+        <circle cy="-49" r="3" fill="#17344a" />
+        <circle cx="-42" cy="24" r="3" fill="#17344a" />
+      </g>
+    </g>
+    <g transform="translate(70 70)">
+      <path d="M0 -19 17 -10 17 10 0 19 -17 10 -17 -10Z" fill="#103636" stroke-width="3" />
+      <circle r="6" fill="#57e5ca" style="filter: drop-shadow(0 0 8px #48fadc)" />
+    </g>
+  </svg>
+  <b>EMERGIA</b>
+  <span>Загружаем мир…</span>
+  <button type="button" onclick="location.reload()">Повторить</button>
+</div>

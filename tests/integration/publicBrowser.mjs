@@ -106,12 +106,50 @@ try {
     await p.click('#bindBtn')
     await p.waitForSelector('#backupCode')
     await p.click('.dismiss')
+    await p.route(
+      '**/api/me',
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 700))
+        await route.continue()
+      },
+      { times: 1 },
+    )
     await p.reload()
+    await p.waitForSelector('#emBoot')
+    assert.equal(await p.isVisible('#intro'), false)
+    if (width === 1366) {
+      await p.waitForTimeout(480)
+      await p.screenshot({ path: '.tools/loading.png' })
+    }
+    await p.waitForSelector('#emBoot', { state: 'detached' })
+    const map = await p.locator('#sky').elementHandle()
     await p.waitForSelector('#game:not([hidden])', { state: 'attached' })
     if (width === 390) await p.getByText('Наука', { exact: true }).click()
     else await p.click('#openTech')
     await p.waitForSelector('#netTech')
     await p.screenshot({ path: '.tools/science' + width + '.png' })
+    await p.click('#openMap')
+    await p.waitForSelector('#labTech', { state: 'hidden' })
+    assert(await map.evaluate((node) => node.isConnected))
+    assert.equal(await p.isVisible('#intro'), false)
+    if (width === 390) await p.getByText('Наука', { exact: true }).click()
+    else await p.click('#openTech')
+    await p.waitForSelector('#labTech[open]')
+    await p.click('#leaveTech')
+    assert(await map.evaluate((node) => node.isConnected))
+    if (width === 1366) {
+      await p.route(
+        '**/api/me',
+        (route) => route.fulfill({ status: 503, json: { error: 'Временно недоступно' } }),
+        { times: 1 },
+      )
+      await p.reload()
+      await p.waitForSelector('#emBoot[data-error]')
+      assert.equal(await p.isVisible('#intro'), false)
+      await p.click('#emBoot button')
+      await p.waitForSelector('#emBoot', { state: 'detached' })
+      assert(await p.isVisible('#deploy'))
+    }
     await p.close()
   }
   assert.deepEqual(errors, [])

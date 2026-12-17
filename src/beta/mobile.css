@@ -159,3 +159,20 @@
     padding: 10px;
   }
 }
+@media (max-width: 800px) {
+  .gameMap:has(#labTech[open]) #colonyNav {
+    display: flex;
+  }
+  .gameMap:has(#labTech[open]) #colonyBar strong {
+    display: none;
+  }
+  .gameMap:has(#labTech[open]) #colonyBar b {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 370px) {
+  .gameMap:has(#labTech[open]) #colonyBar b {
+    display: none;
+  }
+}

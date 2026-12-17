@@ -1,4 +1,4 @@
-.gameLab dialog#labTech[open] {
+:is(.gameLab, .gameMap) dialog#labTech[open] {
   inset: 54px 0 0;
   width: 100%;
   height: calc(100dvh - 54px);
@@ -365,7 +365,7 @@
 }
 
 @media (max-width: 800px) {
-  .gameLab dialog#labTech[open] {
+  :is(.gameLab, .gameMap) dialog#labTech[open] {
     grid-template-columns: 100%;
     grid-template-rows: 52% 48%;
   }
@@ -398,4 +398,26 @@
   #labTech aside button {
     margin: 4px 0;
   }
+}
+.gameMap #labTech {
+  border-radius: 0;
+}
+.gameMap #labTech aside {
+  position: static;
+  max-height: none;
+  width: auto;
+  border-radius: 0;
+}
+.gameMap #labTech header {
+  height: auto;
+}
+.gameMap #labTech .atlas {
+  margin: 0;
+}
+.gameMap #labTech :is(select, input, button) {
+  width: auto;
+  margin: 0;
+}
+.gameMap #labTech:not([open]) {
+  display: none;
 }

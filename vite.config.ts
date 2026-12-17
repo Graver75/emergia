@@ -23,8 +23,13 @@ export default defineConfig({
       transformIndexHtml: {
         order: 'pre',
         async handler(html) {
-          if (!html.includes('<!-- arena -->') && !html.includes('<!-- monitor-style -->')) return html
+          const lab = html.includes('<!-- arena -->')
+          if (!lab && !html.includes('<!-- monitor-style -->') && !html.includes('id="intro"'))
+            return html
           const { readFile } = await import('node:fs/promises')
+          const boot = await readFile('web/boot.html', 'utf8')
+          if (!lab && !html.includes('<!-- monitor-style -->'))
+            return html.replace('<body>', '<body>' + boot)
           const page = await readFile('web/index.html', 'utf8')
           if (html.includes('<!-- monitor-style -->'))
             return html.replace(
@@ -33,7 +38,9 @@ export default defineConfig({
             )
           return html.replace(
             '<!-- arena -->',
-            page.slice(page.indexOf('<style>'), page.indexOf('<script')),
+            page
+              .slice(page.indexOf('<style>'), page.indexOf('<script'))
+              .replace('<body>', '<body>' + boot),
           )
         },
       },

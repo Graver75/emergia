@@ -1,3 +1,4 @@
+import { loading, readyToPlay } from '../ui/boot'
 import './beta.css'
 import './mobile.css'
 import { attach, expedition, track } from './access'
@@ -25,7 +26,8 @@ import { catalogBase, outputs, type Spec } from '../brain/net'
 import { stats } from '../engine/design'
 import { eyes } from '../ui/eyes'
 import { colonyNav } from '../ui/colonyNav'
-colonyNav(false)
+import { setupResearch } from '../ui/research'
+const { active } = colonyNav(false)
 
 import { byId, ready, researchGoal, research } from './tree'
 import { biomes, type Region } from '../engine/maps'
@@ -66,7 +68,7 @@ async function request(path: string, body?: unknown) {
       : {},
   )
   const data = await r.json()
-  if (!r.ok) throw Error(data.error || 'Ошибка сервера')
+  if (!r.ok) throw Object.assign(Error(data.error || 'Ошибка сервера'), { status: r.status })
   return data
 }
 function rememberMap() {
@@ -250,6 +252,12 @@ function profile(p: typeof me) {
     }
     tab(published ? 'expedition' : (previous?.view ?? 'expedition'))
     if (p.slots.length && !published) document.body.dataset.sheet = ''
+    loading('Загружаем карту…')
+    setupResearch(() => {}, active, {
+      current: () => me,
+      apply: (id) => laboratory('&applyTech=' + encodeURIComponent(id)),
+      updated: profile,
+    })
     connect()
   }
   void publicationPicker()
@@ -326,13 +334,13 @@ function laboratory(hash = '', v = version.selectedIndex) {
 el('openMap').onclick = () => tab('expedition')
 el('lab').onclick = () => laboratory('&tree=pub:' + version.selectedIndex)
 el('openLab').onclick = () => laboratory()
-el('openTech').onclick = () => laboratory('#research')
+
 el('researchLink').onclick = () => {
   sessionStorage.setItem(
     (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
     el('researchLink').dataset.goal || '',
   )
-  laboratory('#research')
+  el('openTech').click()
 }
 let observed = 0,
   polling = false
@@ -547,6 +555,7 @@ function connect() {
     el('network').onclick = null
   }
   ws.onclose = () => {
+    loading('Восстанавливаем соединение…', true)
     eye.close()
     el('network').textContent = 'Связь потеряна · повтор через 2 с'
     setTimeout(
@@ -597,6 +606,7 @@ function connect() {
           .then(profile)
           .catch(() => {})
       draw()
+      readyToPlay()
       return
     }
     if (m.costumes) costumes = m.costumes
@@ -761,7 +771,7 @@ function draw() {
     ctx.fillRect(scene ? 0 : -side, i, scene ? side : side * 2, 1 / zoom)
   }
   if (!scene) {
-    if (innerWidth > 800) preview(performance.now())
+    if (!me && !el('intro').hidden && innerWidth > 800) preview(performance.now())
     ctx.restore()
     return
   }

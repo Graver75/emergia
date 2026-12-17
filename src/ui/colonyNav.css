@@ -160,7 +160,7 @@
 .gameLab:has(#editor:not([hidden]), #monitor:not([hidden]), #settings:not([hidden])) #labStep {
   display: none;
 }
-.gameLab #labTech {
+:is(.gameLab, .gameMap) #labTech {
   position: fixed;
   inset: 65px 0 0;
   z-index: 4500;
@@ -201,7 +201,7 @@
 .gameLab #monitor .mon-head {
   box-sizing: border-box;
 }
-.gameLab #labTech[open] {
+:is(.gameLab, .gameMap) #labTech[open] {
   margin: auto;
 }
 .gameMap #intro {
