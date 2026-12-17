@@ -1981,17 +1981,15 @@
     references.append(summary);
     renderReferences(references);
     if(!window.colonyLimits)body.append(references);
-    if(window.speciesTree){
- const add=elibraryButton()
- body.prepend(add)
- }
- shell(window.speciesTree?"Популяция":"Каталог видов", body);
- function elibraryButton(){
- const b=document.createElement('button')
- b.textContent='+ Добавить из библиотеки'
- b.onclick=()=>window.speciesTree.open()
- return b
- }
+    if (window.speciesTree) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "ghost library-add";
+      add.textContent = "+ Добавить из библиотеки";
+      add.onclick = () => window.speciesTree.open();
+      body.prepend(add);
+    }
+    shell(window.speciesTree ? "Популяция" : "Каталог видов", body);
     catalogSig = catalogSignature(snap);
     requestAnimationFrame(() => paintThumbs(rows));
   }

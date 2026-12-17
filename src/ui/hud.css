@@ -227,8 +227,21 @@ body #dock.catalog h2 {
   height: 68px;
   border: 1px solid #304153;
 }
+#dock .ghost.library-add {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid #31615e;
+  border-radius: 8px;
+  background: #153332;
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 600;
+}
+#dock .ghost.library-add:is(:hover, :focus-visible) {
+  border-color: var(--mint);
+}
 #dock .card-pop {
-  grid-template-columns: 58px 1fr 17px;
+  grid-template-columns: 88px minmax(0, 1fr) 17px;
   gap: 6px;
   color: #b7c8db;
 }

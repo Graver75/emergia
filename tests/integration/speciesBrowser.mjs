@@ -65,7 +65,10 @@ try {
     await p.waitForSelector('#versionCard button', { state: 'attached' })
     await p.goto(url + '/index.html?colony=0')
     await p.waitForSelector('#dock [data-species]')
-    await p.locator('[data-view=catalog]').first().click()
+    const add = p.locator('#dock .library-add')
+    if (width === 1920) await p.locator('#dock').screenshot({ path: '.tools/population.png' })
+    if (width === 1366) await add.click()
+    else await p.locator('[data-view=catalog]').first().click()
     await p.waitForSelector('.tree-node')
     await p.screenshot({ path: '.tools/tree' + width + '.png' })
     if (width === 1366) {
