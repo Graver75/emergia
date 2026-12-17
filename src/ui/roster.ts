@@ -79,7 +79,7 @@ body.onclick = (e) => {
       break
     case 'teach': {
       const on = latest.teacher !== id
-      if (on) window.arena.followTank(id)
+      if (on || window.followedTankId !== id) window.arena.followTank(id)
       window.arena.send({ op: 'teach', id, on })
       break
     }

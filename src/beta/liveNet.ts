@@ -16,9 +16,25 @@ export function liveNet(
   const root = document.createElement('dialog')
   root.id = 'liveNet'
   root.setAttribute('aria-label', 'Монитор сети')
-  const iframe = document.createElement('iframe')
-  iframe.title = 'Монитор экспедиции'
-  root.append(iframe)
+  let iframe: HTMLIFrameElement | undefined
+  let timer = 0,
+    loaded = false
+  const screen = document.createElement('div')
+  screen.className = 'net-loading'
+  const message = document.createElement('p')
+  const back = document.createElement('button')
+  back.textContent = 'Вернуться на карту'
+  back.onclick = () => root.close()
+  screen.append(message, back)
+  root.append(screen)
+  function fail() {
+    if (!root.open) return
+    clearTimeout(timer)
+    loaded = false
+    screen.hidden = false
+    message.textContent = 'Не удалось открыть монитор сети. Вернись на карту и попробуй ещё раз.'
+    back.focus()
+  }
   document.body.append(root)
   let frame: Frame | null = null
   let pending: Promise<ReturnType<typeof create>> | undefined,
@@ -26,26 +42,49 @@ export function liveNet(
     epoch = 0
   const close = () => root.close()
   root.onclose = () => {
+    if (root.open) return
     epoch++
-    iframe.removeAttribute('src')
+    clearTimeout(timer)
+    loaded = false
+    iframe?.remove()
+    iframe = undefined
     pending = undefined
   }
-  iframe.onload = () => {
-    if (!root.open) return
-    const w = iframe.contentWindow as any
-    w.leave = close
-    w.switchTank = (id: number) => {
-      if (frame?.id === id || !scene().tanks.some((t: any) => t.id === id && t.selectable)) return
-      frame = null
-      epoch++
-      select(id)
+  function mount() {
+    if (root.open) return
+    screen.hidden = false
+    message.textContent = 'Подключаем монитор сети…'
+    loaded = false
+    root.showModal()
+    iframe?.remove()
+    const current = (iframe = document.createElement('iframe'))
+    current.title = 'Монитор экспедиции'
+    clearTimeout(timer)
+    timer = window.setTimeout(fail, 10000)
+    current.onload = () => {
+      if (!root.open || iframe !== current) return
+      const w = current.contentWindow as any
+      try {
+        if (typeof w?.display !== 'function') return fail()
+      } catch {
+        return fail()
+      }
+      loaded = true
+      w.leave = close
+      w.switchTank = (id: number) => {
+        if (frame?.id === id || !scene().tanks.some((t: any) => t.id === id && t.selectable)) return
+        frame = null
+        epoch++
+        select(id)
+      }
+      void paint()
     }
-    iframe.focus()
-    void paint()
+    current.src = './monitor.html'
+    root.prepend(current)
   }
   async function paint() {
+    if (!root.open || !frame || !loaded || !iframe) return
     const w = iframe.contentWindow as any
-    if (!root.open || !frame || !w?.display) return
     const d = frame,
       gen = epoch
     try {
@@ -79,19 +118,21 @@ export function liveNet(
         color: snap.species[tank.species].color,
       }
       w.display({ ...snap, speed: 1, inspect }, d.id, snap.tech)
+      if (!screen.hidden) {
+        clearTimeout(timer)
+        screen.hidden = true
+        iframe.focus()
+      }
     } catch (error) {
       if (epoch === gen) {
         console.error(error)
-        close()
+        fail()
       }
     }
   }
   return {
     open: () => root.open,
-    show: () => {
-      root.showModal()
-      iframe.src = './monitor.html'
-    },
+    show: mount,
     update: (d: Frame | null) => {
       frame = d
       if (d) void paint()

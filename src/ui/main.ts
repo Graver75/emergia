@@ -95,7 +95,14 @@ const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
   type: 'module',
   name: colony != null ? 'colony-' + colony : 'sandbox',
 })
-const send = (m: Command) => worker.postMessage(m)
+function send(m: Command) {
+  // A teaching snapshot always follows the teacher. Keep telemetry on the first autonomous frame.
+  if (m.op === 'teach' && m.on === false && window.followedTankId === m.id) {
+    focused = m.id
+    worker.postMessage({ op: 'focus', id: focused })
+  }
+  worker.postMessage(m)
+}
 import { setupTuning } from './tuning'
 setupTuning(worker)
 import { setupLibrary } from './speciesTree'

@@ -224,6 +224,7 @@ get('#senseExit').onclick = () => {
 button.onclick = () => {
   const id = latest?.telemetry?.id
   if (id == null) return
+  if (latest?.teacher === id && window.followedTankId !== id) window.arena.followTank(id)
   window.arena.send({ op: 'teach', id, on: latest?.teacher !== id })
   button.blur()
 }
@@ -370,17 +371,21 @@ export function showSensors(s: Snapshot) {
   }
   get('#forget').onclick = () => window.arena.send({ op: 'forget', id: tank.id })
   const teaching = s.teacher === id
-  const key = [s.env.id, id, s.mode, teaching].join('/')
+  const key = [s.env.id, id, s.mode].join('/')
   panel.hidden = false
-  if (previous !== key) {
+  const changed = previous !== key
+  if (changed) {
     if (drillChanged(s.env.id)) for (const box of panel.querySelectorAll('details')) box.open = false
     hideTip()
     previous = key
     compact(false)
     panel.scrollTop = 0
     if (document.body.classList.contains('brush-mode')) document.getElementById('brush')?.click()
-    get('strong').textContent =
-      tank.name + ' · ' + (teaching ? 'Обучение' : s.mode === 'manual' ? 'Вручную' : 'Слежение')
+  }
+  const label =
+    tank.name + ' · ' + (teaching ? 'Обучение' : s.mode === 'manual' ? 'Вручную' : 'Слежение')
+  if (changed || get('strong').textContent !== label) {
+    get('strong').textContent = label
     get('strong').title = s.species[tank.species].name
     get('strong').style.color = s.colors[tank.species]
     button.hidden = s.mode !== 'train'

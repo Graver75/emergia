@@ -65,6 +65,24 @@ try {
     await p.waitForSelector('#versionCard button', { state: 'attached' })
     await p.goto(url + '/index.html?colony=0')
     await p.waitForSelector('#dock [data-species]')
+    if (width === 1920) {
+      await p.locator('#dock').getByText('Обучать', { exact: true }).first().click()
+      const control = p.locator('#demonstrate')
+      await p.waitForSelector('#demonstrate:text("Завершить показ")')
+      const id = await p.evaluate(() => window.followedTankId)
+      assert.notEqual(id, null)
+      // Moving the camera during a demonstration leaves the teacher selected.
+      await p.evaluate(() => window.arena.showWholeWorld())
+      await p.waitForFunction(() => window.followedTankId === null)
+      await p.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      await control.click()
+      await p.waitForSelector('#demonstrate:text("Взять управление")', { timeout: 2000 })
+      assert.equal(await p.evaluate(() => window.followedTankId), id)
+      await p.click('#senseExit')
+      await p.waitForSelector('#sensors', { state: 'hidden' })
+    }
     const add = p.locator('#dock .library-add')
     if (width === 1920) await p.locator('#dock').screenshot({ path: '.tools/population.png' })
     if (width === 1366) await add.click()

@@ -17,3 +17,17 @@
   height: 100%;
   border: 0;
 }
+#liveNet .net-loading:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at center, #103034, #0b1521 60%);
+}
+#liveNet .net-loading button {
+  color: #62e2ce;
+  border-color: #34766d;
+  background: #153533;
+}

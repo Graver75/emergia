@@ -73,6 +73,14 @@ try {
     }
     if (width > 800) {
       await p.click('#liveMonitor')
+      await p.route(
+        '**/monitor.html',
+        (route) => route.fulfill({ status: 503, contentType: 'text/html', body: 'Unavailable' }),
+        { times: 1 },
+      )
+      await p.click('#showNet')
+      await p.waitForSelector('#liveNet .net-loading p:text("Не удалось")')
+      await p.click('#liveNet .net-loading button')
       await p.click('#showNet')
       await lab.locator('#mon-net .neuron').first().waitFor({ state: 'visible' })
       await lab.locator('#mon-net .neuron').first().click()
