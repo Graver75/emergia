@@ -44,7 +44,8 @@ export function paintPilot(ctx: CanvasRenderingContext2D, p: Pilot, color: strin
     tank,
     {
       color,
-      inputs: ['ring'],
+      hull: 'operator',
+      inputs: ['ring', 'body'],
       outputs: ['fx', 'fy'],
       hidden: [],
       activations: [],
@@ -56,28 +57,23 @@ export function paintPilot(ctx: CanvasRenderingContext2D, p: Pilot, color: strin
   )
   ctx.rotate(p.angle)
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#071828'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = 'rgba(255,255,255,.72)'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3
+    ctx.lineTo(11 * Math.cos(a), 11 * Math.sin(a))
+  }
+  ctx.closePath()
+  ctx.stroke()
+  ctx.strokeStyle = '#edfffc'
   ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.arc(0, 0, 16, 0, Math.PI * 2)
-  ctx.fillStyle = '#102436'
-  ctx.fill()
+  ctx.moveTo(15, -6)
+  ctx.lineTo(20, 0)
+  ctx.lineTo(15, 6)
   ctx.stroke()
-  ctx.strokeStyle = color
-  ctx.lineWidth = 2
-  for (const sign of [-1, 1]) {
-    ctx.beginPath()
-    ctx.arc(0, 0, 26, sign * 1.95 - 0.52, sign * 1.95 + 0.52)
-    ctx.stroke()
-  }
-  ctx.beginPath()
-  ctx.moveTo(13, 0)
-  ctx.lineTo(-8, -10)
-  ctx.lineTo(-4, 0)
-  ctx.lineTo(-8, 10)
-  ctx.closePath()
-  ctx.fillStyle = '#edfffc'
-  ctx.fill()
   ctx.restore()
   if (p.phase !== 'active') {
     ctx.beginPath()

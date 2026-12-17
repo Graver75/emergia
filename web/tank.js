@@ -66,6 +66,32 @@ function paint(ctx, tank, recipe, color, detail, snap) {
     return [tank.x + fx * along + rx * side, tank.y + fy * along + ry * side];
   }
 
+  function shell(radius) {
+    ctx.beginPath();
+    if (recipe.hull !== "operator") {
+      ctx.arc(tank.x, tank.y, radius, 0, Math.PI * 2);
+      return;
+    }
+    // Rounded hexagon, slightly longer along the direction of travel.
+    const r = radius;
+    ctx.save();
+    ctx.translate(tank.x, tank.y);
+    ctx.rotate(tank.angle);
+    ctx.moveTo(1.09*r, 0);
+    for (const sign of [1, -1]) {
+      const x = sign*r, y = sign*r;
+      ctx.quadraticCurveTo(1.09*x, .12*y, .98*x, .26*y);
+      ctx.lineTo(.61*x, .78*y);
+      ctx.quadraticCurveTo(.50*x, .92*y, .30*x, .92*y);
+      ctx.lineTo(-.30*x, .92*y);
+      ctx.quadraticCurveTo(-.50*x, .92*y, -.61*x, .78*y);
+      ctx.lineTo(-.98*x, .26*y);
+      ctx.quadraticCurveTo(-1.09*x, .12*y, -1.09*x, 0);
+    }
+    ctx.closePath();
+    ctx.restore();
+  }
+
   function barrel(extra) {
     const a = corner(base, half + extra);
     const b = corner(base, -(half + extra));
@@ -271,12 +297,10 @@ function paint(ctx, tank, recipe, color, detail, snap) {
     ctx.stroke();
   }
   ctx.fillStyle = edge;
-  ctx.beginPath();
-  ctx.arc(tank.x, tank.y, body, 0, Math.PI * 2);
+  shell(body);
   ctx.fill();
   ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(tank.x, tank.y, body - stroke, 0, Math.PI * 2);
+  shell(body - stroke);
   ctx.fill();
   ctx.fillStyle = shade(color, 1.28);
   ctx.beginPath();
@@ -284,8 +308,7 @@ function paint(ctx, tank, recipe, color, detail, snap) {
   ctx.fill();
   ctx.strokeStyle = edge;
   ctx.lineWidth = stroke;
-  ctx.beginPath();
-  ctx.arc(tank.x, tank.y, body, 0, Math.PI * 2);
+  shell(body);
   ctx.stroke();
   if (divide) {
     ctx.fillStyle = "#cdcdcd";

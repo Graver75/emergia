@@ -11,4 +11,4 @@ export function appearance(s: Spec) {
     kit: { radius: s.kit!.radius, ring: s.kit!.ring },
   }
 }
-export type Appearance = ReturnType<typeof appearance>
+export type Appearance = ReturnType<typeof appearance> & { hull?: 'operator' }
