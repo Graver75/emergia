@@ -1,4 +1,5 @@
-import { advance, position, release, resolveImpacts, repairSeconds } from './operator'
+import { advance, operatorHealth, position, release, resolveImpacts, repairSeconds } from './operator'
+import { repairQuote, secondsLeft, stopped } from './economy'
 import { appearance } from './appearance'
 import { world, spawn, rates, type Point } from '../engine/state'
 import { physics } from '../engine/loop'
@@ -20,7 +21,7 @@ export function newArena(seed = 71831) {
   w.deposits = []
   const map = generate(w, recipe(seed))
   for (const f of w.sheet.factors) f.on = false
-  return { w, map, players: [] as Player[] }
+  return { w, map, players: [] as Player[], events: [] as [string, string, Record<string, unknown>][] }
 }
 type Arena = ReturnType<typeof newArena>
 export type Player = {
@@ -41,8 +42,17 @@ export type Player = {
   operatorHp?: number
   repairStarted?: number
   pilotReadyAt?: number
+  operating?: boolean
+  freeAt?: number
+  locks?: number[]
+  repairSeq?: number
   marker: Point | null
-  slots: { id: number; version: number; until: number }[]
+  slots: {
+    id: number
+    version: number
+    until: number
+    repair?: { token: number; price: number; due: number }
+  }[]
 }
 export function join(a: Arena, key: string, name: string) {
   if (a.players.length >= 4) throw Error('Арена заполнена')
@@ -99,6 +109,9 @@ export function account(a: Arena, p: Player) {
     used,
     ...profile,
     repair: repairSeconds(p),
+    health: operatorHealth(p),
+    freeIn: secondsLeft(p.freeAt),
+    blocked: stopped(p.locks).map((t) => secondsLeft(t)),
     owner: i,
     base: a.map.bases[i],
     budget: budget(p.tech),
@@ -166,9 +179,25 @@ function respawn(a: Arena, id: number) {
     if (born) {
       born.vx = 50 * Math.cos(angle)
       born.vy = 50 * Math.sin(angle)
-      return
+      return true
     }
   }
+}
+function drop(w: Arena['w'], t: Arena['w']['tanks'][number]) {
+  const cargo = t.material
+  for (let j = 0; j < cargo; j++) mote(w, t, false, false, 0, 0, undefined, Math.min(1, cargo - j))
+  t.material = 0
+  return cargo
+}
+export function recover(a: Arena, p: Player, token: number, price: number) {
+  const slot = p.slots.find((s) => s.repair?.token === token)
+  if (!slot?.repair || slot.until <= a.w.time || slot.repair.due <= a.w.time)
+    throw Error('Ремонт уже завершён')
+  if (slot.repair.price !== price || p.bank < price) throw Error('Проверь стоимость ремонта и баланс')
+  if (!respawn(a, slot.id)) throw Error('На базе пока нет места')
+  p.bank -= price
+  delete slot.repair
+  a.events.push([p.key, 'tank_recovery', { version: slot.version, price, token }])
 }
 export function deploy(a: Arena, p: Player, version: number, count: number) {
   if (
@@ -184,6 +213,9 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     lim = budget(p.tech)
   if (!p.tech.includes('mixed') && p.slots.some((s) => s.version !== version))
     throw Error('Для разных версий нужен «Смешанный рой». Сначала отзови экспедицию.')
+  p.locks = stopped(p.locks)
+  if (p.slots.length + count + p.locks.length > lim.count && p.locks.length)
+    throw Error('Часть мест на ремонте')
   const costs = [...p.slots.map((s) => stats(w.groups[s.id].b.s)), ...Array(count).fill(stats(b.s))]
   if (
     costs.length > lim.count ||
@@ -215,12 +247,17 @@ export function recall(a: Arena, p: Player, expired = false, version?: number) {
     if (version !== undefined && s.version !== version) return true
     if (expired && s.until > w.time) return true
     const t = w.tanks.find((t) => t.species === s.id)
-    if (t) for (let j = 0; j < Math.floor(t.material); j++) mote(w, t)
+    if (t) drop(w, t)
+    if (!expired && s.repair && s.repair.due > w.time)
+      (p.locks ??= []).push(Date.now() + (s.repair.due - w.time) * 1000)
     w.tanks = w.tanks.filter((t) => t.species !== s.id)
     w.groups[s.id].b.s.removed = true
     return false
   })
-  if (!p.slots.length) release(p)
+  if (!p.slots.length) {
+    release(p)
+    if (expired) delete p.freeAt
+  }
 }
 export function step(a: Arena) {
   const w = a.w,
@@ -231,8 +268,11 @@ export function step(a: Arena) {
     if (player.slots.some((s) => s.until <= w.time)) recall(a, player, true)
     const driver = advance(a, player)
     if (driver) drivers.push(driver)
-    if (w.ticks % 180 === 0)
-      for (const s of player.slots) if (!w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
+    for (const s of player.slots) {
+      if (s.repair) {
+        if (w.time + 1e-8 >= s.repair.due && respawn(a, s.id)) delete s.repair
+      } else if (w.ticks % 180 === 0 && !w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
+    }
   }
   const alive = w.tanks.slice()
   for (const t of alive) {
@@ -249,10 +289,28 @@ export function step(a: Arena) {
       }
     }
   }
-  physics(w, p, drivers)
-  resolveImpacts(a)
-  for (const t of alive)
-    if (!w.tanks.includes(t)) for (let j = 0; j < Math.floor(t.material); j++) mote(w, t)
+  physics(w, p, drivers, drivers.length ? () => resolveImpacts(a) : undefined)
+  for (const t of alive) {
+    if (w.tanks.includes(t)) continue
+    const owner = a.players.find((q) => q.slots.some((s) => s.id === t.species))!
+    const slot = owner.slots.find((s) => s.id === t.species)!
+    const { price, seconds } = repairQuote(stats(t.l.b.s))
+    const token = (owner.repairSeq = (owner.repairSeq ?? 0) + 1)
+    slot.repair = { price, due: w.time + seconds, token }
+    const cargo = drop(w, t)
+    a.events.push([
+      owner.key,
+      'tank_death',
+      {
+        version: slot.version,
+        cause: drivers.some((d) => d.contacts.has(t)) ? 'contact' : 'hp',
+        cargo,
+        price,
+        seconds,
+        token,
+      },
+    ])
+  }
   for (const player of a.players)
     for (const slot of player.slots) {
       const value = w.deposits![slot.id] ?? 0
@@ -306,6 +364,21 @@ export function frame(a: Arena) {
       total: p.total,
       pilot: position(p),
       repair: repairSeconds(p),
+      health: operatorHealth(p),
+      freeIn: secondsLeft(p.freeAt),
+      blocked: stopped(p.locks).map((t) => secondsLeft(t)),
+      recoveries: p.slots.flatMap((s) =>
+        s.repair
+          ? [
+              {
+                id: s.id,
+                token: s.repair.token,
+                price: s.repair.price,
+                left: Math.max(0, Math.ceil(s.repair.due - w.time)),
+              },
+            ]
+          : [],
+      ),
       count: p.slots.length,
       revision: p.revision,
       earned: p.earned ?? 0,
@@ -320,6 +393,7 @@ export function frame(a: Arena) {
       t.l.b.s.kit!.radius,
       t.angle,
       t.species,
+      Math.ceil(t.hp),
     ]),
     loot: w.loot.map((m) => [Math.round(m.x), Math.round(m.y)]),
   }

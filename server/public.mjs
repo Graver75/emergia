@@ -385,7 +385,7 @@ from firsts group by mobile`,
           } else if (op !== 'join' && (op !== 'trial' || proof)) {
             rate(uid + 'writes', 80)
             if (op === 'model') rate(uid + 'models', 12)
-            if (!['deploy', 'recall', 'trial', 'model', 'pin', 'unlock'].includes(op))
+            if (!['deploy', 'recall', 'tank-repair', 'trial', 'model', 'pin', 'unlock'].includes(op))
               return send({}, 404)
             const id = req.headers['idempotency-key']
             if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')

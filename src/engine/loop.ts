@@ -33,7 +33,7 @@ export function kill(w: World, t: Tank) {
   const p = rates(w),
     g = w.groups[t.species]
   reward(w, t, -value(w, t, p, 'death'), 'смерть')
-  for (let j = 0; j < p.deathDrop; j++) {
+  for (let j = 0; !w.deposits && j < p.deathDrop; j++) {
     const a = (tau * j) / p.deathDrop + uniform(w.stream) * 0.4 - 0.2
     launch(w, t, a, 24, t.species)
   }
@@ -55,13 +55,17 @@ export function kill(w: World, t: Tank) {
     w.updates += t.l.updates - steps
   }
 }
-export function physics(w: World, p = rates(w), drivers: DriverBody[] = []) {
+export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impacts?: () => void) {
   w.ticks++
   w.time += dt
   if (w.reports.length) w.reports = w.reports.filter((r) => w.ticks - r.at <= 300)
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
   move(w, p, drivers)
+  if (impacts) {
+    impacts()
+    for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
+  }
   if (!w.deposits || w.rewardsEnabled || p.cruise) {
     const index = sensingIndex(w)
     for (const t of w.tanks) steering(w, t, p, index)

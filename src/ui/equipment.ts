@@ -1,3 +1,4 @@
+import { repairQuote } from '../beta/economy'
 import {
   modules,
   capacity,
@@ -89,6 +90,7 @@ function equipment(
     showAdvice(advisor, spec, kit, old, draft.editing != null, apply)
 
     summary.replaceChildren()
+    const repair = repairQuote(d)
     for (const [name, value] of [
       ['Масса', fmt(d.mass)],
       ['Скорость', (old ? 150 : Math.round(d.speed)) + ' ед/с'],
@@ -98,6 +100,15 @@ function equipment(
       ['Ядро', String(d.core)],
       ['Связи', String(d.links)],
       ['Решения', hz + ' Гц'],
+      ...(access
+        ? [
+            ['Восстановление', repair.price + ' ◆'],
+            ['Бесплатно', repair.seconds + ' с'],
+            ['Корпус и модули', fmt(repair.hull) + ' ◆'],
+            ['Питание', fmt(repair.energy) + ' ◆'],
+            ['Вычисления', fmt(repair.compute) + ' ◆'],
+          ]
+        : []),
     ]) {
       const row = element('div', name)
       row.append(element('b', value))

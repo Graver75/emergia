@@ -72,6 +72,12 @@ export async function rooms(db, settings, serial) {
       }
       const r = maps.get(m.map)
       if (!r) return
+      if (m.checkpoint) {
+        void serial(async () => {
+          if (maps.has(r.id)) await store(r, await r.call('save'))
+        }).catch(fail)
+        return
+      }
       if (m.metrics) r.metrics = m.metrics
       else broadcast(r, m)
     })
@@ -124,7 +130,29 @@ export async function rooms(db, settings, serial) {
       watch()
     })
     c.on('error', () => c.terminate())
-    const handle = operatorSocket(c, (data) => active.get(key)?.call('operator', key, data))
+    const handle = operatorSocket(c, (data) => {
+      const msg = data.msg
+      if (msg?.op !== 'operator' || msg.action !== 'launch')
+        return active.get(key)?.call('operator', key, data)
+      return serial(async () => {
+        const r = active.get(key)
+        if (!r || c.readyState !== 1) return
+        const id = msg.operation
+        if (msg.pay || id !== undefined) {
+          if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(id))
+            throw Error('Обнови страницу перед выпуском')
+          if ((await db.q('select 1 from operations where uid=$1 and id=$2', key, id)).length) return
+        }
+        const reply = await r.call('operator', key, data)
+        if (!reply) return
+        await store(
+          r,
+          reply.snap,
+          id ? () => db.q('insert into operations values($1,$2)', key, id) : undefined,
+        )
+        return reply.result
+      })
+    })
     c.on('message', (buf) => {
       try {
         const m = JSON.parse(buf)
@@ -218,7 +246,7 @@ export async function rooms(db, settings, serial) {
         )
       }
       await after?.()
-      if (!['deploy', 'recall'].includes(path))
+      if (!['deploy', 'recall', 'tank-repair'].includes(path))
         await db.event(key, path, path === 'unlock' ? { id: body.id } : {})
     }
     if (id && (await db.q('select 1 from operations where uid=$1 and id=$2', key, id)).length) return
@@ -248,6 +276,11 @@ export async function rooms(db, settings, serial) {
         count: body.count,
       })
       waiting.delete(key)
+      await store(r, snap, extra)
+    } else if (path === 'tank-repair') {
+      if (!r || !id) throw Error('Нет активного ремонта')
+      const snap = await r.call('recover', key, body)
+      if (!snap) throw Error('Экспедиция завершена')
       await store(r, snap, extra)
     } else if (path === 'recall') {
       if (r) await store(r, await r.call('recall', key, body), extra)

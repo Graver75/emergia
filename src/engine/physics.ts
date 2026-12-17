@@ -40,6 +40,7 @@ export function mote(
   speed = 0,
   a = 0,
   source?: number,
+  amount?: number,
 ) {
   if (contact(w, q, 6)) return
   if (lure) {
@@ -58,6 +59,7 @@ export function mote(
     seenBy: [],
     takenBy: [],
     source,
+    ...(amount === undefined ? {} : { amount }),
     ambient,
     lure,
     vx: Math.cos(a) * speed,
@@ -219,7 +221,11 @@ type Body = Point & {
   anchored?: boolean
   inverseMass?: number
 }
-export type DriverBody = Body & { collisionRadius: number; contacts: Set<number>; anchored: boolean }
+export type DriverBody = Body & {
+  collisionRadius: number
+  contacts: Map<Tank | DriverBody, number>
+  anchored: boolean
+}
 export function accelerate(body: Body, fx: number, fy: number, acceleration: number, speed: number) {
   body.vx += (acceleration * fx - 2 * body.vx) * dt
   body.vy += (acceleration * fy - 2 * body.vy) * dt
@@ -312,7 +318,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     const vn = (b.vx - (other?.vx ?? 0)) * x + (b.vy - (other?.vy ?? 0)) * y
     const mb = b.anchored ? 0 : (b.inverseMass ?? 1)
     const ma = other && !other.anchored ? (other.inverseMass ?? 1) : 0
-    if (!ma && !mb) return true
+    if (!ma && !mb) return 0
     const push = (min - d) / (mb + ma),
       impulse = vn < 0 ? (-vn * (vn > -40 ? 1 : 1.25)) / (mb + ma) : 0
     b.x = wrap(b.x + x * push * mb)
@@ -325,7 +331,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       other.vx -= x * impulse * ma
       other.vy -= y * impulse * ma
     }
-    return true
+    return Math.max(0, -vn)
   }
   for (const driver of drivers) {
     driver.contacts.clear()
@@ -340,12 +346,15 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   })
   if (op) for (const t of w.tanks) resolve(op, t, op)
   for (const [i, driver] of drivers.entries()) {
-    for (const tank of w.tanks) if (resolve(driver, tank, driver)) driver.contacts.add(tank.species)
+    for (const tank of w.tanks) {
+      const speed = resolve(driver, tank, driver)
+      if (speed !== undefined) driver.contacts.set(tank, speed)
+    }
     for (let j = 0; j < i; j++) {
       const other = drivers[j]
-      if (resolve(driver, other, driver)) {
-        driver.contacts.add(-1)
-        other.contacts.add(-1)
+      const speed = resolve(driver, other, driver)
+      if (speed !== undefined) {
+        driver.contacts.set(other, speed)
       }
     }
     for (const m of w.loot) {
@@ -579,8 +588,9 @@ export function objects(w: World, p: Rates) {
         reward(w, t, p.lure, 'приманка')
         continue
       }
-      const heal = clamp(100 - t.hp, 0, 15),
-        stored = Math.min(12 - t.material, 1 - heal / 15)
+      const amount = m.amount ?? 1,
+        heal = clamp(100 - t.hp, 0, 15 * amount),
+        stored = Math.min(12 - t.material, amount - heal / 15)
       if (stored <= 0 && heal <= 0) continue
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
@@ -588,6 +598,10 @@ export function objects(w: World, p: Rates) {
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
       reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
+      if (m.amount !== undefined && amount - stored - heal / 15 > 1e-9) {
+        m.amount = amount - stored - heal / 15
+        continue
+      }
       return false
     }
     return true

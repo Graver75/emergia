@@ -225,3 +225,10 @@
     order: -1;
   }
 }
+
+#population, #pilotFee {font-size:12px;line-height:1.55;margin-top:12px;border-top:1px solid #34495c;padding-top:10px}
+#population .line {margin:7px 0;gap:6px}
+#population span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#population .line b {white-space:nowrap;color:#63e2cc;font-size:12px}
+#population button.paid,#operator.paid {color:#ffd27b;background:#382d1c;border:1px solid #926831}
+@media(max-width:800px){.gameMap footer #operator{max-width:38vw;white-space:normal;font-size:11px;padding:5px}}

@@ -18,6 +18,7 @@ export const angle = (x: number) => ((((x + Math.PI) % tau) + tau) % tau) - Math
 export const clamp = (n: number, min = -1, max = 1) => Math.max(min, Math.min(n, max))
 export type Point = { x: number; y: number }
 export type Mote = Point & {
+ amount?:number
   id: number
   vx: number
   vy: number

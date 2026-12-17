@@ -1,3 +1,4 @@
+import { repairQuote } from '../beta/economy'
 import { storage, normalized, type Catalog, type Node as Version, type Model } from './speciesStore'
 import { stats } from '../engine/design'
 import { catalogBase, outputs } from '../brain/net'
@@ -39,7 +40,8 @@ export function portrait(s: any, size = 48) {
   return c
 }
 function metrics(spec: any) {
-  const v = stats(spec)
+  const v = stats(spec),
+    repair = repairQuote(v)
   const dims = [spec.wires.length, ...spec.hidden, spec.outputs.length]
   let params = 0
   for (let i = 1; i < dims.length; i++) params += (dims[i - 1] + 1) * dims[i]
@@ -53,6 +55,11 @@ function metrics(spec: any) {
     'Энергия / с': v.energy,
     'Решения, Гц': v.hz,
     Вычисления: v.load,
+    'Восстановление, ◆': repair.price,
+    'Бесплатно через, с': repair.seconds,
+    '↳ Корпус и модули, ◆': repair.hull,
+    '↳ Питание, ◆': repair.energy,
+    '↳ Вычисления, ◆': repair.compute,
   }
 }
 type Draft = { id?: string; name: string; model: Model; when?: number }
@@ -669,12 +676,20 @@ export function setupLibrary(
     }
     const table = el('table')
     for (const [k, val] of Object.entries(metrics(n.spec))) {
+      if ((!uid && k.includes('◆')) || (!uid && k.startsWith('Бесплатно'))) continue
       const row = el('tr'),
         old = ref ? metrics(ref.spec)[k as keyof ReturnType<typeof metrics>] : null
       row.append(
         el('td', k),
         el('td', old == null ? '' : String(+old.toFixed(2))),
-        el('td', String(+val.toFixed(2)), old !== null && old !== val ? 'delta' : ''),
+        el(
+          'td',
+          String(+val.toFixed(2)) +
+            (old != null && val !== old && (k === 'Восстановление, ◆' || k === 'Бесплатно через, с')
+              ? ' (' + (val > old ? '+' : '') + (val - old) + ')'
+              : ''),
+          old !== null && old !== val ? 'delta' : '',
+        ),
       )
       table.append(row)
     }

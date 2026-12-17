@@ -1,3 +1,5 @@
+import { repairQuote } from '../src/beta/economy.ts'
+import { stats } from '../src/engine/design.ts'
 import { operatorSocket } from './operator.mjs'
 import { control, release } from '../src/beta/operator.ts'
 import { sensorFrame } from '../src/protocol/snapshot.ts'
@@ -8,6 +10,7 @@ import { serialize, deserialize } from 'node:v8'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import {
+  recover,
   migrate,
   candidate,
   account,
@@ -55,6 +58,7 @@ async function serve() {
   )
   const saved = await db.query('SELECT snapshot FROM colony_world WHERE id=1')
   const arena = saved.rows.length ? deserialize(Buffer.from(saved.rows[0].snapshot)) : newArena()
+  arena.events ??= []
   for (const player of arena.players) {
     migrate(player)
     release(player)
@@ -97,6 +101,7 @@ async function serve() {
   let saving = Promise.resolve(),
     failed = false
   function save() {
+    if (arena.events.length > 500) arena.events.splice(0, arena.events.length - 500)
     const data = serialize(arena)
     saving = saving
       .then(() =>
@@ -162,6 +167,7 @@ async function serve() {
             sensors: sensorFrame(t, obs, f),
             material: t.material,
             hp: t.hp,
+            recovery: repairQuote(stats(t.l.b.s)),
             speed: Math.hypot(t.vx, t.vy),
             inputs: b.s.wires.map((i) => [catalogBase.wires[i].label, obs[i]]),
             layers: f.layers.map((l) => Array.from(l.y)),
@@ -222,6 +228,7 @@ async function serve() {
         if (!p) return send({}, 401)
         if (path === '/api/deploy') deploy(arena, p, body.version, body.count)
         else if (path === '/api/model') publish(p, body)
+        else if (path === '/api/tank-repair') recover(arena, p, body.token, body.price)
         else if (path === '/api/recall') recall(arena, p, false, body.version)
         else if (path === '/api/unlock') unlock(p, body.id, body.revision)
         else if (path === '/api/pin') {
@@ -251,9 +258,12 @@ async function serve() {
           side: arena.w.side,
         }),
       )
-      const handle = operatorSocket(c, ({ driver, msg }) =>
-        msg ? control(arena, p, driver, msg) : release(p, driver),
-      )
+      const handle = operatorSocket(c, async ({ driver, msg }) => {
+        if (!msg) return release(p, driver)
+        const result = control(arena, p, driver, msg)
+        if (msg.action === 'launch') await save()
+        return result
+      })
       c.on('message', (buf) => {
         try {
           const m = JSON.parse(buf.toString())

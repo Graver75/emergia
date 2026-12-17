@@ -1,3 +1,5 @@
+import { repairQuote } from '../src/beta/economy.ts'
+import { stats as specs } from '../src/engine/design.ts'
 import { control, release } from '../src/beta/operator.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { serialize, deserialize } from 'node:v8'
@@ -8,6 +10,7 @@ import {
   unlock,
   publish,
   deploy,
+  recover,
   recall,
   costumes,
   account,
@@ -34,6 +37,7 @@ function read(a, p, id) {
     sensors: sensorFrame(t, obs, f),
     material: t.material,
     hp: t.hp,
+    recovery: repairQuote(specs(b.s)),
     speed: Math.hypot(t.vx, t.vy),
     inputs: b.s.wires.map((i) => [catalogBase.wires[i].label, obs[i]]),
     layers: f.layers.map((l) => Array.from(l.y)),
@@ -58,13 +62,15 @@ function snapshot(r) {
 function request({ op, map, key, data }) {
   if (op === 'open') {
     const a = data.state ? deserialize(data.state) : newArena(data.seed)
+    a.events = []
     a.players = Array.from({ length: 4 }, (_, i) => data.players[i] || empty())
     for (const player of a.players) release(player)
     maps.set(map, {
+      map,
       a,
       last: performance.now(),
       acc: 0,
-      events: [],
+      events: a.events,
       samples: [],
       live: false,
       previous: new Map(),
@@ -105,6 +111,7 @@ function request({ op, map, key, data }) {
   else if (op === 'model') return p.models.at(-1)
   else if (op === 'account') return account(a, p)
   else if (op === 'observe') return read(a, p, data)
+  else if (op === 'recover') recover(a, p, data.token, data.price)
   else if (op === 'change') {
     change(p, data)
   } else if (op === 'recall') {
@@ -114,7 +121,9 @@ function request({ op, map, key, data }) {
     if (!data.msg) return release(p, data.driver)
     const result = control(a, p, data.driver, data.msg)
     if (data.msg.op === 'marker') r.events.push([key, 'marker', p.marker])
-    return result
+    return data.msg.action === 'launch' && data.msg.op === 'operator'
+      ? { result, snap: snapshot(r) }
+      : result
   }
   return snapshot(r)
 }
@@ -131,7 +140,9 @@ function update(r) {
   while (r.acc >= 1000 / 60) {
     const start = performance.now()
     const prev = a.players.map((p) => p.slots.length)
+    const before = r.events.length
     step(a)
+    if (r.events.length !== before) send({ map: r.map, checkpoint: true })
     r.acc -= 1000 / 60
     for (const [i, p] of a.players.entries()) {
       if (prev[i] && !p.slots.length) r.events.push([p.key, 'expired', {}])

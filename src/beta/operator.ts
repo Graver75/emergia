@@ -1,6 +1,7 @@
 import type { Player, newArena } from './arena'
 import { accelerate, type DriverBody } from '../engine/physics'
-import type { Point } from '../engine/state'
+import { operatorPrice, secondsLeft } from './economy'
+import type { Point, Tank } from '../engine/state'
 
 type Arena = ReturnType<typeof newArena>
 export type Pilot = Point & {
@@ -11,7 +12,13 @@ export type Pilot = Point & {
 }
 export const pilotRadius = 24
 type Control = Pilot &
-  DriverBody & { driver: string; dx: number; dy: number; last: number; nextImpact: number }
+  DriverBody & {
+    driver: string
+    dx: number
+    dy: number
+    last: number
+    pressure: Map<Tank | DriverBody, { last: number; start: number }>
+  }
 const pilots = new WeakMap<Player, Control>()
 export function equipment(tech: string[]) {
   return {
@@ -37,6 +44,8 @@ export function release(p: Player, driver?: string) {
     return
   }
   if (p.operatorHp !== undefined && !p.repairStarted) p.repairStarted = Date.now()
+  if (pilots.has(p) || p.operating) p.freeAt = Date.now() + 60000
+  delete p.operating
   pilots.delete(p)
   p.marker = null
 }
@@ -44,7 +53,15 @@ export function control(
   a: Arena,
   p: Player,
   driver: string,
-  m: { op: string; action?: string; x: number; y: number; clear?: boolean },
+  m: {
+    op: string
+    action?: string
+    x: number
+    y: number
+    clear?: boolean
+    pay?: boolean
+    price?: number
+  },
 ) {
   const op = pilots.get(p)
   if (!p.slots.length || !p.tech.includes('operator'))
@@ -55,12 +72,15 @@ export function control(
       const remaining = repairSeconds(p)
       if (remaining) throw Error('Оператор восстанавливается · ' + remaining + ' с')
       const now = Date.now()
-      const hp = p.pilotReadyAt
-        ? 100
-        : Math.min(
-            100,
-            (p.operatorHp ?? 100) + Math.max(0, Math.floor((now - (p.repairStarted ?? now)) / 200)),
-          )
+      const price = secondsLeft(p.freeAt, now) ? operatorPrice(p.tech) : 0
+      if (price && (!m.pay || m.price !== price))
+        throw Error('Повторный выпуск · ' + price + ' ◆ или подожди бесплатного старта')
+      if (price > p.bank) throw Error('Не хватает материала для выпуска')
+      p.bank -= price
+      p.operating = true
+      delete p.freeAt
+      if (price) a.events.push([p.key, 'operator_launch', { price }])
+      const hp = operatorHealth(p, now)
       p.operatorHp = hp
       delete p.repairStarted
       delete p.pilotReadyAt
@@ -70,12 +90,12 @@ export function control(
         hp,
         phase: 'launch',
         ticks: 180,
-        nextImpact: 0,
+        pressure: new Map(),
         vx: 0,
         vy: 0,
         collisionRadius: pilotRadius,
         anchored: true,
-        contacts: new Set(),
+        contacts: new Map(),
         x,
         y,
         angle: -Math.PI / 2,
@@ -165,27 +185,62 @@ export function advance(a: Arena, p: Player): DriverBody | undefined {
   return op
 }
 
+export function operatorHealth(p: Player, now = Date.now()) {
+  if (p.pilotReadyAt) return now >= p.pilotReadyAt ? 100 : 0
+  return Math.min(
+    100,
+    (p.operatorHp ?? 100) + Math.max(0, Math.floor((now - (p.repairStarted ?? now)) / 200)),
+  )
+}
 export function repairSeconds(p: Player) {
   return p.pilotReadyAt ? Math.max(0, Math.ceil((p.pilotReadyAt - Date.now()) / 1000)) : 0
 }
 
+// A body can take at most one hit per second, even in a pile-up.
+const nextHit = new WeakMap<object, number>()
 export function resolveImpacts(a: Arena) {
-  const hits: Player[] = []
-  for (const [index, p] of a.players.entries()) {
+  const tick = a.w.ticks
+  const owners = new Map<DriverBody, Player>()
+  for (const p of a.players) {
     const op = pilots.get(p)
-    if (!op || op.nextImpact > a.w.ticks) continue
-    const base = a.map.bases[index]
-    if (Math.hypot(base.x - op.x, base.y - op.y) <= 64) continue
-    if ([...op.contacts].some((id) => !p.slots.some((s) => s.id === id))) hits.push(p)
+    if (op) owners.set(op, p)
   }
-  // Resolve simultaneously, including a mutual knockout.
-  for (const p of hits) {
-    const op = pilots.get(p)!
-    op.nextImpact = a.w.ticks + 60
-    p.operatorHp = op.hp = Math.max(0, op.hp - 20)
-    if (!op.hp) {
-      p.pilotReadyAt = Date.now() + 30000
-      release(p)
+  const safe = (q: Point, b: Point) => Math.hypot(q.x - b.x, q.y - b.y) <= 64
+  const hits = new Set<Tank | Control>()
+  for (const [driver, p] of owners) {
+    const op = driver as Control
+    const base = a.map.bases[a.players.indexOf(p)]
+    for (const [target, history] of op.pressure)
+      if (tick - history.last > 13) op.pressure.delete(target)
+    for (const [target, speed] of op.contacts) {
+      const b =
+        'species' in target
+          ? a.w.bases![target.species]
+          : a.map.bases[a.players.indexOf(owners.get(target)!)]
+      if (safe(op, base) || safe(target, b)) {
+        op.pressure.delete(target)
+        continue
+      }
+      const history = op.pressure.get(target) ?? { start: tick, last: tick }
+      history.last = tick
+      op.pressure.set(target, history)
+      if (speed < 80 && tick - history.start + 1 < 42) continue
+      hits.add(op)
+      hits.add(target as Tank | Control)
     }
+  }
+  for (const body of hits) {
+    if ((nextHit.get(body) ?? 0) > tick) continue
+    nextHit.set(body, tick + 60)
+    body.hp = Math.max(0, body.hp - 20)
+    if ('species' in body) continue
+    const p = owners.get(body)!
+    p.operatorHp = body.hp
+    if (body.hp) continue
+    const fine = Math.min(operatorPrice(p.tech) * 2, Math.max(0, p.bank - 30))
+    p.bank -= fine
+    p.pilotReadyAt = Date.now() + 30000
+    a.events.push([p.key, 'operator_death', { fine, cause: 'contact' }])
+    release(p)
   }
 }

@@ -1,3 +1,6 @@
+import { deserialize } from 'node:v8'
+import { step, frame, account } from '../../src/beta/arena.ts'
+import { release } from '../../src/beta/operator.ts'
 import { connect } from '../../server/store.mjs'
 import { library } from '../../server/library.mjs'
 import assert from 'node:assert/strict'
@@ -29,6 +32,25 @@ try {
     return rows
   }
   const original = await before()
+  for (const row of await db.q('select owners,state from arenas')) {
+    const a = deserialize(row.state)
+    a.events = []
+    a.players = await Promise.all(
+      row.owners.map((key) =>
+        key ? db.load(key) : { name: 'Свободно', slots: [], total: 0, bank: 0 },
+      ),
+    )
+    for (const p of a.players) {
+      release(p)
+      if (!p.key) continue
+      const info = account(a, p)
+      assert.equal(info.bank, p.bank)
+      assert.equal(info.slots.length, p.slots.length)
+      assert(Number.isFinite(info.used.mass))
+    }
+    for (let i = 0; i < 120; i++) step(a)
+    for (const p of frame(a).players) assert(Number.isFinite(p.bank) && p.bank >= 0)
+  }
   const existing = (await db.q("select to_regclass('publications') table_name"))[0].table_name
     ? await db.q('select uid,version,active from publications')
     : []

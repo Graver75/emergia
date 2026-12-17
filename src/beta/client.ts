@@ -1,3 +1,4 @@
+import { operatorPrice, repairQuote } from './economy'
 import { loading, readyToPlay } from '../ui/boot'
 import './beta.css'
 import { equipment, type Pilot } from './operator'
@@ -140,7 +141,9 @@ async function publicationPicker() {
     info.mass.toFixed(1) +
     ' массы · ' +
     info.hz +
-    ' Гц' +
+    ' Гц · Ремонт ' +
+    repairQuote(info).price +
+    ' ◆' +
     (st ? ' · ' + st.income.toFixed(1) + ' ◆' : '')
   link.onclick = () => laboratory('&tree=' + n.id)
   canvas.width = canvas.height = 96
@@ -207,7 +210,31 @@ function profile(p: typeof me) {
     p.used.compute +
     ' / ' +
     b.compute
-  const free = b.count - p.slots.length
+  renderPopulation(p)
+  clearTimeout(lockTimer)
+  if (p.blocked?.length) {
+    const end = performance.now() + Math.min(...p.blocked) * 1000
+    const tick = () => {
+      if (me !== p) return
+      const left = Math.ceil((end - performance.now()) / 1000)
+      if (left <= 0) {
+        void request('me')
+          .then((next) => {
+            if (me === p) profile(next)
+          })
+          .catch(() => {
+            lockTimer = window.setTimeout(tick, 2000)
+          })
+        return
+      }
+      const line = el('population').querySelector('small')
+      if (line)
+        line.textContent = 'Мест на ремонте · ' + p.blocked.length + ' · следующее через ' + left + ' с'
+      lockTimer = window.setTimeout(tick, 1000)
+    }
+    tick()
+  }
+  const free = Math.max(0, b.count - p.slots.length - (p.blocked?.length ?? 0))
   input('count').max = String(free)
   input('count').value = String(Math.max(1, Math.min(free, input('count').valueAsNumber || 1)))
   el<HTMLButtonElement>('deploy').disabled = free === 0
@@ -269,6 +296,72 @@ function profile(p: typeof me) {
     connect()
   }
   void publicationPicker()
+}
+let lockTimer = 0
+type Frame = ReturnType<typeof frame>
+function renderPopulation(p: typeof me, state?: Frame) {
+  const list = el('population')
+  const own = state?.players[p.owner]
+  const locks = own?.blocked ?? p.blocked ?? []
+  const rows = p.slots.map((slot) => {
+    const tank = state?.tanks.find((t) => t[7] === slot.id && t[3] === p.owner)
+    const repair = own?.recoveries?.find((r) => r.id === slot.id)
+    return { slot, tank, repair }
+  })
+  list.hidden = !rows.length && !locks.length
+  const key = JSON.stringify([
+    locks,
+    rows.map(({ slot, tank, repair }) => [
+      slot.id,
+      slot.version,
+      tank?.[8],
+      repair?.token,
+      repair?.price,
+      repair ? p.bank >= repair.price : false,
+    ]),
+  ])
+  if (key !== list.dataset.key) {
+    list.dataset.key = key
+    const title = document.createElement('strong')
+    title.textContent = 'Популяция · ' + rows.filter((r) => r.tank).length + ' / ' + p.budget.count
+    list.replaceChildren(title)
+    for (const { slot, tank, repair } of rows) {
+      const line = document.createElement('div')
+      line.className = 'line'
+      const label = document.createElement('span'),
+        status = document.createElement('b')
+      label.textContent =
+        p.versions[slot.version] + (slot.version ? ' · v' + slot.version : ' · заводской')
+      status.id = 'health-' + slot.id
+      status.textContent = tank ? Math.ceil(tank[8] ?? 100) + ' HP' : 'Выпуск'
+      line.append(label, status)
+      list.append(line)
+      if (repair) {
+        const button = document.createElement('button')
+        button.className = 'paid'
+        button.disabled = p.bank < repair.price
+        button.textContent = 'Восстановить за ' + repair.price + ' ◆'
+        button.onclick = () => {
+          button.disabled = true
+          void action('tank-repair', { token: repair.token, price: repair.price }).finally(() => {
+            button.disabled = false
+          })
+        }
+        list.append(button)
+      }
+    }
+  }
+  for (const { slot, repair } of rows)
+    if (repair) el('health-' + slot.id).textContent = 'Бесплатно · ' + repair.left + ' с'
+  let wait = list.querySelector('small')
+  if (locks.length) {
+    if (!wait) {
+      wait = document.createElement('small')
+      list.append(wait)
+    }
+    wait.textContent =
+      'Мест на ремонте · ' + locks.length + ' · следующее через ' + Math.min(...locks) + ' с'
+  }
 }
 async function action(path: string, body: unknown = {}) {
   try {
@@ -507,6 +600,12 @@ async function observe() {
     view.replaceChildren(
       row('Скорость', colors[0], d.speed.toFixed(1)),
       row('Груз', colors[0], d.material.toFixed(1)),
+      row('Здоровье', colors[0], Math.ceil(d.hp) + ' HP'),
+      row(
+        'Ремонт',
+        colors[0],
+        d.recovery ? d.recovery.price + ' ◆ / ' + d.recovery.seconds + ' с' : '—',
+      ),
     )
     for (const [key, n] of d.inputs) view.append(row(key, '#aec7db', n.toFixed(2)))
     d.layers.forEach((layer: number[], i: number) => {
@@ -692,7 +791,17 @@ function connect() {
       void refreshProfile()
       return
     }
-    if (me.repair !== own.repair) {
+    const wasAffordable = me.bank >= operatorPrice(me.tech)
+    me.bank = own.bank
+    renderPopulation(me, m)
+    if (
+      me.repair !== own.repair ||
+      me.health !== own.health ||
+      me.freeIn !== own.freeIn ||
+      wasAffordable !== me.bank >= operatorPrice(me.tech)
+    ) {
+      me.freeIn = own.freeIn
+      me.health = own.health
       me.repair = own.repair
       pilotUI()
     }
@@ -703,6 +812,7 @@ function connect() {
       } else {
         if (own.pilot.hp < pilot.hp) note('Столкновение · −' + (pilot.hp - own.pilot.hp) + ' HP')
         const changed =
+          pilot.hp !== own.pilot.hp ||
           pilot.phase !== own.pilot.phase ||
           Math.ceil(pilot.ticks / 60) !== Math.ceil(own.pilot.ticks / 60)
         pilot = own.pilot
@@ -741,7 +851,7 @@ function connect() {
     el('deploy').textContent =
       own.count === 0 && version.selectedIndex === 0
         ? 'Отправить первых курьеров'
-        : own.count >= me.budget.count
+        : own.count + (own.blocked?.length ?? 0) >= me.budget.count
           ? 'Все места заняты'
           : 'Отправить на карту'
     if (own.count !== me.slots.length || own.revision !== me.revision) void refreshProfile()
@@ -787,6 +897,24 @@ function pilotUI() {
       : me.repair
         ? 'Ремонт · ' + me.repair + ' с'
         : 'Оператор'
+  const fee = operatorPrice(me.tech)
+  const paid = !locked && !pilot && !!me.freeIn && !me.repair && !!me.slots.length
+  launch.classList.toggle('paid', paid)
+  const info = el('pilotFee')
+  info.hidden = locked
+  info.textContent =
+    'Оператор · ' +
+    (pilot?.hp ?? me.health ?? 100) +
+    ' HP · повторный выпуск ' +
+    fee +
+    ' ◆ · штраф за гибель до ' +
+    2 * fee +
+    ' ◆ · последние 30 ◆ защищены' +
+    (me.freeIn ? ' · бесплатно через ' + me.freeIn + ' с' : '')
+  if (paid) {
+    launch.textContent = 'Оператор · ' + fee + ' ◆ · ' + me.freeIn + ' с до бесплатного'
+    launch.disabled = me.bank < fee
+  } else if (!locked && !pilot && !me.repair) launch.textContent = 'Оператор · бесплатно'
   if (pilot?.phase === 'launch') {
     launch.disabled = true
     launch.textContent = 'Выпуск · ' + Math.ceil(pilot.ticks / 60) + ' с'
@@ -800,7 +928,7 @@ function pilotUI() {
         ? 'Прервать эвакуацию'
         : 'Эвакуация займёт 5 секунд. Во время неё танк неподвижен и уязвим.'
       : me.slots.length
-        ? 'Выпуск с базы · 100 HP · чужая техника наносит 20 урона при контакте. Ремонт после гибели 30 с.'
+        ? 'Таран или давление от 0,7 с · −20 HP обоим. Ремонт 30 с. Штраф до ' + 2 * fee + ' ◆.'
         : 'Сначала отправь рой на карту'
   el('marker').hidden = el('clear').hidden = pilot?.phase !== 'active' || !me.tech.includes('marker')
   el('route').hidden = !pilot
@@ -824,7 +952,22 @@ function endPilot() {
   draw()
 }
 function command(action: string, x = 0, y = 0) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'operator', action, x, y }))
+  if (ws?.readyState === 1)
+    ws.send(
+      JSON.stringify({
+        op: 'operator',
+        action,
+        x,
+        y,
+        ...(action === 'launch'
+          ? {
+              operation: crypto.randomUUID(),
+              pay: !!me.freeIn,
+              price: me.freeIn ? operatorPrice(me.tech) : 0,
+            }
+          : {}),
+      }),
+    )
 }
 launch.onclick = () =>
   me.tech.includes('operator')
@@ -1090,6 +1233,13 @@ function draw() {
     window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
     ctx.restore()
     const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
+    if (t[8] < 100) {
+      const width = Math.max(22 / zoom, 2 * r)
+      ctx.fillStyle = '#061421'
+      ctx.fillRect(x - width / 2, y - rim - 8 / zoom, width, 4 / zoom)
+      ctx.fillStyle = t[8] > 40 ? '#60f1bc' : '#ff716c'
+      ctx.fillRect(x - width / 2, y - rim - 8 / zoom, (width * t[8]) / 100, 3 / zoom)
+    }
     if (load > 0) disk(x, y, rim, '#ffcb5b', true)
     if (t === selected) disk(x, y, rim + 3 / zoom, '#ffffff', true)
     // Ownership follows the base colour, independent of the species paint.

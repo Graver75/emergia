@@ -50,6 +50,8 @@ test('base only, independent unlocks, single controller and no free marker', () 
   expect(position(p)).toBeUndefined()
   expect(p.marker).toBeNull()
   expect(() => send('marker', base.x, base.y)).toThrow()
+  expect(() => send('launch')).toThrow(/выпуск/)
+  p.freeAt = 0
   send('launch')
   expect(position(p)?.x).toBe(base.x)
   release(p)
@@ -77,10 +79,12 @@ test('real ring coverage, collision, expiry and link loss', () => {
   expect(position(p)?.phase).toBe('exit')
   ticks(a, 300)
   expect(p.marker).toBeNull()
+  p.freeAt = 0
   send('launch')
   send('move', 0, 1)
   ticks(a, 610)
   expect(position(p)).toBeUndefined()
+  p.freeAt = 0
   send('launch')
   p.slots[0].until = a.w.time
   step(a)
@@ -99,7 +103,9 @@ test('hostile contact during extraction, repair and relaunch', () => {
   const opponent = a.w.tanks[1]
   const collide = () => {
     const q = position(p)!
-    opponent.x = q.x
+    opponent.vx = -140
+    opponent.vy = 0
+    opponent.x = q.x + 38
     opponent.y = q.y
     step(a)
   }
@@ -133,7 +139,7 @@ test('hostile contact during extraction, repair and relaunch', () => {
   recall(a, p)
   deploy(a, p, 0, 1)
   expect(() => send('launch')).toThrow(/восстан/)
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(p.pilotReadyAt!)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(p.freeAt!)
   try {
     send('launch')
     expect(position(p)).toMatchObject({ hp: 100, phase: 'launch', x: base.x, y: base.y })
@@ -201,14 +207,14 @@ test('operator and tank exchange momentum in both directions', () => {
   body.vx = 0
   drive(0)
   expect(body.vx).toBeLessThan(0)
-  expect(body.contacts.has(tank.species)).toBe(true)
+  expect(body.contacts.has(tank)).toBe(true)
 })
 test('two operators collide and transfer impulse', () => {
   const { w, body } = course()
-  const other = { ...body, x: body.x + 48, contacts: new Set<number>() }
+  const other = { ...body, x: body.x + 48, contacts: new Map() }
   body.vx = 120
   move(w, rates(w), [body, other])
   expect(other.vx).toBeGreaterThan(0)
   expect(other.x - body.x).toBeCloseTo(48)
-  expect(body.contacts.has(-1) && other.contacts.has(-1)).toBe(true)
+  expect(other.contacts.has(body)).toBe(true)
 })
