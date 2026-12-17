@@ -36,21 +36,25 @@ try {
   await p.waitForSelector('.syn.can')
   for (let i = 0; i < research.length; i++) {
     const options = research.filter((t) => !player.tech.includes(t.id) && ready(t, player.tech, passed))
+    const target = options[0]
+    await p.click('[data-tree="' + target.branch + '"]')
     const ids = await p.locator('.syn.can').evaluateAll((nodes) => nodes.map((n) => n.dataset.tech))
     assert.deepEqual(
       ids,
-      options.map((t) => t.id),
+      options.filter((n) => n.branch === target.branch).map((t) => t.id),
     )
-    const target = options[0]
     await p.locator('[data-tech=' + target.id + '] circle:not(.halo)').click()
     await p.click('#unlock')
     await p.waitForSelector('[data-tech=' + target.id + '].done')
-    assert.equal(await p.locator('.syn.done').count(), i + 1)
+    assert.equal(
+      await p.locator('.syn.done').count(),
+      research.filter((n) => n.branch === target.branch && player.tech.includes(n.id)).length,
+    )
   }
   assert.equal(player.bank, 0)
   assert.equal(await p.locator('.syn.can').count(), 0)
   assert.deepEqual(errors, [])
-  console.log('50/50, total cost', balance)
+  console.log(research.length + ' technologies, total cost', balance)
 } finally {
   await browser.close()
 }

@@ -68,9 +68,7 @@ const icons = [
   '✺',
 ]
 function point(t: Tech) {
-  const angle = ((-90 + 60 * t.branch + t.slot * (t.tier === 1 ? 19 : 11.5)) * Math.PI) / 180
-  const r = [0, 154, 263, 370][t.tier]
-  return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
+  return [(t.tier - 2) * 238, t.slot * (t.tier === 1 || t.branch >= 4 ? 155 : 105) - 12]
 }
 function impact(t: Tech) {
   const patch: Record<string, number[]> = {
@@ -142,9 +140,9 @@ export function setupResearch(
   const launch = document.getElementById('openTech')!
   const panel = document.createElement('dialog')
   panel.id = 'labTech'
-  panel.innerHTML = `<section class="atlas"><header><b>Древо исследований</b><span id="treeCount"></span><input id="techSearch" type="search" placeholder="Поиск технологии" aria-label="Поиск технологии"><button id="readyOnly" aria-pressed="false">Доступные</button></header>
+  panel.innerHTML = `<section class="atlas"><header><b>Исследования</b><span id="treeCount"></span><input id="techSearch" type="search" placeholder="Поиск технологии" aria-label="Поиск технологии"><button id="readyOnly" aria-pressed="false">Доступные</button></header><div id="techTrees" role="group" aria-label="Деревья исследований"></div>
  <div id="fieldTech"><svg id="netTech" aria-label="Технологии колонии"></svg><div id="treeResults" hidden></div><div class="treeControls"><button id="minusTech">−</button><button id="fitTech">В центр</button><button id="plusTech">+</button></div><div class="legend"><span class="buyNow">● Можно изучить</span>　<span class="funded">◆ Хватает, есть условия</span>　✓ Изучено　◇ Испытание</div></div></section>
- <aside><div class="stat"><strong id="sector"></strong><button id="leaveTech" aria-label="Закрыть исследования">Закрыть ×</button></div><article></article><p role="status"></p></aside>`
+ <aside><div class="stat"><strong id="sector"></strong><button id="leaveTech" aria-label="Закрыть исследования">Закрыть ×</button></div><button id="techBack" hidden></button><article></article><p role="status"></p></aside>`
   document.body.append(panel)
   const get = <T extends HTMLElement = HTMLElement>(s: string) => panel.querySelector<T>(s)!
   const svg = panel.querySelector('svg')!
@@ -203,64 +201,141 @@ export function setupResearch(
     const w = svg.clientWidth,
       h = svg.clientHeight
     if (!w || !h) return
-    scale = Math.min(w / 1490, h / 958) * zoom
+    scale = Math.min(w / 754, h / 630) * zoom
     const a = w / scale,
       b = h / scale
     svg.setAttribute('viewBox', [x - a / 2, y - b / 2, a, b].join(' '))
     svg.classList.toggle('close', zoom >= 1.55)
     svg.classList.toggle('far', zoom < 0.88)
-    const used = [...svg.querySelectorAll('.sector,.syn circle:not(.halo),.core circle')].map((e) =>
-      e.getBoundingClientRect(),
-    )
-    for (const node of svg.querySelectorAll<SVGTextElement>('.caption')) {
-      const rect = node.getBoundingClientRect()
-      const overlaps = used.some(
-        (r) =>
-          r.right + 4 > rect.left &&
-          r.left - 4 < rect.right &&
-          r.bottom + 1 > rect.top &&
-          r.top - 3 < rect.bottom,
-      )
-      node.style.visibility = overlaps ? 'hidden' : 'visible'
-      if (!overlaps) used.push(rect)
-    }
     remember()
   }
-  function select(id: string, focus = false) {
+  type View = { chosen: string; x: number; y: number; zoom: number }
+  const views = new Map<number, View>()
+  const trail: View[] = []
+  const view = () => ({ chosen, x, y, zoom })
+  const branch = () => byId.get(chosen)!.branch
+  const local = (t: Tech) => t.branch === branch()
+  function resetSearch() {
+    filter = false
+    get('#readyOnly').setAttribute('aria-pressed', 'false')
+    search.value = ''
+    results.hidden = true
+  }
+  function select(id: string, focus = false, link = false) {
+    const target = byId.get(id)!
+    const switching = !local(target)
+    if (link) {
+      if (trail.at(-1)?.chosen === id) {
+        goBack()
+        return
+      }
+      trail.push(view())
+    } else if (switching || focus) trail.length = 0
+    if (switching) {
+      views.set(branch(), view())
+      const saved = views.get(target.branch)
+      x = saved?.x ?? 0
+      y = saved?.y ?? 0
+      zoom = saved?.zoom ?? 1
+    }
     chosen = id
     status.textContent = ''
-    results.hidden = true
-    if (focus) {
-      ;[x, y] = point(byId.get(id)!)
-      zoom = 1.85
+    resetSearch()
+    if (focus && (zoom !== 1 || x || y || innerWidth <= 800)) {
+      ;[x, y] = point(target)
+      zoom = innerWidth <= 800 ? 1.7 : Math.max(1, zoom)
     }
+    get('aside').scrollTop = 0
     render()
+  }
+  function goBack() {
+    const prev = trail.pop()
+    if (!prev) return
+    views.set(branch(), view())
+    ;({ chosen, x, y, zoom } = prev)
+    resetSearch()
+    status.textContent = ''
+    get('aside').scrollTop = 0
+    render()
+  }
+  const tabs = branches.map((label, i) => {
+    const button = document.createElement('button')
+    button.dataset.tree = String(i)
+    button.style.setProperty('--branch', hues[i])
+    button.onclick = () => {
+      if (i === branch()) return
+      select(views.get(i)?.chosen ?? research.find((t) => t.branch === i)!.id)
+    }
+    get('#techTrees').append(button)
+    return button
+  })
+  function renderTabs() {
+    tabs.forEach((button, i) => {
+      const items = research.filter((t) => t.branch === i)
+      const done = items.filter((t) => state(t) === 'done').length
+      const available = items.filter((t) => state(t) === 'can').length
+      button.setAttribute('aria-pressed', String(i === branch()))
+      button.title =
+        branches[i] + ' · изучено ' + done + ' из ' + items.length + ' · доступно ' + available
+      button.innerHTML =
+        branches[i] +
+        ' <span>' +
+        done +
+        '/' +
+        items.length +
+        '</span>' +
+        (available ? '<i aria-label="Есть доступные исследования"></i>' : '')
+    })
+    const back = get('#techBack')
+    back.hidden = !trail.length
+    if (trail.length) back.textContent = '← ' + byId.get(trail.at(-1)!.chosen)!.name
+    back.onclick = goBack
+  }
+  function linkButton(node: Tech, requires: boolean) {
+    const done = state(node) === 'done'
+    return (
+      '<button class="techLink" data-need="' +
+      node.id +
+      '" style="--branch:' +
+      hues[node.branch] +
+      '"><span>' +
+      node.name +
+      '</span>' +
+      (!local(node) ? '<em>↗ ' + branches[node.branch] + '</em>' : '') +
+      '<b class="' +
+      (done ? 'buyNow' : '') +
+      '">' +
+      (done ? '✓' : requires ? '○' : '→') +
+      '</b></button>'
+    )
   }
   function graph() {
     const path = ancestors(chosen)
-    const lines = research
+    const nodes = research.filter(local)
+    const lines = nodes
       .map((t) =>
-        (t.needs.length ? t.needs : [''])
-          .map((k) => {
-            const [a, b] = k ? point(byId.get(k)!) : [0, 0],
+        t.needs
+          .map((k) => byId.get(k)!)
+          .filter(local)
+          .map((parent) => {
+            const [a, b] = point(parent),
               [c, d] = point(t)
-            const cross = k && byId.get(k)!.branch !== t.branch
-            const color = hues[t.branch]
-            const active = path.has(t.id)
-            const trace = cross
-              ? 'Q ' + (a + c) * 0.8 + ' ' + (b + d) * 0.8 + ' '
-              : 'Q ' + (a * 0.55 + c * 0.45) + ' ' + (b * 0.45 + d * 0.55) + ' '
+            const curve =
+              c - a > 300
+                ? 'C ' + (a + 110) + ' ' + (b - 100) + ' ' + (c - 110) + ' ' + (d - 100)
+                : 'C ' + (a + 110) + ' ' + b + ' ' + (c - 110) + ' ' + d
             return (
               '<path class="axon ' +
-              (active ? 'active' : '') +
+              (path.has(t.id) ? 'active' : '') +
               '" stroke="' +
-              color +
+              hues[t.branch] +
               '" d="M ' +
               a +
               ' ' +
               b +
               ' ' +
-              trace +
+              curve +
+              ' ' +
               c +
               ' ' +
               d +
@@ -270,38 +345,46 @@ export function setupResearch(
           .join(''),
       )
       .join('')
-    const sectors = branches
-      .map((label, i) => {
-        const a = ((i * 60 - 90) * Math.PI) / 180
-        const done = research.filter((t) => t.branch === i && state(t) === 'done').length
+    const guides = ['I', 'II', 'III']
+      .map((level, i) => {
+        const x = (i - 1) * 238
         return (
-          '<text class="sector" x="' +
-          Math.cos(a) * 440 * 1.52 +
-          '" y="' +
-          Math.sin(a) * 440 +
-          '" fill="' +
-          hues[i] +
+          '<g transform="translate(' +
+          x +
+          ' 0)"><path d="M0 -250 V242" stroke="' +
+          hues[branch()] +
+          '" opacity=".14" stroke-dasharray="2 7"/><text class="sector" y="-265" fill="' +
+          hues[branch()] +
           '">' +
-          label +
-          ' · ' +
-          done +
-          '</text>'
+          level +
+          '</text></g>'
         )
       })
       .join('')
+    svg.setAttribute('aria-label', 'Древо · ' + branches[branch()])
     svg.innerHTML =
-      '<g class="orbits">' +
-      [154, 263, 370].map((r) => '<ellipse rx="' + r * 1.52 + '" ry="' + r + '"/>').join('') +
-      '</g>' +
+      guides +
       lines +
-      sectors +
-      '<g class="core"><circle r="50"/><circle r="40"/><text y="4">ЯДРО</text></g>' +
-      research
-        .map((t, i) => {
+      nodes
+        .map((t) => {
+          const i = research.indexOf(t)
+          const external = t.needs.map((k) => byId.get(k)!).filter((n) => !local(n))
+          const bridges = external
+            .map(
+              (n, j) =>
+                '<text class="bridge" x="' +
+                (-33 - j * 24) +
+                '" y="-14" fill="' +
+                hues[n.branch] +
+                '">' +
+                (state(n) === 'done' ? '✓' : '↗') +
+                '</text>',
+            )
+            .join('')
           const [a, b] = point(t),
             st = state(t),
             on = chosen === t.id
-          const dim = filter ? st !== 'can' : !path.has(t.id) && t.branch !== byId.get(chosen)?.branch
+          const dim = filter && st !== 'can'
           return (
             '<g role="button" tabindex="0" aria-label="' +
             t.name +
@@ -319,17 +402,18 @@ export function setupResearch(
             '" style="--t:' +
             hues[t.branch] +
             '">' +
+            bridges +
             '<circle class="halo" r="28"/><circle r="22"/><text class="icon" y="7">' +
             icons[i] +
             '</text><text class="badge" x="19" y="-13">' +
             (st === 'locked' && funded(t)
               ? '◆'
               : { done: '✓', can: '●', locked: '○', exam: '◇', save: '◐' }[st]) +
-            '</text><text class="caption" y="49" textLength="' +
-            Math.min(146, t.name.length * 10) +
+            '</text><text class="caption" y="53" textLength="' +
+            Math.min(190, t.name.length * (innerWidth <= 900 ? 14 : 10)) +
             '" lengthAdjust="spacingAndGlyphs">' +
             t.name +
-            '</text><text class="detail" y="64">' +
+            '</text><text class="detail" y="70">' +
             t.cost +
             ' ◆</text></g>'
           )
@@ -358,7 +442,13 @@ export function setupResearch(
       (t) => (!filter || state(t) === 'can') && (t.name + ' ' + t.info).toLowerCase().includes(q),
     )) {
       const btn = document.createElement('button')
-      btn.textContent = t.name + ' · ' + t.cost + (state(t) === 'can' ? ' ●' : funded(t) ? ' ◆' : '')
+      btn.textContent =
+        branches[t.branch] +
+        ' · ' +
+        t.name +
+        ' · ' +
+        t.cost +
+        (state(t) === 'can' ? ' ●' : funded(t) ? ' ◆' : '')
       if (state(t) === 'can') btn.classList.add('buyNow')
       btn.onclick = () => {
         search.value = ''
@@ -378,6 +468,7 @@ export function setupResearch(
     get('#sector').textContent =
       branches[t.branch] + '　/　' + (t.tier === 3 ? 'III' : t.tier === 2 ? 'II' : 'I')
     panel.style.setProperty('--tone', hues[t.branch])
+    renderTabs()
     const old = panel.querySelector<HTMLSelectElement>('#trialVersion')?.value
     const passed = p.proofs.filter((r) => r.scenario === 1).flatMap((r) => r.passed)
     get('article').innerHTML =
@@ -396,25 +487,19 @@ export function setupResearch(
       '</strong>' +
       (done ? '' : '<p id="costLabel"></p><progress max="' + t.cost + '"></progress>') +
       (t.needs.length
-        ? '<h4>Зависимости</h4>' +
-          t.needs
-            .map(
-              (k) =>
-                '<button data-need="' +
-                k +
-                '">' +
-                (p!.tech.includes(k) ? '✓ ' : '↗ ') +
-                byId.get(k)!.name +
-                '</button>',
-            )
-            .join(' ')
+        ? '<h4>Требуется · ' +
+          t.needs.filter((k) => p!.tech.includes(k)).length +
+          ' / ' +
+          t.needs.length +
+          '</h4>' +
+          t.needs.map((k) => linkButton(byId.get(k)!, true)).join('')
         : '') +
       impact(t) +
       (research.some((n) => n.needs.includes(t.id))
         ? '<h4>Откроет путь</h4>' +
           research
             .filter((n) => n.needs.includes(t.id))
-            .map((n) => '<button data-need="' + n.id + '">' + n.name + ' →</button>')
+            .map((n) => linkButton(n, false))
             .join(' ')
         : '') +
       (!done && t.trials.length
@@ -434,7 +519,7 @@ export function setupResearch(
           '</button>') +
       '</div>'
     for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-need]'))
-      btn.onclick = () => select(btn.dataset.need!, true)
+      btn.onclick = () => select(btn.dataset.need!, true, true)
     if (done)
       get('#useTech').onclick = () => {
         if (map && t.branch < 4) return map.apply(t.id)
@@ -479,7 +564,7 @@ export function setupResearch(
     if (!key) {
       key =
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
-        'tech-v1:' +
+        'tech-v2:' +
         ((profile as any).uid ?? profile.owner) +
         ':' +
         profile.name
@@ -496,6 +581,7 @@ export function setupResearch(
       )
       if (target && byId.has(target) && location.hash === '#research') {
         last = ''
+        trail.length = 0
         chosen = target
         if (zoom !== 1 || x || y) [x, y] = point(byId.get(target)!)
       }
@@ -626,7 +712,11 @@ export function setupResearch(
     tip.querySelector('b')!.textContent = t.name
     tip.querySelector('span')!.textContent =
       state(t) === 'done' ? '✓ Изучено' : t.cost.toLocaleString('ru-RU') + ' ◆'
-    tip.querySelector('.tipInfo')!.textContent = t.info
+    const other = t.needs.map((k) => byId.get(k)!).filter((n) => !local(n))
+    tip.querySelector('.tipInfo')!.textContent = [
+      t.info,
+      ...other.map((n) => (state(n) === 'done' ? '✓ ' : '↗ ') + branches[n.branch] + ' · ' + n.name),
+    ].join('\n')
     tip.querySelector('.tipStatus')!.textContent = state(t) === 'done' ? '' : hint(t)
     tip.dataset.status = state(t) === 'can' ? 'ready' : funded(t) ? 'funded' : ''
     tip.hidden = false

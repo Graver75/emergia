@@ -421,3 +421,147 @@
 .gameMap #labTech:not([open]) {
   display: none;
 }
+#labTech .atlas {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+#techTrees {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 16px;
+  background: #0d1926;
+  border-bottom: 1px solid #253744;
+}
+#labTech #techTrees button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 4px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--branch);
+  border-color: transparent;
+  background: transparent;
+}
+#labTech #techTrees button:is([aria-pressed='true'], :hover) {
+  background: color-mix(in srgb, var(--branch) 10%, #0d1926);
+  border-color: color-mix(in srgb, var(--branch) 54%, transparent);
+}
+#techTrees span {
+  font-size: 11px;
+  color: #a6bccf;
+  font-variant-numeric: tabular-nums;
+}
+#techTrees i {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #79edb6;
+  box-shadow: 0 0 6px #79edb6;
+}
+#labTech #techBack {
+  margin-top: 16px;
+  color: #8ee9dc;
+}
+#labTech article button.techLink {
+  column-gap: 12px;
+  width: 100%;
+  margin: 5px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  padding: 7px 12px;
+  border-left: 3px solid var(--branch);
+}
+#labTech .techLink b {
+  grid-area: 1/2/3/3;
+}
+#labTech .techLink em {
+  grid-column: 1;
+  font-size: 12px;
+  color: var(--branch);
+  font-style: normal;
+}
+#netTech .bridge {
+  font-size: 19px;
+  paint-order: stroke;
+  stroke: #09131f;
+  stroke-width: 4;
+}
+#labTech .tipInfo {
+  white-space: pre-line;
+}
+#labTech #treeResults button {
+  text-align: left;
+}
+@media (max-width: 1250px) {
+  #labTech #techTrees button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    padding: 6px 1px;
+  }
+  #labTech #fieldTech .legend {
+    font-size: 10px;
+  }
+}
+@media (max-width: 900px) {
+  #netTech .caption {
+    font-size: 23px;
+  }
+  #netTech .bridge,
+  #netTech .icon {
+    font-size: 24px;
+  }
+  #labTech .effect {
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  #labTech h4 {
+    margin: 12px 0 6px;
+  }
+  #labTech article button.techLink {
+    margin: 4px 0;
+    padding: 5px 10px;
+  }
+  #labTech article button.techLink em {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #labTech article button.techLink b {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #labTech article button.techLink {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  #techTrees {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 4px;
+    gap: 2px;
+  }
+  #labTech #techTrees button {
+    flex-direction: row;
+    gap: 4px;
+    font-size: 11px;
+  }
+  #techTrees span {
+    font-size: 9px;
+  }
+  #labTech #fieldTech .legend {
+    display: none;
+  }
+  #labTech .treeControls {
+    bottom: 4px;
+    left: 4px;
+  }
+  #labTech .treeControls button {
+    padding: 4px 8px;
+  }
+}

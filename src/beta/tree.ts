@@ -156,9 +156,9 @@ op(
   0,
 )
 op('optics1', 'Оптика I', 'Радиус обзора Оператора 280 → 400', 450, 2, -1, 'operator')
-op('optics2', 'Оптика II', 'Радиус обзора Оператора 400 → 576', 2400, 3, -1, 'optics1')
+op('optics2', 'Оптика II', 'Радиус обзора Оператора 400 → 576', 2400, 3, -1, 'optics1 r2')
 op('drive1', 'Привод I', 'Скорость Оператора 150 → 190 ед/с', 500, 2, 1, 'operator')
-op('drive2', 'Привод II', 'Скорость Оператора 190 → 240 ед/с', 2600, 3, 1, 'drive1')
+op('drive2', 'Привод II', 'Скорость Оператора 190 → 240 ед/с', 2600, 3, 1, 'drive1 thrust1')
 op(
   'relay',
   'Общий обзор',
@@ -166,7 +166,7 @@ op(
   6000,
   3,
   0,
-  'optics1 drive1',
+  'optics1 drive1 slot2 pop1',
 )
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
