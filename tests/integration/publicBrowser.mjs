@@ -157,6 +157,41 @@ try {
       await p.click('#emBoot button')
       await p.waitForSelector('#emBoot', { state: 'detached' })
       assert(await p.isVisible('#deploy'))
+      // Enter a cold lab, then open its research tree with the refresh still pending.
+      await p.click('#openLab')
+      await p.waitForSelector('#dock [data-species]')
+      await p.route(
+        '**/api/me',
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 950))
+          await route.continue().catch(() => {})
+        },
+        { times: 1 },
+      )
+      await p.click('#openTech')
+      await p.waitForSelector('#netTech .syn', { timeout: 750 })
+      await p.click('#openLab')
+      await p.waitForSelector('#labTech', { state: 'hidden' })
+      await p.click('#openTech')
+      await p.waitForSelector('#labTech[open]')
+      await p.route(
+        '**/api/status',
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 1100))
+          await route.continue()
+        },
+        { times: 1 },
+      )
+      await p.click('#openMap')
+      await p.waitForSelector('#emBoot')
+      await p.waitForTimeout(800)
+      assert.equal(await p.isVisible('#intro'), false)
+      await p.waitForSelector('#emBoot', { state: 'detached' })
+      await p.waitForSelector('#openLab')
+      await p.click('#openLab')
+      await p.waitForSelector('#dock [data-species]')
+      await p.click('#openMap')
+      await p.waitForSelector('#openLab')
     }
     await p.close()
   }

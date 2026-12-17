@@ -431,9 +431,10 @@ export function setupResearch(
       btn.onclick = () => select(btn.dataset.need!, true)
     if (done)
       get('#useTech').onclick = () => {
+        if (map && t.branch !== 4) return map.apply(t.id)
+        if (!map && t.branch === 4) return applyTechnology(t.id)
         dismiss()
-        if (map && t.branch !== 4) map.apply(t.id)
-        else applyTechnology(t.id)
+        applyTechnology(t.id)
       }
     else {
       get('#unlock').onclick = () => void post('unlock', { id: chosen, revision: p!.revision })
@@ -650,9 +651,20 @@ export function setupResearch(
   })
   svg.addEventListener('focusout', () => (tip.hidden = true))
   let fromMap = location.hash === '#research' && history.state?.fromLab === undefined
+  function transition(change: () => void) {
+    if (
+      !document.startViewTransition ||
+      document.getElementById('emBoot') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      change()
+      return
+    }
+    document.startViewTransition(change)
+  }
   function leave() {
     if (fromMap && !map) document.getElementById('openMap')!.click()
-    else dismiss()
+    else transition(dismiss)
   }
   get('#leaveTech').onclick = leave
   const targets = () =>
@@ -666,6 +678,7 @@ export function setupResearch(
     panel.show()
     if (matchMedia('(pointer:coarse)').matches) get('#leaveTech').focus({ preventScroll: true })
     if (map) draw(map.current())
+    else if (p) draw(p)
     void refresh()
     timer = window.setInterval(refresh, 2000)
   }
@@ -686,18 +699,18 @@ export function setupResearch(
   }
   launch.onclick = () => {
     if (location.hash !== '#research') history.pushState({ fromLab: location.hash }, '', '#research')
-    display()
+    if (!panel.open) transition(display)
   }
   if (map) {
     const home = document.getElementById('openMap')!
     const original = home.onclick
     home.onclick = (e) => {
-      if (panel.open) dismiss()
+      if (panel.open) transition(dismiss)
       else original?.call(home, e)
     }
   } else
     document.getElementById('openLab')!.onclick = () => {
-      if (panel.open) dismiss()
+      if (panel.open) transition(dismiss)
       else window.studio.open('catalog')
     }
   window.addEventListener(
@@ -724,4 +737,10 @@ export function setupResearch(
     true,
   )
   if (location.hash === '#research') launch.click()
+  return (profile: Profile) => {
+    if (!busy && (!p || profile.revision >= p.revision)) {
+      if (panel.open) draw(profile)
+      else p = profile
+    }
+  }
 }

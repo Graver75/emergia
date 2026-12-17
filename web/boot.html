@@ -1,8 +1,51 @@
 <style>
-  html:has(#emBoot) {
+  @view-transition {
+    navigation: auto;
+  }
+  /* Keep the last complete frame over the new document until its first game frame.
+     If loading takes longer, let the old frame dissolve into the loading screen. */
+  ::view-transition-group(root) {
+    animation: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation: none;
+  }
+  ::view-transition-old(root) {
+    z-index: 1;
+    animation: emOut 170ms ease-out both;
+  }
+  html:has(#emBoot)::view-transition-old(root) {
+    animation: emWait 170ms 550ms ease-out both;
+  }
+  @keyframes emWait {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes emOut {
+    to {
+      opacity: 0;
+    }
+  }
+  #emBoot.finished {
+    pointer-events: none;
+    animation: emOut 150ms ease-out both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    html:has(#emBoot)::view-transition-old(root),
+    #emBoot.finished {
+      animation-duration: 1ms;
+    }
+  }
+  html,
+  html:has(#emBoot),
+  html:has(#emBoot) body {
     background: #0b1521;
   }
-  body:has(#emBoot) > :not(#emBoot) {
+  body:has(#emBoot:not(.finished)) > :not(#emBoot) {
     visibility: hidden !important;
   }
   #emBoot {

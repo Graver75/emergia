@@ -439,12 +439,14 @@ function receive(m: Request) {
 }
 async function boot() {
   try {
-    let name = 'diep-local'
+    let name = 'diep-local',
+      userId = ''
     if (lab) {
       const res = await fetch('/api/me')
       if (!res.ok) throw Error('Войдите в колонию')
       const a = await res.json()
       tech = a.tech
+      userId = a.uid
       postMessage({
         type: 'access',
         tech,
@@ -453,6 +455,15 @@ async function boot() {
       })
       libraryName = 'expedition-' + (a.uid ?? a.owner) + '-' + a.name + '-'
       name = a.uid ? 'lab-v7-' + a.uid : libraryName + lab[1]
+    }
+    if (location.origin === 'http://localhost:4181') {
+      name = 'terrain-v2-' + name
+      if (lab) libraryName = 'terrain-v2-' + libraryName
+    }
+    db = await openDB(name)
+    const saved = await load(db)
+    if (saved) s = saved
+    else if (lab) {
       const b = unpack(await (await fetch('/api/model/' + lab[1])).json(), tech)
       b.s.population = b.s.seeded = 1
       const w = world(427, 'expedition', 'Колония · ' + b.s.name, [b])
@@ -461,16 +472,10 @@ async function boot() {
         f.on = f.key === 'matFloor'
         if (f.on) f.value = f.max
       }
-      if (a.uid) w.groups[0].lineage = 'pub:' + lab[1]
+      if (userId) w.groups[0].lineage = 'pub:' + lab[1]
       spawn(w, 0, w.home)
       s.runs = [w]
     }
-    if (location.origin === 'http://localhost:4181') {
-      name = 'terrain-v2-' + name
-      if (lab) libraryName = 'terrain-v2-' + libraryName
-    }
-    db = await openDB(name)
-    s = (await load(db)) ?? s
     postMessage({ type: 'shelfReady', libraryName, name })
   } catch {
     if (lab) {

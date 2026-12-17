@@ -245,7 +245,7 @@ if (colony != null) {
       })
     } else status('Выбери вид и выпусти особь для показа', true)
   })
-  setupResearch(() => send({ op: 'syncAccess' }), active)
+  const cacheResearch = setupResearch(() => send({ op: 'syncAccess' }), active)
   el('openMap').onclick = returnToMap
   const refreshBank = async () => {
     if (document.hidden) return
@@ -253,6 +253,7 @@ if (colony != null) {
       const r = await fetch('/api/me')
       if (!r.ok) throw Error()
       const p = await r.json()
+      cacheResearch(p)
       el('balance').textContent = p.bank.toFixed(2)
       el('network').textContent = '● На связи'
       if (window.colonyLimits && window.colonyLimits.ids.join() !== p.tech?.join())
@@ -503,7 +504,11 @@ worker.onmessage = ({ data }) => {
         applyTechnology(id)
       }
     }
-    if (initialView) readyToPlay()
+    if (initialView) {
+      const show = () => void shelf.routeReady.then(readyToPlay)
+      if (input('headless').checked) show()
+      else window.addEventListener('arena-painted', show, { once: true })
+    }
     initialView = false
   }
   if (data.type === 'status') {

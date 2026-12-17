@@ -2661,6 +2661,7 @@ function viewSize() {
   return { w: canvas.width / scale, h: canvas.height / scale };
 }
 
+let firstPaint = true;
 function frame(now) {
   if (canvas.hidden || (curr?.paused && now - lastFrame < 50)) {
     requestAnimationFrame(frame);
@@ -2701,7 +2702,10 @@ function frame(now) {
   ctx.fillStyle = "#cdcdcd";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   updateLure(now);
-  if (shown) drawWorld(shown);
+  if (shown) {
+    drawWorld(shown);
+    if (firstPaint) {firstPaint=false;window.dispatchEvent(new Event('arena-painted'));}
+  }
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawChrome(shown && shown.snap);

@@ -27,7 +27,11 @@ export default defineConfig({
           if (!lab && !html.includes('<!-- monitor-style -->') && !html.includes('id="intro"'))
             return html
           const { readFile } = await import('node:fs/promises')
-          const boot = await readFile('web/boot.html', 'utf8')
+          const template = await readFile('web/boot.html', 'utf8')
+          const split = template.indexOf('</style>') + 8
+          const boot = template.slice(split)
+          if (!html.includes('<!-- monitor-style -->'))
+            html = html.replace('<head>', '<head>' + template.slice(0, split))
           if (!lab && !html.includes('<!-- monitor-style -->'))
             return html.replace('<body>', '<body>' + boot)
           const page = await readFile('web/index.html', 'utf8')

@@ -606,7 +606,7 @@ function connect() {
           .then(profile)
           .catch(() => {})
       draw()
-      readyToPlay()
+      if (!me.slots.length) readyToPlay()
       return
     }
     if (m.costumes) costumes = m.costumes
@@ -671,6 +671,7 @@ function connect() {
       )
     }
     draw()
+    readyToPlay()
   }
 }
 let lastTime = -1

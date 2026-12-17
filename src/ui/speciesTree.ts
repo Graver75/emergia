@@ -190,9 +190,15 @@ export function setupLibrary(
     close()
     w.studio.open('catalog')
   }
-  async function open(id?: string) {
+  const openingRoute = new URLSearchParams(location.search).has('tree') || location.hash === '#monitor'
+  let routeDone: () => void
+  const routeReady = new Promise<void>((resolve) => {
+    routeDone = resolve
+    if (!openingRoute) resolve()
+  })
+  async function open(id?: string, cached = false) {
     if (!store) return
-    await refresh()
+    if (!cached) await refresh()
     selected = find(id)?.id || selected
     if (id) archive = !!find(id)?.arch
     root.hidden = false
@@ -900,7 +906,7 @@ export function setupLibrary(
     }
     if (data.type === 'shelfReady') {
       legacy = !uid && data.libraryName !== 'sandbox'
-      if (legacy) return
+      if (legacy) return routeDone()
       prefix = data.libraryName
       store = storage(data.name, !!uid)
       const tabLabel = document.querySelector('[data-view=catalog] span')
@@ -953,19 +959,20 @@ export function setupLibrary(
         editorCopy = await store.read('editor')
         await refresh()
         const query = new URLSearchParams(location.search)
-        if (query.has('tree')) await open(query.get('tree')!)
+        if (query.has('tree')) await open(query.get('tree')!, true)
         else if (location.hash === '#monitor' && uid) {
           const n = find('pub:' + query.get('colony'))
           if (n) {
             const row = placed(n)[0]
             if (row) w.studio.openNet('species', row.index)
-            else await open(n.id)
+            else await open(n.id, true)
           }
         }
-      })()
+      })().finally(routeDone)
     }
   })
   return {
+    routeReady,
     sync: (snap: Snapshot) => {
       lastSnap = snap
     },
