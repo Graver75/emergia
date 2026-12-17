@@ -64,7 +64,8 @@
           <p id="guide"></p>
           <div id="queue" hidden></div>
           <select id="familySelect" aria-label="Вид" hidden></select>
-          <select aria-label="Версия сети" id="version"></select><div id="versionCard" hidden></div>
+          <select aria-label="Версия сети" id="version"></select>
+          <div id="versionCard" hidden></div>
           <label class="line">Особей<input type="number" id="count" value="3" min="1" max="8" /></label>
           <button id="deploy" class="primary">Отправить на карту</button
           ><button id="recall">Отозвать всех</button> <small id="capacity"></small>
@@ -96,7 +97,8 @@
           <button id="backStats">← К экспедиции</button>
           <h2 id="focusTitle"></h2>
           <p>Выбери свою особь на карте. Здесь видны её последние решения с сервера.</p>
-          <button id="showNet" hidden>Монитор сети</button><button id="serverEyes" hidden>◉ Глазами танчика</button>
+          <button id="showNet" hidden>Монитор сети</button
+          ><button id="serverEyes" hidden>◉ Глазами танчика</button>
           <div id="telemetry"></div>
           <button id="deepView">Открыть копию в лаборатории</button>
         </div>
@@ -119,8 +121,9 @@
       </aside>
       <footer>
         <button id="home">⌖ Моя база</button><button id="all">Вся карта</button
+        ><button id="operator" hidden>Оператор</button><span id="route" hidden></span
         ><button id="marker" hidden>Метка</button><button id="clear" hidden>Снять метку</button
-        ><small>Колесо — масштаб · тяни карту мышью</small>
+        ><small id="mapHelp">Колесо — масштаб · тяни карту мышью</small>
       </footer>
     </div>
     <dialog id="key">
@@ -141,4 +144,3 @@
     <script type="module" src="/src/beta/client.ts"></script>
   </body>
 </html>
-

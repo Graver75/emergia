@@ -1,3 +1,4 @@
+import { advance, position, release } from './operator'
 import { appearance } from './appearance'
 import { world, spawn, rates, type Point } from '../engine/state'
 import { physics } from '../engine/loop'
@@ -213,12 +214,14 @@ export function recall(a: Arena, p: Player, expired = false, version?: number) {
     w.groups[s.id].b.s.removed = true
     return false
   })
+  if (!p.slots.length) release(p)
 }
 export function step(a: Arena) {
   const w = a.w,
     p = rates(w)
   let ix: ReturnType<typeof sensingIndex> | undefined
   for (const player of a.players) {
+    advance(a, player)
     if (player.slots.some((s) => s.until <= w.time)) recall(a, player, true)
     if (w.ticks % 180 === 0)
       for (const s of player.slots) if (!w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
@@ -292,6 +295,7 @@ export function frame(a: Arena) {
       name: p.name,
       bank: p.bank,
       total: p.total,
+      pilot: position(p),
       count: p.slots.length,
       revision: p.revision,
       earned: p.earned ?? 0,

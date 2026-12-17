@@ -60,9 +60,15 @@ const icons = [
   'Ϟ',
   '⊞',
   '✣',
+  '♙',
+  '◔',
+  '◕',
+  '›',
+  '»',
+  '✺',
 ]
 function point(t: Tech) {
-  const angle = ((-90 + 72 * t.branch + t.slot * (t.tier === 1 ? 22 : 14)) * Math.PI) / 180
+  const angle = ((-90 + 60 * t.branch + t.slot * (t.tier === 1 ? 19 : 11.5)) * Math.PI) / 180
   const r = [0, 154, 263, 370][t.tier]
   return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
 }
@@ -116,7 +122,7 @@ function impact(t: Tech) {
 export function applyTechnology(id: string) {
   const t = byId.get(id)
   if (!t) return
-  if (t.branch === 4) document.getElementById('openMap')!.click()
+  if (t.branch >= 4) document.getElementById('openMap')!.click()
   else if (t.id === 'memory') window.studio.open('monitor')
   else if (['density', 'geometry', 'procedural', 'walls', 'parallel'].includes(t.id)) {
     if (document.getElementById('settings')!.hidden) document.getElementById('options')!.click()
@@ -266,7 +272,7 @@ export function setupResearch(
       .join('')
     const sectors = branches
       .map((label, i) => {
-        const a = ((i * 72 - 90) * Math.PI) / 180
+        const a = ((i * 60 - 90) * Math.PI) / 180
         const done = research.filter((t) => t.branch === i && state(t) === 'done').length
         return (
           '<text class="sector" x="' +
@@ -368,7 +374,7 @@ export function setupResearch(
       done = p.tech.includes(t.id),
       st = state(t)
     get('#readyOnly').textContent = 'Доступные · ' + research.filter((t) => state(t) === 'can').length
-    get('#treeCount').textContent = p.tech.length + ' / 50'
+    get('#treeCount').textContent = p.tech.length + ' / ' + research.length
     get('#sector').textContent =
       branches[t.branch] + '　/　' + (t.tier === 3 ? 'III' : t.tier === 2 ? 'II' : 'I')
     panel.style.setProperty('--tone', hues[t.branch])
@@ -431,8 +437,8 @@ export function setupResearch(
       btn.onclick = () => select(btn.dataset.need!, true)
     if (done)
       get('#useTech').onclick = () => {
-        if (map && t.branch !== 4) return map.apply(t.id)
-        if (!map && t.branch === 4) return applyTechnology(t.id)
+        if (map && t.branch < 4) return map.apply(t.id)
+        if (!map && t.branch >= 4) return applyTechnology(t.id)
         dismiss()
         applyTechnology(t.id)
       }

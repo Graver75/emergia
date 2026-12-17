@@ -29,15 +29,21 @@ try {
     return rows
   }
   const original = await before()
+  const existing = (await db.q("select to_regclass('publications') table_name"))[0].table_name
+    ? await db.q('select uid,version,active from publications')
+    : []
   for (let i = 0; i < 2; i++) {
     const lib = await library(db, {})
     for (const { uid } of await db.q('select distinct uid from models')) {
       const { nodes } = await lib.command(uid, { action: 'list' })
       const models = await db.q('select version,data from models where uid=$1', uid)
-      assert.equal(nodes.length, models.length)
+      assert.equal(nodes.filter((n) => n.pub != null).length, models.length)
       for (const m of models) {
         const n = nodes.find((n) => n.pub === m.version)
-        assert(n.active)
+        assert.equal(
+          n.active,
+          existing.find((row) => row.uid === uid && row.version === m.version)?.active ?? true,
+        )
         assert.deepEqual(await lib.command(uid, { action: 'read', id: n.id }), m.data)
       }
     }

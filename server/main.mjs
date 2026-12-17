@@ -1,3 +1,5 @@
+import { operatorSocket } from './operator.mjs'
+import { control, release } from '../src/beta/operator.ts'
 import { sensorFrame } from '../src/protocol/snapshot.ts'
 import { forward, catalogBase, slots } from '../src/brain/net.ts'
 import { createServer } from 'node:http'
@@ -53,7 +55,10 @@ async function serve() {
   )
   const saved = await db.query('SELECT snapshot FROM colony_world WHERE id=1')
   const arena = saved.rows.length ? deserialize(Buffer.from(saved.rows[0].snapshot)) : newArena()
-  for (const player of arena.players) migrate(player)
+  for (const player of arena.players) {
+    migrate(player)
+    release(player)
+  }
   const inFlight = new Set()
   let queue = Promise.resolve()
   async function certify(p, version) {
@@ -246,15 +251,13 @@ async function serve() {
           side: arena.w.side,
         }),
       )
+      const handle = operatorSocket(c, ({ driver, msg }) =>
+        msg ? control(arena, p, driver, msg) : release(p, driver),
+      )
       c.on('message', (buf) => {
         try {
           const m = JSON.parse(buf.toString())
-          if (
-            p.tech.includes('marker') &&
-            m.op === 'marker' &&
-            (m.clear || [m.x, m.y].every((x) => Number.isFinite(x) && x >= 0 && x < arena.w.side))
-          )
-            p.marker = m.clear ? null : { x: m.x, y: m.y }
+          handle(m)
         } catch {
           c.close()
         }
@@ -284,10 +287,10 @@ async function serve() {
         let full
         for (const c of ws.clients) {
           if (c.readyState !== 1 || c.bufferedAmount >= 65536) continue
-          const rev=arena.w.terrain?.revision
-          if(rev!==undefined && sentOre.get(c)!==rev){
-            if(rev>0)c.send(JSON.stringify({oreUpdate:arena.w.ores}))
-            sentOre.set(c,rev)
+          const rev = arena.w.terrain?.revision
+          if (rev !== undefined && sentOre.get(c) !== rev) {
+            if (rev > 0) c.send(JSON.stringify({ oreUpdate: arena.w.ores }))
+            sentOre.set(c, rev)
           }
           if (sentCostumes.get(c) === key) c.send(msg)
           else {

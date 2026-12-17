@@ -176,3 +176,40 @@
     display: none;
   }
 }
+#operator {
+  color: #ffb3c9;
+  border-color: #89516b;
+  background: #302333;
+}
+#operator:hover:not(:disabled),
+.piloting #operator {
+  background: #503045;
+  border-color: #ff90ac;
+}
+#route {
+  color: #67edd7;
+  font-variant-numeric: tabular-nums;
+  min-width: 102px;
+  text-align: center;
+}
+.piloting #sky {
+  cursor: crosshair;
+}
+.piloting #marker {
+  color: #65efdb;
+  border-color: #337e79;
+}
+@media (max-width: 1150px) {
+  .gameMap footer #mapHelp {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .gameMap footer {
+    width: max-content;
+  }
+  .gameMap #route {
+    font-size: 11px;
+    min-width: 74px;
+  }
+}

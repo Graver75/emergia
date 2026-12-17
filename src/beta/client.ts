@@ -1,5 +1,7 @@
 import { loading, readyToPlay } from '../ui/boot'
 import './beta.css'
+import { equipment, type Pilot } from './operator'
+import { shade, paintPilot } from './fog'
 import './mobile.css'
 import { attach, expedition, track } from './access'
 import { demo } from './welcome'
@@ -79,7 +81,15 @@ function rememberMap() {
       me.owner +
       ':' +
       me.name,
-    JSON.stringify({ cx, cy, zoom, observed, view: currentTab, version: version.selectedIndex }),
+    JSON.stringify({
+      cx,
+      cy,
+      zoom,
+      ...overview,
+      observed,
+      view: currentTab,
+      version: version.selectedIndex,
+    }),
   )
 }
 window.addEventListener('pagehide', rememberMap)
@@ -206,7 +216,8 @@ function profile(p: typeof me) {
   el<HTMLButtonElement>('deploy').disabled = free === 0
   el('deploy').textContent = free === 0 ? 'Все места заняты' : 'Отправить на карту'
   el('colonyNav').hidden = false
-  el('marker').hidden = el('clear').hidden = !p.tech.includes('marker')
+  if (!p.slots.length) endPilot()
+  pilotUI()
   el('guide').textContent = p.slots.length
     ? 'Груз поступает при возвращении на базу. При отзыве груз останется в мире.'
     : 'Запусти заводских курьеров. Проверь цель справа и открой исследования в лаборатории.'
@@ -335,10 +346,11 @@ el('openMap').onclick = () => tab('expedition')
 el('lab').onclick = () => laboratory('&tree=pub:' + version.selectedIndex)
 el('openLab').onclick = () => laboratory()
 
-el('researchLink').onclick = () => {
+el('researchLink').onclick = () => focusTechnology(el('researchLink').dataset.goal || '')
+function focusTechnology(id: string) {
   sessionStorage.setItem(
     (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
-    el('researchLink').dataset.goal || '',
+    id,
   )
   el('openTech').click()
 }
@@ -555,6 +567,7 @@ function connect() {
     el('network').onclick = null
   }
   ws.onclose = () => {
+    endPilot()
     loading('Восстанавливаем соединение…', true)
     eye.close()
     el('network').textContent = 'Связь потеряна · повтор через 2 с'
@@ -574,6 +587,7 @@ function connect() {
   }
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data)
+    if (m.operatorAck) return pilotAck(m.operatorAck)
     if (m.protocol && m.protocol !== 2) {
       ws.close()
       note('Обнови страницу для новой версии')
@@ -618,6 +632,10 @@ function connect() {
         .then(profile)
         .catch(() => {})
       return
+    }
+    if (pilot) {
+      if (!own.pilot) endPilot()
+      else pilot = own.pilot
     }
     if (
       own &&
@@ -681,6 +699,129 @@ let zoom = 1,
   cx = 0,
   cy = 0,
   drag = false
+let pilot: Pilot | undefined
+let overview: { cx: number; cy: number; zoom: number } | undefined
+let steer: Point | undefined
+const keys = new Set<string>()
+const launch = el<HTMLButtonElement>('operator')
+function pilotUI() {
+  const locked = !me.tech.includes('operator')
+  launch.hidden = false
+  launch.disabled = !locked && !me.slots.length
+  launch.textContent = locked ? 'Изучить Оператора' : pilot ? 'Выйти' : 'Оператор'
+  launch.title = locked
+    ? 'Открыть ветку Оператора в исследованиях'
+    : pilot
+      ? 'Вернуться к обзору карты и снять метку'
+      : me.slots.length
+        ? 'Выпустить с базы · управление WASD или удержанием на карте'
+        : 'Сначала отправь рой на карту'
+  el('marker').hidden = el('clear').hidden = !pilot || !me.tech.includes('marker')
+  el('route').hidden = !pilot
+  el('all').hidden = el('home').hidden = !!pilot
+  el('mapHelp').textContent = pilot
+    ? 'WASD · удерживай для движения'
+    : 'Колесо — масштаб · тяни карту мышью'
+  document.body.classList.toggle('piloting', !!pilot)
+}
+function endPilot() {
+  if (!pilot) return
+  el('toast').hidden = true
+  pilot = undefined
+  if (overview) ({ cx, cy, zoom } = overview)
+  overview = undefined
+  keys.clear()
+  steer = undefined
+  placing = false
+  me.marker = null
+  pilotUI()
+  draw()
+}
+function command(action: string, x = 0, y = 0) {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'operator', action, x, y }))
+}
+launch.onclick = () =>
+  me.tech.includes('operator') ? command(pilot ? 'exit' : 'launch') : focusTechnology('operator')
+function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | null }) {
+  if (ack.error) {
+    note(ack.error)
+    return
+  }
+  if (!ack.pilot) return endPilot()
+  if (!pilot) {
+    overview = { cx, cy, zoom }
+    zoom = Math.max(0.4, Math.min(1.4, (innerHeight - 184) / (equipment(me.tech).range * 2)))
+    drag = false
+    document.body.dataset.sheet = ''
+    note(
+      'Движение — WASD, стрелки или удержание на карте. ' +
+        (me.tech.includes('marker') ? 'Метка работает до выхода.' : 'Для метки изучи «Маяк».'),
+    )
+  } else el('toast').hidden = true
+  pilot = ack.pilot
+  me.marker = ack.marker
+  pilotUI()
+  draw()
+}
+function drive() {
+  if (!pilot || document.hidden) return
+  const down = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
+  if (document.querySelector('dialog[open]')) {
+    keys.clear()
+    steer = undefined
+  }
+  let x = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
+  let y = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp')
+  if (steer) {
+    const dx = steer.x - innerWidth / 2,
+      dy = steer.y - innerHeight / 2,
+      n = Math.max(40, Math.hypot(dx, dy))
+    x = dx / n
+    y = dy / n
+  }
+  command('move', x, y)
+}
+window.setInterval(drive, 100)
+for (const name of ['keydown', 'keyup'] as const)
+  window.addEventListener(name, (e) => {
+    if (
+      !pilot ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      !['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+        e.code,
+      )
+    )
+      return
+    if (
+      name === 'keydown' &&
+      (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true]')
+    )
+      return
+    e.preventDefault()
+    if (e.repeat) return
+    if (name === 'keydown') keys.add(e.code)
+    else keys.delete(e.code)
+    drive()
+  })
+window.addEventListener('blur', () => {
+  keys.clear()
+  steer = undefined
+  drive()
+})
+function follow(p: Pilot) {
+  cx = p.x
+  cy = p.y
+  const x = me.base.x - cx,
+    y = me.base.y - cy
+  const d = Math.round(Math.hypot(x, y))
+  const route =
+    d < 40
+      ? 'На базе'
+      : '→↘↓↙←↖↑↗'[(Math.round((Math.atan2(y, x) * 4) / Math.PI) + 8) % 8] + ' База · ' + d
+  if (el('route').textContent !== route) el('route').textContent = route
+}
 function home() {
   cx = me.base.x
   cy = me.base.y
@@ -698,12 +839,16 @@ el('all').onclick = () => {
   draw()
 }
 el('marker').onclick = () => {
-  placing = true
-  note('Щёлкни на карте, чтобы поставить метку')
+  if (!pilot) return
+  placing = !placing
+  if (!placing) {
+    el('toast').hidden = true
+    return
+  }
+  note('Укажи место в зоне обзора')
 }
 el('clear').onclick = () => {
   ws.send(JSON.stringify({ op: 'marker', clear: true }))
-  me.marker = null
   placing = false
 }
 canvas.onpointerdown = (e) => {
@@ -712,10 +857,15 @@ canvas.onpointerdown = (e) => {
     const x = cx + (e.clientX - innerWidth / 2) / zoom,
       y = cy + (e.clientY - innerHeight / 2) / zoom
     if (x >= 0 && y >= 0 && x < 4096 && y < 4096) {
-      me.marker = { x, y }
       ws.send(JSON.stringify({ op: 'marker', x, y }))
       placing = false
     }
+    return
+  }
+  if (pilot) {
+    steer = { x: e.clientX, y: e.clientY }
+    canvas.setPointerCapture(e.pointerId)
+    drive()
     return
   }
   const tank = live?.tanks.find(
@@ -734,8 +884,13 @@ canvas.onpointerdown = (e) => {
   drag = true
   canvas.setPointerCapture(e.pointerId)
 }
-canvas.onlostpointercapture = () => (drag = false)
+canvas.onlostpointercapture = () => {
+  drag = false
+  steer = undefined
+  drive()
+}
 canvas.onpointermove = (e) => {
+  if (steer) steer = { x: e.clientX, y: e.clientY }
   if (drag) {
     cx = Math.max(0, Math.min(4096, cx - e.movementX / zoom))
     cy = Math.max(0, Math.min(4096, cy - e.movementY / zoom))
@@ -754,6 +909,7 @@ function disk(x: number, y: number, r: number, color: string, outline = false) {
   else ctx.fill()
 }
 function draw() {
+  if (pilot) follow(pilot)
   const w = innerWidth,
     h = innerHeight
   ctx.fillStyle = '#09131e'
@@ -843,9 +999,23 @@ function draw() {
     ctx.stroke()
     ctx.restore()
   }
-  if (me.marker) {
+  live?.players.forEach((p, i) => {
+    if (p.pilot) paintPilot(ctx, p.pilot, colors[i], zoom)
+  })
+  if (pilot && me.marker) {
     disk(me.marker.x, me.marker.y, 16, '#fff', true)
     disk(me.marker.x, me.marker.y, 4, '#fff')
+  }
+  if (pilot) {
+    const { range, relay } = equipment(me.tech)
+    const sources: { x: number; y: number; r: number }[] = [{ ...pilot, r: range }]
+    if (relay)
+      for (const t of tanks) {
+        const style = look(t)
+        if (t[3] === me.owner && style?.inputs.includes('ring'))
+          sources.push({ x: t[1], y: t[2], r: style.kit.ring })
+      }
+    shade(ctx, sources)
   }
   ctx.restore()
 }
@@ -863,6 +1033,8 @@ canvas.addEventListener(
     fingers.set(e.pointerId, e)
     if (fingers.size > 1) {
       drag = false
+      steer = undefined
+      drive()
       e.stopImmediatePropagation()
     }
   },

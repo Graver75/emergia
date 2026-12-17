@@ -1,3 +1,4 @@
+import { control, release } from '../src/beta/operator.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { serialize, deserialize } from 'node:v8'
 import {
@@ -58,6 +59,7 @@ function request({ op, map, key, data }) {
   if (op === 'open') {
     const a = data.state ? deserialize(data.state) : newArena(data.seed)
     a.players = Array.from({ length: 4 }, (_, i) => data.players[i] || empty())
+    for (const player of a.players) release(player)
     maps.set(map, {
       a,
       last: performance.now(),
@@ -108,15 +110,11 @@ function request({ op, map, key, data }) {
   } else if (op === 'recall') {
     recall(a, p, false, data.version)
     r.events.push([key, 'recall', { version: data.version }])
-  } else if (op === 'marker') {
-    if (
-      p.tech.includes('marker') &&
-      (data.clear || [data.x, data.y].every((n) => Number.isFinite(n) && n >= 0 && n < 4096))
-    ) {
-      p.marker = data.clear ? null : { x: data.x, y: data.y }
-      r.events.push([key, 'marker', p.marker])
-    }
-    return
+  } else if (op === 'operator') {
+    if (!data.msg) return release(p, data.driver)
+    const result = control(a, p, data.driver, data.msg)
+    if (data.msg.op === 'marker') r.events.push([key, 'marker', p.marker])
+    return result
   }
   return snapshot(r)
 }

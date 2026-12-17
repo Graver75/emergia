@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { randomUUID, randomInt } from 'node:crypto'
+import { operatorSocket } from './operator.mjs'
 import { account, newArena, join } from '../src/beta/arena.ts'
 import { change } from './simulation.mjs'
 const lobby = newArena()
@@ -123,7 +124,7 @@ export async function rooms(db, settings, serial) {
       watch()
     })
     c.on('error', () => c.terminate())
-    let last = 0
+    const handle = operatorSocket(c, (data) => active.get(key)?.call('operator', key, data))
     c.on('message', (buf) => {
       try {
         const m = JSON.parse(buf)
@@ -133,10 +134,7 @@ export async function rooms(db, settings, serial) {
           watch()
           return
         }
-        if (m.op === 'marker' && Date.now() - last >= 150) {
-          last = Date.now()
-          void active.get(key)?.call('marker', key, m)
-        }
+        if (!c.hidden) handle(m)
       } catch {
         c.close()
       }

@@ -1,5 +1,5 @@
-export const branches = ['Восприятие', 'Интеллект', 'Корпус', 'Лаборатория', 'Колония']
-export const hues = ['#65caff', '#b99bff', '#ffbf69', '#4ce1ce', '#94dd76']
+export const branches = ['Восприятие', 'Интеллект', 'Корпус', 'Лаборатория', 'Колония', 'Оператор']
+export const hues = ['#65caff', '#b99bff', '#ffbf69', '#4ce1ce', '#94dd76', '#ff90ac']
 export const tests = {
   cargo: 'Доставить 2 единицы за три минуты',
   trips: 'Выполнить 3 разгрузки за три минуты',
@@ -124,7 +124,15 @@ l(
 c('pop1', 'Расширение I', '4 особи и увеличенный бюджет', 180, 1, 0)
 c('pop2', 'Расширение II', '5 особей и увеличенный бюджет', 1800, 2, 0, 'pop1', basic)
 c('pop3', 'Расширение III', '8 особей и увеличенный бюджет', 5800, 3, 0, 'pop2', precision)
-c('marker', 'Маяк', 'Установка маркера на карте', 270, 1, 1, 'receptor')
+c(
+  'marker',
+  'Маяк',
+  'Метка в поле зрения Оператора. При выходе метка гаснет',
+  270,
+  1,
+  1,
+  'receptor operator',
+)
 c('mass', 'Грузоподъёмность', '+15% к общей массе экспедиции', 4200, 2, 1, 'pop1', basic)
 c('energy', 'Энергоснабжение', '+15% к общему бюджету энергии', 4500, 2, -1, 'pop1', basic)
 c('compute', 'Вычисления', '+15% к общему бюджету вычислений', 5000, 3, 1, 'energy', precision)
@@ -138,6 +146,28 @@ c(
   'pop2 parallel',
   ['beacon', 'lean', 'sparse'],
 )
+const op = sector(5)
+op(
+  'operator',
+  'Оператор',
+  'Выпуск с базы во время экспедиции. Прямое управление без скрытых слоёв. Обзор 280, скорость 150. Для метки нужен Маяк',
+  150,
+  1,
+  0,
+)
+op('optics1', 'Оптика I', 'Радиус обзора Оператора 280 → 400', 450, 2, -1, 'operator')
+op('optics2', 'Оптика II', 'Радиус обзора Оператора 400 → 576', 2400, 3, -1, 'optics1')
+op('drive1', 'Привод I', 'Скорость Оператора 150 → 190 ед/с', 500, 2, 1, 'operator')
+op('drive2', 'Привод II', 'Скорость Оператора 190 → 240 ед/с', 2600, 3, 1, 'drive1')
+op(
+  'relay',
+  'Общий обзор',
+  'Ближние круги своего роя рассеивают тьму. В них тоже можно ставить метку',
+  6000,
+  3,
+  0,
+  'optics1 drive1',
+)
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
   const node = byId.get(id)
@@ -145,7 +175,7 @@ export function ancestors(id: string, path = new Set<string>()): Set<string> {
   const next = new Set([...path, id])
   return new Set<string>([id, ...node.needs.flatMap((k) => [...ancestors(k, next)])])
 }
-if (byId.size !== 50 || research.length !== 50) throw Error('Неверный каталог')
+if (byId.size !== research.length) throw Error('Неверный каталог')
 for (const t of research) ancestors(t.id)
 export type Access = number | string[]
 export function legacy(level: number) {
