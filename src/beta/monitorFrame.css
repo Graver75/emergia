@@ -15,8 +15,12 @@
     gap: 4px;
     padding: 8px;
   }
+  #monitor .mon-head .decision-status {
+    order: 2;
+    width: 100%;
+  }
   #monitor .mon-head .live {
-    display: none;
+    font-size: 10px;
   }
   #monitor .mon-body {
     display: flex;
@@ -49,4 +53,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+#monitor .decision-status {
+  color: #b4cadb;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#monitor .decision-status.touching {
+  color: #ffcb70;
 }

@@ -4,6 +4,10 @@ import './liveNet.css'
 type Frame = {
   id: number
   version: number
+  tick?: number
+  decision?: number
+  speed: number
+  contact?: boolean
   inputs: [string, number][]
   layers: number[][]
   sensors: { memory?: { values: number[]; keep: number[]; history: number[] } }
@@ -117,7 +121,12 @@ export function liveNet(
         body: b.s,
         color: snap.species[tank.species].color,
       }
-      w.display({ ...snap, speed: 1, inspect }, d.id, snap.tech)
+      w.display({ ...snap, speed: 1, inspect }, d.id, snap.tech, {
+        tick: d.tick,
+        decision: d.decision,
+        speed: d.speed,
+        contact: d.contact,
+      })
       if (!screen.hidden) {
         clearTimeout(timer)
         screen.hidden = true

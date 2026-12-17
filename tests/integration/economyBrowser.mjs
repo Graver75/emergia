@@ -93,6 +93,29 @@ try {
     await p.waitForSelector('#population button.paid')
     await p.locator('#population button.paid').scrollIntoViewIfNeeded()
     await p.screenshot({ path: '.tools/repair' + width + '.png' })
+    // The first slot is under repair. Both remaining tank ids must stream live frames.
+    if (width === 390) await p.click('#mobileDock button:has-text("Сенсоры")')
+    else await p.click('#liveMonitor')
+    await p.click('#showNet')
+    const lab = p.frameLocator('#liveNet iframe')
+    await lab.locator('.live-text').filter({ hasText: 'LIVE' }).waitFor({ timeout: 4000 })
+    const firstTank = await lab.locator('.mon-name').textContent()
+    await lab.locator('.mon-step').last().click()
+    await lab.locator('.mon-name').filter({ hasNotText: firstTank }).waitFor()
+    const status = lab.locator('.decision-status')
+    const sequence = (await status.textContent()).match(/Решение №\d+/)?.[0]
+    assert(sequence)
+    await status.filter({ hasNotText: sequence }).waitFor()
+    await p.screenshot({ path: '.tools/repair-monitor' + width + '.png' })
+    if (width === 1366) {
+      await p.route('**/api/observe/*', (route) => route.abort())
+      await lab.locator('.live-text').filter({ hasText: 'НЕТ ДАННЫХ' }).waitFor()
+      await p.unroute('**/api/observe/*')
+      await lab.locator('.live-text').filter({ hasText: 'LIVE' }).waitFor()
+    }
+    await lab.locator('.mon-x').click()
+    if (width === 390) await p.click('#mobileDock button:has-text("Рой")')
+    else await p.click('#expedition')
     const state = () => p.evaluate(async () => await (await fetch('/api/me')).json())
     const pre = await state()
     const repair = pre.slots[0].repair

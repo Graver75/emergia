@@ -598,6 +598,8 @@ async function observe() {
     el('focusTitle').textContent = 'Сервер · № ' + d.id + ' · v' + d.version
     el('deepView').onclick = () => laboratory('#monitor', d.version)
     view.replaceChildren(
+      ...(d.decision != null ? [row('Решение', colors[0], '№ ' + d.decision)] : []),
+      ...(d.contact ? [row('Контакт', '#ffbc68', 'Корпус')] : []),
       row('Скорость', colors[0], d.speed.toFixed(1)),
       row('Груз', colors[0], d.material.toFixed(1)),
       row('Здоровье', colors[0], Math.ceil(d.hp) + ' HP'),
@@ -626,7 +628,8 @@ async function observe() {
         row(key === 'fx' ? 'Тяга X' : key === 'fy' ? 'Тяга Y' : 'Поворот', colors[0], n.toFixed(2)),
       )
   } catch {
-    net.update(null)
+    if (observed !== id || monitor.hidden) return
+    if (!net.open()) net.update(null)
     el('showNet').hidden = true
     eye.close()
     el('serverEyes').hidden = true

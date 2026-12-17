@@ -236,7 +236,11 @@
 
   function tankRoster() {
     const tanks = ((lastSnap && lastSnap.tanks) || []).filter(t => t.selectable !== false);
-    const order = new Map(((lastSnap && lastSnap.species) || []).map((row, index) => [row.index, index]));
+    // Expedition slots can be empty during repair or after a recall.
+    const order = new Map();
+    (lastSnap?.species || []).forEach((row, index) => {
+      if (row) order.set(row.index, index);
+    });
     tanks.sort((a, b) => {
       const left = order.has(a.species) ? order.get(a.species) : a.species;
       const right = order.has(b.species) ? order.get(b.species) : b.species;
@@ -281,18 +285,18 @@
     if (watch.kind === "tank") {
       return inspect.title === "Личная сеть" && String(inspect.who) === String(watch.id);
     }
-    const row = ((lastSnap && lastSnap.species) || []).find((item) => item.index === watch.species);
+    const row = ((lastSnap && lastSnap.species) || []).find((item) => item?.index === watch.species);
     return inspect.title === "Сеть вида" && !!row && inspect.who === row.name;
   }
 
   function speciesRow() {
     const rows = (lastSnap && lastSnap.species) || [];
     if (!watch) return null;
-    if (watch.species != null) return rows.find((item) => item.index === watch.species) || null;
+    if (watch.species != null) return rows.find((item) => item?.index === watch.species) || null;
     if (watch.kind === "tank") {
       const tank = (lastSnap.tanks || []).find((item) => item.id === watch.id);
       if (!tank) return null;
-      return rows.find((item) => item.index === tank.species) || null;
+      return rows.find((item) => item?.index === tank.species) || null;
     }
     return null;
   }
@@ -3458,7 +3462,7 @@
       }
       const seen = next && next.inspect;
       const watching = watch && watch.id != null;
-      const speciesName = (((next && next.species) || []).find((item) => item.index === watch.species) || {}).name;
+      const speciesName = (((next && next.species) || []).find((item) => item?.index === watch.species) || {}).name;
       const matched = seen && watching && (
         (watch.kind === "tank" && seen.title === "Личная сеть" && String(seen.who) === String(watch.id))
         || (watch.kind === "species" && seen.title === "Сеть вида" && seen.who === speciesName)

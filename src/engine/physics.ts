@@ -341,14 +341,21 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (w.walls.length) slide(w, driver, () => circles(driver))
     }
   }
+  if (w.deposits) for (const tank of w.tanks) tank.hullContact = false
   w.tanks.forEach((a, i) => {
-    for (let j = i + 1; j < w.tanks.length; j++) resolve(a, w.tanks[j], a)
+    for (let j = i + 1; j < w.tanks.length; j++) {
+      const b = w.tanks[j]
+      if (resolve(a, b, a) !== undefined && w.deposits) a.hullContact = b.hullContact = true
+    }
   })
   if (op) for (const t of w.tanks) resolve(op, t, op)
   for (const [i, driver] of drivers.entries()) {
     for (const tank of w.tanks) {
       const speed = resolve(driver, tank, driver)
-      if (speed !== undefined) driver.contacts.set(tank, speed)
+      if (speed !== undefined) {
+        tank.hullContact = true
+        driver.contacts.set(tank, speed)
+      }
     }
     for (let j = 0; j < i; j++) {
       const other = drivers[j]

@@ -192,6 +192,8 @@ type TankData = Point & {
   enemy: number
   wallTicks?: number
   decisionInput?: Float32Array
+  decisionNo?: number
+  hullContact?: boolean
   samples?: Partial<Record<import('./design').Channel, number>>
   prev: Float32Array
   last: Float32Array

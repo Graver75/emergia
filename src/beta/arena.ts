@@ -285,6 +285,7 @@ export function step(a: Arena) {
       const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)))
       if (due) {
         t.decisionInput = obs
+        t.decisionNo = (t.decisionNo ?? 0) + 1
         execute(w, t, deterministic(t.l.b, obs), p)
       }
     }
