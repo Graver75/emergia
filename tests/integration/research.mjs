@@ -67,13 +67,12 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(300)
-    assert.equal(await p.locator('[data-tech]').count(), 10)
+    assert.equal(await p.locator('[data-tech]').count(), 51)
     await p.screenshot({ path: '.tools/tree' + width + '.png' })
     await p.fill('#techSearch', 'Память GRU')
     await p.click('#treeResults button')
     await p.waitForSelector('[data-tech=gru].selected')
     await p.click('#fitTech')
-    await p.click('[data-tree="0"]')
     await p.click('[data-tech=r1]')
   }
   const svg = p.locator('#netTech')
@@ -98,7 +97,7 @@ try {
   }
   await p.route('**/api/me', intercept)
   await p.waitForSelector('[data-tech=r1].can')
-  assert.equal(await p.locator('.syn.can').count(), 1)
+  assert.equal(await p.locator('.syn.can').count(), 4)
   bank = 450
   await p.waitForSelector('[data-tech=r2].funded.locked')
   await p.click('[data-tech=r2]')

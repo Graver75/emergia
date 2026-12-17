@@ -37,19 +37,41 @@ try {
   for (let i = 0; i < research.length; i++) {
     const options = research.filter((t) => !player.tech.includes(t.id) && ready(t, player.tech, passed))
     const target = options[0]
-    await p.click('[data-tree="' + target.branch + '"]')
+
     const ids = await p.locator('.syn.can').evaluateAll((nodes) => nodes.map((n) => n.dataset.tech))
     assert.deepEqual(
       ids,
-      options.filter((n) => n.branch === target.branch).map((t) => t.id),
+      options.map((t) => t.id),
     )
-    await p.locator('[data-tech=' + target.id + '] circle:not(.halo)').click()
+    await p
+      .locator('[data-tech=' + target.id + '] circle:not(.halo)')
+      .first()
+      .click()
     await p.click('#unlock')
     await p.waitForSelector('[data-tech=' + target.id + '].done')
-    assert.equal(
-      await p.locator('.syn.done').count(),
-      research.filter((n) => n.branch === target.branch && player.tech.includes(n.id)).length,
-    )
+    if (target.id === 'operator') {
+      await p.waitForSelector('.hub.done')
+      await p.click('[data-tech=relay] circle:not(.halo)')
+      await p.mouse.move(0, 0)
+      await p.waitForTimeout(950)
+      await p.screenshot({ path: '.tools/atlas.png' })
+      assert.equal(await p.locator('article [data-need] em').count(), 2)
+      await p.setViewportSize({ width: 390, height: 844 })
+      await p.click('#toPilot')
+      await p.waitForTimeout(200)
+      await p.screenshot({ path: '.tools/pilotFocus.png' })
+      await p.setViewportSize({ width: 1366, height: 768 })
+      await p.click('#fitTech')
+      await p.click('[data-tech=relay] circle:not(.halo)')
+      await p.hover('article [data-need=slot2]')
+      await p.waitForSelector('#netTech.tracing [data-from=slot2].trace')
+      assert.equal(await p.locator('#netTech .axon.shared').count(), 2)
+      await p.click('article [data-need=slot2]')
+      await p.waitForSelector('[data-tech=slot2].selected')
+      await p.click('#techBack')
+      await p.waitForSelector('[data-tech=relay].selected')
+    }
+    assert.equal(await p.locator('.syn.done').count(), i + 1)
   }
   assert.equal(player.bank, 0)
   assert.equal(await p.locator('.syn.can').count(), 0)

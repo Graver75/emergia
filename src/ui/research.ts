@@ -67,9 +67,6 @@ const icons = [
   '»',
   '✺',
 ]
-function point(t: Tech) {
-  return [(t.tier - 2) * 238, t.slot * (t.tier === 1 || t.branch >= 4 ? 155 : 105) - 12]
-}
 function impact(t: Tech) {
   const patch: Record<string, number[]> = {
     turn: [],
@@ -140,8 +137,8 @@ export function setupResearch(
   const launch = document.getElementById('openTech')!
   const panel = document.createElement('dialog')
   panel.id = 'labTech'
-  panel.innerHTML = `<section class="atlas"><header><b>Исследования</b><span id="treeCount"></span><input id="techSearch" type="search" placeholder="Поиск технологии" aria-label="Поиск технологии"><button id="readyOnly" aria-pressed="false">Доступные</button></header><div id="techTrees" role="group" aria-label="Деревья исследований"></div>
- <div id="fieldTech"><svg id="netTech" aria-label="Технологии колонии"></svg><div id="treeResults" hidden></div><div class="treeControls"><button id="minusTech">−</button><button id="fitTech">В центр</button><button id="plusTech">+</button></div><div class="legend"><span class="buyNow">● Можно изучить</span>　<span class="funded">◆ Хватает, есть условия</span>　✓ Изучено　◇ Испытание</div></div></section>
+  panel.innerHTML = `<section class="atlas"><header><b>Исследования</b><span id="treeCount"></span><input id="techSearch" type="search" placeholder="Поиск технологии" aria-label="Поиск технологии"><button id="readyOnly" aria-pressed="false">Доступные</button></header>
+ <div id="fieldTech"><svg id="netTech" aria-label="Технологии колонии"></svg><div id="treeResults" hidden></div><div class="treeControls"><button id="minusTech">−</button><button id="fitTech">Вся карта</button><button id="toCore">Ядро</button><button id="toPilot">Оператор</button><button id="plusTech">+</button></div><div class="legend"><span class="buyNow">● Можно изучить</span>　<span class="funded">◆ Хватает, есть условия</span>　✓ Изучено　◇ Испытание</div></div></section>
  <aside><div class="stat"><strong id="sector"></strong><button id="leaveTech" aria-label="Закрыть исследования">Закрыть ×</button></div><button id="techBack" hidden></button><article></article><p role="status"></p></aside>`
   document.body.append(panel)
   const get = <T extends HTMLElement = HTMLElement>(s: string) => panel.querySelector<T>(s)!
@@ -196,21 +193,61 @@ export function setupResearch(
       .filter(Boolean)
       .join(' · ')
   }
+  const hasPilot = () => !!p?.tech.includes('operator')
+  const operatorNodes: Record<string, number[]> = {
+    operator: [-1080, 0],
+    optics1: [-1080, -180],
+    drive1: [-1080, 180],
+    optics2: [-803, -286],
+    drive2: [-803, 286],
+    relay: [-745, 102],
+    marker: [-745, -102],
+  }
+  function point(t: Tech) {
+    if (t.id === 'operator' && !hasPilot()) return [-755, 46]
+    if (operatorNodes[t.id]) return operatorNodes[t.id]
+    const angle = ((-90 + 72 * t.branch + t.slot * (t.tier === 1 ? 22 : 14)) * Math.PI) / 180
+    const r = [0, 154, 263, 370][t.tier]
+    return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
+  }
+  function fit() {
+    x = hasPilot() ? -310 : -55
+    y = 0
+    zoom = 1
+  }
+  function focusOn(t: Tech) {
+    ;[x, y] = point(t.branch === 5 && !hasPilot() ? byId.get('operator')! : t)
+    zoom = innerWidth <= 800 ? (t.id === 'operator' ? 3 : 4) : 1.75
+  }
   function camera() {
     tip.hidden = true
     const w = svg.clientWidth,
       h = svg.clientHeight
     if (!w || !h) return
-    scale = Math.min(w / 754, h / 630) * zoom
+    scale = Math.min(w / (hasPilot() ? 2130 : 1710), h / 995) * zoom
     const a = w / scale,
       b = h / scale
     svg.setAttribute('viewBox', [x - a / 2, y - b / 2, a, b].join(' '))
     svg.classList.toggle('close', zoom >= 1.55)
     svg.classList.toggle('far', zoom < 0.88)
+    const used = [...svg.querySelectorAll('.sector,.syn circle:not(.halo),.core circle')].map((e) =>
+      e.getBoundingClientRect(),
+    )
+    for (const node of svg.querySelectorAll<SVGTextElement>('.caption')) {
+      const rect = node.getBoundingClientRect()
+      const overlaps = used.some(
+        (r) =>
+          r.right + 4 > rect.left &&
+          r.left - 4 < rect.right &&
+          r.bottom + 1 > rect.top &&
+          r.top - 3 < rect.bottom,
+      )
+      node.style.visibility = overlaps ? 'hidden' : 'visible'
+      if (!overlaps) used.push(rect)
+    }
     remember()
   }
   type View = { chosen: string; x: number; y: number; zoom: number }
-  const views = new Map<number, View>()
   const trail: View[] = []
   const view = () => ({ chosen, x, y, zoom })
   const branch = () => byId.get(chosen)!.branch
@@ -231,61 +268,25 @@ export function setupResearch(
       }
       trail.push(view())
     } else if (switching || focus) trail.length = 0
-    if (switching) {
-      views.set(branch(), view())
-      const saved = views.get(target.branch)
-      x = saved?.x ?? 0
-      y = saved?.y ?? 0
-      zoom = saved?.zoom ?? 1
-    }
     chosen = id
     status.textContent = ''
     resetSearch()
-    if (focus && (zoom !== 1 || x || y || innerWidth <= 800)) {
-      ;[x, y] = point(target)
-      zoom = innerWidth <= 800 ? 1.7 : Math.max(1, zoom)
-    }
+    if (focus) focusOn(target)
+    if (target.branch === 5 && !hasPilot() && id !== 'operator')
+      status.textContent = 'Ветвь появится после исследования Оператора'
     get('aside').scrollTop = 0
     render()
   }
   function goBack() {
     const prev = trail.pop()
     if (!prev) return
-    views.set(branch(), view())
     ;({ chosen, x, y, zoom } = prev)
     resetSearch()
     status.textContent = ''
     get('aside').scrollTop = 0
     render()
   }
-  const tabs = branches.map((label, i) => {
-    const button = document.createElement('button')
-    button.dataset.tree = String(i)
-    button.style.setProperty('--branch', hues[i])
-    button.onclick = () => {
-      if (i === branch()) return
-      select(views.get(i)?.chosen ?? research.find((t) => t.branch === i)!.id)
-    }
-    get('#techTrees').append(button)
-    return button
-  })
-  function renderTabs() {
-    tabs.forEach((button, i) => {
-      const items = research.filter((t) => t.branch === i)
-      const done = items.filter((t) => state(t) === 'done').length
-      const available = items.filter((t) => state(t) === 'can').length
-      button.setAttribute('aria-pressed', String(i === branch()))
-      button.title =
-        branches[i] + ' · изучено ' + done + ' из ' + items.length + ' · доступно ' + available
-      button.innerHTML =
-        branches[i] +
-        ' <span>' +
-        done +
-        '/' +
-        items.length +
-        '</span>' +
-        (available ? '<i aria-label="Есть доступные исследования"></i>' : '')
-    })
+  function renderBack() {
     const back = get('#techBack')
     back.hidden = !trail.length
     if (trail.length) back.textContent = '← ' + byId.get(trail.at(-1)!.chosen)!.name
@@ -309,82 +310,172 @@ export function setupResearch(
       '</b></button>'
     )
   }
+  // Route long links around unrelated neurons. Prefer short arcs with a clear label margin.
+  function route(from: Tech, to: Tech, nodes: Tech[], occupied: number[][]) {
+    const [a, b] = point(from),
+      [c, d] = point(to)
+    const length = Math.hypot(c - a, d - b)
+    const obstacles = nodes
+      .filter((n) => n !== from && n !== to)
+      .map((n) => {
+        const [x, y] = point(n)
+        return { x, y, r: n.id === 'operator' ? 65 : 34, label: Math.min(80, n.name.length * 5 + 6) }
+      })
+    obstacles.push({ x: 0, y: 0, r: 65, label: 0 })
+    for (let i = 0; i < 5; i++) {
+      const a = ((i * 72 - 90) * Math.PI) / 180
+      obstacles.push({ x: Math.cos(a) * 440 * 1.52, y: Math.sin(a) * 440 - 44, r: 0, label: 82 })
+    }
+    let best = Infinity,
+      curve = ''
+    let samples: number[][] = []
+    const steps = Math.ceil(length / 10)
+    for (let offset = 0; offset <= 900; offset += 40) {
+      if (offset >= best) break
+      for (const sign of [-1, 1])
+        for (const fraction of [0.5, 0.25, 0.75, 0, 1]) {
+          const u = a + (c - a) * fraction + (sign * offset * (b - d)) / length
+          const v = b + (d - b) * fraction + (sign * offset * (c - a)) / length
+          const points: number[][] = []
+          let score = offset + Math.abs(fraction - 0.5) * 100
+          for (let i = 1; i < steps && score < best; i++) {
+            const f = i / steps,
+              g = 1 - f
+            const x = g * g * a + 2 * g * f * u + f * f * c,
+              y = g * g * b + 2 * g * f * v + f * f * d
+            if ((x - a) ** 2 + (y - b) ** 2 > 65 ** 2 && (x - c) ** 2 + (y - d) ** 2 > 65 ** 2) {
+              points.push([x, y])
+              if (occupied.some(([px, py]) => (x - px) ** 2 + (y - py) ** 2 < 22 ** 2)) score += 300
+            }
+            if (Math.abs(y) > 458) score += 500
+            for (const o of obstacles) {
+              const dx = x - o.x,
+                dy = y - o.y
+              if (dx * dx + dy * dy < o.r * o.r) score += 1500
+              if (Math.abs(dx) < o.label && Math.abs(dy - 44) < 14) score += 45
+            }
+          }
+          if (score < best) {
+            samples = points
+            best = score
+            curve = 'Q ' + u + ' ' + v
+          }
+        }
+    }
+    occupied.push(...samples)
+    return curve
+  }
   function graph() {
     const path = ancestors(chosen)
-    const nodes = research.filter(local)
-    const lines = nodes
-      .map((t) =>
-        t.needs
-          .map((k) => byId.get(k)!)
-          .filter(local)
-          .map((parent) => {
-            const [a, b] = point(parent),
-              [c, d] = point(t)
-            const curve =
-              c - a > 300
-                ? 'C ' + (a + 110) + ' ' + (b - 100) + ' ' + (c - 110) + ' ' + (d - 100)
-                : 'C ' + (a + 110) + ' ' + b + ' ' + (c - 110) + ' ' + d
-            return (
-              '<path class="axon ' +
-              (path.has(t.id) ? 'active' : '') +
+    const expanded = hasPilot()
+    const nodes = research.filter((t) => expanded || t.branch !== 5 || t.id === 'operator')
+    const occupied: number[][] = []
+    const ends = new Set<string>()
+    const edges = nodes.flatMap((t) => {
+      if (t.id === 'operator') return []
+      // Reserve the short paths first so longer links can bend around them.
+      const distance = (key: string) => {
+        const [x, y] = point(byId.get(key)!),
+          [u, v] = point(t)
+        return Math.hypot(x - u, y - v)
+      }
+      return (t.needs.length ? [...t.needs].sort((a, b) => distance(a) - distance(b)) : ['']).map(
+        (k) => {
+          const parent = byId.get(k)
+          const [a, b] = parent ? point(parent) : [0, 0],
+            [c, d] = point(t)
+          const cross = parent && parent.branch !== t.branch
+          const direct = t.id === chosen || k === chosen
+          if (cross && !direct) return { active: false, html: '' }
+          if (direct && k) ends.add(k === chosen ? t.id : k)
+          const active = direct || (!cross && local(t) && path.has(t.id))
+          const color = cross && t.id === chosen ? hues[parent.branch] : hues[t.branch]
+          const bend = cross
+            ? route(parent, t, nodes, occupied)
+            : 'Q ' + (a * 0.55 + c * 0.45) + ' ' + (b * 0.2 + d * 0.8)
+          const curve = ['M', a, b, bend, c, d].join(' ')
+          const style = [
+            'axon',
+            active ? 'active' : '',
+            cross ? 'shared' : '',
+            t.branch === 5 ? 'sprout' : '',
+          ].join(' ')
+          const base = active ? '<path class="underpass" d="' + curve + '"/>' : ''
+          return {
+            active,
+            html:
+              '<g data-from="' +
+              k +
+              '" data-to="' +
+              t.id +
+              '">' +
+              base +
+              '<path class="' +
+              style +
               '" stroke="' +
-              hues[t.branch] +
-              '" d="M ' +
-              a +
-              ' ' +
-              b +
-              ' ' +
+              color +
+              '" d="' +
               curve +
-              ' ' +
-              c +
-              ' ' +
-              d +
-              '"/>'
-            )
-          })
-          .join(''),
+              '"/></g>',
+          }
+        },
       )
+    })
+    const lines = edges
+      .sort((a, b) => Number(a.active) - Number(b.active))
+      .map((e) => e.html)
       .join('')
-    const guides = ['I', 'II', 'III']
-      .map((level, i) => {
-        const x = (i - 1) * 238
+    const sectors = branches
+      .slice(0, 5)
+      .map((label, i) => {
+        const a = ((i * 72 - 90) * Math.PI) / 180
+        const done = research.filter((t) => t.branch === i && state(t) === 'done').length
         return (
-          '<g transform="translate(' +
-          x +
-          ' 0)"><path d="M0 -250 V242" stroke="' +
-          hues[branch()] +
-          '" opacity=".14" stroke-dasharray="2 7"/><text class="sector" y="-265" fill="' +
-          hues[branch()] +
+          '<text class="sector" x="' +
+          Math.cos(a) * 440 * 1.52 +
+          '" y="' +
+          Math.sin(a) * 440 +
+          '" fill="' +
+          hues[i] +
           '">' +
-          level +
-          '</text></g>'
+          label +
+          ' · ' +
+          done +
+          '</text>'
         )
       })
       .join('')
-    svg.setAttribute('aria-label', 'Древо · ' + branches[branch()])
+    const guides =
+      '<g class="orbits">' +
+      [154, 263, 370].map((r) => '<ellipse rx="' + r * 1.52 + '" ry="' + r + '"/>').join('') +
+      (expanded ? '<circle cx="-1080" r="180"/><circle cx="-1080" r="248"/>' : '') +
+      '</g>'
+    svg.setAttribute('aria-label', 'Карта исследований')
+    svg.classList.remove('tracing')
     svg.innerHTML =
       guides +
       lines +
+      sectors +
+      '<g class="core"><circle r="50"/><circle r="40"/><text y="4">ЯДРО</text></g>' +
       nodes
         .map((t) => {
-          const i = research.indexOf(t)
-          const external = t.needs.map((k) => byId.get(k)!).filter((n) => !local(n))
-          const bridges = external
-            .map(
-              (n, j) =>
-                '<text class="bridge" x="' +
-                (-33 - j * 24) +
-                '" y="-14" fill="' +
-                hues[n.branch] +
-                '">' +
-                (state(n) === 'done' ? '✓' : '↗') +
-                '</text>',
-            )
-            .join('')
+          const hub = t.id === 'operator' && expanded
           const [a, b] = point(t),
             st = state(t),
             on = chosen === t.id
-          const dim = filter && st !== 'can'
+          const dim = filter ? st !== 'can' : !ends.has(t.id) && !path.has(t.id) && !local(t)
+          const markers = t.needs
+            .map((id) => byId.get(id)!)
+            .filter((n) => n.branch !== t.branch)
+            .map(
+              (n, i) =>
+                '<path d="M -5 0 L0 -5 L5 0 L0 5 Z" transform="translate(' +
+                (-20 - i * 12) +
+                ' -20)" fill="' +
+                hues[n.branch] +
+                '" stroke="#06121d" stroke-width="1.5"/>',
+            )
+            .join('')
           return (
             '<g role="button" tabindex="0" aria-label="' +
             t.name +
@@ -397,28 +488,56 @@ export function setupResearch(
             ')" class="syn ' +
             st +
             (funded(t) ? ' funded' : '') +
+            (hub ? ' hub' : '') +
+            (t.branch === 5 ? ' sprout' : '') +
+            (ends.has(t.id) ? ' related' : '') +
             (on ? ' selected' : '') +
             (dim ? ' dim' : '') +
             '" style="--t:' +
             hues[t.branch] +
             '">' +
-            bridges +
-            '<circle class="halo" r="28"/><circle r="22"/><text class="icon" y="7">' +
-            icons[i] +
-            '</text><text class="badge" x="19" y="-13">' +
+            markers +
+            (hub
+              ? '<circle class="halo" r="58"/><circle r="50"/><circle class="hubRing" r="41"/><text class="icon" y="8">♙</text><text class="badge" x="42" y="-30">'
+              : '<circle class="halo" r="28"/><circle r="22"/><text class="icon" y="7">' +
+                icons[research.indexOf(t)] +
+                '</text><text class="badge" x="19" y="-13">') +
             (st === 'locked' && funded(t)
               ? '◆'
               : { done: '✓', can: '●', locked: '○', exam: '◇', save: '◐' }[st]) +
-            '</text><text class="caption" y="53" textLength="' +
-            Math.min(190, t.name.length * (innerWidth <= 900 ? 14 : 10)) +
+            '</text><text class="caption" y="' +
+            (hub ? 79 : 49) +
+            '" textLength="' +
+            Math.min(146, t.name.length * (hub ? 15 : 10)) +
             '" lengthAdjust="spacingAndGlyphs">' +
             t.name +
-            '</text><text class="detail" y="70">' +
+            '</text><text class="detail" y="' +
+            (hub ? 96 : 65) +
+            '">' +
             t.cost +
             ' ◆</text></g>'
           )
         })
         .join('')
+    for (const edge of svg.querySelectorAll<SVGPathElement>('.axon.active')) {
+      const length = edge.getTotalLength()
+      if (length < 100) continue
+      const mid = edge.getPointAtLength(length * 0.55),
+        next = edge.getPointAtLength(length * 0.55 + 1)
+      const angle = (Math.atan2(next.y - mid.y, next.x - mid.x) * 180) / Math.PI
+      edge.insertAdjacentHTML(
+        'afterend',
+        '<path class="direction" transform="translate(' +
+          mid.x +
+          ' ' +
+          mid.y +
+          ') rotate(' +
+          angle +
+          ')" d="M -8 -7 L 7 0 L -8 7 Z" fill="' +
+          edge.getAttribute('stroke') +
+          '"/>',
+      )
+    }
     for (const g of svg.querySelectorAll<SVGGElement>('[data-tech]')) {
       const t = byId.get(g.dataset.tech!)!
       g.setAttribute('aria-description', t.info + ' · ' + t.cost + ' ◆ · ' + hint(t))
@@ -468,7 +587,7 @@ export function setupResearch(
     get('#sector').textContent =
       branches[t.branch] + '　/　' + (t.tier === 3 ? 'III' : t.tier === 2 ? 'II' : 'I')
     panel.style.setProperty('--tone', hues[t.branch])
-    renderTabs()
+    renderBack()
     const old = panel.querySelector<HTMLSelectElement>('#trialVersion')?.value
     const passed = p.proofs.filter((r) => r.scenario === 1).flatMap((r) => r.passed)
     get('article').innerHTML =
@@ -518,8 +637,33 @@ export function setupResearch(
           (p.pin === chosen ? 'Снять цель' : 'Закрепить на карте') +
           '</button>') +
       '</div>'
-    for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-need]'))
-      btn.onclick = () => select(btn.dataset.need!, true, true)
+    for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-need]')) {
+      const id = btn.dataset.need!
+      const trace = () => {
+        const edge = svg.querySelector(
+          '[data-from="' +
+            id +
+            '"][data-to="' +
+            chosen +
+            '"],[data-from="' +
+            chosen +
+            '"][data-to="' +
+            id +
+            '"]',
+        )
+        if (!edge) return
+        svg.classList.add('tracing')
+        edge.classList.add('trace')
+        svg.querySelector('[data-tech="' + id + '"]')?.classList.add('trace')
+      }
+      const clear = () => {
+        svg.classList.remove('tracing')
+        svg.querySelectorAll('.trace').forEach((n) => n.classList.remove('trace'))
+      }
+      btn.onmouseenter = btn.onfocus = trace
+      btn.onmouseleave = btn.onblur = clear
+      btn.onclick = () => select(id, true, true)
+    }
     if (done)
       get('#useTech').onclick = () => {
         if (map && t.branch < 4) return map.apply(t.id)
@@ -561,10 +705,19 @@ export function setupResearch(
   }
   function draw(profile: Profile) {
     if (!profile.tech) throw Error('Для дерева нужен обновлённый сервер колонии')
+    const opened = !!p && !hasPilot() && profile.tech.includes('operator')
+    p = profile
+    if (opened) {
+      fit()
+      svg.classList.remove('unfold')
+      svg.classList.add('unfold')
+      setTimeout(() => svg.classList.remove('unfold'), 900)
+    }
     if (!key) {
+      fit()
       key =
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
-        'tech-v2:' +
+        'tech-v3:' +
         ((profile as any).uid ?? profile.owner) +
         ':' +
         profile.name
@@ -583,10 +736,9 @@ export function setupResearch(
         last = ''
         trail.length = 0
         chosen = target
-        if (zoom !== 1 || x || y) [x, y] = point(byId.get(target)!)
+        focusOn(byId.get(target)!)
       }
     }
-    p = profile
     if (!map && window.colonyLimits?.ids.join() !== p.tech.join()) sync()
     const sig = [
       p.revision,
@@ -648,20 +800,26 @@ export function setupResearch(
   }
   function magnify(k: number, dx = 0, dy = 0) {
     const old = zoom
-    zoom = Math.min(3.5, Math.max(0.7, zoom * k))
+    zoom = Math.min(6, Math.max(0.7, zoom * k))
     x += (dx / scale) * (1 - old / zoom)
     y += (dy / scale) * (1 - old / zoom)
     camera()
   }
   get('#fitTech').onclick = () => {
-    x = y = 0
-    zoom = 1
+    fit()
     filter = false
     get('#readyOnly').setAttribute('aria-pressed', 'false')
     search.value = ''
     results.hidden = true
     graph()
   }
+  get('#toCore').onclick = () => {
+    resetSearch()
+    x = y = 0
+    zoom = innerWidth <= 800 ? 2 : 1.2
+    graph()
+  }
+  get('#toPilot').onclick = () => select('operator', true)
   get('#plusTech').onclick = () => magnify(1.3)
   get('#minusTech').onclick = () => magnify(0.77)
   svg.onwheel = (e) => {
