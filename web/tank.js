@@ -59,7 +59,7 @@ function paint(ctx, tank, recipe, color, detail, snap) {
   const base = body * 0.84;
   const tip = body + length;
   const stroke = Math.max(1.1, body * 0.08);
-  const widths = Array.isArray(recipe.hidden) && recipe.hidden.length ? recipe.hidden : [8];
+  const widths = Array.isArray(recipe.hidden) ? recipe.hidden : [8];
   const acts = Array.isArray(recipe.activations) ? recipe.activations : [];
 
   function corner(along, side) {

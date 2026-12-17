@@ -226,13 +226,14 @@ export function step(a: Arena) {
   const w = a.w,
     p = rates(w)
   let ix: ReturnType<typeof sensingIndex> | undefined
+  const drivers = []
   for (const player of a.players) {
-    advance(a, player)
     if (player.slots.some((s) => s.until <= w.time)) recall(a, player, true)
+    const driver = advance(a, player)
+    if (driver) drivers.push(driver)
     if (w.ticks % 180 === 0)
       for (const s of player.slots) if (!w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
   }
-  resolveImpacts(a)
   const alive = w.tanks.slice()
   for (const t of alive) {
     const owner = a.players.find((x) => x.slots.some((s) => s.id === t.species))!
@@ -248,7 +249,8 @@ export function step(a: Arena) {
       }
     }
   }
-  physics(w, p)
+  physics(w, p, drivers)
+  resolveImpacts(a)
   for (const t of alive)
     if (!w.tanks.includes(t)) for (let j = 0; j < Math.floor(t.material); j++) mote(w, t)
   for (const player of a.players)

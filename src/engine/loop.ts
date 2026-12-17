@@ -11,7 +11,7 @@ import { uniform } from './random'
 import { random } from '../brain/net'
 import { decide, finish, train } from '../training/population'
 import { observe, steering, scanDue } from './senses'
-import { mote, execute, fill, launch, move, objects } from './physics'
+import { mote, execute, fill, launch, move, objects, type DriverBody } from './physics'
 export function populate(w: World, i: number) {
   const g = w.groups[i]
   let count = 0
@@ -55,13 +55,13 @@ export function kill(w: World, t: Tank) {
     w.updates += t.l.updates - steps
   }
 }
-export function physics(w: World, p = rates(w)) {
+export function physics(w: World, p = rates(w), drivers: DriverBody[] = []) {
   w.ticks++
   w.time += dt
   if (w.reports.length) w.reports = w.reports.filter((r) => w.ticks - r.at <= 300)
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
-  move(w, p)
+  move(w, p, drivers)
   if (!w.deposits || w.rewardsEnabled || p.cruise) {
     const index = sensingIndex(w)
     for (const t of w.tanks) steering(w, t, p, index)

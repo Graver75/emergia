@@ -553,6 +553,7 @@ function row(name: string, color: string, text = '') {
 }
 el('legend').replaceChildren(...biomes.map((b, i) => row(b, zones[i], descriptions[i])))
 const resources = new Map<number, number[]>()
+let previousPilots: (Pilot | undefined)[] = []
 let previousTanks = new Map<number, number[]>(),
   received = 0
 let lastFrame = 0,
@@ -665,6 +666,7 @@ function connect() {
       for (const [id, x, y] of m.diff) resources.set(id, [x, y])
       for (const id of m.gone) resources.delete(id)
       m.loot = Array.from(resources.values())
+      previousPilots = live?.players.map((p) => p.pilot) ?? []
       previousTanks = new Map(live?.tanks.map((t) => [t[0], t]))
       received = performance.now()
     }
@@ -675,6 +677,7 @@ function connect() {
     if (m.map) {
       live = undefined
       resources.clear()
+      previousPilots = []
       previousTanks.clear()
       scene = m
       if (m.protocol || waitingForMap) void refreshProfile()
@@ -1003,7 +1006,14 @@ function disk(x: number, y: number, r: number, color: string, outline = false) {
   else ctx.fill()
 }
 function draw() {
-  if (pilot) follow(pilot)
+  const alpha = Math.min(1, (performance.now() - received) / 67)
+  const pilots = live?.players.map(({ pilot: p }, i) => {
+    const last = previousPilots[i]
+    if (!p || !last || alpha === 1 || Math.hypot(last.x - p.x, last.y - p.y) > 100) return p
+    return { ...p, x: last.x + (p.x - last.x) * alpha, y: last.y + (p.y - last.y) * alpha }
+  })
+  const focus = pilot && (pilots?.[me.owner] ?? pilot)
+  if (focus) follow(focus)
   const w = innerWidth,
     h = innerHeight
   ctx.fillStyle = '#09131e'
@@ -1046,7 +1056,6 @@ function draw() {
     ctx.textAlign = 'center'
     ctx.fillText(i === me.owner ? 'МОЯ БАЗА' : (live?.players[i]?.name ?? ''), p.x, p.y - 48 - 4 / zoom)
   })
-  const alpha = Math.min(1, (performance.now() - received) / 67)
   const tanks = (live?.tanks ?? []).map((t) => {
     const last = previousTanks.get(t[0])
     if (!last || alpha === 1 || Math.hypot(last[1] - t[1], last[2] - t[2]) > 100) return t
@@ -1093,16 +1102,16 @@ function draw() {
     ctx.stroke()
     ctx.restore()
   }
-  live?.players.forEach((p, i) => {
-    if (p.pilot) paintPilot(ctx, p.pilot, colors[i], zoom)
+  pilots?.forEach((p, i) => {
+    if (p) paintPilot(ctx, p, colors[i], zoom)
   })
   if (pilot && me.marker) {
     disk(me.marker.x, me.marker.y, 16, '#fff', true)
     disk(me.marker.x, me.marker.y, 4, '#fff')
   }
-  if (pilot) {
+  if (focus) {
     const { range, relay } = equipment(me.tech)
-    const sources: { x: number; y: number; r: number }[] = [{ ...pilot, r: range }]
+    const sources: { x: number; y: number; r: number }[] = [{ ...focus, r: range }]
     if (relay)
       for (const t of tanks) {
         const style = look(t)

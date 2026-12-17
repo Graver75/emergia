@@ -1,4 +1,5 @@
-import type { Pilot } from './operator'
+import defaults from '../protocol/defaults.json'
+import { pilotRadius, type Pilot } from './operator'
 import type { Point } from '../engine/state'
 const mask = document.createElement('canvas')
 const fog = mask.getContext('2d')!
@@ -36,48 +37,54 @@ export function paintPilot(ctx: CanvasRenderingContext2D, p: Pilot, color: strin
   const scale = Math.max(1, 0.48 / zoom)
   ctx.scale(scale, scale)
   ctx.save()
+  const tank = { x: 0, y: 0, angle: p.angle }
+  window.tankArt.glow(ctx, tank, color, pilotRadius * 2.8)
+  window.tankArt.paint(
+    ctx,
+    tank,
+    {
+      color,
+      inputs: ['ring'],
+      outputs: ['fx', 'fy'],
+      hidden: [],
+      activations: [],
+      kit: { radius: pilotRadius, ring: 0 },
+    },
+    color,
+    true,
+    defaults.snapshot,
+  )
   ctx.rotate(p.angle)
-  ctx.strokeStyle = color
-  ctx.lineWidth = 1.5
-  ctx.shadowColor = color
-  ctx.shadowBlur = 6
-  // Tracks and shielded arrowhead
-  for (const y of [-13, 6]) {
-    ctx.fillStyle = '#102436'
-    ctx.beginPath()
-    ctx.roundRect(-16, y, 26, 7, 3)
-    ctx.fill()
-    ctx.stroke()
-    ctx.shadowBlur = 0
-    ctx.fillStyle = color
-    for (let x = -13; x < 9; x += 5) ctx.fillRect(x, y + 2, 2, 3)
-  }
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#071828'
+  ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.moveTo(20, 0)
-  ctx.lineTo(-5, -11)
-  ctx.lineTo(-16, -7)
-  ctx.lineTo(-16, 7)
-  ctx.lineTo(-5, 11)
-  ctx.closePath()
+  ctx.arc(0, 0, 16, 0, Math.PI * 2)
   ctx.fillStyle = '#102436'
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = color
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  for (const sign of [-1, 1]) {
+    ctx.beginPath()
+    ctx.arc(0, 0, 26, sign * 1.95 - 0.52, sign * 1.95 + 0.52)
+    ctx.stroke()
+  }
   ctx.beginPath()
-  ctx.moveTo(15, 0)
-  ctx.lineTo(-7, -8)
-  ctx.lineTo(-2, 0)
-  ctx.lineTo(-7, 8)
+  ctx.moveTo(13, 0)
+  ctx.lineTo(-8, -10)
+  ctx.lineTo(-4, 0)
+  ctx.lineTo(-8, 10)
   ctx.closePath()
+  ctx.fillStyle = '#edfffc'
   ctx.fill()
-  ctx.fillRect(-14, -4, 3, 8)
   ctx.restore()
   if (p.phase !== 'active') {
     ctx.beginPath()
     ctx.arc(
       0,
       0,
-      23,
+      36,
       -Math.PI / 2,
       Math.PI * (1.5 - (2 * p.ticks) / (p.phase === 'launch' ? 180 : 300)),
     )
@@ -87,9 +94,9 @@ export function paintPilot(ctx: CanvasRenderingContext2D, p: Pilot, color: strin
   }
   if (zoom > 0.32) {
     ctx.fillStyle = '#040b14'
-    ctx.fillRect(-19, -29, 38, 6)
+    ctx.fillRect(-19, -45, 38, 6)
     ctx.fillStyle = p.hp > 40 ? '#60f1bc' : '#ff716c'
-    ctx.fillRect(-18, -28, (36 * p.hp) / 100, 4)
+    ctx.fillRect(-18, -44, (36 * p.hp) / 100, 4)
   }
   ctx.restore()
 }

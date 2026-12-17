@@ -1,5 +1,5 @@
 import type { Player, newArena } from './arena'
-import { contact } from '../engine/walls'
+import { accelerate, type DriverBody } from '../engine/physics'
 import type { Point } from '../engine/state'
 
 type Arena = ReturnType<typeof newArena>
@@ -9,11 +9,13 @@ export type Pilot = Point & {
   phase: 'launch' | 'active' | 'exit'
   ticks: number
 }
-type Control = Pilot & { driver: string; dx: number; dy: number; last: number; nextImpact: number }
+export const pilotRadius = 24
+type Control = Pilot &
+  DriverBody & { driver: string; dx: number; dy: number; last: number; nextImpact: number }
 const pilots = new WeakMap<Player, Control>()
 export function equipment(tech: string[]) {
   return {
-    range: tech.includes('optics2') ? 576 : tech.includes('optics1') ? 400 : 280,
+    range: tech.includes('optics2') ? 1152 : tech.includes('optics1') ? 800 : 560,
     speed: tech.includes('drive2') ? 240 : tech.includes('drive1') ? 190 : 150,
     relay: tech.includes('relay'),
   }
@@ -69,6 +71,11 @@ export function control(
         phase: 'launch',
         ticks: 180,
         nextImpact: 0,
+        vx: 0,
+        vy: 0,
+        collisionRadius: pilotRadius,
+        anchored: true,
+        contacts: new Set(),
         x,
         y,
         angle: -Math.PI / 2,
@@ -126,48 +133,42 @@ export function control(
   }
   return { pilot: position(p) ?? null, marker: p.marker }
 }
-export function advance(a: Arena, p: Player) {
+export function advance(a: Arena, p: Player): DriverBody | undefined {
   const op = pilots.get(p)
   if (!op) {
     if (p.marker) p.marker = null
     return
   }
   const w = a.w
-  if (!p.slots.length) return release(p)
+  if (!p.slots.length) {
+    release(p)
+    return
+  }
   if (w.time - op.last > 5 && op.phase !== 'exit') release(p, op.driver)
   if (op.phase !== 'active') {
     if (--op.ticks === 0) {
-      if (op.phase === 'exit') return release(p)
+      if (op.phase === 'exit') {
+        release(p)
+        return
+      }
       op.phase = 'active'
     }
-    return
+    op.vx = op.vy = 0
+    op.anchored = true
+    return op
   }
-  if (w.time - op.last > 0.35 || (!op.dx && !op.dy)) return
-  const step = equipment(p.tech).speed / 60
-  const angle = Math.atan2(op.dy, op.dx)
-  if (clearHull(a, { ...op, angle })) op.angle = angle
-  for (const axis of ['x', 'y'] as const) {
-    const next = Math.max(19, Math.min(w.side - 19, op[axis] + step * (axis === 'x' ? op.dx : op.dy)))
-    if (clearHull(a, { ...op, [axis]: next })) op[axis] = next
-  }
+  op.anchored = false
+  if (w.time - op.last > 0.35) op.dx = op.dy = 0
+  const { speed } = equipment(p.tech)
+  accelerate(op, op.dx, op.dy, speed * 2.7, speed)
+  if (op.dx || op.dy) op.angle = Math.atan2(op.dy, op.dx)
+  return op
 }
 
 export function repairSeconds(p: Player) {
   return p.pilotReadyAt ? Math.max(0, Math.ceil((p.pilotReadyAt - Date.now()) / 1000)) : 0
 }
 
-// Two overlapping discs approximate the tapered chassis.
-function hull(op: Pilot) {
-  const dx = Math.cos(op.angle) * 7,
-    dy = Math.sin(op.angle) * 7
-  return [
-    { x: op.x - dx, y: op.y - dy },
-    { x: op.x + dx, y: op.y + dy },
-  ]
-}
-function clearHull(a: Arena, op: Pilot) {
-  return hull(op).every((q) => !contact(a.w, q, 12))
-}
 export function resolveImpacts(a: Arena) {
   const hits: Player[] = []
   for (const [index, p] of a.players.entries()) {
@@ -175,20 +176,7 @@ export function resolveImpacts(a: Arena) {
     if (!op || op.nextImpact > a.w.ticks) continue
     const base = a.map.bases[index]
     if (Math.hypot(base.x - op.x, base.y - op.y) <= 64) continue
-    const body = hull(op)
-    const overlaps = (q: Point, r: number) =>
-      body.some((b) => Math.hypot(q.x - b.x, q.y - b.y) < 12 + r)
-    const ram = a.w.tanks.some(
-      (t) => !p.slots.some((s) => s.id === t.species) && overlaps(t, t.l.b.s.kit?.radius ?? 16),
-    )
-    if (
-      ram ||
-      a.players.some((other) => {
-        const tank = pilots.get(other)
-        return tank && other !== p && hull(tank).some((part) => overlaps(part, 12))
-      })
-    )
-      hits.push(p)
+    if ([...op.contacts].some((id) => !p.slots.some((s) => s.id === id))) hits.push(p)
   }
   // Resolve simultaneously, including a mutual knockout.
   for (const p of hits) {

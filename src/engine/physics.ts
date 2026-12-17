@@ -212,7 +212,22 @@ function nearVein(q: Point, chunks: Point[], limit: number) {
   }
   return Math.abs(q.x - b.x) <= b.r + limit && Math.abs(q.y - b.y) <= b.r + limit
 }
-export function move(w: World, p: Rates) {
+type Body = Point & {
+  vx: number
+  vy: number
+  collisionRadius?: number
+  anchored?: boolean
+  inverseMass?: number
+}
+export type DriverBody = Body & { collisionRadius: number; contacts: Set<number>; anchored: boolean }
+export function accelerate(body: Body, fx: number, fy: number, acceleration: number, speed: number) {
+  body.vx += (acceleration * fx - 2 * body.vx) * dt
+  body.vy += (acceleration * fy - 2 * body.vy) * dt
+  const scale = Math.max(1, Math.hypot(body.vx, body.vy) / speed)
+  body.vx /= scale
+  body.vy /= scale
+}
+export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   const { wrap, dist, delta } = geometry(w.side)
   for (const t of w.tanks) {
     const d = stats(t.l.b.s)
@@ -229,11 +244,7 @@ export function move(w: World, p: Rates) {
       if (kit.battery) t.charge = Math.max(0, Math.min(capacity, t.charge! + (recharge - load) * dt))
       acceleration = (Math.max(kit.thrust, d.thrust - 120 * idleDrives) * 16) / d.mass
     }
-    t.vx += (acceleration * t.action[0] - 2 * t.vx) * dt
-    t.vy += (acceleration * t.action[1] - 2 * t.vy) * dt
-    const scale = Math.max(1, Math.hypot(t.vx, t.vy) / speed)
-    t.vx /= scale
-    t.vy /= scale
+    accelerate(t, t.action[0], t.action[1], acceleration, speed)
     const gain = value(w, t, p, 'pointProgress')
     const target =
       gain && t.material >= value(w, t, p, 'pointMin') && t.l.b.s.wires.some((i) => i >= 94 && i <= 96)
@@ -267,10 +278,11 @@ export function move(w: World, p: Rates) {
     op.y = wrap(op.y + op.vy * dt)
   }
   if (w.ticks - w.marker.at > 6) w.marker.vx = w.marker.vy = 0
-  type Body = Point & { vx: number; vy: number }
-  const radius = (b: Body) => ('l' in b ? (b as Tank).l.b.s.kit?.radius : undefined) ?? 16
+
+  const radius = (b: Body) =>
+    b.collisionRadius ?? ('l' in b ? (b as Tank).l.b.s.kit?.radius : undefined) ?? 16
   const mounted = (b: Body) => 'l' in b && !!(b as Tank).l.b.s.kit?.mounts?.some(Boolean)
-  const reach = (b: Body) => ('l' in b ? extent((b as Tank).l.b.s.kit) : 16)
+  const reach = (b: Body) => ('l' in b ? extent((b as Tank).l.b.s.kit) : radius(b))
   const circles = (b: Body) =>
     mounted(b) ? hull(b as Tank, w.side) : [{ x: b.x, y: b.y, r: radius(b) }]
   function resolve(a: Point, b: Body, other?: Body) {
@@ -298,28 +310,62 @@ export function move(w: World, p: Rates) {
       x = Math.cos(dir),
       y = Math.sin(dir)
     const vn = (b.vx - (other?.vx ?? 0)) * x + (b.vy - (other?.vy ?? 0)) * y
-    const push = (min - d) / (other ? 2 : 1),
-      impulse = vn < 0 ? (-vn * (vn > -40 ? 1 : 1.25)) / (other ? 2 : 1) : 0
-    b.x = wrap(b.x + x * push)
-    b.y = wrap(b.y + y * push)
-    b.vx += x * impulse
-    b.vy += y * impulse
+    const mb = b.anchored ? 0 : (b.inverseMass ?? 1)
+    const ma = other && !other.anchored ? (other.inverseMass ?? 1) : 0
+    if (!ma && !mb) return true
+    const push = (min - d) / (mb + ma),
+      impulse = vn < 0 ? (-vn * (vn > -40 ? 1 : 1.25)) / (mb + ma) : 0
+    b.x = wrap(b.x + x * push * mb)
+    b.y = wrap(b.y + y * push * mb)
+    b.vx += x * impulse * mb
+    b.vy += y * impulse * mb
     if (other) {
-      other.x = wrap(a.x - x * push)
-      other.y = wrap(a.y - y * push)
-      other.vx -= x * impulse
-      other.vy -= y * impulse
+      other.x = wrap(a.x - x * push * ma)
+      other.y = wrap(a.y - y * push * ma)
+      other.vx -= x * impulse * ma
+      other.vy -= y * impulse * ma
+    }
+    return true
+  }
+  for (const driver of drivers) {
+    driver.contacts.clear()
+    if (!driver.anchored) {
+      driver.x = wrap(driver.x + driver.vx * dt)
+      driver.y = wrap(driver.y + driver.vy * dt)
+      if (w.walls.length) slide(w, driver, () => circles(driver))
     }
   }
   w.tanks.forEach((a, i) => {
     for (let j = i + 1; j < w.tanks.length; j++) resolve(a, w.tanks[j], a)
   })
   if (op) for (const t of w.tanks) resolve(op, t, op)
-  for (const t of op ? [...w.tanks, op] : w.tanks)
+  for (const [i, driver] of drivers.entries()) {
+    for (const tank of w.tanks) if (resolve(driver, tank, driver)) driver.contacts.add(tank.species)
+    for (let j = 0; j < i; j++) {
+      const other = drivers[j]
+      if (resolve(driver, other, driver)) {
+        driver.contacts.add(-1)
+        other.contacts.add(-1)
+      }
+    }
+    for (const m of w.loot) {
+      if (dist(driver, m) >= driver.collisionRadius + 6) continue
+      const mote = { ...m, collisionRadius: 6, inverseMass: 16 }
+      resolve(driver, mote, driver)
+      if (w.walls.length) slide(w, mote, () => circles(mote))
+      m.x = mote.x
+      m.y = mote.y
+      m.vx = mote.vx
+      m.vy = mote.vy
+      fixedLoot.delete(w.loot)
+    }
+  }
+  const bodies: Body[] = drivers.length ? [...w.tanks, ...drivers] : op ? [...w.tanks, op] : w.tanks
+  for (const t of bodies)
     for (const o of w.ores) {
       if (!o.chunks.length) continue
       if (w.terrain && w.deposits && !nearVein(t, o.chunks, reach(t) + 10)) continue
-      if (mounted(t)) {
+      if (mounted(t) || 'contacts' in t) {
         for (const c of o.chunks) resolve(c, t)
         continue
       }
@@ -338,7 +384,7 @@ export function move(w: World, p: Rates) {
       if (closest) resolve(closest, t)
     }
   if (w.walls.length) {
-    for (const t of op ? [...w.tanks, op] : w.tanks) slide(w, t, () => circles(t))
+    for (const t of bodies) slide(w, t, () => circles(t))
     for (const t of w.tanks) {
       if (!t.l.b.s.wires.includes(106)) continue
       const stuck =
@@ -436,7 +482,7 @@ function advance(w: World, b: Projectile, p: Rates) {
   b.ended = true
   return b.bolt
 }
-// The server arena has no pull or moving loot. Reuse its grid until a pickup or spawn.
+// Reuse the server grid only while all material is stationary.
 type Loot = World['loot']
 const fixedLoot = new WeakMap<Loot, { length: number; grid: Grid<Loot[number]> }>()
 function nearbyLoot(w: World) {
@@ -505,6 +551,7 @@ export function objects(w: World, p: Rates) {
     if (w.walls.length && (m.vx || m.vy)) slide(w, m, () => [{ ...m, r: 6 }])
     m.vx *= 0.975
     m.vy *= 0.975
+    if (w.deposits && w.terrain && !p.matPull && Math.abs(m.vx) + Math.abs(m.vy) < 0.3) m.vx = m.vy = 0
     for (const t of grid?.candidates(m, reach) ?? w.tanks) {
       const kit = t.l.b.s.kit
       const gap = dist(m, t)

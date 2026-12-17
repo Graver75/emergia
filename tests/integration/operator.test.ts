@@ -1,6 +1,8 @@
 import { test, expect, vi } from 'vitest'
 import { newArena, join, deploy, recall, step, frame } from '../../src/beta/arena'
-import { control, position, release, equipment } from '../../src/beta/operator'
+import { move, mote } from '../../src/engine/physics'
+import { rates } from '../../src/engine/state'
+import { advance, control, position, release, equipment } from '../../src/beta/operator'
 import { tileAt } from '../../src/engine/walls'
 
 function ticks(a: ReturnType<typeof newArena>, count: number) {
@@ -30,14 +32,15 @@ test('base only, independent unlocks, single controller and no free marker', () 
   p.tech.push('marker')
   expect(() => send('move', 1, 0, 'two')).toThrow()
   expect(() => send('move', NaN)).toThrow()
-  expect(() => send('marker', base.x + 290, base.y)).toThrow()
+  expect(() => send('marker', base.x + 561, base.y)).toThrow()
+  send('marker', base.x + 550, base.y)
   send('marker', base.x + 10, base.y)
   release(p, 'two')
   expect(p.marker?.x).toBe(base.x + 10)
   send('move', 1, 1)
   step(a)
   const pilot = frame(a).players[0].pilot!
-  expect(Math.hypot(pilot.x - base.x, pilot.y - base.y)).toBeCloseTo(2.5)
+  expect(Math.hypot(pilot.x - base.x, pilot.y - base.y)).toBeCloseTo(405 / 3600)
   send('exit')
   expect(position(p)?.phase).toBe('exit')
   expect(() => recall(a, p)).toThrow()
@@ -60,7 +63,8 @@ test('real ring coverage, collision, expiry and link loss', () => {
   send('launch')
   ticks(a, 180)
   const q = a.w.tanks[0]
-  q.x = base.x + 500
+  q.y = base.y
+  q.x = base.x + 650
   send('marker', q.x, q.y)
   expect(() => send('marker', q.x + 100, q.y)).toThrow()
   a.w.walls = [tileAt(a.w, { x: base.x + 64, y: base.y })]
@@ -83,9 +87,9 @@ test('real ring coverage, collision, expiry and link loss', () => {
   expect(position(p)).toBeUndefined()
 })
 test('operator upgrades have independent effects', () => {
-  expect(equipment([])).toEqual({ speed: 150, range: 280, relay: false })
-  expect(equipment(['drive1', 'optics1'])).toEqual({ speed: 190, range: 400, relay: false })
-  expect(equipment(['drive2', 'optics2', 'relay'])).toEqual({ speed: 240, range: 576, relay: true })
+  expect(equipment([])).toEqual({ speed: 150, range: 560, relay: false })
+  expect(equipment(['drive1', 'optics1'])).toEqual({ speed: 190, range: 800, relay: false })
+  expect(equipment(['drive2', 'optics2', 'relay'])).toEqual({ speed: 240, range: 1152, relay: true })
 })
 test('hostile contact during extraction, repair and relaunch', () => {
   const { a, p, base, send } = setup()
@@ -103,7 +107,8 @@ test('hostile contact during extraction, repair and relaunch', () => {
   ticks(a, 180)
   collide()
   expect(position(p)?.hp).toBe(100)
-  for (let i = 0; i < 36; i++) {
+  opponent.x = base.x - 400
+  for (let i = 0; i < 60; i++) {
     if (i % 10 === 0) send('move', 1, 0)
     step(a)
   }
@@ -135,4 +140,75 @@ test('hostile contact during extraction, repair and relaunch', () => {
   } finally {
     clock.mockRestore()
   }
+})
+
+function course() {
+  const { a, p, send, base } = setup()
+  const w = a.w
+  w.walls = []
+  w.ores = []
+  w.loot = []
+  p.tech = ['operator']
+  send('launch')
+  ticks(a, 180)
+  const tank = w.tanks[0]
+  Object.assign(tank, { x: base.x - 400, y: base.y, vx: 0, vy: 0, action: [0, 0] })
+  w.loot = []
+  const body = advance(a, p)!
+  function drive(x: number, n = 1) {
+    for (let i = 0; i < n; i++) {
+      send('move', x, 0)
+      move(w, rates(w), [advance(a, p)!])
+    }
+  }
+  return { w, base, body, drive, tank }
+}
+test('thrust ramps up, coasts and brakes before reversing', () => {
+  const { drive, body } = course()
+  drive(1, 20)
+  const { vx, x } = body
+  expect(vx).toBeGreaterThan(50)
+  expect(vx).toBeLessThan(150)
+  drive(0)
+  expect(body.x).toBeGreaterThan(x)
+  expect(body.vx).toBeLessThan(vx)
+  drive(-1)
+  expect(body.vx).toBeGreaterThan(0)
+  drive(-1, 30)
+  expect(body.vx).toBeLessThan(0)
+})
+test('full hull stops at ore and pushes loose material without collecting it', () => {
+  const { drive, body, base, w } = course()
+  mote(w, { x: base.x + 31, y: base.y })
+  drive(1, 8)
+  expect(w.loot).toHaveLength(1)
+  expect(w.loot[0].vx).toBeGreaterThan(0)
+  expect(w.loot[0].x).toBeGreaterThan(base.x + 31)
+  w.loot = []
+  w.ores = [{ id: 0, chunks: [{ x: base.x + 100, y: base.y }] }]
+  drive(1, 100)
+  expect(body.x).toBeCloseTo(base.x + 100 - 10 - 24)
+})
+test('operator and tank exchange momentum in both directions', () => {
+  const { drive, body, tank } = course()
+  tank.x = body.x + 40
+  body.vx = 120
+  drive(0)
+  expect(tank.vx).toBeGreaterThan(0)
+  expect(body.vx + tank.vx).toBeCloseTo(116)
+  tank.x = body.x + 40
+  tank.vx = -120
+  body.vx = 0
+  drive(0)
+  expect(body.vx).toBeLessThan(0)
+  expect(body.contacts.has(tank.species)).toBe(true)
+})
+test('two operators collide and transfer impulse', () => {
+  const { w, body } = course()
+  const other = { ...body, x: body.x + 48, contacts: new Set<number>() }
+  body.vx = 120
+  move(w, rates(w), [body, other])
+  expect(other.vx).toBeGreaterThan(0)
+  expect(other.x - body.x).toBeCloseTo(48)
+  expect(body.contacts.has(-1) && other.contacts.has(-1)).toBe(true)
 })
