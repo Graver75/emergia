@@ -213,3 +213,15 @@
     min-width: 74px;
   }
 }
+#route.lowHull {
+  color: #ff847d;
+}
+@media (max-width: 430px) {
+  .gameMap.piloting footer {
+    width: 96vw;
+  }
+  .gameMap.piloting #route {
+    flex-basis: 100%;
+    order: -1;
+  }
+}

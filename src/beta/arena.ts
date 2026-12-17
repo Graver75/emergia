@@ -1,4 +1,4 @@
-import { advance, position, release } from './operator'
+import { advance, position, release, resolveImpacts, repairSeconds } from './operator'
 import { appearance } from './appearance'
 import { world, spawn, rates, type Point } from '../engine/state'
 import { physics } from '../engine/loop'
@@ -38,6 +38,9 @@ export type Player = {
   deliveries?: number[]
   custom?: boolean[]
   models: (typeof starter)[]
+  operatorHp?: number
+  repairStarted?: number
+  pilotReadyAt?: number
   marker: Point | null
   slots: { id: number; version: number; until: number }[]
 }
@@ -95,6 +98,7 @@ export function account(a: Arena, p: Player) {
   return {
     used,
     ...profile,
+    repair: repairSeconds(p),
     owner: i,
     base: a.map.bases[i],
     budget: budget(p.tech),
@@ -205,6 +209,8 @@ export function recall(a: Arena, p: Player, expired = false, version?: number) {
   if (version !== undefined && (!Number.isInteger(version) || !p.tech.includes('mixed')))
     throw Error('Нужен смешанный рой')
   const w = a.w
+  if (!expired && position(p) && p.slots.every((s) => version === undefined || s.version === version))
+    throw Error('Сначала заверши эвакуацию Оператора')
   p.slots = p.slots.filter((s) => {
     if (version !== undefined && s.version !== version) return true
     if (expired && s.until > w.time) return true
@@ -226,6 +232,7 @@ export function step(a: Arena) {
     if (w.ticks % 180 === 0)
       for (const s of player.slots) if (!w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
   }
+  resolveImpacts(a)
   const alive = w.tanks.slice()
   for (const t of alive) {
     const owner = a.players.find((x) => x.slots.some((s) => s.id === t.species))!
@@ -296,6 +303,7 @@ export function frame(a: Arena) {
       bank: p.bank,
       total: p.total,
       pilot: position(p),
+      repair: repairSeconds(p),
       count: p.slots.length,
       revision: p.revision,
       earned: p.earned ?? 0,

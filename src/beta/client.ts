@@ -689,9 +689,22 @@ function connect() {
       void refreshProfile()
       return
     }
+    if (me.repair !== own.repair) {
+      me.repair = own.repair
+      pilotUI()
+    }
     if (pilot) {
-      if (!own.pilot) endPilot()
-      else pilot = own.pilot
+      if (!own.pilot) {
+        endPilot()
+        if (own.repair) note('Оператор уничтожен. Ремонт на базе · ' + own.repair + ' с')
+      } else {
+        if (own.pilot.hp < pilot.hp) note('Столкновение · −' + (pilot.hp - own.pilot.hp) + ' HP')
+        const changed =
+          pilot.phase !== own.pilot.phase ||
+          Math.ceil(pilot.ticks / 60) !== Math.ceil(own.pilot.ticks / 60)
+        pilot = own.pilot
+        if (changed) pilotUI()
+      }
     }
     if (
       own &&
@@ -763,16 +776,30 @@ const launch = el<HTMLButtonElement>('operator')
 function pilotUI() {
   const locked = !me.tech.includes('operator')
   launch.hidden = false
-  launch.disabled = !locked && !me.slots.length
-  launch.textContent = locked ? 'Изучить Оператора' : pilot ? 'Выйти' : 'Оператор'
+  launch.disabled = !locked && (!me.slots.length || me.repair > 0)
+  launch.textContent = locked
+    ? 'Изучить Оператора'
+    : pilot
+      ? 'Выйти'
+      : me.repair
+        ? 'Ремонт · ' + me.repair + ' с'
+        : 'Оператор'
+  if (pilot?.phase === 'launch') {
+    launch.disabled = true
+    launch.textContent = 'Выпуск · ' + Math.ceil(pilot.ticks / 60) + ' с'
+  }
+  if (pilot?.phase === 'exit') launch.textContent = 'Отменить · ' + Math.ceil(pilot.ticks / 60) + ' с'
+  if (pilot?.phase === 'active') launch.textContent = 'Выйти · 5 с'
   launch.title = locked
     ? 'Открыть ветку Оператора в исследованиях'
     : pilot
-      ? 'Вернуться к обзору карты и снять метку'
+      ? pilot.phase === 'exit'
+        ? 'Прервать эвакуацию'
+        : 'Эвакуация займёт 5 секунд. Во время неё танк неподвижен и уязвим.'
       : me.slots.length
-        ? 'Выпустить с базы · управление WASD или удержанием на карте'
+        ? 'Выпуск с базы · 100 HP · чужая техника наносит 20 урона при контакте. Ремонт после гибели 30 с.'
         : 'Сначала отправь рой на карту'
-  el('marker').hidden = el('clear').hidden = !pilot || !me.tech.includes('marker')
+  el('marker').hidden = el('clear').hidden = pilot?.phase !== 'active' || !me.tech.includes('marker')
   el('route').hidden = !pilot
   el('all').hidden = el('home').hidden = !!pilot
   el('mapHelp').textContent = pilot
@@ -797,9 +824,12 @@ function command(action: string, x = 0, y = 0) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ op: 'operator', action, x, y }))
 }
 launch.onclick = () =>
-  me.tech.includes('operator') ? command(pilot ? 'exit' : 'launch') : focusTechnology('operator')
+  me.tech.includes('operator')
+    ? command(pilot?.phase === 'exit' ? 'cancel' : pilot ? 'exit' : 'launch')
+    : focusTechnology('operator')
 function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | null }) {
   if (ack.error) {
+    if (!pilot && me.repair) return
     note(ack.error)
     return
   }
@@ -814,6 +844,12 @@ function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | nu
         (me.tech.includes('marker') ? 'Метка работает до выхода.' : 'Для метки изучи «Маяк».'),
     )
   } else el('toast').hidden = true
+  if (ack.pilot.phase === 'exit') {
+    keys.clear()
+    steer = undefined
+    placing = false
+    note('Эвакуация · танк уязвим. Нажми «Отменить», чтобы уехать.')
+  }
   pilot = ack.pilot
   me.marker = ack.marker
   pilotUI()
@@ -876,7 +912,9 @@ function follow(p: Pilot) {
     d < 40
       ? 'На базе'
       : '→↘↓↙←↖↑↗'[(Math.round((Math.atan2(y, x) * 4) / Math.PI) + 8) % 8] + ' База · ' + d
-  if (el('route').textContent !== route) el('route').textContent = route
+  const text = p.hp + ' HP · ' + (p.phase === 'exit' ? 'Эвакуация' : route)
+  if (el('route').textContent !== text) el('route').textContent = text
+  el('route').classList.toggle('lowHull', p.hp <= 40)
 }
 function home() {
   cx = me.base.x
