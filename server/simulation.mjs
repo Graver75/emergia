@@ -211,7 +211,7 @@ function broadcast(map, r) {
 }
 export function change(p, { path, body }) {
   if (path === 'unlock') unlock(p, body.id, body.revision)
-  else if (path === 'model') publish(p, body)
+  else if (path === 'model') publish(p, body, true)
   else if (path === 'pin') {
     if (body.id !== null && !byId.has(body.id)) throw Error('Неизвестная цель')
     p.pin = body.id ?? undefined

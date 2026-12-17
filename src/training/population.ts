@@ -30,6 +30,7 @@ export function counters() {
 export function group(b: Net) {
   return {
     b,
+    lineage: undefined as string|undefined,
     teacher: adam(b),
     overrides: {} as Record<string, number>,
     stats: {} as Record<string, { second: number; sum: number; count: number }[]>,

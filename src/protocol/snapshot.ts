@@ -96,7 +96,14 @@ function trace(s: Session, scale: number) {
   const t = w.tanks.find((x) => (local ? x.id === id : x.species === id))
   const b = local ? t?.l.b : w.groups[id]?.b,
     title = local ? 'Личная сеть' : 'Сеть вида'
-  if (!b) return { title, who: String(id), inputs: undefined, live: false, empty: 'Этой сети уже нет в мире.' }
+  if (!b)
+    return {
+      title,
+      who: String(id),
+      inputs: undefined,
+      live: false,
+      empty: 'Этой сети уже нет в мире.',
+    }
   const obs = t ? displayObservation(w, t, scale) : new Float32Array(catalog.wires.length),
     f = forward(b, obs, local ? b.lastMemory : undefined)
   return {
@@ -112,7 +119,11 @@ function trace(s: Session, scale: number) {
 }
 
 // Shared by the laboratory and the live expedition viewer.
-export function networkDetails(b: Parameters<typeof forward>[0], obs: Float32Array, f: ReturnType<typeof forward>) {
+export function networkDetails(
+  b: Parameters<typeof forward>[0],
+  obs: Float32Array,
+  f: ReturnType<typeof forward>,
+) {
   const inputs = readings(b.s.wires, obs)
   function row(k: string, i: number, x: Float32Array) {
     return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
@@ -277,6 +288,7 @@ export function snapshot(s: Session, focused: number | null = null) {
       color: colors[index],
       body,
       gone: !!body.removed,
+      lineage: g.lineage,
       score: g.retiredScore + sum('score'),
       merges,
       rows,

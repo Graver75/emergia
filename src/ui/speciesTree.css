@@ -1,0 +1,332 @@
+#tree,
+.tree-prompt,
+.tree-toast {
+  font:
+    14px/1.45 'Segoe UI',
+    sans-serif;
+  color: #deeffb;
+  background: #0b1521;
+  box-sizing: border-box;
+}
+#tree[hidden] {
+  display: none;
+}
+#tree {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: clamp(225px, 19vw, 318px) 1fr clamp(290px, 23vw, 370px);
+  grid-template-rows: 58px minmax(0, 1fr);
+  --line: #253d50;
+}
+#tree.colony {
+  top: 54px;
+}
+#tree header {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: #102131;
+  border-bottom: 1px solid var(--line);
+}
+#tree output {
+  margin-left: auto;
+  color: #56ddc7;
+}
+#tree aside {
+  padding: 16px;
+  background: #101e2d;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-inline: 1px solid var(--line);
+}
+#tree input,
+#tree button,
+.tree-prompt button,
+.tree-toast button {
+  font: inherit;
+  border: 1px solid #335069;
+  background: #172b3e;
+  color: inherit;
+  padding: 8px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+#tree input {
+  width: 100%;
+  box-sizing: border-box;
+  cursor: text;
+}
+#tree aside button,
+.tree-prompt button {
+  margin: 5px 5px 0 0;
+}
+#tree button:is(:hover, .chosen),
+.tree-prompt button:hover {
+  border-color: #57dcca;
+  background: #14383b;
+}
+#tree button.primary {
+  background: #57dcca;
+  color: #061a25;
+  font-weight: 650;
+  width: 100%;
+}
+#tree .tree-family {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 9px;
+  overflow-wrap: anywhere;
+}
+#tree canvas {
+  position: static;
+  display: block;
+  margin: auto;
+  flex: none;
+}
+#tree small,
+#tree em {
+  font-size: 12px;
+  color: #90abbf;
+  display: block;
+}
+#tree h2,
+#tree h3 {
+  margin: 12px 0 7px;
+  overflow-wrap: anywhere;
+}
+#tree h3 {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 15px;
+}
+#tree p {
+  margin: 6px 0 12px;
+  overflow-wrap: anywhere;
+}
+#tree table,
+.tree-prompt table {
+  width: 100%;
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#tree td,
+.tree-prompt td {
+  padding: 4px;
+  text-align: right;
+}
+#tree td:first-child,
+.tree-prompt td:first-child {
+  text-align: left;
+  color: #aac0d2;
+}
+#tree .delta,
+#tree h2 {
+  color: #5ce1c9;
+}
+.tree-view {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background:
+    radial-gradient(#253848 1px, transparent 1px) center/23px 23px,
+    radial-gradient(ellipse at center, #102638, #091521);
+}
+.tree-plane {
+  position: absolute;
+  transform-origin: 0 0;
+  left: 0;
+  top: 0;
+}
+.tree-plane svg {
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  position: absolute;
+  fill: none;
+  stroke-width: 2;
+}
+#tree .tree-node,
+#tree .draft-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+#tree .tree-node {
+  border-radius: 50%;
+  width: 80px;
+  height: 80px;
+  padding: 8px;
+  border: 2px solid #658298;
+  background: #0e202e;
+}
+#tree .tree-node.online {
+  border-color: #4fe4cd;
+}
+#tree .tree-node.field {
+  border-color: #ffd263;
+}
+#tree .tree-node.selected {
+  outline: 2px solid #b5e9ff;
+  outline-offset: 5px;
+  box-shadow: 0 0 28px #51dbff55;
+}
+#tree .tree-node.old {
+  opacity: 0.55;
+}
+#tree .tree-node b {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+#tree .tree-node :is(small, em) {
+  position: absolute;
+  top: calc(100% + 10px);
+  width: 170px;
+  left: 50%;
+  transform: translateX(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tree .tree-node em {
+  display: none;
+  top: calc(100% + 34px);
+}
+#tree .near em {
+  display: block;
+}
+#tree .near .draft-tag {
+  margin-top: 22px;
+}
+#tree .draft-tag {
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #82dbff;
+  border-style: dashed;
+}
+#tree .far :is(small, .draft-tag) {
+  display: none;
+}
+#tree .far b {
+  font-size: 24px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tree .training {
+    animation: treePulse 2.5s infinite alternate;
+  }
+  @keyframes treePulse {
+    to {
+      box-shadow: 0 0 22px #55dfc8aa;
+    }
+  }
+}
+.tree-prompt,
+.tree-toast {
+  border: 1px solid #335069;
+  border-radius: 16px;
+  padding: 20px;
+  max-width: min(94vw, 560px);
+}
+.tree-prompt::backdrop {
+  background: #030e19b8;
+}
+.tree-toast {
+  position: fixed;
+  z-index: 100;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#dock .card-actions {
+  flex-wrap: wrap;
+}
+#dock .card-actions details[open] {
+  width: 100%;
+}
+#dock .card-actions details button {
+  display: block;
+  padding: 6px;
+  text-align: left;
+}
+#dock .card-actions summary {
+  cursor: pointer;
+  color: #53d8ca;
+}
+@media (max-width: 900px) {
+  #tree {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #tree header {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+  }
+  #tree header button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #tree aside {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 62%;
+    z-index: 2;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+  }
+  #tree[data-sheet='list'] aside:first-of-type,
+  #tree[data-sheet='details'] aside:last-of-type {
+    display: block;
+  }
+}
+@media (min-width: 901px) {
+  #tree header button:nth-of-type(2) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  #tree header strong {
+    display: none;
+  }
+}
+#tree.archive header button:last-of-type {
+  background: #694922;
+  border-color: #ffc069;
+}
+.tree-prompt select {
+  font: inherit;
+  padding: 9px;
+  color: #ebf9ff;
+  background: #172b3e;
+  border: 1px solid #335069;
+  border-radius: 8px;
+}
+.tree-prompt small {
+  display: block;
+  color: #81dccc;
+  margin-top: 8px;
+}
+#dock .lineage {
+  display: block;
+  color: #79ddcb;
+  overflow-wrap: anywhere;
+}
+#tree aside:last-child > canvas {
+  transition: transform 0.35s ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tree aside:last-child > canvas:hover {
+    transform: rotate(35deg) scale(1.15);
+  }
+}

@@ -32,6 +32,7 @@ export function tune(session: Session, m: Tune, access?: string[]) {
   const net = create(spec, { seed: 1 }, g.b.p)
   if (m.copy) {
     release(w, net)
+    w.groups.at(-1)!.lineage = g.lineage
     w.groups.at(-1)!.overrides = { ...g.overrides }
     return { created: spec.name }
   }

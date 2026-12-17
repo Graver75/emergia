@@ -25,7 +25,7 @@ import { paint } from '../engine/ore'
 import { fill, mote } from '../engine/physics'
 import { generate, type MapRecipe } from '../engine/maps'
 export type Command =
-  | {op:'syncAccess'|'leaveLab'}
+  | { op: 'syncAccess' | 'leaveLab' }
   | { op: 'forget'; id: number }
   | { op: 'publish'; index: number }
   | { op: 'generate'; index: number; side: number; recipe: MapRecipe }
@@ -237,6 +237,7 @@ export function command(s: Session, m: Command) {
       const map = generate(next, m.recipe)
       next.home = map.bases[0]
       next.groups[0].overrides = { ...g.overrides }
+      next.groups[0].lineage = g.lineage
       next.sheet.rewards = structuredClone(w.sheet.rewards)
       next.sheet.penalties = structuredClone(w.sheet.penalties)
       spawn(next, 0, next.home)
@@ -251,6 +252,7 @@ export function command(s: Session, m: Command) {
       if (!g || g.b.s.removed || w.teacher !== null) break
       const lab = wallScene(g.b, w.seed + 17 + s.runs.length, 0, 'wall-' + s.runs.length)
       lab.groups[0].overrides = { ...g.overrides }
+      lab.groups[0].lineage = g.lineage
       lab.sheet.rewards = structuredClone(w.sheet.rewards)
       lab.sheet.penalties = structuredClone(w.sheet.penalties)
       lab.groups[0].demo.practice.mirror = g.demo.practice.mirror
@@ -278,7 +280,10 @@ export function command(s: Session, m: Command) {
       for (const factor of lab.sheet.factors) factor.on = false
       lab.sheet.rewards = structuredClone(w.sheet.rewards)
       lab.sheet.penalties = structuredClone(w.sheet.penalties)
-      if (!m.fresh) lab.groups[0].overrides = { ...g.overrides }
+      if (!m.fresh) {
+        lab.groups[0].overrides = { ...g.overrides }
+        lab.groups[0].lineage = g.lineage
+      }
       lab.drill = {
         flash: !!m.flash,
         wait: 0,

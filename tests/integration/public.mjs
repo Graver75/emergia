@@ -89,12 +89,63 @@ try {
   await call(5, 'me', null, null, 401)
   const { link } = await call(6, 'invite', {})
   const invite = new URL(link).hash.slice('#invite='.length)
-  assert.ok((await call(7, 'join', {name:'friend',invite})).target)
-  await call(8, 'join', {name:'repeat',invite},null,400)
+  assert.ok((await call(7, 'join', { name: 'friend', invite })).target)
+  await call(8, 'join', { name: 'repeat', invite }, null, 400)
   await call(0, 'recover', { ...auth, code })
   await call(6, 'recover', { ...auth, code }, null, 400)
   const m = await call(0, 'model/0')
-  await call(0, 'model', m)
+  const lib = (action, data = {}, expected = 200) =>
+    call(0, 'library', { action, request: crypto.randomUUID(), ...data }, null, expected)
+  const root = (await lib('list')).nodes[0]
+  const friend = (action, data = {}, expected = 200) =>
+    call(7, 'library', { action, request: crypto.randomUUID(), ...data }, null, expected)
+  const versions = []
+  for (let i = 0; i < 33; i++) versions.push(await friend('save', { newName: 'F' + i, model: m }))
+  for (const n of versions.slice(0, 31)) await friend('publish', n)
+  await friend('publish', versions[31], 400)
+  await friend('unpublish', versions[1])
+  await friend('publish', versions[31])
+  assert.equal((await friend('list')).nodes.length, 34)
+  assert.equal(root.pub, 0)
+  const saved = await lib('save', { id: root.id, newName: 'A', model: m })
+  assert.equal((await lib('save', { id: saved.id, model: m })).id, saved.id)
+  await call(1, 'library', { action: 'read', id: saved.id }, null, 400)
+  const child = await lib('save', { id: saved.id, model: { ...m, spec: { ...m.spec, name: 'B' } } })
+  assert.deepEqual((await lib('list')).nodes.find((n) => n.id === child.id).parents, [saved.id])
+  await call(5, 'login', auth)
+  const concurrent = await Promise.all(
+    [0, 5].map((i) =>
+      call(i, 'library', {
+        request: crypto.randomUUID(),
+        action: 'save',
+        id: saved.id,
+        model: { ...m, spec: { ...m.spec, name: 'new' + i } },
+      }),
+    ),
+  )
+  const graph = await lib('list')
+  assert.deepEqual(
+    graph.nodes
+      .filter((n) => concurrent.some((v) => v.id === n.id))
+      .map((n) => n.num)
+      .sort(),
+    [3, 4],
+  )
+  assert.deepEqual(await call(5, 'library', { action: 'read', id: saved.id }), await lib('read', saved))
+  await lib(
+    'save',
+    { id: saved.id, model: { ...m, spec: { ...m.spec, kit: { ...m.spec.kit, ring: 320 } } } },
+    400,
+  )
+  const request = crypto.randomUUID()
+  assert.equal((await lib('publish', { ...saved, request })).pub, 1)
+  assert.equal((await lib('publish', { ...saved, request })).pub, 1)
+  await lib('meta', { ...saved, arch: true }, 400)
+  await lib('unpublish', saved)
+  await call(0, 'deploy', { count: 1, version: 1 }, null, 400)
+  await lib('meta', { ...saved, arch: true })
+  await lib('meta', { ...saved, arch: false })
+  assert.equal((await lib('publish', saved)).pub, 1)
   assert.equal((await call(0, 'me')).versions.length, 2)
   await call(1, 'recall', {})
   const p = await call(4, 'deploy', { count: 1, version: 0 })

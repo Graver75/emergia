@@ -1,6 +1,7 @@
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage } from '../assistant/protocol'
-import { command, session, type Command } from '../protocol/session'
+import { create } from '../brain/net'
+import { command, session, release, type Command } from '../protocol/session'
 import { compareDelivery, compareWalls } from '../training/compare'
 import { comparisons, snapshot } from '../protocol/snapshot'
 import { tick, flush } from '../engine/loop'
@@ -152,8 +153,112 @@ function progressComparison() {
 }
 const planner = lessonPlanner()
 import { tune, type Tune } from '../brain/tuning'
-type Request = Command | AssistantMessage | Tune
+type Request = Command | AssistantMessage | Tune | { op: 'library'; key: string; data: any }
+let libraryName = 'sandbox'
+function fromGroup(g: any) {
+  const model = JSON.parse(exportModel(g.b))
+  delete model.spec.removed
+  model.spec.population = model.spec.seeded = 1
+  return {
+    model,
+    id: g.lineage,
+    name: model.spec.name,
+    overrides: g.overrides,
+    count: g.cap,
+    quota: g.quota,
+  }
+}
+function shelf(data: any) {
+  const w = s.runs[s.active],
+    g = w.groups[data.index]
+  if (data.action === 'occupants')
+    return s.runs.flatMap((w) => w.groups.filter((g) => !g.b.s.removed).map((g) => g.lineage))
+  if (data.action === 'snapshot') {
+    if (!g || g.b.s.removed) throw Error('Выбери популяцию')
+    if (w.teacher !== null) throw Error('Сначала заверши показ')
+    const source = fromGroup(g)
+    return source
+  }
+  if (data.action === 'attach') {
+    if (!g || g.b.s.removed) throw Error('Популяция уже снята')
+    g.lineage = data.id
+  } else if (data.action === 'remove') {
+    if (!g || w.teacher != null) throw Error('Сначала заверши показ')
+    command(s, { op: 'remove', index: data.index })
+  } else if (data.action === 'add') {
+    const nets = data.items.map((item: any) => {
+      const spec = structuredClone(item.model.spec)
+      if (
+        item.count != null &&
+        (!Number.isInteger(item.count) ||
+          item.count < 0 ||
+          item.count > (lab ? budget(tech).count : 24))
+      )
+        throw Error('Превышен лимит особей для вида')
+      spec.population = spec.seeded = 1
+      delete spec.removed
+      return lab ? unpack({ ...item.model, spec }, tech) : create(spec, w.rng, item.model.weights)
+    })
+    for (const [i, b] of nets.entries()) {
+      b.s.population = data.items[i].count ?? 1
+      b.s.seeded = data.items[i].quota ?? b.s.population
+      release(w, b)
+      w.groups.at(-1)!.overrides = { ...data.items[i].overrides }
+      w.groups[w.groups.length - 1].lineage = data.items[i].id
+    }
+    s.paused = true
+  } else if (data.action === 'design') {
+    const m = data.message
+    const base = g?.b
+    if (lab) validateSpecies(m.spec, tech)
+    const same =
+      base &&
+      ['wires', 'outputs', 'hidden', 'activations'].every(
+        (k) => JSON.stringify((base.s as any)[k]) === JSON.stringify(m.spec[k]),
+      )
+    if (same) {
+      m.spec.gains = base.s.gains
+      m.spec.thresholds = base.s.thresholds
+    }
+    if (base && !same && !data.accept) return { reset: true }
+    const weights = same
+      ? base.p
+      : m.weights === 'courier'
+        ? courierModel.weights
+        : m.weights
+          ? s.reference?.p
+          : undefined
+    const b = create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] }, weights)
+    return { model: JSON.parse(exportModel(b)), id: g?.lineage }
+  } else if (data.action === 'recover') {
+    return w.groups.filter((g) => g.b.s.removed).map(fromGroup)
+  }
+  dirty = true
+  queueSave()
+  return true
+}
+import courierModel from '../protocol/courier.json'
 function receive(m: Request) {
+  if (m.op === 'library') {
+    try {
+      const value = shelf(m.data)
+      const reply = () => postMessage({ type: 'library', key: m.key, value })
+      if (['add', 'remove', 'attach'].includes(m.data.action))
+        void persist().then((ok) =>
+          ok
+            ? reply()
+            : postMessage({
+                type: 'library',
+                key: m.key,
+                error: 'Изменения только в памяти. Не удалось записать на устройство.',
+              }),
+        )
+      else reply()
+    } catch (e) {
+      postMessage({ type: 'library', key: m.key, error: String(e) })
+    }
+    return
+  }
   if (m.op === 'tuning') {
     try {
       const result = tune(s, m, lab ? tech : undefined)
@@ -302,7 +407,13 @@ function receive(m: Request) {
     if (m.op === 'import') {
       s = importFile(m.text, s)
       s.paused = true
-    } else command(s, m)
+    } else {
+      command(s, m)
+      if (m.op === 'release' && typeof (m as any).parentIndex === 'number') {
+        const groups = s.runs[s.active].groups
+        groups[groups.length - 1].lineage = groups[(m as any).parentIndex]?.lineage
+      }
+    }
     if (s.paused !== was || m.op === 'env' || m.op === 'clearWorld') {
       last = measured = performance.now()
       acc = actual = steps = 0
@@ -337,9 +448,11 @@ async function boot() {
       postMessage({
         type: 'access',
         tech,
-        uid:a.uid,name: a.name,
+        uid: a.uid,
+        name: a.name,
       })
-      name = 'expedition-' + (a.uid??a.owner) + '-' + a.name + '-' + lab[1]
+      libraryName = 'expedition-' + (a.uid ?? a.owner) + '-' + a.name + '-'
+      name = a.uid ? 'lab-v7-' + a.uid : libraryName + lab[1]
       const b = unpack(await (await fetch('/api/model/' + lab[1])).json(), tech)
       b.s.population = b.s.seeded = 1
       const w = world(427, 'expedition', 'Колония · ' + b.s.name, [b])
@@ -348,11 +461,17 @@ async function boot() {
         f.on = f.key === 'matFloor'
         if (f.on) f.value = f.max
       }
+      if (a.uid) w.groups[0].lineage = 'pub:' + lab[1]
       spawn(w, 0, w.home)
       s.runs = [w]
     }
-    db = await openDB((location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + name)
+    if (location.origin === 'http://localhost:4181') {
+      name = 'terrain-v2-' + name
+      if (lab) libraryName = 'terrain-v2-' + libraryName
+    }
+    db = await openDB(name)
     s = (await load(db)) ?? s
+    postMessage({ type: 'shelfReady', libraryName, name })
   } catch {
     if (lab) {
       status('Не удалось открыть колонию. Вернитесь на арену и войдите в аккаунт.', true)
@@ -388,20 +507,24 @@ self.onmessage = (
 }
 // A reloading tab can overlap its previous worker while IndexedDB finishes a save.
 function startWithLock(attempt = 0) {
-  void navigator.locks.request(lab ? lab[0] : 'diep-writer', { ifAvailable: true }, async (lock) => {
-    if (!lock) {
-      if (attempt < 12) {
-        setTimeout(() => startWithLock(attempt + 1), 150)
+  void navigator.locks.request(
+    lab ? 'colony-writer' : 'diep-writer',
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) {
+        if (attempt < 12) {
+          setTimeout(() => startWithLock(attempt + 1), 150)
+          return
+        }
+        status('Мир открыт в другой вкладке. Закройте её и обновите страницу.', true)
         return
       }
-      status('Мир открыт в другой вкладке. Закройте её и обновите страницу.', true)
-      return
-    }
-    await boot()
-    for (const m of pending) receive(m)
-    pending.length = 0
-    await new Promise(() => {})
-  })
+      await boot()
+      for (const m of pending) receive(m)
+      pending.length = 0
+      await new Promise(() => {})
+    },
+  )
 }
 if (navigator.locks) startWithLock()
 else {

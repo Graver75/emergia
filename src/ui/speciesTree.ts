@@ -1,0 +1,986 @@
+import { storage, normalized, type Catalog, type Node as Version, type Model } from './speciesStore'
+import { stats } from '../engine/design'
+import { catalogBase, outputs } from '../brain/net'
+import type { Snapshot } from '../protocol/snapshot'
+import defaults from '../protocol/defaults.json'
+import './speciesTree.css'
+
+const uuid = () => crypto.randomUUID()
+const el = (tag: string, text = '', cls = '') => {
+  const e = document.createElement(tag)
+  e.className = cls
+  e.textContent = text
+  return e
+}
+function safe(fn: () => any) {
+  return () =>
+    Promise.resolve()
+      .then(fn)
+      .catch((e) => alert(String(e)))
+}
+function btn(text: string, fn: () => any, cls = '') {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = text
+  b.className = cls
+  b.onclick = safe(fn)
+  return b
+}
+export function portrait(s: any, size = 48) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size * 2
+  c.style.width = c.style.height = size + 'px'
+  const ctx = c.getContext('2d')!
+  ctx.translate(size, size)
+  const scale = size / ((s.kit?.radius || 16) * 2)
+  ctx.scale(scale, scale)
+  const color = '#' + s.color.map((v: number) => v.toString(16).padStart(2, '0')).join('')
+  ;(window as any).tankArt.paint(ctx, { x: 0, y: 0, angle: -0.55 }, s, color, true, defaults.snapshot)
+  return c
+}
+function metrics(spec: any) {
+  const v = stats(spec)
+  const dims = [spec.wires.length, ...spec.hidden, spec.outputs.length]
+  let params = 0
+  for (let i = 1; i < dims.length; i++) params += (dims[i - 1] + 1) * dims[i]
+  if (spec.activations[0] === 'gru') params += (2 * (dims[0] + dims[1] + 1) + dims[1] + 1) * dims[1]
+  return {
+    Обзор: spec.kit?.ring ?? 0,
+    Нейроны: spec.hidden.reduce((a: number, b: number) => a + b, 0),
+    'Параметры политики': params,
+    Масса: v.mass,
+    Скорость: v.speed,
+    'Энергия / с': v.energy,
+    'Решения, Гц': v.hz,
+    Вычисления: v.load,
+  }
+}
+type Draft = { id?: string; name: string; model: Model; when?: number }
+export function setupLibrary(
+  worker: Worker,
+  snapshot: () => Snapshot | undefined,
+  go: (v: number) => void,
+) {
+  let uid = '',
+    legacy = false,
+    store: ReturnType<typeof storage>,
+    prefix = '',
+    cat: Catalog = { families: [], nodes: [] },
+    me: any = {},
+    selected = '',
+    compare = '',
+    search = '',
+    archive = false,
+    sort = false
+  let drafts: Draft[] = [],
+    collapsed = new Set<string>(),
+    lastSnap: Snapshot | undefined
+  const w = window as any,
+    root = el('section'),
+    status = el('output'),
+    side = el('aside'),
+    details = el('aside'),
+    view = el('div', '', 'tree-view'),
+    plane = el('div', '', 'tree-plane'),
+    list = el('div'),
+    tools = el('header')
+  root.id = 'tree'
+  root.hidden = true
+  view.append(plane)
+  const field = document.createElement('input')
+  field.placeholder = 'Поиск видов и версий'
+  field.oninput = () => {
+    search = field.value.trim().toLowerCase()
+    renderList()
+  }
+  const close = () => {
+    root.hidden = true
+  }
+  side.append(field, list)
+  root.append(tools, side, view, details)
+  document.body.append(root)
+  let editorCopy: any
+  function keepEditor() {
+    if (!store || legacy) return
+    const draft = w.studio?.editorDraft()
+    if (!draft) return
+    editorCopy = { draft, lineage: lastSnap?.species[draft.editing]?.lineage }
+    void store.write('editor', editorCopy).catch(() => (status.textContent = 'Не сохранено'))
+  }
+  for (const event of ['input', 'change', 'click'])
+    document.querySelector('#editor')?.addEventListener(event, () => queueMicrotask(keepEditor))
+  window.addEventListener('pagehide', keepEditor)
+  const requests = new Map<string, { resolve: (v: any) => void; reject: (e: any) => void }>()
+  function rpc(action: string, data: any = {}): Promise<any> {
+    const key = uuid()
+    return new Promise((resolve, reject) => {
+      requests.set(key, { resolve, reject })
+      worker.postMessage({ op: 'library', key, data: { action, ...data } })
+    })
+  }
+  const indexById = new Map<string, Version>()
+  const find = (id?: string) => (id ? indexById.get(id) : undefined)
+  const family = (n: Version) => cat.families.find((f) => f.id === n.family)!
+  const placed = (n: Version) =>
+    lastSnap?.species.filter((r) => !r.gone && find(r.lineage)?.id === n.id) ?? []
+  const deployed = (n: Version) => n.pub != null && me.slots?.some((s: any) => s.version === n.pub)
+  const read = (id: string) => store.api({ action: 'read', id })
+  const local = async (d: Draft) => {
+    drafts = [{ ...d, when: Date.now() }, ...drafts]
+    await store.write('drafts', drafts)
+  }
+  const backup = async () => {
+    if (!store || legacy) return
+    for (const r of lastSnap?.species ?? [])
+      if (!r.gone) await local(await rpc('snapshot', { index: r.index }))
+  }
+  const occupants = async () =>
+    new Set(((await rpc('occupants')) as string[]).map((id) => find(id)?.id))
+  const refresh = async () => {
+    cat = await store.api()
+    indexById.clear()
+    for (const n of cat.nodes) {
+      indexById.set(n.id, n)
+      if (n.pub != null) indexById.set('pub:' + n.pub, n)
+    }
+    if (uid) me = await fetch('/api/me').then((r) => r.json())
+    if (!status.textContent) status.textContent = uid ? 'Сохранено в колонии' : 'На устройстве'
+    document
+      .querySelectorAll<HTMLElement>('[data-species] .lineage')
+      .forEach((e) => (e.textContent = w.speciesTree.label(e.dataset.source)))
+    if (!find(selected)) selected = cat.nodes.find((n) => !!n.arch === archive)?.id || ''
+  }
+  async function save(d: Draft, origin = 'training', newName = '') {
+    status.textContent = 'Сохраняется…'
+    try {
+      const result = await store.api({
+        action: 'save',
+        id: find(d.id)?.id,
+        model: d.model,
+        origin,
+        newName,
+      })
+      await refresh()
+      archive = false
+      selected = result.id
+      status.textContent = uid ? 'Сохранено в колонии' : 'На устройстве'
+      return selected
+    } catch (e) {
+      status.textContent = 'Не сохранено'
+      await local(d)
+      throw e
+    }
+  }
+  async function saveGroup(index: number) {
+    const d = await rpc('snapshot', { index })
+    const id = await save(d)
+    await rpc('attach', { index, id })
+    return id
+  }
+  async function publish(id: string) {
+    const { pub } = await store.api({ action: 'publish', id })
+    await refresh()
+    draw()
+    status.textContent = 'Опубликовано · № ' + pub
+    return pub
+  }
+  async function place(nodes: Version[]) {
+    const items = await Promise.all(nodes.map(async (n) => ({ id: n.id, model: await read(n.id) })))
+    await rpc('add', { items })
+    close()
+    w.studio.open('catalog')
+  }
+  async function open(id?: string) {
+    if (!store) return
+    await refresh()
+    selected = find(id)?.id || selected
+    if (id) archive = !!find(id)?.arch
+    root.hidden = false
+    root.classList.toggle('colony', !!uid)
+    root.dataset.sheet = selected ? '' : 'list'
+    if (id) {
+      let p = find(selected)
+      while (p) {
+        collapsed.delete(p.id)
+        p = find(p.parents[0])
+      }
+    }
+    draw(!!id)
+  }
+  const choose = (id: string, focus = false) => {
+    selected = id
+    root.dataset.sheet = 'details'
+    draw(focus)
+  }
+  async function update(data: any) {
+    await store.api(data)
+    await refresh()
+    draw()
+  }
+  async function remove(index: number) {
+    if (lastSnap && !lastSnap.paused) worker.postMessage({ op: 'stop' })
+    const d: Draft = await rpc('snapshot', { index }),
+      n = find(d.id)
+    const modified = !n || normalized(d.model) !== normalized(await read(n.id))
+    if (modified) {
+      const dialog = document.createElement('dialog')
+      dialog.className = 'tree-prompt'
+      dialog.append(
+        el('h3', 'Снять «' + d.name + '» с учебной карты?'),
+        el('p', 'Есть изменения. Выбери, где их сохранить.'),
+      )
+      const answer = await new Promise<string>((resolve) => {
+        for (const [text, op] of [
+          ['Сохранить версию и снять', 'save'],
+          ['Оставить черновик на устройстве и снять', 'local'],
+          ['Отмена', 'cancel'],
+        ])
+          dialog.append(btn(text, () => dialog.close(op)))
+        dialog.onclose = () => {
+          resolve(dialog.returnValue)
+          dialog.remove()
+        }
+        document.body.append(dialog)
+        dialog.showModal()
+      })
+      if (answer === 'save') d.id = await save(d)
+      else if (answer === 'local') await local(d)
+      else return
+    }
+    await rpc('remove', { index })
+    const toast = el('div', 'Популяция снята · ', 'tree-toast')
+    toast.append(
+      btn('Отменить', async () => {
+        await rpc('add', { items: [d] })
+        toast.remove()
+      }),
+    )
+    document.body.append(toast)
+    setTimeout(() => toast.remove(), 9000)
+  }
+  async function design(index: number | null, message: any, done: () => void, launch = false) {
+    if (index != null) await local(await rpc('snapshot', { index }))
+    let d = await rpc('design', { index, message })
+    if (d.reset) {
+      if (
+        !confirm(
+          'Схема изменилась. Для новой версии будут созданы случайные веса. Предок сохранится. Продолжить?',
+        )
+      )
+        return
+      d = await rpc('design', { index, message, accept: true })
+    } else if (
+      index != null &&
+      !confirm('Совместимые веса сохранятся. Создать версию без замены популяции?')
+    )
+      return
+    const id = await save({ ...d, name: d.model.spec.name }, 'manual')
+    if (launch)
+      await rpc('add', {
+        items: [{ ...d, id, count: message.spec.population, overrides: message.overrides }],
+      })
+    done()
+    editorCopy = null
+    await store.write('editor', null)
+    if (launch) w.studio.open('catalog')
+    else await open(id)
+  }
+  function renderList() {
+    list.replaceChildren()
+    const groups = new Map<string, Version[]>()
+    for (const n of cat.nodes) {
+      if (!groups.has(n.family)) groups.set(n.family, [])
+      groups.get(n.family)!.push(n)
+    }
+    const matches = (f: Catalog['families'][number], n: Version) =>
+      !!n.arch === archive &&
+      (!search || [f.name, n.spec.name, n.note, 'v' + n.num].join(' ').toLowerCase().includes(search))
+    const visible = cat.families.filter((f) => groups.get(f.id)?.some((n) => matches(f, n)))
+    const time = (id: string) => Math.max(...groups.get(id)!.map((n) => n.created))
+    visible.sort(
+      (a, b) =>
+        Number(!!b.fav) - Number(!!a.fav) ||
+        (sort ? a.name.localeCompare(b.name) : time(b.id) - time(a.id)),
+    )
+    for (const f of visible) {
+      const group = groups.get(f.id)!,
+        n = group.filter((n) => matches(f, n)).at(-1)!
+      const button = btn(
+        '',
+        () => {
+          selected = n.id
+          root.dataset.sheet = ''
+          collapsed.clear()
+          draw(true)
+        },
+        'tree-family',
+      )
+      button.classList.toggle('chosen', f.id === find(selected)?.family)
+      const label = el('div', (f.fav ? '★ ' : '') + f.name)
+      label.append(
+        el(
+          'small',
+          group.length +
+            ' верс. · ' +
+            new Date(time(f.id)).toLocaleDateString('ru') +
+            (f.legacy ? ' · Ранее опубликованные' : '') +
+            (group.some(deployed) ? ' · Экспедиция' : '') +
+            (group.some((x) => placed(x).length) ? ' · Учёба' : ''),
+        ),
+      )
+      button.append(portrait(n.spec), label)
+      list.append(button)
+    }
+    if (!visible.length) list.append(el('p', archive ? 'Архив пуст' : 'Нет сохранённых видов'))
+    list.append(
+      btn(
+        '+ Создать вид',
+        () => {
+          close()
+          w.studio.fresh()
+        },
+        'primary',
+      ),
+      btn('Черновики · ' + drafts.length, showDrafts),
+    )
+  }
+  function showDrafts() {
+    details.replaceChildren(el('h2', 'На этом устройстве'))
+    root.dataset.sheet = 'details'
+    if (editorCopy)
+      details.append(
+        btn('Продолжить в конструкторе · ' + editorCopy.draft.name, () => {
+          const d = structuredClone(editorCopy.draft)
+          const source = lastSnap?.species[d.editing]
+          if (!source || source.gone || source.lineage !== editorCopy.lineage) d.editing = null
+          close()
+          w.studio.resumeDraft(d)
+        }),
+      )
+    for (const r of lastSnap?.species || [])
+      if (!r.gone)
+        details.append(
+          btn('Сохранить с карты · ' + r.name, async () => choose(await saveGroup(r.index), true)),
+        )
+    for (const d of drafts)
+      details.append(
+        el('h3', d.name || d.model.spec.name),
+        el('small', d.when ? new Date(d.when).toLocaleString() : ''),
+        btn('Вернуть на карту', () =>
+          rpc('add', { items: [{ ...d, id: find(d.id)?.id }] }).then(() => {
+            close()
+            w.studio.open('catalog')
+          }),
+        ),
+        btn('Сохранить версию', async () => choose(await save(d, 'import'), true)),
+      )
+    details.append(
+      btn('Найти прежние сохранения', async () => {
+        const found = [...(await rpc('recover')), ...(uid ? await store.recover(prefix) : [])]
+        let count = 0
+        for (const d of found)
+          if (!drafts.some((x) => normalized(x.model) === normalized(d.model))) {
+            await local(d)
+            count++
+          }
+        status.textContent = 'Найдено новых копий · ' + count
+        showDrafts()
+        renderList()
+      }),
+    )
+  }
+  let camera = { x: 45, y: 50, k: 1 },
+    camKey = '',
+    drag: any
+  function transform() {
+    plane.style.transform = 'translate(' + camera.x + 'px,' + camera.y + 'px) scale(' + camera.k + ')'
+    plane.classList.toggle('far', camera.k < 0.62)
+    plane.classList.toggle('near', camera.k > 1.18)
+    if (camKey) sessionStorage.setItem(camKey, JSON.stringify(camera))
+  }
+  function zoom(mult: number, x = view.clientWidth / 2, y = view.clientHeight / 2) {
+    const k = Math.max(0.22, Math.min(2, camera.k * mult))
+    camera.x = x + ((camera.x - x) * k) / camera.k
+    camera.y = y + ((camera.y - y) * k) / camera.k
+    camera.k = k
+    transform()
+  }
+  view.onwheel = (e) => {
+    e.preventDefault()
+    const b = view.getBoundingClientRect()
+    zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top)
+  }
+  view.onpointerdown = (e) => {
+    if ((e.target as Element).closest('button')) return
+    view.setPointerCapture(e.pointerId)
+    drag = [e.clientX - camera.x, e.clientY - camera.y]
+  }
+  view.onpointermove = (e) => {
+    if (drag) {
+      camera.x = e.clientX - drag[0]
+      camera.y = e.clientY - drag[1]
+      transform()
+    }
+  }
+  view.onlostpointercapture = () => (drag = null)
+  const lazy = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries)
+        if (e.isIntersecting) {
+          const target = e.target as HTMLElement
+          lazy.unobserve(target)
+          target.replaceWith(portrait((target as any).design, 62))
+        }
+    },
+    { root: view, rootMargin: '220px' },
+  )
+  function thumb(spec: Version['spec']) {
+    const holder = el('span')
+    holder.style.cssText = 'display:block;width:62px;height:62px'
+    ;(holder as any).design = spec
+    lazy.observe(holder)
+    return holder
+  }
+  function graph(n: Version, center: boolean) {
+    lazy.disconnect()
+    plane.replaceChildren()
+    const key = 'tree:' + uid + ':' + n.family
+    if (camKey !== key) {
+      camKey = key
+      const v = sessionStorage.getItem(key)
+      camera = v ? JSON.parse(v) : { x: 50, y: 45, k: 1 }
+      if (!v) center = true
+    }
+    const members = cat.nodes.filter((x) => x.family === n.family)
+    const ancestors = new Set<string>()
+    let a: Version | undefined = n
+    while (a && !ancestors.has(a.id)) {
+      ancestors.add(a.id)
+      a = find(a.parents[0])
+    }
+    const children = new Map<string, Version[]>()
+    for (const v of members) {
+      const parent = v.parents[0] || ''
+      if (!children.has(parent)) children.set(parent, [])
+      children.get(parent)!.push(v)
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    plane.append(svg)
+    let lane = 0
+    const link = (x: number, y: number, dy: number, active: boolean, dotted = false) => {
+      const p = document.createElementNS(svg.namespaceURI, 'path')
+      p.setAttribute(
+        'd',
+        'M' +
+          (x - 188) +
+          ' ' +
+          y +
+          ' C' +
+          (x - 82) +
+          ' ' +
+          y +
+          ' ' +
+          (x - 106) +
+          ' ' +
+          dy +
+          ' ' +
+          x +
+          ' ' +
+          dy,
+      )
+      p.setAttribute('stroke', active ? '#51dfcd' : '#385970')
+      if (dotted) p.setAttribute('stroke-dasharray', '5 6')
+      svg.append(p)
+    }
+    function branch(v: Version, x: number, ghost = false): number | null {
+      if (v.arch && !archive && !ghost && v !== n && !children.has(v.id)) return null
+      const ys: number[] = []
+      if (!ghost && !collapsed.has(v.id))
+        for (const child of children.get(v.id) || []) {
+          const cy = branch(child, x + 188)
+          if (cy !== null) ys.push(cy)
+        }
+      const y = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : lane++ * 154
+      for (const cy of ys)
+        link(
+          x + 188,
+          y,
+          cy,
+          ancestors.has(v.id) && ancestors.has((children.get(v.id) || [])[ys.indexOf(cy)]?.id),
+        )
+      const active = placed(v)
+      const b = btn('', () => choose(v.id, ghost), 'tree-node')
+      b.style.left = x + 'px'
+      b.style.top = y + 'px'
+      b.classList.toggle('selected', v.id === n.id)
+      b.classList.toggle('online', !!v.active)
+      b.classList.toggle('field', !!deployed(v))
+      b.classList.toggle('old', !!v.arch)
+      b.classList.toggle(
+        'training',
+        !!active.length && !lastSnap?.paused && lastSnap?.mode !== 'frozen',
+      )
+      b.title = v.spec.name + ' · ' + (v.note || 'v' + v.num)
+      b.append(
+        thumb(v.spec),
+        el(
+          'b',
+          (v.fav ? '★ ' : '') +
+            (ghost ? family(v).name + ' · ' : '') +
+            'v' +
+            v.num +
+            (collapsed.has(v.id) ? ' ＋' : ''),
+        ),
+        el('small', v.spec.name),
+        el('em', v.note || v.spec.hidden.join(' × ') + ' нейр.'),
+      )
+      plane.append(b)
+      if (v.id === n.id && center) {
+        camera.x = view.clientWidth / 2 - x * camera.k
+        camera.y = view.clientHeight / 2 - y * camera.k
+      }
+      if (!ghost && active.length) {
+        const d = btn('✎ ' + active.length + ' на карте', () => choose(v.id), 'draft-tag')
+        d.style.left = x + 'px'
+        d.style.top = y + 75 + 'px'
+        plane.append(d)
+      }
+      return y
+    }
+    for (const v of members) {
+      const p = find(v.parents[0])
+      if (!p) branch(v, 0)
+      else if (p.family !== n.family) {
+        const y = branch(v, 188)
+        if (y !== null) {
+          const py = branch(p, 0, true)!
+          link(188, py, y, true, true)
+        }
+      }
+    }
+    transform()
+  }
+  function draw(center = false) {
+    if (root.hidden) return
+    renderList()
+    const n = find(selected)
+    plane.replaceChildren()
+    root.classList.toggle('archive', archive)
+    if (!n) {
+      if (archive) details.replaceChildren(el('p', 'Архив пуст'))
+      else showDrafts()
+      return
+    }
+    graph(n, center)
+    renderDetails(n)
+  }
+  function renderDetails(n: Version) {
+    const f = family(n),
+      parent = find(n.parents[0]),
+      other = find(compare),
+      ref = other && other !== n ? other : parent
+    details.replaceChildren()
+    const actions = (...items: HTMLElement[]) => details.append(...items)
+    const versionLabel = (x: Version) => family(x).name + ' · v' + x.num
+    actions(
+      el(
+        'small',
+        n.arch
+          ? 'Архив'
+          : deployed(n)
+            ? 'В экспедиции'
+            : n.active
+              ? 'Опубликована · № ' + n.pub
+              : uid
+                ? 'Сохранено в колонии'
+                : 'На устройстве',
+      ),
+      el('h2', versionLabel(n)),
+      portrait(n.spec, 100),
+      el(
+        'small',
+        n.origin === 'factory'
+          ? 'Заводской шаблон'
+          : n.origin === 'legacy'
+            ? 'Прежняя публикация'
+            : new Date(n.created).toLocaleString(),
+      ),
+    )
+    const meta = (data: any) => update({ action: 'meta', id: n.id, ...data })
+    const change = (data: any) => update({ action: 'family', family: f.id, ...data })
+    if (n.note) actions(el('p', n.note))
+    if (parent) actions(btn('↖ ' + versionLabel(parent), () => choose(parent.id, true)))
+    if (!n.arch) {
+      actions(
+        btn('Продолжить развитие', () => place([n]), 'primary'),
+        el(
+          'small',
+          'На учебной карте появится независимая копия. Сохрани изменения, чтобы добавить ветку.',
+        ),
+      )
+      if (uid) {
+        if (n.active)
+          actions(
+            btn('В экспедицию →', () => {
+              close()
+              go(n.pub!)
+            }),
+          )
+        else actions(btn('Опубликовать', () => publish(n.id)))
+      }
+      actions(
+        btn('Основать новый вид', async () => {
+          const name = prompt('Имя нового вида', f.name + ' II')?.trim()
+          if (!name) return
+          const model = await read(n.id)
+          model.spec.name = name.slice(0, 32)
+          choose(await save({ model, id: n.id, name }, 'copy', name), true)
+        }),
+      )
+    }
+    for (const r of placed(n))
+      actions(btn('Сохранить обучение · ' + r.name, async () => choose(await saveGroup(r.index), true)))
+    actions(
+      btn(
+        other === n ? 'Отменить сравнение' : other ? 'Сбросить сравнение' : 'Сравнить с другой версией',
+        () => {
+          compare = other ? '' : n.id
+          draw()
+        },
+      ),
+    )
+    if (other === n) actions(el('p', 'Теперь выбери второй узел любого вида.'))
+    if (ref) {
+      actions(
+        el('h3', other && other !== n ? 'Сравнение' : 'Изменения относительно предка'),
+        el('small', versionLabel(ref) + ' → ' + versionLabel(n)),
+      )
+      if (!ref.arch && !n.arch)
+        actions(
+          btn('Разместить вместе', () => place([ref, n])),
+          btn('Испытать · 5 × 60 с', () => test(ref, n)),
+        )
+    }
+    const table = el('table')
+    for (const [k, val] of Object.entries(metrics(n.spec))) {
+      const row = el('tr'),
+        old = ref ? metrics(ref.spec)[k as keyof ReturnType<typeof metrics>] : null
+      row.append(
+        el('td', k),
+        el('td', old == null ? '' : String(+old.toFixed(2))),
+        el('td', String(+val.toFixed(2)), old !== null && old !== val ? 'delta' : ''),
+      )
+      table.append(row)
+    }
+    const spec = n.spec
+    actions(
+      table,
+      el('h3', 'Нейросеть'),
+      el('p', spec.hidden.map((h, i) => h + ' ' + spec.activations[i]).join(' → ')),
+      el('small', 'Сенсоры'),
+      el(
+        'p',
+        spec.inputs.map((x) => catalogBase.inputs.find((i) => i.key === x)?.label || x).join(' · '),
+      ),
+      el('small', 'Команды'),
+      el('p', spec.outputs.map((x) => outputs.find((i) => i.key === x)?.label || x).join(' · ')),
+      el('small', 'Модули'),
+      el('p', spec.kit?.mounts?.filter(Boolean).join(' · ') || 'Нет'),
+    )
+    if (n.pub != null) {
+      const st = me.stats?.[n.pub]
+      actions(
+        el('h3', 'Экспедиции'),
+        el(
+          'p',
+          st
+            ? st.income.toFixed(1) +
+                ' ◆ · ' +
+                st.trips +
+                ' доставок · ' +
+                ((st.income * 60) / Math.max(1, st.seconds)).toFixed(2) +
+                ' ◆/мин на особь'
+            : 'Нет данных',
+        ),
+      )
+      for (const proof of me.proofs || [])
+        if (proof.version === n.pub) actions(el('small', proof.summary))
+    }
+    actions(
+      el('h3', 'Управление'),
+      btn(n.fav ? 'Убрать звезду' : '★ Отметить версию', () => meta({ fav: !n.fav })),
+      btn('Заметка', () => {
+        const note = prompt('Заметка', n.note || '')
+        if (note !== null) return meta({ note })
+      }),
+      btn(collapsed.has(n.id) ? 'Раскрыть ветку' : 'Свернуть ветку', () => {
+        if (collapsed.has(n.id)) collapsed.delete(n.id)
+        else collapsed.add(n.id)
+        draw()
+      }),
+    )
+    if (n.active && n.pub !== 0)
+      actions(
+        btn('Снять публикацию', async () => {
+          if (deployed(n)) {
+            if (!confirm('Группа в экспедиции. Отозвать её без доставки груза и снять публикацию?'))
+              return
+            const r = await fetch('/api/recall', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ version: n.pub }),
+            })
+            if (!r.ok) throw Error('Не удалось отозвать группу')
+          }
+          await update({ action: 'unpublish', id: n.id })
+        }),
+      )
+    if (!n.active)
+      actions(
+        btn(n.arch ? 'Восстановить версию' : 'В архив', async () => {
+          if (!n.arch && (await occupants()).has(n.id)) throw Error('Сначала сними популяцию с карты')
+          archive = !n.arch
+          return meta({ arch: !n.arch })
+        }),
+      )
+    actions(
+      el('h3', 'Вид'),
+      btn(f.fav ? 'Из избранного' : 'В избранное', () => change({ fav: !f.fav })),
+    )
+    if (!cat.nodes.some((v) => v.family === f.id && v.pub === 0))
+      actions(
+        btn('Переименовать вид', () => {
+          const name = prompt('Имя вида', f.name)?.trim()
+          if (name) return change({ name })
+        }),
+        btn(f.arch ? 'Восстановить вид' : 'Архивировать вид', async () => {
+          const live = await occupants()
+          if (!f.arch && cat.nodes.some((v) => v.family === f.id && live.has(v.id)))
+            throw Error('Сначала сними популяции')
+          if (confirm('Изменить статус всех версий вида?')) return change({ arch: !f.arch })
+        }),
+      )
+    if (f.legacy && other && other.family !== f.id)
+      actions(
+        btn('Объединить с «' + family(other).name + '»', () =>
+          update({ action: 'merge', id: n.id, target: other.id }),
+        ),
+      )
+  }
+  async function test(a: Version, b: Version) {
+    const models = await Promise.all([read(a.id), read(b.id)])
+    const dialog = document.createElement('dialog')
+    dialog.className = 'tree-prompt'
+    const task = new Worker(new URL('../worker/compareSpecies.ts', import.meta.url), { type: 'module' })
+    const goal = document.createElement('select')
+    goal.setAttribute('aria-label', 'Задача')
+    for (const [key, title] of [
+      ['delivery', 'Доставка на базу'],
+      ['gather', 'Сбор материала'],
+      ['walls', 'Доставка среди стен'],
+      ['marker', 'Дойти до маркера · 48 ед.'],
+    ])
+      goal.add(new Option(title, key))
+    const progress = el('small', 'Идёт расчёт…')
+    dialog.append(
+      el('h3', 'Локальное испытание'),
+      goal,
+      progress,
+      el('p', 'Пять одинаковых карт для каждой версии. Обучение отключено.'),
+      btn('Закрыть', () => dialog.close()),
+    )
+    document.body.append(dialog)
+    dialog.onclose = () => {
+      task.terminate()
+      dialog.remove()
+    }
+    dialog.showModal()
+    task.onerror = () => dialog.append(el('p', 'Ошибка симуляции'))
+    task.onmessage = ({ data }) => {
+      goal.disabled = false
+      progress.textContent = data.error ? 'Ошибка' : 'Готово · среднее и стандартное отклонение'
+      if (data.error) {
+        dialog.append(el('p', data.error))
+        return
+      }
+      const table = el('table')
+      const header = el('tr')
+      header.append(
+        el('th', 'Среднее ± σ'),
+        ...[a, b].map((n) => el('th', family(n).name + ' v' + n.num)),
+      )
+      table.append(header)
+      ;[
+        'Сбор / мин',
+        'Доставка / мин',
+        'Разгрузки',
+        'Средняя дальность',
+        'Макс. дальность',
+        'Простой, с',
+        'Контакты со стеной',
+        'Успех, доля',
+      ].forEach((label, i) => {
+        const row = el('tr', undefined)
+        row.append(el('td', label))
+        for (const runs of data) {
+          const avg = runs.reduce((sum: number, r: number[]) => sum + r[i], 0) / 5
+          const sd = Math.sqrt(
+            runs.reduce((sum: number, r: number[]) => sum + (r[i] - avg) ** 2, 0) / 5,
+          )
+          row.append(el('td', avg.toFixed(2) + ' ± ' + sd.toFixed(2)))
+        }
+        table.append(row)
+      })
+      dialog.append(table)
+    }
+    const start = () => {
+      dialog.querySelector('table')?.remove()
+      progress.textContent = 'Идёт расчёт…'
+      goal.disabled = true
+      task.postMessage({ models, goal: goal.value })
+    }
+    goal.onchange = start
+    start()
+  }
+  tools.append(
+    el('strong', 'Древо видов'),
+    btn('← Популяция', () => {
+      close()
+      w.studio.open('catalog')
+    }),
+    btn('Виды', () => (root.dataset.sheet = 'list')),
+    btn('−', () => zoom(0.8)),
+    btn('⌖', () => draw(true)),
+    btn('+', () => zoom(1.25)),
+    btn('По дате', () => {
+      sort = !sort
+      tools.querySelectorAll('button')[5].textContent = sort ? 'По имени' : 'По дате'
+      renderList()
+    }),
+    btn('Архив', () => {
+      archive = !archive
+      selected = cat.nodes.find((n) => !!n.arch === archive)?.id || ''
+      draw(true)
+      root.dataset.sheet = 'list'
+    }),
+    status,
+  )
+  root.addEventListener('keydown', (e) => e.stopPropagation())
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const popup = document.querySelector<HTMLDialogElement>('.tree-prompt[open]')
+      if (popup) {
+        if (e.key === 'Escape') {
+          popup.close('cancel')
+          e.preventDefault()
+        }
+        e.stopImmediatePropagation()
+        return
+      }
+      if (root.hidden) return
+      if (e.key === 'Escape') {
+        if (root.dataset.sheet) root.dataset.sheet = ''
+        else close()
+        e.preventDefault()
+      }
+      e.stopImmediatePropagation()
+    },
+    true,
+  )
+  view.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('button')) root.dataset.sheet = ''
+  })
+  worker.addEventListener('message', ({ data }) => {
+    if (data.type === 'library') {
+      const task = requests.get(data.key)
+      requests.delete(data.key)
+      if (data.error) task?.reject(Error(data.error))
+      else task?.resolve(data.value)
+    }
+    if (data.type === 'shelfReady') {
+      legacy = !uid && data.libraryName !== 'sandbox'
+      if (legacy) return
+      prefix = data.libraryName
+      store = storage(data.name, !!uid)
+      const tabLabel = document.querySelector('[data-view=catalog] span')
+      if (tabLabel) tabLabel.textContent = 'Мои виды'
+      const bridge = {
+        open,
+        remove,
+        design,
+        save: async (index: number) => open(await saveGroup(index)),
+        copy: async (index: number) => rpc('add', { items: [await rpc('snapshot', { index })] }),
+        restart: async (index: number) => {
+          const d = await rpc('snapshot', { index }),
+            n = find(d.id)
+          if (!n) throw Error('Сначала сохрани версию')
+          if (!confirm('Вернуть исходную сеть? Текущие веса останутся в черновиках.')) return
+          const model = await read(n.id)
+          await local(d)
+          await rpc('add', { items: [{ ...d, id: n.id, model }] })
+          await rpc('remove', { index })
+        },
+        train: (index: number) => {
+          const tank = lastSnap?.tanks.find((t) => t.species === index)
+          if (!tank) throw Error('Увеличь число особей')
+          w.arena.followTank(tank.id)
+          worker.postMessage({ op: 'teach', id: tank.id, on: true })
+        },
+      }
+      w.speciesTree = Object.fromEntries(
+        Object.entries(bridge).map(([k, fn]) => [
+          k,
+          (...args: any[]) => safe(() => (fn as any)(...args))(),
+        ]),
+      )
+      w.speciesTree.label = (id: string) => {
+        const n = find(id)
+        return n ? family(n).name + ' · v' + n.num + ' · копия' : 'Черновик на устройстве'
+      }
+      const tab = document.querySelector<HTMLElement>('[data-view=catalog]')
+      tab?.addEventListener(
+        'click',
+        (e) => {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          safe(() => open())()
+        },
+        true,
+      )
+      safe(async () => {
+        drafts = (await store.read('drafts')) || []
+        editorCopy = await store.read('editor')
+        await refresh()
+        const query = new URLSearchParams(location.search)
+        if (query.has('tree')) await open(query.get('tree')!)
+        else if (location.hash === '#monitor' && uid) {
+          const n = find('pub:' + query.get('colony'))
+          if (n) {
+            const row = placed(n)[0]
+            if (row) w.studio.openNet('species', row.index)
+            else await open(n.id)
+          }
+        }
+      })()
+    }
+  })
+  return {
+    sync: (snap: Snapshot) => {
+      lastSnap = snap
+    },
+    online: () => !!uid,
+    access: (id: string) => (uid = id || ''),
+    backup,
+    publish: (index: number) =>
+      safe(async () => {
+        if (legacy) {
+          worker.postMessage({ op: 'publish', index })
+          return
+        }
+        const id = await saveGroup(index)
+        await publish(id)
+        await open(id)
+      })(),
+  }
+}

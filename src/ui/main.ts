@@ -96,6 +96,15 @@ const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
 const send = (m: Command) => worker.postMessage(m)
 import { setupTuning } from './tuning'
 setupTuning(worker)
+import { setupLibrary } from './speciesTree'
+const shelf = setupLibrary(
+  worker,
+  () => snap,
+  (v) => {
+    published = v
+    returnToMap()
+  },
+)
 window.arena.send = send
 const goal = el<HTMLSelectElement>('lessonGoal')
 for (const [id, item] of Object.entries(lessons)) goal.add(new Option(item.name, id))
@@ -144,7 +153,11 @@ el('restart').onclick = () => {
   if (confirm('Начать этот мир заново?')) send({ op: 'restart' })
 }
 el('networks').onclick = () => {
-  if (confirm('Заменить обученные веса всех видов этого мира случайными?')) send({ op: 'networks' })
+  if (confirm('Заменить обученные веса всех видов этого мира случайными?'))
+    void shelf
+      .backup()
+      .then(() => send({ op: 'networks' }))
+      .catch((e) => alert(String(e)))
 }
 el('options').onclick = () => settings(el('settings').hidden)
 el('toggle').onclick = () => send({ op: 'pause' })
@@ -202,8 +215,8 @@ function returnToMap() {
 }
 if (colony != null) {
   const { active } = colonyNav(true)
-  el('brand').textContent = 'Копия · v' + colony
-  document.body.dataset.version = 'Локальная копия · v' + colony
+  el('brand').textContent = 'Лаборатория'
+  document.body.dataset.version = 'Учебная карта'
   for (const [key, name] of Object.entries({
     catalog: 'Мои виды',
     edit: 'Конструктор',
@@ -257,7 +270,7 @@ if (colony != null) {
 
   el('load').hidden = true
   el('publishModel').hidden = false
-  el('publishModel').onclick = () => send({ op: 'publish', index: Number(model.value) })
+  el('publishModel').onclick = () => shelf.publish(Number(model.value))
 }
 if (colony == null && location.search.includes('sandbox')) {
   const a = document.createElement('a')
@@ -344,7 +357,7 @@ function render(next: Snapshot, actual: number) {
   updateHud(next)
   updateRoster(next)
   showSensors(next)
-  eye.update(next.telemetry, colony == null ? 'Лаборатория' : 'Лаборатория · v' + colony, next)
+  eye.update(next.telemetry, 'Лаборатория', next)
 
   const toggle = el<HTMLButtonElement>('toggle')
   toggle.disabled = false
@@ -405,7 +418,7 @@ function render(next: Snapshot, actual: number) {
           ? 'Опубликовать · ' + trained.name
           : 'Проверить без обучения · ' + trained.name
       stepButton.onclick = () => {
-        if (next.mode === 'frozen') send({ op: 'publish', index: trained.index })
+        if (next.mode === 'frozen') shelf.publish(trained.index)
         else {
           send({ op: 'mode', mode: 'frozen' })
           send({ op: 'start' })
@@ -461,8 +474,9 @@ worker.onmessage = ({ data }) => {
     return
   }
   if (data.type === 'snapshot') {
+    shelf.sync(data.data)
     render(data.data, data.actual)
-    if (initialView && colony != null && location.hash === '#monitor')
+    if (initialView && colony != null && location.hash === '#monitor' && !shelf.online())
       window.studio.openNet('species', 0)
     if (initialView && labKey) {
       const stored = JSON.parse(sessionStorage.getItem(labKey) ?? 'null')
@@ -475,12 +489,10 @@ worker.onmessage = ({ data }) => {
   }
   if (data.type === 'status') status(data.text, data.error)
   if (data.type === 'access') {
+    shelf.access(data.uid)
     labKey =
       (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
-      'lab:' + (data.uid?data.uid+':':'') +
-      data.name +
-      ':' +
-      colony
+      (data.uid ? 'lab-v7:' + data.uid : 'lab:' + data.name + ':' + colony)
     const access = (window.colonyLimits = limits(data.tech))
     const has = (id: string) => access.ids.includes(id)
     el('available').hidden = false

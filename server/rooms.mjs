@@ -205,7 +205,7 @@ export async function rooms(db, settings, serial) {
         : null,
     }
   }
-  async function command(key, path, body, id) {
+  async function command(key, path, body, id, after) {
     let r = active.get(key)
     const extra = async () => {
       if (id) await db.q('insert into operations values($1,$2)', key, id)
@@ -219,6 +219,7 @@ export async function rooms(db, settings, serial) {
           JSON.stringify(model),
         )
       }
+      await after?.()
       if (!['deploy', 'recall'].includes(path))
         await db.event(key, path, path === 'unlock' ? { id: body.id } : {})
     }
@@ -259,6 +260,7 @@ export async function rooms(db, settings, serial) {
       change(p, { path, body })
       await db.tx(async () => {
         await db.save(p)
+        await after?.()
         if (path === 'model') await db.event(key, path)
         else await db.event(key, path, path === 'unlock' ? { id: body.id } : {})
         if (id) await db.q('insert into operations values($1,$2)', key, id)

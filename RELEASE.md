@@ -88,3 +88,11 @@ sudo -u postgres psql -d emergia_verify_01 -c 'select count(*) from colonies'
 sudo journalctl -u emergia-observe -o cat | python3 report.py
 ```
 Первичная выборка CPU исключена. Метрики арен отражают последний интервал при минутном опросе. Наблюдение не заменяет тест на четырёх устройствах и проверку сети снаружи.
+
+## Выпуск библиотеки видов
+
+Перед выкладкой собрать public.mjs, клиент и tests/integration/verifyMigration.mjs (esbuild, bundle, platform=node, format=esm, packages=external). Выполнить tests/integration/public.mjs, publicBrowser.mjs и speciesBrowser.mjs последовательно на свободном порту 4293. Последний использует синтетические деревья из 100 и 1000 узлов.
+
+Сделать свежий дамп PostgreSQL и проверенную внешнюю копию. Восстановить в отдельную БД emergia_stage7_<цифры> с владельцем emergia. От имени emergia запустить собранный verifyMigration.mjs с DATABASE_URL вида postgresql:///emergia_stage7_123?host=/var/run/postgresql. Скрипт проверяет неизменность существующих таблиц и побайтно эквивалентное содержимое JSON моделей после двух инициализаций библиотеки. Удалять только созданную тестовую БД. При расхождениях прервать выпуск.
+
+После переключения проверить /api/status, количество publications относительно models, наличие фабричной версии для каждого игрока и журнал службы. Не откатывать рабочую базу поверх новых записей игроков. Сохранять исходные IndexedDB на устройствах. Отдельно проверять приёмку по PLAYTEST.md.

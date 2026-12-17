@@ -85,6 +85,66 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
 const version = el<HTMLSelectElement>('version')
+import type { Catalog } from '../ui/speciesStore'
+const familySelect = el<HTMLSelectElement>('familySelect')
+let catalog: Catalog | undefined,
+  libraryKey = ''
+async function publicationPicker() {
+  const key = (me as any).uid + '-' + me.versions.length
+  if (!(me as any).uid) return
+  if (libraryKey !== key) {
+    libraryKey = key
+    try {
+      catalog = await request('library')
+    } catch {
+      libraryKey = ''
+      return
+    }
+  }
+  if (!catalog) return
+  const nodes = catalog.nodes.filter((n) => n.active)
+  const families = catalog.families.filter((f) => nodes.some((n) => n.family === f.id))
+  let n = nodes.find((x) => x.pub === version.selectedIndex) ?? nodes[0]
+  if (!n) return
+  familySelect.hidden = false
+  familySelect.replaceChildren(...families.map((f) => new Option(f.name, f.id)))
+  familySelect.value = n.family
+  version.selectedIndex = n.pub!
+  for (const o of version.options) {
+    const node = nodes.find((v) => v.pub === o.index)
+    o.hidden = node?.family !== n.family
+    o.disabled = !node
+    if (node) o.textContent = (node.pub === 0 ? 'Заводская' : 'v' + node.num) + ' · ' + node.spec.name
+  }
+  familySelect.onchange = () => {
+    version.selectedIndex = nodes.find((x) => x.family === familySelect.value)!.pub!
+    void publicationPicker()
+  }
+  version.onchange = () => void publicationPicker()
+  const card = el('versionCard'),
+    canvas = document.createElement('canvas'),
+    link = document.createElement('button')
+  const info = stats(n.spec),
+    st = (me as any).stats?.[n.pub!]
+  link.textContent =
+    'Древо · ' +
+    info.mass.toFixed(1) +
+    ' массы · ' +
+    info.hz +
+    ' Гц' +
+    (st ? ' · ' + st.income.toFixed(1) + ' ◆' : '')
+  link.onclick = () => laboratory('&tree=' + n.id)
+  canvas.width = canvas.height = 96
+  canvas.style.cssText = 'position:static;width:44px;height:44px;flex:none'
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(48, 48)
+  ctx.scale(1.5, 1.5)
+  const style = appearance(n.spec)
+  window.tankArt.paint(ctx, { x: 0, y: 0, angle: -0.5 }, style, style.color, true, defaults.snapshot)
+  card.hidden = false
+  card.className = 'line'
+  card.replaceChildren(canvas, link)
+}
 function mapGoal(me: ReturnType<typeof account>) {
   const passed = me.proofs.filter((t) => t.scenario === 1).flatMap((t) => t.passed)
   const next = researchGoal(me.tech, passed, me.pin)
@@ -192,6 +252,7 @@ function profile(p: typeof me) {
     if (p.slots.length && !published) document.body.dataset.sheet = ''
     connect()
   }
+  void publicationPicker()
 }
 async function action(path: string, body: unknown = {}) {
   try {
@@ -210,7 +271,10 @@ async function action(path: string, body: unknown = {}) {
       el<HTMLDialogElement>('key').showModal()
     }
     profile(p)
-    if (path === 'model') version.selectedIndex = p.versions.length - 1
+    if (path === 'model') {
+      version.selectedIndex = p.versions.length - 1
+      void publicationPicker()
+    }
     if (path === 'deploy' && p.queue) note('Ожидание свободной базы')
     else if (path === 'deploy') note('Экспедиция запущена на 2 часа')
   } catch (e) {
@@ -260,7 +324,8 @@ function laboratory(hash = '', v = version.selectedIndex) {
   location.assign('./index.html?colony=' + v + hash)
 }
 el('openMap').onclick = () => tab('expedition')
-el('lab').onclick = el('openLab').onclick = () => laboratory()
+el('lab').onclick = () => laboratory('&tree=pub:' + version.selectedIndex)
+el('openLab').onclick = () => laboratory()
 el('openTech').onclick = () => laboratory('#research')
 el('researchLink').onclick = () => {
   sessionStorage.setItem(

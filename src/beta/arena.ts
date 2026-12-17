@@ -119,8 +119,8 @@ export function candidate(model: typeof starter) {
   }
   return distance >= 0.05 ** 2
 }
-export function publish(p: Player, model: typeof starter) {
-  if (p.models.length >= 32) throw Error('Лимит 32 версии')
+export function publish(p: Player, model: typeof starter, libraryChecked = false) {
+  if (!libraryChecked && p.models.length >= 32) throw Error('Лимит публикаций')
   const b = unpack(model, p.tech)
   const custom = (p.custom ??= [])
   custom[p.models.length] = isPersonal(model)

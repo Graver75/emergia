@@ -63,7 +63,8 @@
           <strong>Экспедиция</strong>
           <p id="guide"></p>
           <div id="queue" hidden></div>
-          <select aria-label="Версия сети" id="version"></select>
+          <select id="familySelect" aria-label="Вид" hidden></select>
+          <select aria-label="Версия сети" id="version"></select><div id="versionCard" hidden></div>
           <label class="line">Особей<input type="number" id="count" value="3" min="1" max="8" /></label>
           <button id="deploy" class="primary">Отправить на карту</button
           ><button id="recall">Отозвать всех</button> <small id="capacity"></small>

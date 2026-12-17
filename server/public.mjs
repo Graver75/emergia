@@ -1,3 +1,4 @@
+import { library } from './library.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { statfs, readFile } from 'node:fs/promises'
@@ -16,8 +17,11 @@ async function serve() {
     port = Number(env.PORT || 4182),
     origin = env.PUBLIC_ORIGIN || 'http://127.0.0.1:' + port
   if (!env.EMERGIA_TEST_DB && !origin.startsWith('https://')) throw Error('HTTPS required')
-  const acceptsOrigin = (req) => req.headers.origin === origin ||
-    (origin === 'https://emergia.ru' && req.headers.host === 'emergia.online' && req.headers.origin === 'https://emergia.online')
+  const acceptsOrigin = (req) =>
+    req.headers.origin === origin ||
+    (origin === 'https://emergia.ru' &&
+      req.headers.host === 'emergia.online' &&
+      req.headers.origin === 'https://emergia.online')
   const db = await connect(),
     { q, tx, event } = db
   let pending = Promise.resolve()
@@ -31,6 +35,7 @@ async function serve() {
     limit: 1,
   }
   const pool = await rooms(db, settings, serial)
+  const lib = await library(db, pool)
   const rates = new Map()
   function rate(id, max) {
     const v = (rates.get(id) || 0) + 1
@@ -119,10 +124,7 @@ async function serve() {
         )
         return res.end(bytes)
       }
-      if (
-        post &&
-        (!acceptsOrigin(req) || !req.headers['content-type']?.startsWith('application/json'))
-      )
+      if (post && (!acceptsOrigin(req) || !req.headers['content-type']?.startsWith('application/json')))
         return send({}, 403)
       if (!post && req.method !== 'GET') return send({}, 405)
       const ip = env.PUBLIC_ORIGIN ? req.headers['x-real-ip'] : req.socket.remoteAddress
@@ -133,7 +135,7 @@ async function serve() {
       let size = 0
       for await (const buf of req) {
         size += buf.length
-        if (size > (op === 'model' ? 131072 : 4096)) return send({}, 413)
+        if (size > (op === 'model' || op === 'library' ? 131072 : 4096)) return send({}, 413)
         chunks.push(buf)
       }
       const body = size ? JSON.parse(Buffer.concat(chunks).toString()) : {}
@@ -151,6 +153,7 @@ async function serve() {
       if (op === 'trial' && post) {
         const a = await serial(() => auth(sid))
         if (!a) return send({}, 401)
+        await serial(() => lib.checkActive(a.id, body.version))
         proof = await trial(a.id, body.version)
       }
       await serial(async () => {
@@ -227,6 +230,11 @@ from firsts group by mobile`,
           return send({})
         }
         const user = await auth(sid)
+        if (op === 'library') {
+          if (!user) return send({}, 401)
+          if (post) rate(user.id + 'library', 90)
+          return send(await lib.command(user.id, post ? body : { action: 'list' }))
+        }
         let uid = user?.id,
           login = user?.login,
           code,
@@ -381,7 +389,18 @@ from firsts group by mobile`,
               return send({}, 404)
             const id = req.headers['idempotency-key']
             if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')
+            if (op === 'model') await lib.canPublish(uid)
+            if (op === 'deploy') await lib.checkActive(uid, body.version)
             await pool.command(uid, op, proof || body, id)
+            if (op === 'model') await lib.migrate(uid)
+            if (op === 'trial' && proof)
+              await q(
+                'insert into version_evaluations select uid,node,$3,$4 from publications where uid=$1 and version=$2 on conflict(node,scenario) do update set result=excluded.result',
+                uid,
+                proof.version,
+                proof.scenario,
+                JSON.stringify(proof),
+              )
           }
         }
         send({ ...(await pool.info(uid)), login, code, target })

@@ -1517,7 +1517,7 @@
   function speciesSig(list) {
     return (list || []).map((row) => [
       row.index,
-      row.gone ? 1 : 0,
+      row.gone ? 1 : 0,row.lineage,
       row.name,
       row.color,
       JSON.stringify(row.body || {}),
@@ -1981,7 +1981,17 @@
     references.append(summary);
     renderReferences(references);
     if(!window.colonyLimits)body.append(references);
-    shell("Каталог видов", body);
+    if(window.speciesTree){
+ const add=elibraryButton()
+ body.prepend(add)
+ }
+ shell(window.speciesTree?"Популяция":"Каталог видов", body);
+ function elibraryButton(){
+ const b=document.createElement('button')
+ b.textContent='+ Добавить из библиотеки'
+ b.onclick=()=>window.speciesTree.open()
+ return b
+ }
     catalogSig = catalogSignature(snap);
     requestAnimationFrame(() => paintThumbs(rows));
   }
@@ -2064,7 +2074,7 @@
     name.textContent = row.name;
     const alive = document.createElement("div");
     alive.className = "alive";
-    alive.textContent = row.alive + " на арене";
+    alive.textContent = "Сейчас живы · "+ row.alive;
     function rosterSlider(kind, label, aria, value, op) {
       const pop = document.createElement("label");
       pop.className = "card-pop";
@@ -2096,8 +2106,8 @@
     }
     const generated = Number(row.quota != null ? row.quota : row.alive) || 0;
     const ceiling = Number(row.cap != null ? row.cap : generated) || 0;
-    const floorSlider = rosterSlider("quota", "Создавать", "Генерируется", generated, "quota");
-    const capSlider = rosterSlider("cap", "Лимит", "Максимум", ceiling, "cap");
+    const floorSlider = rosterSlider("quota", "Поддерживать", "Минимум живых особей", generated, "quota");
+    const capSlider = rosterSlider("cap", "Максимум", "Максимум", ceiling, "cap");
     const actions = document.createElement("div");
     actions.className = "card-actions";
     function actionButton(label, run) {
@@ -2128,14 +2138,29 @@
       picked = row.index;
       openNet("species", row.index);
     });
-    const remove = actionButton("убрать", () => {
+    const remove = actionButton("Снять с карты", () => {
+      if(window.speciesTree)return window.speciesTree.remove(row.index);
       send({ op: "remove", index: row.index });
       card.remove();
       if (draft.editing === row.index && view === "edit") open("catalog");
       if (view === "monitor" && watch && watch.species === row.index) close();
     });
-    actions.append(edit, monitor, remove);
-    text.append(name, alive, floorSlider, capSlider, actions);
+    if(window.speciesTree){
+ monitor.textContent='Наблюдать'
+ const menu=document.createElement('details'),head=document.createElement('summary')
+ head.textContent='•••'
+ menu.append(head,edit,actionButton('Открыть в древе',()=>window.speciesTree.open(row.lineage)),actionButton('Сохранить версию',()=>window.speciesTree.save(row.index)),actionButton('Создать копию',()=>window.speciesTree.copy(row.index)),actionButton('Вернуть исходные веса',()=>window.speciesTree.restart(row.index)),remove)
+ actions.append(monitor,actionButton('Обучать',()=>window.speciesTree.train(row.index)),menu)
+ }else actions.append(edit, monitor, remove);
+    text.append(name);
+    if(window.speciesTree){
+      const line=document.createElement('small')
+      line.className='lineage';line.dataset.source=row.lineage||''
+      line.textContent=window.speciesTree.label(row.lineage)
+      line.title='Исходная версия. Обучение идёт на локальной копии.'
+      text.append(line)
+    }
+    text.append(alive, floorSlider, capSlider, actions);
     card.append(thumb, text);
     card.addEventListener("click", () => {
       picked = row.index;
@@ -2216,7 +2241,7 @@
     const save = document.createElement("button");
     save.type = "button";
     save.className = "ghost";
-    save.textContent = "Сохранить вид";
+    save.textContent = window.speciesTree?"Сохранить версию":"Сохранить вид";
     save.addEventListener("click", saveDraft);
     const release = document.createElement("button");
     release.type = "button";
@@ -2885,6 +2910,11 @@
         outputs: outputs,
       },
     };
+    if(window.speciesTree && (lesson==="save"||(!lesson&&draft.editing!=null))){
+      window.speciesTree.design(draft.editing,message,()=>{originalDraft=JSON.stringify(draft);close()},!lesson)
+      return
+    }
+    message.parentIndex=draft.editing
     if(lesson===true){
       send({op:"drill",fresh:message.spec,overrides:draft.rules,index:0,distance:100,loaded:false,auto:true,flash:true});
       close();catalogDismissed=true;dock.hidden=true;
@@ -2981,6 +3011,7 @@
   }
 
   function saveDraft() {
+    if(window.speciesTree)return releaseDraft("save");
     if (draft.editing == null) {
       notice = "Новый костюм выходит на арену кнопкой «Выпустить на арену».";
       paintError();
@@ -3463,7 +3494,7 @@
         const card = dock.querySelector('[data-species="' + row.index + '"]');
         if (!card) return;
         const alive = card.querySelector(".alive");
-        if (alive) alive.textContent = row.alive + " на арене";
+        if (alive) alive.textContent = "Сейчас живы · "+ row.alive;
         [
           ["quota", row.quota != null ? row.quota : row.alive],
           ["cap", row.cap != null ? row.cap : row.quota],
@@ -3534,5 +3565,8 @@
 
   window.emptyEnvName = () => String(emptyName || "").trim() || "пустая";
   window.addEventListener("tech-access",()=>{if(view==="edit"&&!editor.hidden)renderEdit();if(view==="catalog")renderCatalog();if(view==="world")renderWorld()});
-  window.studio = { dirty:changed, open: open, openNet: openNet, sync: sync };
+  window.studio = {
+    editorDraft:()=>view==="edit" && originalDraft && originalDraft!==JSON.stringify(draft)?structuredClone(draft):null,
+    resumeDraft:data=>{openFresh();Object.assign(draft,data);renderEdit()},
+    fresh:openFresh, dirty:changed, open: open, openNet: openNet, sync: sync };
 })();
