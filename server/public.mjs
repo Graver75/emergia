@@ -1,3 +1,4 @@
+import { episodes } from './episodes.mjs'
 import { library } from './library.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -36,6 +37,7 @@ async function serve() {
   }
   const pool = await rooms(db, settings, serial)
   const lib = await library(db, pool)
+  const archive = await episodes(db, pool, lib)
   const rates = new Map()
   function rate(id, max) {
     const v = (rates.get(id) || 0) + 1
@@ -230,6 +232,15 @@ from firsts group by mobile`,
           return send({})
         }
         const user = await auth(sid)
+        if (op === 'episodes') {
+          if (!user) return send({}, 401)
+          const m = post ? body : { action: 'list' }
+          rate(
+            user.id + 'episode' + (m.action === 'save' ? 'Save' : 'Read'),
+            m.action === 'save' ? 10 : 150,
+          )
+          return send(await archive(user.id, m))
+        }
         if (op === 'library') {
           if (!user) return send({}, 401)
           if (post) rate(user.id + 'library', 90)

@@ -259,7 +259,11 @@ export function recall(a: Arena, p: Player, expired = false, version?: number) {
     if (expired) delete p.freeAt
   }
 }
-export function step(a: Arena) {
+export function step(
+  a: Arena,
+  decide?: (t: Arena['w']['tanks'][number], obs: Float32Array) => ArrayLike<number> | undefined,
+  onDelivery?: (species: number, value: number) => void,
+) {
   const w = a.w,
     p = rates(w)
   let ix: ReturnType<typeof sensingIndex> | undefined
@@ -286,7 +290,7 @@ export function step(a: Arena) {
       if (due) {
         t.decisionInput = obs
         t.decisionNo = (t.decisionNo ?? 0) + 1
-        execute(w, t, deterministic(t.l.b, obs), p)
+        execute(w, t, decide?.(t, obs) ?? deterministic(t.l.b, obs), p)
       }
     }
   }
@@ -316,6 +320,7 @@ export function step(a: Arena) {
     for (const slot of player.slots) {
       const value = w.deposits![slot.id] ?? 0
       if (value > 0) {
+        onDelivery?.(slot.id, value)
         player.earned = (player.earned ?? 0) + value
         const versions = (player.custom ??= [])
         if ((versions[slot.version] ??= isPersonal(player.models[slot.version])))

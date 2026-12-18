@@ -517,6 +517,13 @@ worker.onmessage = ({ data }) => {
   }
   if (data.type === 'access') {
     shelf.access(data.uid)
+    if (data.uid) {
+      const button = document.getElementById('labEpisodes') ?? document.createElement('button')
+      button.id = 'labEpisodes'
+      button.textContent = '◷ Эпизоды'
+      button.onclick = async () => (await import('../episodes/archive.js')).archive(data.uid, data.tech)
+      document.querySelector('[data-view=catalog]')?.after(button)
+    }
     labKey =
       (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +
       (data.uid ? 'lab-v7:' + data.uid : 'lab:' + data.name + ':' + colony)

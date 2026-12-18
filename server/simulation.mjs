@@ -1,3 +1,4 @@
+import { Recorder } from './recorder.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
 import { control, release } from '../src/beta/operator.ts'
@@ -71,6 +72,7 @@ function request({ op, map, key, data }) {
     maps.set(map, {
       map,
       a,
+      tape: new Recorder(),
       last: performance.now(),
       acc: 0,
       events: a.events,
@@ -96,6 +98,8 @@ function request({ op, map, key, data }) {
     r.live = data
     return
   }
+  if (op === 'clip') return r.tape.extract(key, data)
+  if (op === 'fallen') return r.tape.fallen(key)
   if (op === 'scene')
     return { map: a.map, walls: a.w.walls, ores: a.w.ores, side: a.w.side, protocol: 2 }
   if (op === 'deploy') {
@@ -144,7 +148,7 @@ function update(r) {
     const start = performance.now()
     const prev = a.players.map((p) => p.slots.length)
     const before = r.events.length
-    step(a)
+    r.tape.record(a, step)
     if (r.events.length !== before) send({ map: r.map, checkpoint: true })
     r.acc -= 1000 / 60
     for (const [i, p] of a.players.entries()) {

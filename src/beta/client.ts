@@ -178,6 +178,7 @@ function mapGoal(me: ReturnType<typeof account>) {
 }
 let goal: ReturnType<typeof mapGoal>
 function profile(p: typeof me) {
+  archiveButton.hidden = !(p as any).uid
   const selected = version.selectedIndex
   const changed = me && me.owner !== p.owner
   me = p
@@ -314,6 +315,7 @@ function renderPopulation(p: typeof me, state?: Frame) {
     rows.map(({ slot, tank, repair }) => [
       slot.id,
       slot.version,
+      tank?.[0],
       tank?.[8],
       repair?.token,
       repair?.price,
@@ -336,6 +338,7 @@ function renderPopulation(p: typeof me, state?: Frame) {
       status.textContent = tank ? Math.ceil(tank[8] ?? 100) + ' HP' : 'Выпуск'
       line.append(label, status)
       list.append(line)
+      if (tank && (p as any).uid) line.append(captureButton(() => tank[0], true))
       if (repair) {
         const button = document.createElement('button')
         button.className = 'paid'
@@ -480,6 +483,61 @@ const net = liveNet(
     void observe()
   },
 )
+function captureButton(id: () => number, compact = false) {
+  const b = document.createElement('button')
+  b.textContent = compact ? '◷ 30 с' : 'Сохранить последние 30 с'
+  b.title = 'Сохранить эпизод · последние 30 секунд'
+  if (compact) b.style.cssText = 'width:auto;flex:none;padding:4px 7px;font-size:12px'
+  b.onclick = async () => {
+    const tank = id()
+    if (!tank) return
+    const { capture } = await import('../episodes/archive.js')
+    await capture(tank, (me as any).uid, me.tech, !(me as any).login)
+  }
+  return b
+}
+const archiveButton = document.createElement('button')
+archiveButton.textContent = 'Эпизоды'
+archiveButton.id = 'episodes'
+archiveButton.hidden = true
+archiveButton.onclick = async () =>
+  (await import('../episodes/archive.js')).archive(
+    (me as any).uid,
+    me.tech,
+    undefined,
+    !(me as any).login,
+  )
+const fallen = document.createElement('div')
+el('lab').before(archiveButton, fallen)
+let checking = false
+setInterval(async () => {
+  if (document.hidden || !(me as any)?.uid || checking) return
+  if (!me.slots.length) {
+    fallen.replaceChildren()
+    return
+  }
+  checking = true
+  try {
+    const rows = await request('episodes', { action: 'fallen' })
+    fallen.replaceChildren(
+      ...rows.map((r: any) => {
+        const btn = captureButton(() => r.id)
+        btn.textContent = '† № ' + r.id + ' · Сохранить 30 с · осталось ' + r.left + ' с'
+        return btn
+      }),
+    )
+  } catch {
+  } finally {
+    checking = false
+  }
+}, 3000)
+const saveClip = captureButton(() => observed)
+el('showNet').after(saveClip)
+el('diagnose').before(captureButton(() => observed, true))
+const netClip = captureButton(() => observed, true)
+netClip.style.cssText +=
+  ';position:absolute;right:14px;bottom:8px;z-index:5;color:#57e4ce;background:#173333;border:1px solid #33766a;border-radius:8px;cursor:pointer'
+el('liveNet').append(netClip)
 el('showNet').onclick = net.show
 const eyeNet = document.createElement('button')
 eyeNet.textContent = 'Монитор сети'
@@ -584,6 +642,7 @@ async function observe() {
     if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
     if (observed !== id || monitor.hidden) return
     net.update(d.empty ? null : d)
+    saveClip.hidden = !!d.empty || !(me as any).uid
     el('showNet').hidden = !!d.empty
     el('serverEyes').hidden = !d.sensors
     eye.update(d.sensors ?? null, 'Карта · v' + d.version)
@@ -1007,7 +1066,7 @@ function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | nu
 function drive() {
   if (!pilot || document.hidden) return
   const down = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
-  if (document.querySelector('dialog[open]')) {
+  if (document.querySelector('dialog[open], [data-episode=open]')) {
     keys.clear()
     steer = undefined
   }

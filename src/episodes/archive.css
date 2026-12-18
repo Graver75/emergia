@@ -1,0 +1,288 @@
+:host {
+  color: #e6f1fa;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  --mint: #57e4ce;
+  --muted: #a3bacc;
+}
+* {
+  box-sizing: border-box;
+}
+dialog {
+  background: radial-gradient(ellipse at 30% 0%, #143142, #09131e 55%);
+  color: inherit;
+  position: fixed;
+  inset: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+header,
+footer,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  padding: 14px 22px;
+  background: #0e1e2c;
+  border-bottom: 1px solid #264056;
+}
+header b {
+  font-size: 18px;
+}
+header span {
+  color: var(--muted);
+}
+main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+article {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+aside {
+  padding: 20px;
+  width: 320px;
+  overflow: auto;
+  background: #101f2d;
+  border-left: 1px solid #294257;
+}
+aside > * {
+  margin: 0 0 14px;
+}
+aside > button,
+aside > input,
+aside select,
+aside textarea {
+  width: 100%;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: #e0edf7;
+  background: #172d40;
+  border: 1px solid #33506a;
+  border-radius: 9px;
+  padding: 9px 13px;
+  min-width: 0;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:hover,
+button:focus-visible {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.primary,
+.primary:hover {
+  color: #032321;
+  background: var(--mint);
+  font-weight: 700;
+}
+.on,
+summary,
+strong {
+  color: var(--mint);
+}
+.warn {
+  color: #ff9298;
+}
+small,
+p,
+label {
+  color: var(--muted);
+}
+label {
+  display: block;
+  margin: 8px 0;
+}
+input[type='range'] {
+  accent-color: var(--mint);
+  flex: 1;
+  padding: 0;
+  width: 100%;
+}
+input[type='number'] {
+  width: 90px;
+}
+.grow {
+  flex: 1;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 16px;
+  padding: 24px;
+  overflow: auto;
+  align-content: start;
+}
+.card {
+  background: #122435;
+  border: 1px solid #2e485d;
+  padding: 15px;
+  border-radius: 16px;
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.card h3 {
+  margin: 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+  background: #0b1926;
+  border-radius: 10px;
+}
+.fields {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+}
+.field {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+.field canvas {
+  position: absolute;
+  height: 100%;
+}
+.field b {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 5px 10px;
+  background: #0b1725df;
+  border-radius: 9px;
+  color: #90bfff;
+}
+.field:last-child b {
+  color: var(--mint);
+}
+.bar {
+  padding: 8px 20px;
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+}
+.bar button {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 5px 9px;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #b9daef;
+  font: 13px/1.6 monospace;
+}
+.banner {
+  margin: auto;
+  padding: 28px;
+  text-align: center;
+  max-width: 560px;
+}
+.notice[open] {
+  z-index: 2147483647;
+  inset: auto 12px 16px auto;
+  box-shadow: 0 10px 40px #0008;
+  width: min(440px, 94%);
+  height: auto;
+  margin: auto;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid #3f6b78;
+  border-radius: 16px;
+}
+
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 800px) {
+  header,
+  footer {
+    padding: 10px;
+    gap: 6px;
+  }
+  header span {
+    display: none;
+  }
+  header b {
+    font-size: 15px;
+  }
+  main {
+    display: block;
+    overflow: auto;
+  }
+  article {
+    min-height: 410px;
+  }
+  .fields {
+    min-height: 275px;
+  }
+  aside {
+    width: 100%;
+    overflow: visible;
+    padding: 14px;
+  }
+  .grid {
+    padding: 12px;
+  }
+  button,
+  input,
+  select {
+    font-size: 13px;
+    padding: 8px;
+  }
+  header input {
+    max-width: 145px;
+  }
+  footer input[type='range'] {
+    min-width: 110px;
+  }
+}
+
+#lesson > small {
+  display: block;
+  margin-bottom: 12px;
+}
+#lesson > details {
+  margin-top: 12px;
+}
+#lesson > .primary {
+  width: 100%;
+}
+.bar {
+  scrollbar-width: thin;
+}

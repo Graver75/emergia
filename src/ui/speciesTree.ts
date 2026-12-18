@@ -206,6 +206,10 @@ export function setupLibrary(
   async function open(id?: string, cached = false) {
     if (!store) return
     if (!cached) await refresh()
+    if (uid) {
+      const response = await fetch('/api/episodes').catch(() => null)
+      if (response?.ok) me.episodes = await response.json()
+    }
     selected = find(id)?.id || selected
     if (id) archive = !!find(id)?.arch
     root.hidden = false
@@ -662,6 +666,15 @@ export function setupLibrary(
         },
       ),
     )
+    for (const entry of me.episodes ?? []) {
+      if (entry.meta.result?.child !== n.id && entry.meta.parent !== n.id) continue
+      actions(
+        btn('◷ ' + entry.meta.title, async () =>
+          (await import('../episodes/archive.js')).archive(uid, me.tech, entry.id, !me.login),
+        ),
+      )
+      if (entry.meta.result?.child === n.id) actions(el('small', entry.meta.result.summary))
+    }
     if (other === n) actions(el('p', 'Теперь выбери второй узел любого вида.'))
     if (ref) {
       actions(

@@ -2,6 +2,7 @@ import { deserialize } from 'node:v8'
 import { step, frame, account } from '../../src/beta/arena.ts'
 import { release } from '../../src/beta/operator.ts'
 import { connect } from '../../server/store.mjs'
+import { episodes } from '../../server/episodes.mjs'
 import { library } from '../../server/library.mjs'
 import assert from 'node:assert/strict'
 if (
@@ -56,6 +57,7 @@ try {
     : []
   for (let i = 0; i < 2; i++) {
     const lib = await library(db, {})
+    await episodes(db, {}, lib)
     for (const { uid } of await db.q('select distinct uid from models')) {
       const { nodes } = await lib.command(uid, { action: 'list' })
       const models = await db.q('select version,data from models where uid=$1', uid)

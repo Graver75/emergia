@@ -153,6 +153,67 @@ export function control(
   }
   return { pilot: position(p) ?? null, marker: p.marker }
 }
+// Transport only physical state and applied input. Never serialize the driver session.
+export function contactSnapshot(a: Arena) {
+  const bodies = [...a.w.tanks, ...a.players.map((p) => pilots.get(p))]
+  return bodies.map((body) =>
+    body
+      ? {
+          until: nextHit.get(body),
+          pressure:
+            'pressure' in body
+              ? Array.from(
+                  body.pressure,
+                  ([other, v]) => [bodies.indexOf(other as Tank | Control), { ...v }] as const,
+                )
+              : [],
+        }
+      : null,
+  )
+}
+export function restoreContacts(a: Arena, snapshot: ReturnType<typeof contactSnapshot>) {
+  const bodies = [...a.w.tanks, ...a.players.map((p) => pilots.get(p))]
+  snapshot.forEach((state, i) => {
+    const body = bodies[i]
+    if (!state || !body) return
+    if (state.until) nextHit.set(body, state.until)
+    if ('pressure' in body)
+      for (const [j, v] of state.pressure) if (bodies[j]) body.pressure.set(bodies[j]!, { ...v })
+  })
+}
+export function pilotSample(p: Player, time: number) {
+  const op = pilots.get(p)
+  if (!op) return null
+  const { vx, vy, dx, dy } = op
+  return {
+    ...position(p)!,
+    vx,
+    vy,
+    dx: time - op.last > 0.35 ? 0 : dx,
+    dy: time - op.last > 0.35 ? 0 : dy,
+    speed: equipment(p.tech).speed,
+  }
+}
+export function replayPilot(p: Player, frame: ReturnType<typeof pilotSample>, time: number) {
+  if (!frame) {
+    pilots.delete(p)
+    return
+  }
+  const { phase, ticks, dx, dy, speed } = frame
+  p.tech = speed === 240 ? ['drive2'] : speed === 190 ? ['drive1'] : []
+  const op = pilots.get(p)
+  if (op) Object.assign(op, { phase, ticks, dx, dy, last: time })
+  else
+    pilots.set(p, {
+      ...frame,
+      last: time,
+      driver: 'local',
+      pressure: new Map(),
+      contacts: new Map(),
+      collisionRadius: pilotRadius,
+      anchored: false,
+    })
+}
 export function advance(a: Arena, p: Player): DriverBody | undefined {
   const op = pilots.get(p)
   if (!op) {

@@ -80,11 +80,21 @@ try {
       }
     })
   })
+  const tank = (await call(0, 'observe/0')).id
+  const capture = { action: 'save', id: 'episode-test', tank }
+  const clip = await call(0, 'episodes', capture)
+  assert.deepEqual(await call(0, 'episodes', capture), clip)
+  await call(1, 'episodes', { action: 'read', id: capture.id }, null, 400)
+  await call(1, 'episodes', capture, null, 400)
+  assert.equal((await call(0, 'episodes')).length, 1)
   const auth = { login: 'owner', password: 'test-password-only' }
   const { code } = await call(0, 'bind', auth)
   await call(5, 'login', auth)
   await call(6, 'login', auth)
   await call(0, 'me', null, null, 401)
+  assert.equal((await call(6, 'episodes'))[0].meta.tank, tank)
+  await call(6, 'episodes', { action: 'delete', id: capture.id })
+  assert.equal((await call(6, 'episodes')).length, 0)
   await call(6, 'revoke', {})
   await call(5, 'me', null, null, 401)
   const { link } = await call(6, 'invite', {})

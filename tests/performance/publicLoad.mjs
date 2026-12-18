@@ -1,3 +1,4 @@
+import { Recorder } from '../../server/recorder.mjs'
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads'
 import { newArena, join, deploy, step, frame } from '../../src/beta/arena'
 import { research } from '../../src/beta/tree'
@@ -31,7 +32,28 @@ function prepare(players, count, mode, seed) {
   }
   return a
 }
-if (isMainThread && process.argv[2] === 'soak') {
+if (isMainThread && process.argv[2] === 'episodes') {
+  const a = prepare(4, 8, 'mixed', 71831),
+    r = new Recorder(),
+    samples = []
+  for (let i = 0; i < 1921; i++) {
+    const start = performance.now()
+    r.record(a, step)
+    if (i % 4 === 0) JSON.stringify(frame(a))
+    samples.push(performance.now() - start)
+  }
+  samples.sort((a, b) => a - b)
+  const c = r.extract('0', { tank: a.w.tanks[0].id })
+  console.log({
+    actors: a.w.tanks.length,
+    ticks: c.end - c.start + 1,
+    p95: samples[1824],
+    p99: samples[1901],
+    max: samples.at(-1),
+    rss: process.memoryUsage().rss,
+  })
+  if (samples[1824] >= 12 || c.end - c.start !== 1799) throw Error('Episode budget exceeded')
+} else if (isMainThread && process.argv[2] === 'soak') {
   const { freemem, cpus } = await import('node:os')
   const { setTimeout: wait } = await import('node:timers/promises')
   const cpu = () =>
