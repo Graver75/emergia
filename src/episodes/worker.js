@@ -4,7 +4,14 @@ function compare() {
   const before = trial(clip, settings)
   postMessage({ stage: 'pair' })
   const after = trial(clip, settings, model)
-  postMessage({ stage: 'result', before, after, model, count: sim?.examples.length || 0 })
+  postMessage({
+    stage: 'result',
+    before,
+    after,
+    model,
+    items: sim?.examples,
+    count: sim?.examples.length || 0,
+  })
 }
 function finish() {
   clearInterval(timer)

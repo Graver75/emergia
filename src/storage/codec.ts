@@ -432,6 +432,7 @@ export function importFile(text: string, current: Session): Session {
     )
     const b = create(spec, { seed: 0 }, data.weights)
     release(current.runs[current.active], b)
+    current.runs[current.active].groups.at(-1)!.demo.trained = true
     current.notice = 'Импортирован вид «' + spec.name + '»'
     return current
   }

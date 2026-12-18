@@ -32,6 +32,7 @@ export async function library(db, pool) {
       'version_parents(child text references species_versions on delete cascade,parent text references species_versions on delete cascade,primary key(child,parent))',
       'publications(node text primary key references species_versions on delete cascade,version int,active boolean default true,unique(uid,version))',
       'version_evaluations(node text references species_versions on delete cascade,scenario int,result jsonb,primary key(node,scenario))',
+      'training_reports(node text primary key references species_versions on delete cascade,data jsonb)',
       'library_requests(request text,response jsonb,primary key(uid,request))',
     ])
       await q(
@@ -42,7 +43,7 @@ export async function library(db, pool) {
   async function list(uid) {
     const families = await q('select id,name,fav,arch,legacy from species where uid=$1', uid)
     const nodes = await q(
-      `select v.id,family,num,created::float8 created,note,v.arch,v.fav,origin,generation,version pub,active,b.data->'spec' spec,
+      `select (select data from training_reports where node=v.id) training,v.id,family,num,created::float8 created,note,v.arch,v.fav,origin,generation,version pub,active,b.data->'spec' spec,
  coalesce((select jsonb_agg(parent) from version_parents where child=v.id),'[]') parents
  from species_versions v join model_blobs b using(uid,hash) left join publications p on p.node=v.id where v.uid=$1 order by generation,created,num`,
       uid,
@@ -148,6 +149,9 @@ export async function library(db, pool) {
     const v = id ? await node(uid, id) : null
     if (action === 'publish') {
       check(v && !v.arch)
+      const [report] = await q('select data from training_reports where node=$1 and uid=$2', id, uid)
+      if (report?.data.risk && m.confirmRisk !== true)
+        throw Error('Подтверди публикацию версии с риском потери навыков')
       unpack(v.data, profile.tech)
       if (!v.active) await canPublish(uid)
       if (v.pub != null)
@@ -169,7 +173,19 @@ export async function library(db, pool) {
         delete model.spec.removed
         check(!v?.arch)
         const origin = ['training', 'copy', 'import', 'manual'].includes(m.origin) ? m.origin : 'manual'
-        return commit({ id: await add(uid, model, v, label(m.newName), origin) })
+        const child = await add(uid, model, v, label(m.newName), origin)
+        if (child !== v?.id && origin === 'training' && typeof m.training?.summary === 'string') {
+          await q(
+            'insert into training_reports(uid,node,data) values($1,$2,$3) on conflict do nothing',
+            uid,
+            child,
+            JSON.stringify({
+              risk: m.training.risk === true,
+              summary: m.training.summary.slice(0, 1200),
+            }),
+          )
+        }
+        return commit({ id: child })
       }
       if (action === 'family') {
         const { nodes, families } = await list(uid)

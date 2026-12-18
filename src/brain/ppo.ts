@@ -15,7 +15,14 @@ export type Adam = { m: Params; v: Params; t: number }
 export function adam(b: Net): Adam {
   return { m: zeros(b.p), v: zeros(b.p), t: 0 }
 }
-export function apply(b: Net, g: Params, a: Adam, teach = false, teachingRate = 0.001) {
+export function apply(
+  b: Net,
+  g: Params,
+  a: Adam,
+  teach = false,
+  teachingRate = 0.001,
+  skip?: (key: string) => boolean,
+) {
   let norm = 0
   for (const x of Object.values(g)) for (const d of x) norm += d * d
   if (!Number.isFinite(norm)) throw Error('Некорректный градиент')
@@ -32,6 +39,7 @@ export function apply(b: Net, g: Params, a: Adam, teach = false, teachingRate = 
       !k.startsWith('policy_binary')
     )
       continue
+    if (skip?.(k)) continue
     const lr = teach ? teachingRate : k.startsWith('policy') || k === 'log_std' ? 0.003 : 0.0003
     const m = a.m[k],
       v = a.v[k]

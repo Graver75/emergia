@@ -1,8 +1,9 @@
+import { begin } from '../training/method'
 import { step } from '../beta/arena'
 import { replayPilot, position, restoreContacts } from '../beta/operator'
 import { create, deterministic } from '../brain/net'
 import { group, life } from '../training/population'
-import { playerAction, finishShowing, review } from '../training/demo'
+import { playerAction, finishShowing, review, remember } from '../training/demo'
 import { exportModel } from '../storage/codec'
 import { geometry } from '../engine/geometry'
 import { stats } from '../engine/design'
@@ -134,16 +135,30 @@ export function simulation(c, start, changed, only) {
     if (!examples.length) throw Error('Покажи движение хотя бы до первого решения сети.')
     const g = w.groups[focus.body.species],
       d = g.demo
-    d.pending.push(...examples)
+    begin(
+      g,
+      settings.options ?? { steps: settings.repeat },
+      settings.tech ?? ['repeat'],
+      true,
+      net(models[focus.version]),
+    )
+    for (const lesson of settings.history ?? []) {
+      if (d.method.lessons.includes(lesson.id))
+        remember(
+          g,
+          lesson.items.map((x) => ({ ...x, lessonId: lesson.id })),
+        )
+    }
+    d.pending.push(...examples.map((x) => ({ ...x, lessonId: 0 })))
     finishShowing(w, { species: focus.body.species })
     Object.assign(d.practice, {
-      remaining: settings.repeat,
-      mirror: settings.mirror,
-      augment: settings.rotate,
+      remaining: d.method.steps,
+      mirror: d.method.mirror,
+      augment: d.method.rotate,
     })
     while (d.practice.remaining) {
       review(w, g, 10)
-      if (d.practice.remaining % 100 === 0) progress(settings.repeat - d.practice.remaining)
+      if (d.practice.remaining % 100 === 0) progress(d.method.steps - d.practice.remaining)
     }
     return JSON.parse(exportModel(g.b))
   }

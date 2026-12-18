@@ -66,6 +66,20 @@ const icons = [
   '›',
   '»',
   '✺',
+  '✧',
+  '⌖',
+  '⊕',
+  '↺',
+  '∿',
+  '⊙',
+  '⚖',
+  '❄',
+  '▤',
+  '◉',
+  '✓',
+  '⇄',
+  '⚑',
+  '✥',
 ]
 function impact(t: Tech) {
   const patch: Record<string, number[]> = {
@@ -117,6 +131,11 @@ function impact(t: Tech) {
 export function applyTechnology(id: string) {
   const t = byId.get(id)
   if (!t) return
+  if (t.branch === 6) {
+    if (['learning', 'exams'].includes(id)) document.getElementById('labEpisodes')?.click()
+    else window.dispatchEvent(new Event('lesson-controls'))
+    return
+  }
   if (t.branch >= 4) document.getElementById('openMap')!.click()
   else if (t.id === 'memory') window.studio.open('monitor')
   else if (['density', 'geometry', 'procedural', 'walls', 'parallel'].includes(t.id)) {
@@ -138,7 +157,7 @@ export function setupResearch(
   const panel = document.createElement('dialog')
   panel.id = 'labTech'
   panel.innerHTML = `<section class="atlas"><header><b>Исследования</b><span id="treeCount"></span><input id="techSearch" type="search" placeholder="Поиск технологии" aria-label="Поиск технологии"><button id="readyOnly" aria-pressed="false">Доступные</button></header>
- <div id="fieldTech"><svg id="netTech" aria-label="Технологии колонии"></svg><div id="treeResults" hidden></div><div class="treeControls"><button id="minusTech">−</button><button id="fitTech">Вся карта</button><button id="toCore">Ядро</button><button id="toPilot">Оператор</button><button id="plusTech">+</button></div><div class="legend"><span class="buyNow">● Можно изучить</span>　<span class="funded">◆ Хватает, есть условия</span>　✓ Изучено　◇ Испытание</div></div></section>
+ <div id="fieldTech"><svg id="netTech" aria-label="Технологии колонии"></svg><div id="treeResults" hidden></div><div class="treeControls"><button id="minusTech">−</button><button id="fitTech">Вся карта</button><button id="toCore">Ядро</button><button id="toPilot">Оператор</button><button id="toLearning">Обучение</button><button id="plusTech">+</button></div><div class="legend"><span class="buyNow">● Можно изучить</span>　<span class="funded">◆ Хватает, есть условия</span>　✓ Изучено　◇ Испытание</div></div></section>
  <aside><div class="stat"><strong id="sector"></strong><button id="leaveTech" aria-label="Закрыть исследования">Закрыть ×</button></div><button id="techBack" hidden></button><article></article><p role="status"></p></aside>`
   document.body.append(panel)
   const get = <T extends HTMLElement = HTMLElement>(s: string) => panel.querySelector<T>(s)!
@@ -194,6 +213,23 @@ export function setupResearch(
       .join(' · ')
   }
   const hasPilot = () => !!p?.tech.includes('operator')
+  const learnt = () => !!p?.tech.includes('learning')
+  const school = [
+    [930, 0],
+    [1020, -155],
+    [1200, -245],
+    [1390, -295],
+    [1580, -315],
+    [1110, 0],
+    [1290, 0],
+    [1470, 0],
+    [1660, 0],
+    [1000, 165],
+    [1180, 230],
+    [1360, 285],
+    [1540, 315],
+    [1730, 315],
+  ]
   const operatorNodes: Record<string, number[]> = {
     operator: [-1080, 0],
     optics1: [-1080, -180],
@@ -204,6 +240,7 @@ export function setupResearch(
     marker: [-745, -102],
   }
   function point(t: Tech) {
+    if (t.branch === 6) return learnt() ? school[t.slot] : [755, 46]
     if (t.id === 'operator' && !hasPilot()) return [-755, 46]
     if (operatorNodes[t.id]) return operatorNodes[t.id]
     const angle = ((-90 + 72 * t.branch + t.slot * (t.tier === 1 ? 22 : 14)) * Math.PI) / 180
@@ -211,20 +248,20 @@ export function setupResearch(
     return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
   }
   function fit() {
-    x = hasPilot() ? -310 : -55
+    x = (learnt() ? 520 : 0) - (hasPilot() ? 260 : 0)
     y = 0
     zoom = 1
   }
   function focusOn(t: Tech) {
     ;[x, y] = point(t.branch === 5 && !hasPilot() ? byId.get('operator')! : t)
-    zoom = innerWidth <= 800 ? (t.id === 'operator' ? 3 : 4) : 1.75
+    zoom = innerWidth <= 800 ? (t.id === 'operator' ? 3 : 4) : learnt() ? 2.45 : 1.75
   }
   function camera() {
     tip.hidden = true
     const w = svg.clientWidth,
       h = svg.clientHeight
     if (!w || !h) return
-    scale = Math.min(w / (hasPilot() ? 2130 : 1710), h / 995) * zoom
+    scale = Math.min(w / (1730 + (hasPilot() ? 520 : 0) + (learnt() ? 1040 : 0)), h / 995) * zoom
     const a = w / scale,
       b = h / scale
     svg.setAttribute('viewBox', [x - a / 2, y - b / 2, a, b].join(' '))
@@ -274,6 +311,8 @@ export function setupResearch(
     if (focus) focusOn(target)
     if (target.branch === 5 && !hasPilot() && id !== 'operator')
       status.textContent = 'Ветвь появится после исследования Оператора'
+    if (target.branch === 6 && !learnt() && id !== 'learning')
+      status.textContent = 'Ветвь появится после исследования «Обучение»'
     get('aside').scrollTop = 0
     render()
   }
@@ -319,7 +358,12 @@ export function setupResearch(
       .filter((n) => n !== from && n !== to)
       .map((n) => {
         const [x, y] = point(n)
-        return { x, y, r: n.id === 'operator' ? 65 : 34, label: Math.min(80, n.name.length * 5 + 6) }
+        return {
+          x,
+          y,
+          r: ['learning', 'operator'].includes(n.id) ? 65 : 34,
+          label: Math.min(80, n.name.length * 5 + 6),
+        }
       })
     obstacles.push({ x: 0, y: 0, r: 65, label: 0 })
     for (let i = 0; i < 5; i++) {
@@ -368,11 +412,15 @@ export function setupResearch(
   function graph() {
     const path = ancestors(chosen)
     const expanded = hasPilot()
-    const nodes = research.filter((t) => expanded || t.branch !== 5 || t.id === 'operator')
+    const nodes = research.filter((t) =>
+      t.branch === 6
+        ? learnt() || t.id === 'learning'
+        : expanded || t.branch !== 5 || t.id === 'operator',
+    )
     const occupied: number[][] = []
     const ends = new Set<string>()
     const edges = nodes.flatMap((t) => {
-      if (t.id === 'operator') return []
+      if (t.id === 'operator' || t.id === 'learning') return []
       // Reserve the short paths first so longer links can bend around them.
       const distance = (key: string) => {
         const [x, y] = point(byId.get(key)!),
@@ -384,6 +432,7 @@ export function setupResearch(
           const parent = byId.get(k)
           const [a, b] = parent ? point(parent) : [0, 0],
             [c, d] = point(t)
+          if (parent && !nodes.includes(parent)) return { active: false, html: '' }
           const cross = parent && parent.branch !== t.branch
           const direct = t.id === chosen || k === chosen
           if (cross && !direct) return { active: false, html: '' }
@@ -398,7 +447,7 @@ export function setupResearch(
             'axon',
             active ? 'active' : '',
             cross ? 'shared' : '',
-            t.branch === 5 ? 'sprout' : '',
+            t.branch >= 5 ? 'sprout' : '',
           ].join(' ')
           const base = active ? '<path class="underpass" d="' + curve + '"/>' : ''
           return {
@@ -459,7 +508,7 @@ export function setupResearch(
       '<g class="core"><circle r="50"/><circle r="40"/><text y="4">ЯДРО</text></g>' +
       nodes
         .map((t) => {
-          const hub = t.id === 'operator' && expanded
+          const hub = (t.id === 'operator' && expanded) || (t.id === 'learning' && learnt())
           const [a, b] = point(t),
             st = state(t),
             on = chosen === t.id
@@ -489,7 +538,7 @@ export function setupResearch(
             st +
             (funded(t) ? ' funded' : '') +
             (hub ? ' hub' : '') +
-            (t.branch === 5 ? ' sprout' : '') +
+            (t.branch >= 5 ? ' sprout' : '') +
             (ends.has(t.id) ? ' related' : '') +
             (on ? ' selected' : '') +
             (dim ? ' dim' : '') +
@@ -498,7 +547,9 @@ export function setupResearch(
             '">' +
             markers +
             (hub
-              ? '<circle class="halo" r="58"/><circle r="50"/><circle class="hubRing" r="41"/><text class="icon" y="8">♙</text><text class="badge" x="42" y="-30">'
+              ? '<circle class="halo" r="58"/><circle r="50"/><circle class="hubRing" r="41"/><text class="icon" y="8">' +
+                (t.id === 'learning' ? '✧' : '♙') +
+                '</text><text class="badge" x="42" y="-30">'
               : '<circle class="halo" r="28"/><circle r="22"/><text class="icon" y="7">' +
                 icons[research.indexOf(t)] +
                 '</text><text class="badge" x="19" y="-13">') +
@@ -666,8 +717,8 @@ export function setupResearch(
     }
     if (done)
       get('#useTech').onclick = () => {
-        if (map && t.branch < 4) return map.apply(t.id)
-        if (!map && t.branch >= 4) return applyTechnology(t.id)
+        if (map && (t.branch < 4 || t.branch === 6)) return map.apply(t.id)
+        if (!map && t.branch >= 4 && t.branch !== 6) return applyTechnology(t.id)
         dismiss()
         applyTechnology(t.id)
       }
@@ -705,7 +756,10 @@ export function setupResearch(
   }
   function draw(profile: Profile) {
     if (!profile.tech) throw Error('Для дерева нужен обновлённый сервер колонии')
-    const opened = !!p && !hasPilot() && profile.tech.includes('operator')
+    const opened =
+      !!p &&
+      ((!hasPilot() && profile.tech.includes('operator')) ||
+        (!learnt() && profile.tech.includes('learning')))
     p = profile
     if (opened) {
       fit()
@@ -819,6 +873,7 @@ export function setupResearch(
     zoom = innerWidth <= 800 ? 2 : 1.2
     graph()
   }
+  get('#toLearning').onclick = () => select('learning', true)
   get('#toPilot').onclick = () => select('operator', true)
   get('#plusTech').onclick = () => magnify(1.3)
   get('#minusTech').onclick = () => magnify(0.77)

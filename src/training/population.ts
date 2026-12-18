@@ -30,7 +30,7 @@ export function counters() {
 export function group(b: Net) {
   return {
     b,
-    lineage: undefined as string|undefined,
+    lineage: undefined as string | undefined,
     teacher: adam(b),
     overrides: {} as Record<string, number>,
     stats: {} as Record<string, { second: number; sum: number; count: number }[]>,
@@ -107,6 +107,13 @@ export type Lesson = {
 export function demoState() {
   return {
     practice: practiceState(),
+    options: undefined as import('./method').Options | undefined,
+    method: undefined as import('./method').Method | undefined,
+    guard: undefined as Net | undefined,
+    trained: false,
+    audit: undefined as string | undefined,
+    training: undefined as { risk: boolean; summary: string } | undefined,
+    anchors: undefined as Lesson[] | undefined,
     recording: undefined as ReturnType<typeof recording> | undefined,
     probe: undefined as Pick<Lesson, 'obs' | 'force'>[] | undefined,
     report: undefined as Report | undefined,

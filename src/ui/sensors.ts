@@ -1,3 +1,5 @@
+import { controls, auditCards } from './learning'
+import { research } from '../beta/tree'
 import { attachTankHelp, counterHints } from './tankHelp'
 import { lessonSignature } from '../engine/design'
 import type { Report } from '../training/results'
@@ -36,7 +38,7 @@ panel.innerHTML = `
 <div><span><b id="homeBearing">↑</b> База</span><span><b id="lootBearing">↑</b> Материал</span></div>
 <small id="recordedTime"></small></div>
 <small id="rewardBlind" hidden></small><div id="lessonTools" hidden>
-<div class="teach-title"><b>Обучение вида</b><span id="lessonState"></span></div>
+<div id="methodControls"></div><div id="lessonAudit"></div><div class="teach-title"><b>Обучение вида</b><span id="lessonState"></span></div>
 <div id="lessonKeys"></div>
 <label><input id="recordLesson" type="checkbox">Учить на моих действиях</label>
 <label><input type="checkbox" id="autoReview">Повторять после показа</label>
@@ -68,7 +70,7 @@ panel.innerHTML = `
 <label><input type="checkbox" id="mirror">Зеркальные отражения</label>
 <small id="rotationNote" hidden>Для неподвижного корпуса с лидаром произвольный поворот меняет направления лучей. Повороты пропускаются.</small>
 <label>Память, примеров <select id="memoryLimit"><option>1024</option><option>4096</option><option>16384</option></select></label>
-<small>Вид получает опыт во время игры. После показа сеть может сама повторить записи за 2400 обновлений.</small>
+<small>Вид получает опыт во время игры. После показа сеть может сама повторить записи в выбранном режиме.</small>
 </details>
 <details id="practice"><summary>История показов <span id="historySize"></span></summary>
 <select id="lessonList" aria-label="Записи вида"></select>
@@ -396,6 +398,33 @@ export function showSensors(s: Snapshot) {
   const group = s.species[tank.species]
   const d = group.demo,
     k = s.lessonSettings
+  const methods = get('#methodControls'),
+    audit = get('#lessonAudit')
+  const ids = window.colonyLimits?.ids ?? research.map((t) => t.id)
+  const state = [
+    s.env.id,
+    group.index,
+    group.lineage,
+    ids.join(),
+    Object.keys(d.practice.samples).join(),
+    d.trained,
+  ].join('/')
+  if (methods.dataset.state !== state) {
+    methods.dataset.state = state
+    controls(
+      methods,
+      ids,
+      group.body.hidden,
+      d.options,
+      (options) => window.arena.send({ op: 'practice', index: group.index, options }),
+      d.practice.samples,
+      d.trained,
+    )
+  }
+  methods.hidden = teaching || !!d.practice.remaining
+  const card = d.audit && auditCards.get(d.audit)
+  if (card && audit.firstChild !== card) audit.replaceChildren(card)
+  audit.hidden = !card || teaching
   get('#comparePanel').hidden = teaching || !d.backup
   get('#compare').textContent = d.comparison === 'Сравнение…' ? 'Остановить тест' : 'Сравнить доставку'
   get('#comparison').textContent = d.comparison?.startsWith('До →') ? '' : (d.comparison ?? '')
@@ -518,7 +547,9 @@ export function showSensors(s: Snapshot) {
     : 'Запись выключена. Управление без обучения.'
   get('#replayLive').hidden = !practice.remaining
   get('#replayText').textContent = (s.paused ? 'Пауза · ' : '') + 'Осталось ' + practice.remaining
-  ;(get('#replayBar') as HTMLProgressElement).value = 2400 - practice.remaining
+  const bar = get('#replayBar') as HTMLProgressElement
+  bar.max = d.method?.steps ?? 2400
+  bar.value = bar.max - practice.remaining
   get('#undoLesson').hidden = !d.backup || teaching
   field('protect').checked = k.immortal
   field('recordLesson').checked = k.record

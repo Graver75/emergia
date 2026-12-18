@@ -1,3 +1,4 @@
+import { auditCards, runAudit } from './learning'
 import { repairQuote } from '../beta/economy'
 import { storage, normalized, type Catalog, type Node as Version, type Model } from './speciesStore'
 import { stats } from '../engine/design'
@@ -62,7 +63,7 @@ function metrics(spec: any) {
     '↳ Вычисления, ◆': repair.compute,
   }
 }
-type Draft = { id?: string; name: string; model: Model; when?: number }
+type Draft = { training?: Version['training']; id?: string; name: string; model: Model; when?: number }
 export function setupLibrary(
   worker: Worker,
   snapshot: () => Snapshot | undefined,
@@ -127,6 +128,41 @@ export function setupLibrary(
   }
   const indexById = new Map<string, Version>()
   const find = (id?: string) => (id ? indexById.get(id) : undefined)
+  const checks = new Map<string, Worker>()
+  worker.addEventListener('message', ({ data }) => {
+    if (data?.type !== 'audit') return
+    const { index, token, world, lineage, merges } = data
+    const card = el('div'),
+      key = world + ':' + index
+    checks.get(key)?.terminate()
+    auditCards.set(token, card)
+    if (auditCards.size > 32) auditCards.delete(auditCards.keys().next().value!)
+    const report = (r: any, apply = false) =>
+      rpc('report', {
+        world,
+        index,
+        token,
+        merges,
+        training: r.training,
+        model: apply ? r.model : undefined,
+      })
+        .then(() => {
+          if (apply) status.textContent = 'Выбрано ' + r.level + '% изменений'
+        })
+        .catch((e) => {
+          if (apply) alert(e.message)
+          return false
+        })
+    checks.set(
+      key,
+      runAudit(
+        card,
+        { ...data, family: uid ? find(lineage)?.family : null },
+        (r) => report(r, true),
+        (r) => report(r),
+      ),
+    )
+  })
   const family = (n: Version) => cat.families.find((f) => f.id === n.family)!
   const placed = (n: Version) =>
     lastSnap?.species.filter((r) => !r.gone && find(r.lineage)?.id === n.id) ?? []
@@ -158,11 +194,17 @@ export function setupLibrary(
     if (!find(selected)) selected = cat.nodes.find((n) => !!n.arch === archive)?.id || ''
   }
   async function save(d: Draft, origin = 'training', newName = '') {
+    if (
+      d.training?.risk &&
+      !confirm('Есть риск потери навыков или проверка ещё не завершена. Сохранить?')
+    )
+      throw Error('Сохранение отменено')
     status.textContent = 'Сохраняется…'
     try {
       const result = await store.api({
         action: 'save',
         id: find(d.id)?.id,
+        training: d.training,
         model: d.model,
         origin,
         newName,
@@ -185,7 +227,9 @@ export function setupLibrary(
     return id
   }
   async function publish(id: string) {
-    const { pub } = await store.api({ action: 'publish', id })
+    const confirmRisk = !!find(id)?.training?.risk
+    if (confirmRisk && !confirm('Навыки под угрозой или не проверены. Опубликовать эту версию?')) return
+    const { pub } = await store.api({ action: 'publish', id, confirmRisk })
     await refresh()
     draw()
     status.textContent = 'Опубликовано · № ' + pub
@@ -625,6 +669,8 @@ export function setupLibrary(
     )
     const meta = (data: any) => update({ action: 'meta', id: n.id, ...data })
     const change = (data: any) => update({ action: 'family', family: f.id, ...data })
+    if (n.training)
+      actions(el('p', (n.training.risk ? '⚠ ' : '') + 'Локальная проверка · ' + n.training.summary))
     if (n.note) actions(el('p', n.note))
     if (parent) actions(btn('↖ ' + versionLabel(parent), () => choose(parent.id, true)))
     if (!n.arch) {

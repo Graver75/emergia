@@ -93,6 +93,13 @@ try {
   await call(6, 'login', auth)
   await call(0, 'me', null, null, 401)
   assert.equal((await call(6, 'episodes'))[0].meta.tank, tank)
+  await call(
+    6,
+    'episodes',
+    { action: 'exam', id: capture.id, goal: 'home', start: 0, end: 1, target: 64 },
+    null,
+    400,
+  )
   await call(6, 'episodes', { action: 'delete', id: capture.id })
   assert.equal((await call(6, 'episodes')).length, 0)
   await call(6, 'revoke', {})
@@ -120,8 +127,14 @@ try {
   const saved = await lib('save', { id: root.id, newName: 'A', model: m })
   assert.equal((await lib('save', { id: saved.id, model: m })).id, saved.id)
   await call(1, 'library', { action: 'read', id: saved.id }, null, 400)
-  const child = await lib('save', { id: saved.id, model: { ...m, spec: { ...m.spec, name: 'B' } } })
+  const child = await lib('save', {
+    id: saved.id,
+    origin: 'training',
+    training: { risk: true, summary: 'local' },
+    model: { ...m, spec: { ...m.spec, name: 'B' } },
+  })
   assert.deepEqual((await lib('list')).nodes.find((n) => n.id === child.id).parents, [saved.id])
+  await lib('publish', child, 400)
   await call(5, 'login', auth)
   const concurrent = await Promise.all(
     [0, 5].map((i) =>
@@ -167,6 +180,8 @@ try {
   assert.equal((await call(0, 'me')).slots.length, 3)
   assert.equal((await call(0, 'me')).versions.length, 2)
   assert.equal((await call(4, 'me')).owner, 1)
+  await lib('publish', child, 400)
+  await lib('publish', { ...child, confirmRisk: true })
   console.log('OK restart, sessions, invitations, queue, multiple rooms, websocket, publication')
 } finally {
   await stop()

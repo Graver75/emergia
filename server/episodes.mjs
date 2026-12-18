@@ -13,11 +13,23 @@ export async function episodes({ q }, pool, lib) {
     const { id, action } = m
     const call = (name) => pool.active.get(uid)?.call(name, uid, { tank: m.tank })
     if (action === 'fallen') return (await call('fallen')) ?? []
-    if (action === 'list')
-      return q(
+    if (action === 'list') {
+      const rows = await q(
         'select id,created::float8 created,meta,octet_length(tape) bytes from episodes where uid=$1 order by created desc',
         uid,
       )
+      const families = new Map(
+        (await q('select id,family from species_versions where uid=$1', uid)).map((x) => [
+          x.id,
+          x.family,
+        ]),
+      )
+      for (const { meta } of rows) {
+        meta.family = families.get(meta.parent)
+        if (meta.exam) meta.exam.family = meta.family
+      }
+      return rows
+    }
     if (typeof id !== 'string' || !/^[-\w]{8,64}$/.test(id)) throw Error('Неверный номер записи')
     const [row] = await q(
       'select meta' + (action === 'read' ? ',tape' : '') + ' from episodes where uid=$1 and id=$2',
@@ -35,9 +47,8 @@ export async function episodes({ q }, pool, lib) {
       if (!clip) throw Error('Экспедиция завершена')
       const { tank, start, end, dead, world } = clip
       const version = clip.actors[tank].version
-      const parent = (await lib.command(uid, { action: 'list' })).nodes.find(
-        (x) => x.pub === version,
-      )?.id
+      const node = (await lib.command(uid, { action: 'list' })).nodes.find((x) => x.pub === version)
+      const parent = node?.id
       if (!parent) throw Error('Не найдена версия вида')
       const path = clip.frames
         .filter((f) => f.k >= start)
@@ -79,6 +90,7 @@ export async function episodes({ q }, pool, lib) {
                 : 'free',
         at: Math.max(0, Math.min(end - start, (at ?? 0) * 6 - 180)),
         parent,
+        family: node.family,
         version,
         name: clip.models[version].spec.name,
         seconds: (end - start + 1) / 60,
@@ -104,12 +116,46 @@ export async function episodes({ q }, pool, lib) {
     }
     if (!row) throw Error('Запись недоступна')
     if (action === 'read') return { data: Buffer.from(row.tape).toString('base64') }
+    if (action === 'delete' && row.meta.exam && !m.removeExam)
+      throw Error('Подтверди удаление обязательной проверки')
     if (action === 'delete') {
       await q('delete from episodes where uid=$1 and id=$2', uid, id)
       return {}
     }
     const meta = row.meta
-    if (action === 'edit') {
+    if (action === 'exam') {
+      if (!(await pool.info(uid)).tech.includes('exams'))
+        throw Error('Нужно исследование обязательных проверок')
+      if (m.remove) delete meta.exam
+      else {
+        const { goal, start, end, target } = m
+        if (
+          !['escape', 'home', 'collect', 'find', 'marker', 'detour', 'survive'].includes(goal) ||
+          !Number.isInteger(start) ||
+          !Number.isInteger(end) ||
+          start < 0 ||
+          end <= start ||
+          end >= Math.round(meta.seconds * 60) ||
+          !Number.isFinite(target) ||
+          target < 1 ||
+          target > 4096
+        )
+          throw Error('Выбери цель, интервал и порог')
+        const [v] = await q(
+          'select family from species_versions where id=$1 and uid=$2',
+          meta.parent,
+          uid,
+        )
+        const [count] = await q(
+          "select count(*) n from episodes where uid=$1 and id<>$2 and meta->'exam'->>'family'=$3",
+          uid,
+          id,
+          v.family,
+        )
+        if (+count.n >= 8) throw Error('У вида уже 8 проверок')
+        meta.exam = { family: v.family, goal, start, end, target, only: !!m.only }
+      }
+    } else if (action === 'edit') {
       if (m.title) meta.title = clean(m.title, 64) || meta.title
       if (typeof m.note === 'string') meta.note = clean(m.note, 500)
       if (typeof m.pin === 'boolean') meta.pin = m.pin

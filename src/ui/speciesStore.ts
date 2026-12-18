@@ -8,6 +8,7 @@ export type Node = Family & {
   num: number
   created: number
   spec: Spec
+  training?: { risk: boolean; summary: string }
   origin: string
   note?: string
   active?: boolean
@@ -94,6 +95,7 @@ export function storage(name: string, online: boolean) {
           num: siblings.length + 1,
           created: Date.now(),
           origin: data.origin,
+          training: data.training,
           spec: model.spec,
           name: model.spec.name,
         })

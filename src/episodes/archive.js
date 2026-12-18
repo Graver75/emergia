@@ -1,3 +1,5 @@
+import { controls, runAudit } from '../ui/learning'
+import { plan } from '../training/method'
 import css from './archive.css?inline'
 import { field, thumbnail, network } from './field'
 import { catalogBase, create, forward } from '../brain/net'
@@ -173,6 +175,7 @@ export function archive(uid, tech, id, guest) {
           fmt(m.seconds) +
           ' с</strong><h3>' +
           safe(m.title) +
+          (m.exam ? ' · ★ Экзамен' : '') +
           '</h3><small>' +
           new Date(created).toLocaleString('ru') +
           ' · ' +
@@ -191,8 +194,14 @@ export function archive(uid, tech, id, guest) {
           await list()
         })
         del.onclick = guard(async () => {
-          if (confirm('Удалить запись и местный черновик? Сохранённые версии останутся.')) {
-            await api('delete', id)
+          if (
+            confirm(
+              m.exam
+                ? 'Удалить запись вместе с обязательной проверкой вида?'
+                : 'Удалить запись и местный черновик? Сохранённые версии останутся.',
+            )
+          ) {
+            await api('delete', id, { removeExam: !!m.exam })
             await local(uid + ':' + id, null)
             await list()
           }
@@ -222,6 +231,7 @@ export function archive(uid, tech, id, guest) {
       .stream()
       .pipeThrough(new DecompressionStream('gzip'))
     const c = await new Response(stream).json()
+    const family = m.family
     let draft = await local(key).catch(() => null)
     if (token !== epoch || !d.open) return
     const actor = c.actors[c.tank],
@@ -281,11 +291,11 @@ export function archive(uid, tech, id, guest) {
       start: c.start + m.at,
       end: c.end,
       only: false,
-      mirror: true,
-      rotate: true,
-      repeat: 2400,
+      options: {},
       target: 64,
     }
+    settings.tech = tech
+    settings.options ??= {}
     const mobile = matchMedia('(max-width:800px)').matches
     function shell(stage, content) {
       page(
@@ -478,13 +488,49 @@ export function archive(uid, tech, id, guest) {
               : 'Слишком короткая запись'
         return
       }
+      if (!tech.includes('learning')) {
+        box.innerHTML =
+          '<p>Запись и просмотр доступны. Для показа и сравнения открой «Обучение».</p><button id="unlock">К исследованию · 200 ◆</button>'
+        $('#unlock').onclick = () => {
+          d.close()
+          sessionStorage.setItem(
+            (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
+            'learning',
+          )
+          document.getElementById('openTech').click()
+        }
+        if (draft) {
+          const save = document.createElement('button')
+          save.textContent = 'Сохранить прежний черновик в древе'
+          save.onclick = guard(async () => {
+            if (confirm('Навыки старого черновика не проверены. Сохранить?'))
+              goTree(
+                (
+                  await api(
+                    'save',
+                    m.parent,
+                    {
+                      model: draft.model,
+                      origin: 'training',
+                      request: crypto.randomUUID(),
+                      training: { risk: true, summary: 'Старый черновик без проверки' },
+                    },
+                    'library',
+                  )
+                ).id,
+              )
+          })
+          box.append(save)
+        }
+        return
+      }
       box.innerHTML =
         '<label>Цель урока<select id="goal">' +
         Object.entries(goals)
           .filter(([g]) => g !== 'marker' || (spec.wires.includes(87) && scenes.some((s) => s.marker)))
           .map(([g, label]) => '<option value="' + g + '">' + label + '</option>')
           .join('') +
-        '</select></label><p id="interval"></p><button id="begin">Начать отсюда</button> <button id="until">Конец здесь</button><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих танчиков этой версии.</small><label>Повторов <input id="repeat" type="number" min="1" max="5000"></label><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label></details><p>Пунктир — реальный путь. В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p><button class="primary" id="show">Показать решение →</button>'
+        '</select></label><p id="interval"></p><button id="begin">Начать отсюда</button> <button id="until">Конец здесь</button><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих танчиков этой версии.</small><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label></details><div id="methods"></div><p>Пунктир — реальный путь. В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p><button class="primary" id="show">Показать решение →</button>'
       function interval() {
         explain()
         $('#interval').textContent =
@@ -530,13 +576,43 @@ export function archive(uid, tech, id, guest) {
         settings.target = Math.max(1, Math.min(4096, +e.target.value))
         interval()
       }
-      for (const k of ['only', 'repeat', 'mirror', 'rotate']) {
+      controls(
+        $('#methods'),
+        tech,
+        spec.hidden,
+        settings.options,
+        (o) => {
+          settings.options = o
+          for (const k of ['rotate', 'mirror']) $('#' + k).checked = plan(o, tech)[k]
+        },
+        Object.fromEntries((draft?.history ?? []).map((h) => [h.id, h.items.length])),
+      )
+      if (tech.includes('exams')) {
+        const exam = document.createElement('button')
+        exam.textContent = m.exam
+          ? '★ Снять обязательную проверку · ' + goals[m.exam.goal]
+          : '☆ Сделать проверкой вида'
+        exam.onclick = guard(async () => {
+          if (!m.exam && settings.goal === 'free') throw Error('Сначала выбери измеримую цель урока')
+          m = await api('exam', id, {
+            remove: !!m.exam,
+            start: settings.start - c.start,
+            end: settings.end - c.start,
+            goal: settings.goal,
+            target: settings.target,
+            only: settings.only,
+          })
+          situation()
+        })
+        box.append(exam)
+      }
+      for (const k of ['only', 'mirror', 'rotate']) {
         const el = $('#' + k)
         el.disabled = k !== 'only' && !tech.includes(k)
-        if (k === 'repeat') el.value = settings.repeat
-        else el.checked = settings[k]
+        el.checked = k === 'only' ? settings.only : plan(settings.options, tech)[k]
         el.onchange = () => {
-          settings[k] = k === 'repeat' ? Math.max(1, Math.min(5000, Math.round(+el.value))) : el.checked
+          if (k === 'only') settings.only = el.checked
+          else settings.options[k] = el.checked
         }
       }
       interval()
@@ -570,7 +646,12 @@ export function archive(uid, tech, id, guest) {
       $('#back').onclick = situation
       $('#restart').onclick = () => lesson(false)
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
-      worker.postMessage({ op: compare ? 'compare' : 'show', clip: c, settings, model: draft?.model })
+      worker.postMessage({
+        op: compare ? 'compare' : 'show',
+        clip: c,
+        settings: { ...settings, history: draft?.history },
+        model: draft?.model,
+      })
       let paused = true
       const msg = (s) => ($('#message').textContent = s)
       const error = (s) => {
@@ -641,7 +722,7 @@ export function archive(uid, tech, id, guest) {
           $('footer').textContent = 'Локальный эксперимент · экспедиция продолжается'
           msg(
             r.stage === 'learn'
-              ? 'Обучение · ' + r.done + ' / ' + settings.repeat
+              ? 'Обучение · ' + r.done + ' / ' + plan(settings.options, tech).steps
               : 'Сравниваем два прогона…',
           )
           $('#toolbar')
@@ -649,15 +730,22 @@ export function archive(uid, tech, id, guest) {
             .forEach((el, i) => el.classList.toggle('on', i === 2))
         }
         if (r.stage === 'result') {
-          draft = { model: r.model, settings: { ...settings }, count: (draft?.count ?? 0) + r.count }
-          result(r.before, r.after)
+          const history = draft?.history ?? []
+          if (r.count) history.push({ id: (history.at(-1)?.id ?? 0) + 1, items: r.items })
+          draft = {
+            history: history.slice(-8),
+            model: r.model,
+            settings: { ...settings },
+            count: (draft?.count ?? 0) + r.count,
+          }
+          result(r.before, r.after, r.items ?? history.at(-1)?.items)
           local(key, draft).catch(() =>
             alert('Не удалось записать черновик на устройство. Сохрани версию до выхода.'),
           )
         }
       }
     }
-    function result(a, b) {
+    function result(a, b, items, cached) {
       const short = settings.goal === 'escape' && settings.end - settings.start < 119
       const title =
         settings.goal === 'free'
@@ -705,7 +793,7 @@ export function archive(uid, tech, id, guest) {
               hp: 'Здоровье',
             }).map(([k, x]) => x + '   ' + fmt(a[k]) + ' → ' + fmt(b[k])),
           ].join('\n') +
-          '</pre><label><input id="solo" type="checkbox"> Только выбранному</label><button class="primary" id="save">Сохранить новую версию</button><button id="retry">Повторить показ</button><button id="record">← К записи</button><p>Сохранение добавит ветку в «Мои виды». Текущая публикация и экспедиция останутся прежними.</p>',
+          '</pre><div id="audit"></div><label><input id="solo" type="checkbox"> Только выбранному</label><button class="primary" id="save">Сохранить новую версию</button><button id="retry">Повторить показ</button><button id="record">← К записи</button><p>Сохранение добавит ветку в «Мои виды». Текущая публикация и экспедиция останутся прежними.</p>',
       )
       $('#solo').checked = settings.only
       $('#solo').onchange = () => {
@@ -716,13 +804,20 @@ export function archive(uid, tech, id, guest) {
       $('#record').onclick = situation
       const request = crypto.randomUUID()
       $('#save').onclick = guard(async () => {
+        if (!draft.training && !confirm('Проверка не завершена. Сохранить без проверки?')) return
+        if (draft.training?.risk && !confirm('Есть риск потери навыков. Всё равно сохранить?')) return
         const button = $('#save')
         button.disabled = true
         try {
           const child = await api(
             'save',
             m.parent,
-            { model: draft.model, origin: 'training', request },
+            {
+              model: draft.model,
+              origin: 'training',
+              request,
+              training: draft.training ?? { risk: true, summary: 'Без проверки' },
+            },
             'library',
           )
           if (child.id === m.parent) throw Error('Веса не изменились. Попробуй другой показ.')
@@ -733,6 +828,26 @@ export function archive(uid, tech, id, guest) {
           button.disabled = false
         }
       })
+      const host = $('#audit')
+      const select = (r) => {
+        draft.model = r.model
+        draft.training = r.training
+        local(key, draft).catch(() => alert('Не удалось записать черновик'))
+        result(a, r.after, items, host)
+      }
+      if (cached) {
+        host.replaceWith(cached)
+        $('#save').textContent = 'Сохранить · ' + draft.training.summary.split(' · ')[0]
+      } else {
+        worker = runAudit(
+          host,
+          { base: c.models[actor.version], model: draft.model, clip: c, settings, tech, family, items },
+          select,
+          (r) => {
+            draft.training = r.training
+          },
+        )
+      }
       const paths = [a, b].map((run) => run.frames.map((x) => [x.x, x.y]))
       $('.bar').innerHTML =
         '<label><input id="overlay" type="checkbox"> Совместить пути · голубой до, бирюзовый после</label>'

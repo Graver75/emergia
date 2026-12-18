@@ -1,7 +1,9 @@
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage } from '../assistant/protocol'
 import { create } from '../brain/net'
-import { command, session, release, type Command } from '../protocol/session'
+import { begin } from '../training/method'
+import { research } from '../beta/tree'
+import { replace, command, session, release, type Command } from '../protocol/session'
 import { compareDelivery, compareWalls } from '../training/compare'
 import { comparisons, snapshot } from '../protocol/snapshot'
 import { tick, flush } from '../engine/loop'
@@ -48,7 +50,38 @@ async function persist() {
   }
 }
 let lastRegions: unknown
+const sent = new WeakSet<object>()
+const accessIds = () => (lab ? tech : research.map((t) => t.id))
 function publish() {
+  const active = s.runs[s.active]
+  for (const [index, g] of active.groups.entries()) {
+    const d = g.demo
+    if (
+      !g.b.s.removed &&
+      active.teacher == null &&
+      d.guard &&
+      d.report &&
+      d.report.state !== 'running' &&
+      !d.practice.remaining &&
+      !sent.has(d.report)
+    ) {
+      sent.add(d.report)
+      d.audit = crypto.randomUUID()
+      d.training = { risk: true, summary: 'Навыки не проверены' }
+      postMessage({
+        type: 'audit',
+        index,
+        merges: g.merges,
+        token: d.audit,
+        world: active.id,
+        lineage: g.lineage,
+        base: JSON.parse(exportModel(d.guard)),
+        model: fromGroup(g).model,
+        tech: accessIds(),
+        items: d.replay.slice(-128),
+      })
+    }
+  }
   const regions = s.runs[s.active].terrain?.regions
   if (regions !== lastRegions) {
     postMessage({ type: 'terrain', regions })
@@ -161,6 +194,7 @@ function fromGroup(g: any) {
   model.spec.population = model.spec.seeded = 1
   return {
     model,
+    training: g.demo.training,
     id: g.lineage,
     name: model.spec.name,
     overrides: g.overrides,
@@ -178,6 +212,25 @@ function shelf(data: any) {
     if (w.teacher !== null) throw Error('Сначала заверши показ')
     const source = fromGroup(g)
     return source
+  }
+  if (data.action === 'report') {
+    const run = s.runs.find((x) => x.id === data.world)
+    const target = run?.groups[data.index]
+    if (!run || !target || target.demo.audit !== data.token || target.b.s.removed)
+      throw Error('Урок уже изменился')
+    if (data.model) {
+      if (run.teacher != null || target.demo.practice.remaining || target.merges !== data.merges)
+        throw Error('Популяция уже изменилась. Повтори проверку.')
+      const demo = target.demo
+      const b = create(target.b.s, { seed: 1 }, data.model.weights)
+      replace(run, data.index, b)
+      target.demo = demo
+      target.merges = data.merges
+    }
+    target.demo.training = data.training
+    dirty = true
+    queueSave()
+    return
   }
   if (data.action === 'attach') {
     if (!g || g.b.s.removed) throw Error('Популяция уже снята')
@@ -203,6 +256,7 @@ function shelf(data: any) {
       b.s.population = data.items[i].count ?? 1
       b.s.seeded = data.items[i].quota ?? b.s.population
       release(w, b)
+      w.groups.at(-1)!.demo.trained = !data.items[i].fresh
       w.groups.at(-1)!.overrides = { ...data.items[i].overrides }
       w.groups[w.groups.length - 1].lineage = data.items[i].id
     }
@@ -229,7 +283,7 @@ function shelf(data: any) {
           ? s.reference?.p
           : undefined
     const b = create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] }, weights)
-    return { model: JSON.parse(exportModel(b)), id: g?.lineage }
+    return { model: JSON.parse(exportModel(b)), id: g?.lineage, fresh: !weights }
   } else if (data.action === 'recover') {
     return w.groups.filter((g) => g.b.s.removed).map(fromGroup)
   }
@@ -408,9 +462,62 @@ function receive(m: Request) {
       s = importFile(m.text, s)
       s.paused = true
     } else {
+      const w = s.runs[s.active]
+      const index =
+        m.op === 'practice'
+          ? m.index
+          : m.op === 'teach'
+            ? w.tanks.find((t) => t.id === m.id)?.species
+            : undefined
+      let g = index == null ? undefined : w.groups[index]
+      const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
+      if (g && m.op === 'practice') {
+        if (m.options)
+          g.demo.options = {
+            ...g.demo.options,
+            ...m.options,
+            mode: m.options.mode,
+            steps: m.options.steps,
+            keep: m.options.keep,
+            rate: m.options.rate,
+          }
+        if (m.augment !== undefined) g.demo.options = { ...g.demo.options, rotate: m.augment }
+        if (m.mirror !== undefined) g.demo.options = { ...g.demo.options, mirror: m.mirror }
+      }
       command(s, m)
+      const active = s.runs[s.active]
+      if (m.op === 'wallLab' || m.op === 'drill') {
+        const source = w.groups[m.index]
+        g = active.groups[0]
+        if (active !== w && source && !(m.op === 'drill' && m.fresh)) {
+          g.demo.trained = true
+          g.demo.options = source.demo.options
+        }
+      }
+      if (m.op === 'lesson' && m.record)
+        g = active.groups[active.tanks.find((t) => t.id === active.teacher)?.species ?? -1]
+      const recording =
+        g &&
+        g.demo.backup &&
+        g.demo.backup !== previous &&
+        active.teacher != null &&
+        active.lessonSettings.record &&
+        ['teach', 'lesson', 'drill', 'wallLab'].includes(m.op)
+      if (g && (recording || (m.op === 'practice' && m.remaining && g.demo.practice.remaining))) {
+        const d = g.demo,
+          manual = m.op === 'practice'
+        const opts = { ...d.options }
+        if (manual && m.remaining !== 2400) opts.steps = m.remaining
+        begin(g, opts, accessIds(), manual || d.trained || !!d.count || !!g.merges)
+        if (manual) d.practice.remaining = d.method!.steps
+        d.audit = undefined
+        d.training = { risk: true, summary: 'Навыки не проверены' }
+        if (d.report) sent.add(d.report)
+        if (manual && d.report) sent.delete(d.report)
+      }
       if (m.op === 'release' && typeof (m as any).parentIndex === 'number') {
         const groups = s.runs[s.active].groups
+        groups[groups.length - 1].demo.trained = true
         groups[groups.length - 1].lineage = groups[(m as any).parentIndex]?.lineage
       }
     }
@@ -462,8 +569,11 @@ async function boot() {
     }
     db = await openDB(name)
     const saved = await load(db)
-    if (saved) s = saved
-    else if (lab) {
+    if (saved) {
+      s = saved
+      for (const run of s.runs)
+        for (const g of run.groups) g.demo.trained ??= !!g.lineage || !!g.demo.count || !!g.merges
+    } else if (lab) {
       const b = unpack(await (await fetch('/api/model/' + lab[1])).json(), tech)
       b.s.population = b.s.seeded = 1
       const w = world(427, 'expedition', 'Колония · ' + b.s.name, [b])
@@ -472,6 +582,7 @@ async function boot() {
         f.on = f.key === 'matFloor'
         if (f.on) f.value = f.max
       }
+      w.groups[0].demo.trained = true
       if (userId) w.groups[0].lineage = 'pub:' + lab[1]
       spawn(w, 0, w.home)
       s.runs = [w]

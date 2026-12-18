@@ -1,3 +1,4 @@
+import { research as techCatalog } from '../beta/tree'
 import '../../web/tank.js'
 import '../../web/client.js'
 import '../../web/studio.js'
@@ -531,7 +532,7 @@ worker.onmessage = ({ data }) => {
     const has = (id: string) => access.ids.includes(id)
     el('available').hidden = false
     el('available').textContent =
-      'Лаборатория · ' + data.name + ' · открыто ' + access.ids.length + ' / 50'
+      'Лаборатория · ' + data.name + ' · открыто ' + access.ids.length + ' / ' + techCatalog.length
     for (const [key, id] of Object.entries({
       mapSize: 'geometry',
       mapSeed: 'procedural',

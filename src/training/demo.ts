@@ -12,6 +12,7 @@ import {
   type Net,
   type Params,
 } from '../brain/net'
+import { mix, bound, frozen } from './method'
 import { apply } from '../brain/ppo'
 
 export function playerAction(w: World, t: Tank, remaining = 6) {
@@ -47,6 +48,8 @@ export function complete(w: World, t: Tank) {
 }
 
 function imitate(g: Group, batch: Lesson[], replay = false) {
+  const method = g.demo.method
+  batch = mix(g, batch)
   const b = g.b,
     grad = zeros(b.p)
   const counts = b.bin.map((i) => batch.reduce((n, x) => n + Number(x.force[i] > 0), 0))
@@ -86,6 +89,13 @@ function imitate(g: Group, batch: Lesson[], replay = false) {
     } else backward(b, grad, f, dm, db, 0)
   }
   for (const back of trace.reverse()) back()
+  if (method && (method.mode !== 'retrain' || method.frozen.length || method.rate !== 0.003)) {
+    apply(b, grad, g.teacher, true, replay ? method.rate : Math.min(0.001, method.rate), (k) =>
+      frozen(k, method),
+    )
+    bound(g)
+    return
+  }
   if (!replay) return apply(b, grad, g.teacher, true)
   // Precondition the first layer for low-amplitude signals. Keep the original inference format.
   const key = 'hidden.0.weight'
@@ -122,7 +132,8 @@ export function finishShowing(w: World, t: Tank) {
   processLessons(w, t, true)
   const d = w.groups[t.species].demo
   // Only a recorded demonstration may start a new round of replay.
-  if (d.practice.auto && d.practice.samples[d.practice.serial]) d.practice.remaining = 2400
+  if (d.practice.auto && d.practice.samples[d.practice.serial])
+    d.practice.remaining = d.method?.steps ?? 2400
   finishReport(w, w.groups[t.species])
 }
 export function processLessons(w: World, source: Tank | Group, finish = false) {
@@ -169,6 +180,7 @@ function distribute(w: World, g: Group, original: Net, fresh: Lesson[], started:
   g.b = original
   const probe = [...fresh.slice(-8).map((x) => x.obs), ...g.obs.slice(-8)]
   if (!Number.isFinite(moveWeights(g.b, diff, probe))) return
+  d.trained = true
   d.version++
   d.sent = 0
   const sync = (l: Tank['l']) => {
@@ -272,7 +284,12 @@ export function review(w: World, g: Group, batches = 2) {
     return
   }
   if (!k.remaining) return
-  const pool = k.selected < 0 ? d.replay : d.replay.filter((x) => (x.lessonId ?? 0) === k.selected)
+  const chosen = d.method?.lessons
+  const pool = chosen?.length
+    ? d.replay.filter((x) => chosen.includes(x.lessonId ?? 0) || x.lessonId === k.serial)
+    : k.selected < 0
+      ? d.replay
+      : d.replay.filter((x) => (x.lessonId ?? 0) === k.selected)
   if (!pool.length) {
     k.remaining = 0
     return

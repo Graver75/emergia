@@ -1,3 +1,27 @@
+import { build } from 'esbuild'
+import { readFile } from 'node:fs/promises'
+// Only the disposable test colony has training research.
+await build({
+  entryPoints: ['server/public.mjs'],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  packages: 'external',
+  outfile: '.tools/episode-test.mjs',
+  plugins: [
+    {
+      name: 'fixture',
+      setup(b) {
+        b.onLoad({ filter: /server[\\/](public|simulation)\.mjs$/ }, async ({ path }) => ({
+          contents: (await readFile(path, 'utf8')).replace(
+            'db.save(guest(uid, name))',
+            "db.save({...guest(uid,name),bank:500,tech:['learning','correct','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
+          ),
+        }))
+      },
+    },
+  ],
+})
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp } from 'node:fs/promises'
@@ -9,7 +33,7 @@ const dir = await mkdtemp(join(tmpdir(), 'emergia-')),
   url = 'http://127.0.0.1:4293'
 let child
 async function start() {
-  child = spawn(process.execPath, ['.tools/emergia.mjs'], {
+  child = spawn(process.execPath, ['.tools/episode-test.mjs'], {
     windowsHide: true,
     env: {
       ...process.env,
@@ -50,7 +74,7 @@ try {
   })
   p.on('dialog', async (d) => {
     console.log('dialog', d.message())
-    await d.dismiss()
+    await d.accept()
   })
   p.setDefaultTimeout(12000)
   await p.goto(url + '/#invite=test')
@@ -66,6 +90,9 @@ try {
   await root.getByText('Сенсоры и сеть').click()
   await root.locator('#signals').waitFor()
   await root.getByText('Сенсоры и сеть').click()
+  await root.locator('#goal').selectOption('escape')
+  await root.getByText('Сделать проверкой вида').click()
+  await root.getByText('Снять обязательную проверку').waitFor()
   await root.locator('#show').click()
   await root.locator('#start').click()
   await p.keyboard.down('KeyD')
@@ -77,6 +104,9 @@ try {
   await root.locator('#overlay').check()
   assert.equal(await root.locator('.field:visible').count(), 1)
   await root.locator('#overlay').uncheck()
+  await root.locator('#audit').getByText('Выбрать 50%').waitFor({ timeout: 30000 })
+  assert.match(await root.locator('#audit').textContent(), /★ 1/)
+  await root.locator('#audit').getByText('Выбрать 50%').click()
   await root.locator('#save').click()
   await root.getByText('Открыть в древе', { exact: false }).waitFor()
   await root.locator('#close').click()
@@ -92,6 +122,31 @@ try {
   await p.click('#labEpisodes')
   await root.locator('.card .primary').click()
   await root.locator('#again').waitFor()
+  await root.getByText('Повторять урок №1').waitFor()
+  await root.locator('#close').click()
+  await p.evaluate(() => {
+    const ingest = window.arena.ingest
+    window.arena.ingest = (s) => {
+      window.snap = s
+      ingest(s)
+    }
+    window.arena.send({ op: 'budget', speed: 2 })
+  })
+  await p.waitForFunction(() => window.snap?.tanks.length)
+  await p.evaluate(() => {
+    const id = window.snap.tanks[0].id
+    window.arena.followTank(id)
+    window.arena.send({ op: 'teach', id, on: true })
+  })
+  await p.waitForFunction(() => window.snap.teacher != null)
+  if (await p.evaluate(() => window.snap.paused)) await p.click('#toggle')
+  await p.keyboard.down('d')
+  await p.waitForTimeout(1000)
+  await p.keyboard.up('d')
+  await p.evaluate(() => window.arena.send({ op: 'teach', id: window.snap.teacher, on: false }))
+  await p.waitForFunction(() => !!window.snap.species[0].demo.audit)
+  await p.locator('#lessonAudit').getByText('Выбрать 50%').waitFor({ timeout: 30000 })
+  await p.screenshot({ path: '.tools/learning-lab.png' })
   assert.deepEqual(errors, [])
   console.log('OK episode capture, lesson, comparison, branch, phone and lab')
 } finally {

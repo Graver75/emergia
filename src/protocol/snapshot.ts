@@ -276,7 +276,11 @@ export function snapshot(s: Session, focused: number | null = null) {
           )
           .map(([label]) => label),
         report: g.demo.report,
+        audit: g.demo.audit,
+        trained: g.demo.trained || g.merges > 0 || !!g.demo.count,
         practice: g.demo.practice,
+        options: g.demo.options,
+        method: g.demo.method,
         comparison: comparisons.get(g),
         cost: timings.get(g),
         count: g.demo.count,

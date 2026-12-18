@@ -34,6 +34,7 @@ export type Command =
   | { op: 'copyLessons'; index: number; from: number; species: number }
   | {
       op: 'practice'
+      options?: import('../training/method').Options
       index: number
       auto?: boolean
       augment?: boolean
@@ -137,7 +138,7 @@ function switchMode(w: World, mode: Mode) {
   }
   for (const s of w.shots) delete s.decision
 }
-function replace(w: World, i: number, b: Net) {
+export function replace(w: World, i: number, b: Net) {
   const g = w.groups[i]
   Object.assign(g, {
     b,
@@ -369,6 +370,7 @@ export function command(s: Session, m: Command) {
       if (b) {
         endTeaching(w)
         replace(w, m.index, { ...b, s: g.b.s })
+        g.demo.trained = true
       }
       break
     }
@@ -716,6 +718,7 @@ export function command(s: Session, m: Command) {
       } else if (m.action === 'weights') {
         if (!s.reference) throw Error('Сначала зафиксируйте веса добытчика')
         replace(w, m.index, create(g.b.s, w.rng, s.reference.p))
+        g.demo.trained = true
       }
       break
     }
