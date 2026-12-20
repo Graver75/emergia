@@ -132,6 +132,22 @@
 #science details {
   margin: 6px 0;
 }
+#science #sQuick button {
+  background: #123230;
+  color: #81edda;
+  border-color: #24635a;
+  font-size: 13px;
+}
+#science #sQuick button:hover {
+  border-color: #65e8d1;
+}
+#science #sQuick small {
+  width: 100%;
+}
+#science #sRefs button {
+  font-size: 12px;
+  padding: 4px 7px;
+}
 #science #sList {
   max-height: 145px;
   overflow: auto;

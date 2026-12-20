@@ -3,6 +3,9 @@ import { stats } from '../engine/design'
 import { budget, validateSpecies } from '../beta/policy'
 import { research, tests } from '../beta/tree'
 const round = (n) => Math.round(n * 10000) / 10000
+export function signalNames(spec) {
+  return spec.wires.map((i) => catalogBase.wires[i]?.label ?? 'Дополнительный датчик')
+}
 export function inspectDesign(spec, tech) {
   const report = {}
   if (tech.includes('mentorKit')) {

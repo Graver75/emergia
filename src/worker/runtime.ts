@@ -247,6 +247,7 @@ function shelf(data: any) {
       sources.set(ticket, stamp)
       return {
         ticket,
+        lineage: g.lineage,
         model: source.model,
         world: { side: w.side, tanks: w.tanks.length },
         tech: accessIds(),

@@ -2407,7 +2407,7 @@
       mentor.onclick = () => {
         const {kit, hidden, activations, outputs} = draftRecipe();
         const name = draft.name.trim() || 'Новый вид';
-        window.openScience({type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
+        window.openScience({editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
           spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
       };
       main.append(mentor);

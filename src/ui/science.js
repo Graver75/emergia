@@ -1,6 +1,6 @@
 import './science.css'
 import { research } from '../beta/tree'
-import { design, route, inspectDesign } from '../assistant/science'
+import { design, route, inspectDesign, signalNames } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
 const node = (tag, text = '', cls = '') => {
@@ -10,6 +10,7 @@ const node = (tag, text = '', cls = '') => {
   return e
 }
 async function request(body, path = 'mentor') {
+  if (body?.refs) body = { ...body, refs: body.refs.map(({ parent, pub, ...ref }) => ref) }
   const r = await fetch(
     '/api/' + path,
     body
@@ -54,7 +55,7 @@ export function setupScience(index, colony) {
   dialog.innerHTML = `<header><div><small>EMERGIA　/　ЛАБОРАТОРИЯ</small><h2>Научный наставник</h2></div><button id="sClose" aria-label="Закрыть">×</button></header>
  <section><select id="sThreads" aria-label="Диалог"></select><button id="sNew">＋ Диалог</button><button id="sDelete">Удалить</button></section>
  <main><article id="sLog"></article><article id="sResults"></article></main>
- <footer><output role="status"></output><div id="sRefs"></div>
+ <footer><output role="status"></output><div id="sRefs"></div><section id="sQuick"></section>
  <section><input id="sSearch" placeholder="@ Вид, эпизод, технология" autocomplete="off"><button id="sLocal">＋ Текущая сеть</button></section><div id="sList"></div>
  <details id="sLab"><summary>Инструменты лаборатории · бесплатно</summary><div id="sManual"></div></details>
  <textarea maxlength="2400" placeholder="Почему с полным мешком он не едет домой?"></textarea>
@@ -87,6 +88,9 @@ export function setupScience(index, colony) {
   open.id = 'labScience'
   document.querySelector('[data-view=catalog]')?.after(open)
   let refs = [],
+    editor = null,
+    origin = null,
+    episodes = [],
     items = [],
     thread = uuid(),
     current,
@@ -106,7 +110,7 @@ export function setupScience(index, colony) {
   }
   function preview(box, name, v, r, task = uuid()) {
     const row = node('article', '', 'card')
-    row.append(node('b', labels[name]))
+    row.append(node('b', labels[name]), node('small', r?.label ?? ''))
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
         node(
@@ -377,15 +381,17 @@ export function setupScience(index, colony) {
       row.append(
         node(
           'p',
-          v.spec.name +
-            ' · ' +
-            v.spec.hidden.join(' × ') +
-            ' · ' +
-            v.spec.activations.join(', ') +
-            '\nВходы ' +
-            v.spec.wires.join(', ') +
-            ' → ' +
-            v.spec.outputs.join(', '),
+          'Датчики · ' +
+            signalNames(v.spec).join(', ') +
+            '\nКоманды · ' +
+            v.spec.outputs
+              .map((key) => ({ fx: 'Тяга X', fy: 'Тяга Y', turn: 'Поворот' })[key] ?? 'Модуль')
+              .join(', ') +
+            (v.spec.wires.includes(95) && v.spec.wires.includes(96)
+              ? '\nТочка · ' +
+                ({ marker: 'метка Оператора', scout: 'сообщение разведчика' }[v.spec.kit?.source] ??
+                  'своя база')
+              : ''),
         ),
       )
     if (v.audit)
@@ -394,7 +400,9 @@ export function setupScience(index, colony) {
         ...v.audit.map((a) =>
           node(
             'p',
-            a.task + ' · ' + (a.missing.length ? 'добавить ' + a.missing.join(', ') : '✓ комплект есть'),
+            a.task +
+              ' · ' +
+              (a.missing.length ? 'добавить ' + a.missing.join(', ') : '✓ сигналы подключены'),
           ),
         ),
       )
@@ -408,7 +416,11 @@ export function setupScience(index, colony) {
     const details = node('details')
     details.append(node('summary', 'Данные проверки'), node('pre', JSON.stringify(v, null, 2)))
     row.append(details)
-    box.append(row)
+    if (box === log && !['planLesson', 'proposeDesign'].includes(name)) {
+      const more = node('details')
+      more.append(node('summary', 'Подробнее · ' + labels[name]), row)
+      box.append(more)
+    } else box.append(row)
     $('main').scrollTop = $('main').scrollHeight
   }
   const manual = async (r, name, args = {}) => {
@@ -463,7 +475,61 @@ export function setupScience(index, colony) {
       ).report
     preview(answer, name, v, r)
   }
+  function chooseClip() {
+    const list = $('#sList')
+    list.replaceChildren()
+    const matches = origin ? episodes.filter((e) => e.parent === origin.id) : episodes
+    if (!matches.length)
+      list.append(
+        node('p', 'Записей пока нет. В экспедиции выбери танчик и нажми «Сохранить последние 30 с».'),
+      )
+    for (const e of matches) {
+      list.append(
+        button(e.label, async () => {
+          await attach(e)
+          $('#sLab').open = false
+          await manual(e, 'episodeSummary')
+          text.focus()
+        }),
+      )
+    }
+    if (origin && episodes.length > matches.length)
+      list.append(
+        button('Все записи колонии', () => {
+          search.value = 'Эпизод ·'
+          filter()
+        }),
+      )
+    list.scrollIntoView({ block: 'nearest' })
+  }
+  function quick() {
+    const line = $('#sQuick')
+    line.replaceChildren()
+    if (colony) line.append(button('Выбрать эпизод', chooseClip))
+    const net = refs.find((r) => r.type === 'local') ?? refs.find((r) => r.type === 'version')
+    if (net && tech().includes('skills'))
+      line.append(
+        button('Проверить сеть', async () => {
+          await manual(net, 'compareFrozen')
+          out.textContent = 'Проверка завершена. Веса не изменились.'
+        }),
+      )
+    if (origin && origin.pub != null && refs.some((r) => r.id === origin.id))
+      line.append(button('Итоги экспедиций', () => manual(origin, 'expeditionStats')))
+    if (editor)
+      line.append(
+        node(
+          'small',
+          editor.editorIndex == null
+            ? 'Новая схема без обученной сети.'
+            : net
+              ? 'Проверки относятся к сети до правок. В чат попадают результаты без весов.'
+              : 'Сеть до правок не прикреплена.',
+        ),
+      )
+  }
   function render() {
+    quick()
     const chips = $('#sRefs'),
       panel = $('#sManual')
     chips.replaceChildren()
@@ -482,7 +548,7 @@ export function setupScience(index, colony) {
       if (r.type === 'tech') add('researchPath')
       if (r.type === 'version') {
         add('inspectSpecies')
-        add('expeditionStats')
+        if (r.pub != null) add('expeditionStats')
         if (tech().includes('skills')) add('compareFrozen')
       }
       if (r.type === 'blueprint') {
@@ -584,15 +650,17 @@ export function setupScience(index, colony) {
   async function attach(r) {
     if (refs.length >= 8) throw Error('До восьми вложений')
     if (r.type === 'local') {
-      const i = index(),
+      const i = r.editorIndex ?? index(),
+        stamp = epoch,
         d = await window.speciesTree.science({ index: i })
+      if (stamp !== epoch || !dialog.open) return
       if (local.size >= 16) local.delete(local.keys().next().value)
       local.set(d.ticket, { ...d, index: i })
       const { name, kit, wires, outputs, hidden, activations } = d.model.spec
       r = {
         type: 'local',
         id: d.ticket,
-        label: name + ' · копия',
+        label: name + (r.editorIndex != null ? ' · до правок' : ' · копия'),
         spec: { name, kit, wires, outputs, hidden, activations },
         world: d.world,
       }
@@ -621,7 +689,7 @@ export function setupScience(index, colony) {
       search.focus()
     }
   }
-  $('#sLocal').onclick = guard(() => attach({ type: 'local' }))
+  $('#sLocal').onclick = guard(() => attach({ type: 'local', editorIndex: editor?.editorIndex }))
   function price() {
     const m = tariffs.find((x) => x.id === models.value)
     $('#sSend').disabled = !m || !!current
@@ -736,7 +804,8 @@ export function setupScience(index, colony) {
         if (current !== id || token !== epoch) break
         if (!t.step) {
           text.value = ''
-          refs = []
+          if (!editor) refs = []
+          answer.replaceChildren()
           render()
           $('#sLab').open = false
         }
@@ -789,7 +858,7 @@ export function setupScience(index, colony) {
   function change(id) {
     pause()
     thread = id
-    refs = []
+    refs = editor ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech') : []
     text.value = ''
     answer.replaceChildren()
     render()
@@ -804,7 +873,19 @@ export function setupScience(index, colony) {
     }
   })
   async function show(ref) {
-    refs = refs.filter((r) => r.type !== 'blueprint')
+    const wasEditor = !!editor
+    editor = ref?.type === 'blueprint' ? ref : null
+    origin = null
+    episodes = []
+    if (editor || wasEditor) {
+      refs = []
+      answer.replaceChildren()
+    }
+    $('#sLocal').hidden = !!editor
+    $('#sList').replaceChildren()
+    search.value = ''
+    const token = epoch
+    render()
     if (!dialog.open) dialog.showModal()
     out.textContent = ''
     items = research.map((t) => ({ type: 'tech', id: t.id, label: 'Наука · ' + t.name }))
@@ -814,14 +895,26 @@ export function setupScience(index, colony) {
         request({ action: 'list' }, 'episodes'),
         sync(),
       ])
+      if (token !== epoch || !dialog.open) return
+      episodes = clips.map((x) => ({
+        type: 'episode',
+        id: x.id,
+        parent: x.meta.parent,
+        label:
+          'Эпизод · ' +
+          x.meta.name +
+          ' №' +
+          x.meta.tank +
+          ' · ' +
+          x.meta.title +
+          ' · ' +
+          new Date(x.created).toLocaleString('ru-RU'),
+      }))
       items.unshift(
-        ...clips.map((x) => ({
-          type: 'episode',
-          id: x.id,
-          label: 'Эпизод · №' + x.meta.tank + ' · ' + x.meta.title,
-        })),
+        ...episodes,
         ...lib.nodes.map((x) => ({
           type: 'version',
+          pub: x.pub,
           id: x.id,
           label: x.spec.name + ' · v' + x.num + (x.pub != null ? ' · публикация ' + x.pub : ''),
         })),
@@ -832,8 +925,25 @@ export function setupScience(index, colony) {
       log.textContent = 'Песочница · локальные проверки без отправки данных'
     }
     render()
-    if (ref) await attach(items.find((x) => x.id === ref.id) ?? ref)
-    if (ref?.type === 'blueprint') await manual(ref, 'inspectSpecies')
+    if (editor) {
+      const { editorIndex, ...snapshot } = editor
+      await attach(snapshot)
+      if (editorIndex != null) {
+        try {
+          await attach({ type: 'local', editorIndex })
+          if (token !== epoch || !dialog.open) return
+          const id = local.get(refs.find((r) => r.type === 'local').id)?.lineage
+          origin = items.find(
+            (r) => r.type === 'version' && (r.id === id || (r.pub != null && 'pub:' + r.pub === id)),
+          )
+          if (origin) await attach(origin)
+        } catch (e) {
+          out.textContent = 'Сеть не прикреплена. ' + e.message
+        }
+      }
+      $('#sLab').open = false
+      await manual(snapshot, 'inspectSpecies')
+    } else if (ref) await attach(items.find((x) => x.id === ref.id) ?? ref)
   }
   window.openScience = (r) => guard(() => show(r))()
   const clip = new URLSearchParams(location.search).get('discuss')
