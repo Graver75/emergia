@@ -556,6 +556,19 @@ function drawWorld(view) {
   ctx.fillStyle = ensureGrid(snap.grid);
   ctx.fillRect(0, 0, snap.arena, snap.arena);
   ctx.globalAlpha = 1;
+  for(const p of snap.ground||[]){
+    const color=({sand:"236,175,84",moss:"64,212,153",ice:"98,174,255"})[p.kind];
+    const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+    glow.addColorStop(0,"rgba("+color+",.29)");
+    glow.addColorStop(1,"rgba("+color+",0)");
+    ctx.fillStyle=glow;
+    ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2);
+    ctx.fillStyle="rgba("+color+",.18)";
+    for(let i=1;i<=p.r;i+=2){
+      const a=i*2.4,r=Math.sqrt(i/p.r)*p.r*.9;
+      ctx.fillRect(p.x+Math.cos(a)*r,p.y+Math.sin(a)*r,p.kind==="ice"?6:2,p.kind==="moss"?5:2);
+    }
+  }
   if(darkField()) window.paintTerrain?.(ctx,snap.walls,snap.arena,visual);
   const tanks = view.tanks.slice().sort((a, b) => a.y - b.y);
   hits.tanks = [];

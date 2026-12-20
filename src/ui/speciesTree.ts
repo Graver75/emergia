@@ -990,6 +990,13 @@ export function setupLibrary(
         open,
         remove,
         design,
+        saveLessonDraft: async () => {
+          const draft = w.studio?.editorDraft()
+          if (!draft) return
+          if (!store || legacy) throw Error('Сначала сохрани черновик в конструкторе')
+          editorCopy = { draft, lineage: lastSnap?.species[draft.editing]?.lineage }
+          await store.write('editor', editorCopy)
+        },
         science:(data:any)=>rpc('science',data),
         save: async (index: number) => open(await saveGroup(index)),
         copy: async (index: number) => rpc('add', { items: [await rpc('snapshot', { index })] }),

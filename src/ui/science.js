@@ -1,4 +1,5 @@
 import './science.css'
+import { lessonRadar } from './lessonRadar'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import {
   attachment,
@@ -14,6 +15,7 @@ import {
   command,
 } from './mentorPanel'
 import { research } from '../beta/tree'
+import { mapTools, missingMapTech } from '../assistant/lessonMap'
 import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
@@ -104,6 +106,7 @@ export function setupScience(index, colony) {
   const open = button('✧ Наставник', () => show())
   open.id = 'labScience'
   document.querySelector('[data-view=catalog]')?.after(open)
+  let mapDraft
   let refs = [],
     editor = null,
     origin = null,
@@ -125,7 +128,7 @@ export function setupScience(index, colony) {
     i.value = v
     return i
   }
-  function preview(box, name, v, r, task = uuid()) {
+  function preview(box, name, v, r, task = uuid(), building = false, auto = true) {
     const row = panel(name, labels[name], r?.label)
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
@@ -198,14 +201,20 @@ export function setupScience(index, colony) {
           }),
         )
     } else if (name === 'planLesson' || name === 'proposeDesign') {
-      const data = local.get(r.id)
+      const fromDraft = name === 'planLesson' && r.type === 'blueprint' && editor?.id === r.id
+      const data = fromDraft ? { index: 0 } : local.get(r.id)
       if (name === 'planLesson') {
         row.append(
           node('h4', goals[v.goal]),
           line('Повторения', v.repeats > 1 ? v.repeats : 'Обычное'),
           line('Старт', 'На паузе'),
         )
-        if (v.goal === 'delivery')
+        if (v.layout)
+          row.append(
+            line('Расстановка', 'Своя карта · без автосброса'),
+            line('Груз', v.loaded ? '12 ◆' : 'Пустой мешок'),
+          )
+        else if (v.goal === 'delivery')
           row.append(
             line('Дистанция', v.distance + ' ед.'),
             line('Груз', v.loaded ? '12 ◆ · мимо россыпи' : 'Пустой мешок'),
@@ -305,77 +314,157 @@ export function setupScience(index, colony) {
         row.append(
           node('small', 'Исходная копия осталась в другой сессии. Прикрепи текущую сеть заново.'),
         )
-      else
-        row.append(
-          button(
-            name === 'planLesson' ? 'Подготовить копию карты' : 'Создать дочернюю версию',
-            async () => {
-              const source = { index: data.index, ticket: r.id, task }
-              if (name === 'planLesson') {
-                const plan = await window.speciesTree.science({ ...source, plan: v, preview: true })
-                const map = node('canvas')
-                map.width = 600
-                map.height = 300
-                map.style.width = '100%'
-                const ctx = map.getContext('2d')
-                ctx.fillStyle = '#08141e'
-                ctx.fillRect(0, 0, 600, 300)
-                const center = plan.target ?? plan.start,
-                  scale = plan.target
-                    ? Math.min(
-                        1,
-                        190 / (Math.abs(center[0] - plan.start[0]) + 45),
-                        210 / (Math.abs(center[1] - plan.start[1]) + 45),
-                      )
-                    : 270 / plan.side
-                ctx.translate(300, 150)
-                ctx.scale(scale, scale)
-                ctx.translate(-(center[0] + plan.start[0]) / 2, -(center[1] + plan.start[1]) / 2)
-                ctx.fillStyle = '#516888'
-                for (const k of plan.walls)
-                  ctx.fillRect(
-                    (k % (plan.side / 32)) * 32,
-                    Math.floor(k / (plan.side / 32)) * 32,
-                    32,
-                    32,
-                  )
-                const dot = ([x, y], size, color) => {
-                  ctx.beginPath()
-                  ctx.arc(x, y, size, 0, Math.PI * 2)
-                  ctx.fillStyle = color
-                  ctx.fill()
+      else {
+        const history = [v]
+        let position = 0
+        const refresh = button(
+          name === 'planLesson' ? 'Обновить схему' : 'Создать дочернюю версию',
+          async () => {
+            const source = { index: data.index, ticket: r.id, task }
+            if (name === 'planLesson') {
+              let changed = false
+              if (fromDraft) {
+                if (editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
+                const bp = editor.lessonSource()
+                if (v.loaded && v.goal === 'delivery') {
+                  const patch = returnPatch(bp.spec)
+                  if (Object.keys(patch).length) {
+                    const result = design(bp.spec, patch, tech())
+                    bp.spec = result.spec
+                    if (result.reset) bp.weights = undefined
+                    changed = true
+                  }
                 }
-                for (const pt of plan.loot) dot(pt, 5, '#ffcb60')
-                if (plan.target) dot(plan.target, 21, '#54e0c3')
-                dot(plan.start, 15, '#7baeff')
-                const stage = node('section')
-                stage.append(
-                  map,
-                  node(
-                    'small',
-                    'Синий — старт · бирюзовый — цель · груз ' + plan.cargo + ' ◆ · зерно ' + plan.seed,
-                  ),
-                  button('Открыть на паузе', async () => {
-                    await window.speciesTree.science({ ...source, plan: v, approval: plan.approval })
-                    dialog.close()
-                  }),
-                  button('Отмена', () => stage.remove()),
-                )
-                row.querySelector('section')?.remove()
-                row.append(stage)
-                $('main').scrollTop = $('main').scrollHeight
-              } else {
-                const { spec } = design(data.model.spec, v.patch, tech())
-                const approval = await window.speciesTree.science({ ...source, spec })
-                await window.speciesTree.design(
-                  data.index,
-                  { spec, science: r.id, task, approval },
-                  () => dialog.close(),
-                )
+                source.blueprint = bp
               }
-            },
-          ),
+              const shown = v
+              const plan = await window.speciesTree.science({ ...source, plan: shown, preview: true })
+              if (!row.isConnected || !dialog.open) return
+              const editable = !building && v.goal === 'delivery' && tech().includes('mentorMaps')
+              const update = async (layout) => {
+                const next = { ...v, layout: layout.length ? layout : undefined }
+                await window.speciesTree.science({ ...source, plan: next, preview: true })
+                history.splice(position + 1)
+                history.push(next)
+                position++
+                v = next
+                await refresh.onclick()
+              }
+              const map = lessonRadar(
+                plan,
+                source.blueprint?.spec ?? r.spec,
+                v.layout ?? [],
+                tech(),
+                button,
+                editable ? update : null,
+              )
+              const stage = node('section', '', 'lessonStage')
+              stage.setAttribute('aria-live', 'polite')
+              stage.append(
+                node(
+                  'h4',
+                  building ? '◈  Сборка карты · шаг ' + building : 'Схема карты · согласование',
+                ),
+                map,
+                node(
+                  'small',
+                  'Стартов ' +
+                    plan.starts.length +
+                    ' · стен ' +
+                    plan.walls.length +
+                    ' · руды ' +
+                    plan.ore.length +
+                    ' · материала ' +
+                    plan.loot.length,
+                ),
+                node('small', 'Жёлтый — материал · оранжевый — руда · серый — стены'),
+                ...(changed
+                  ? [
+                      node(
+                        'blockquote',
+                        'Только на копии настроим мешок, направление на базу и тягу X/Y.',
+                      ),
+                    ]
+                  : []),
+                ...(plan.fresh
+                  ? [node('small', 'Копия начнёт с новыми весами. Исходная схема сохранится.')]
+                  : []),
+                node(
+                  'small',
+                  'Синий — старт · бирюзовый — цель · груз ' + plan.cargo + ' ◆ · зерно ' + plan.seed,
+                ),
+                ...(building
+                  ? [node('small', 'Наставник уточняет схему…')]
+                  : [
+                      button('Открыть на паузе', async () => {
+                        if (fromDraft) {
+                          if (editor?.id !== r.id) throw Error('Обнови схему')
+                          editor.lessonSource()
+                          await window.speciesTree.saveLessonDraft()
+                        }
+                        await window.speciesTree.science({
+                          ...source,
+                          plan: shown,
+                          approval: plan.approval,
+                        })
+                        if (fromDraft) editor.lessonSource(true)
+                        dialog.close()
+                      }),
+                      button('Отмена', () => stage.remove()),
+                    ]),
+              )
+              row.querySelector('.lessonStage')?.remove()
+              row.insertBefore(stage, refresh)
+              if (building) refresh.hidden = true
+              if (editable) {
+                if (position || history.length > 1)
+                  mapDraft = {
+                    thread,
+                    ref: r.id,
+                    layout: v.layout,
+                    loaded: v.loaded,
+                    distance: v.distance,
+                  }
+                const controls = node('div', '', 'radarActions')
+                if (position > 0)
+                  controls.append(
+                    button('↶ Отменить', () => {
+                      v = history[--position]
+                      return refresh.onclick()
+                    }),
+                  )
+                if (position < history.length - 1)
+                  controls.append(
+                    button('↷ Вернуть', () => {
+                      v = history[++position]
+                      return refresh.onclick()
+                    }),
+                  )
+                for (const id of Object.keys(mapTools))
+                  if (!tech().includes(id))
+                    controls.append(
+                      button('Изучить · ' + research.find((t) => t.id === id).name, () =>
+                        manual({ type: 'tech', id }, 'researchPath'),
+                      ),
+                    )
+                stage.append(controls)
+              }
+              if (box === answer || auto) stage.scrollIntoView({ block: 'nearest' })
+            } else {
+              const { spec } = design(data.model.spec, v.patch, tech())
+              const approval = await window.speciesTree.science({ ...source, spec })
+              await window.speciesTree.design(data.index, { spec, science: r.id, task, approval }, () =>
+                dialog.close(),
+              )
+            }
+          },
         )
+        row.append(refresh)
+        if (name === 'planLesson' && auto)
+          queueMicrotask(() => {
+            if (row.isConnected && dialog.open) refresh.click()
+          })
+      }
     } else if (name === 'compareFrozen') {
       for (const [k, x] of Object.entries(v)) {
         if (!Number.isFinite(x.score)) continue
@@ -471,6 +560,7 @@ export function setupScience(index, colony) {
           args: { ...args, ref: 0 },
         })
       ).report
+    if (name === 'planLesson') answer.querySelector('.planLesson')?.remove()
     preview(answer, name, v, r)
   }
   function chooseClip() {
@@ -506,6 +596,17 @@ export function setupScience(index, colony) {
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
     if (editor && refs.some((r) => r.id === editor.id)) {
       line.append(
+        !tech().includes('mentorMaps')
+          ? button('Изучить учебные карты', () =>
+              manual({ type: 'tech', id: 'mentorMaps' }, 'researchPath'),
+            )
+          : button('Карта возврата', () =>
+              manual(
+                refs.find((r) => r.id === editor.id),
+                'planLesson',
+                { goal: 'delivery', loaded: true, distance: 120, repeats: 1, seed: 731 },
+              ),
+            ),
         button('Настроить возврат', () => {
           const patch = returnPatch(editor.spec)
           if (!Object.keys(patch).length) {
@@ -602,6 +703,16 @@ export function setupScience(index, colony) {
       if (r.type === 'local') {
         add('inspectSpecies')
         if (tech().includes('skills')) add('compareFrozen')
+      }
+      if (r.type === 'local' || r.type === 'blueprint') {
+        if (!tech().includes('mentorMaps')) {
+          line.append(
+            button('Как открыть карты', () =>
+              manual({ type: 'tech', id: 'mentorMaps' }, 'researchPath'),
+            ),
+          )
+          continue
+        }
         const goal = node('select'),
           loaded = node('input'),
           distance = number(200, 90),
@@ -815,7 +926,15 @@ export function setupScience(index, colony) {
       }
       log.append(question)
       for (const x of uniqueDesignReports(t.reports, t.refs))
-        preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
+        preview(
+          log,
+          x.name,
+          x.report,
+          t.refs[x.args.ref],
+          t.id,
+          t.state === 'running' || (t.state === 'paused' && current === t.id) ? t.step + 1 : false,
+          t === data.tasks.at(-1),
+        )
       if (t.answer) {
         const card = reply(playerText(t.answer, t.text), t.model.name)
         const checks = returnChecks(t.text, t.refs)
@@ -884,7 +1003,21 @@ export function setupScience(index, colony) {
           device,
           model: t.model.id,
           step: t.step,
-          ...(!t.step ? { budget: t.budget, text: t.text, refs: t.refs, thread } : {}),
+          ...(!t.step
+            ? {
+                budget: t.budget,
+                text: t.text,
+                refs: t.refs,
+                thread,
+                ...(mapDraft?.thread === thread &&
+                t.refs.some((r) => r.id === mapDraft.ref) &&
+                /карт|стен|постав|размест|добав|убер|перенес|сдвин|старт|руд|россып|текстур/i.test(
+                  t.text,
+                )
+                  ? { mapDraft }
+                  : {}),
+              }
+            : {}),
         })
         if (current !== id || token !== epoch) break
         if (!t.step) {
@@ -895,6 +1028,7 @@ export function setupScience(index, colony) {
           $('#sLab').open = false
         }
         t = next
+        if (t.reports?.some((x) => x.name === 'planLesson')) mapDraft = null
         await sync()
         if (t.state !== 'paused' || t.stop || t.duplicate) break
       }
@@ -907,6 +1041,12 @@ export function setupScience(index, colony) {
   }
   $('#sSend').onclick = guard(() => {
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
+    const missing = missingMapTech(text.value, tech())
+    if (missing) {
+      out.textContent =
+        'Сначала изучи «' + research.find((t) => t.id === missing).name + '». Кредиты не списаны.'
+      return manual({ type: 'tech', id: missing }, 'researchPath')
+    }
     return run({
       id: uuid(),
       model: { id: models.value },
@@ -1021,7 +1161,7 @@ export function setupScience(index, colony) {
     }
     render()
     if (editor) {
-      const { editorIndex, applyDesign, ...snapshot } = editor
+      const { editorIndex, applyDesign, lessonSource, ...snapshot } = editor
       await attach(snapshot)
       if (editorIndex != null) {
         try {

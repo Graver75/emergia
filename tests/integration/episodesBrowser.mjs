@@ -22,12 +22,21 @@ await build({
           if(message.tool_calls&&p.messages[0].content.includes('Подготовлена настройка возврата')){
             message.tool_calls.push({type:'function',id:'second',function:{name:'proposeDesign',arguments:JSON.stringify({ref:0,patch:{wires:[55,63,66,67,68,95,96]}})}})
           }
+          if(p.messages.some(x=>x.role==='user'&&x.content.startsWith('создай карту с рудой'))){
+            const step=Number(p.messages.at(-1).content.includes('Дополни схему'))
+            if(step<2){
+              if(step)await new Promise(r=>setTimeout(r,850))
+              const commands=step?['wall 160 0 3','material -100 100 2','ore 0 -100 4','ice 0 -100 2']:['spawn -200 40','spawn -200 -40']
+              delete message.content
+              message.tool_calls=[{type:'function',id:'map'+step,function:{name:'buildMap',arguments:JSON.stringify({edit:!!step,more:!step,loaded:true,commands})}}]
+            }
+          }
           return {choices:[{message}],usage:{prompt_tokens:120,completion_tokens:10,total_tokens:130}}
           })`,
             )
             .replace(
               'db.save(guest(uid, name))',
-              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','mentorKit','mentorFleet','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
+              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','mentorKit','mentorFleet','mentorMaps','mentorStarts','mentorWalls','mentorResources','mentorSurface','density','geometry','walls','procedural','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
             ),
         }))
       },
@@ -189,8 +198,7 @@ try {
   await chat.getByText('Возврат', { exact: false }).first().waitFor()
   await chat.getByText('План урока', { exact: true }).click()
 
-  await chat.getByText('Подготовить копию карты').waitFor()
-  await chat.getByText('Подготовить копию карты').click()
+  await chat.locator('.planLesson canvas').waitFor()
   await chat.getByText('Открыть на паузе').click()
   await chat.waitFor({ state: 'hidden' })
   await p.evaluate(() => {
@@ -289,6 +297,9 @@ try {
     .getByText('Рой с нуля', { exact: false })
     .first()
     .waitFor({ timeout: 5000 })
+  await chat.getByText('Карта возврата', { exact: true }).click()
+  await p.locator('#sResults').getByText('Только на копии', { exact: false }).waitFor({ timeout: 4000 })
+  await p.locator('#sResults').getByText('Отмена', { exact: true }).click()
   await chat.getByText('Настроить возврат', { exact: true }).click()
   await p.locator('#sResults').getByText('Применить к черновику').waitFor()
   await p.fill('#science textarea', 'сделай так чтобы надежно возвращался домой')
@@ -308,7 +319,50 @@ try {
   await p.locator('#sResults').getByText('Своя база').waitFor()
   await chat.getByText('Настроить возврат', { exact: true }).click()
   await chat.getByText('обе команды тяги уже подключены', { exact: false }).waitFor()
-  await p.click('#sClose')
+  await p.fill('#science textarea', 'создай учебную карту для тренировки возврата домой')
+  await p.click('#sSend')
+  await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '92 кр.', null, {
+    timeout: 10000,
+  })
+  const map = p.locator('#sLog .planLesson')
+  await map.getByText('груз 12', { exact: false }).waitFor({ timeout: 5000 })
+  await map.screenshot({ path: '.tools/lesson.png' })
+  await p.fill('#science textarea', 'создай карту с рудой и стенами')
+  await p.click('#sSend')
+  const live = map.last()
+  await live.getByText('Сборка карты', { exact: false }).waitFor({ timeout: 8000 })
+  assert.equal(await live.getByText('Открыть на паузе').count(), 0)
+  await live.getByText('Стартов 2 · стен 3 · руды 4 · материала 2').waitFor({ timeout: 8000 })
+  await live.getByText('Открыть на паузе').waitFor({ timeout: 8000 })
+  assert.equal(await map.count(), 2)
+  await live.locator('.lessonRadar').screenshot({ path: '.tools/customLesson.png' })
+  await live.getByText('Вся карта', { exact: true }).click()
+  await live.getByLabel('Инструмент радара').selectOption('material')
+  await live.locator('canvas').click({ position: { x: 130, y: 55 } })
+  await live.getByText('материала 3', { exact: false }).waitFor({ timeout: 4000 })
+  await live.getByText('↶ Отменить').click()
+  await live.getByText('материала 2', { exact: false }).waitFor({ timeout: 4000 })
+  await p.evaluate(() => {
+    const ingest = window.arena.ingest
+    window.arena.ingest = (s) => {
+      window.snap = s
+      ingest(s)
+    }
+  })
+  await live.getByText('Открыть на паузе').click()
+  await p.waitForFunction(() => window.snap?.ground?.length === 1, null, { timeout: 5000 })
+  assert(
+    await p.evaluate(
+      () =>
+        window.snap.paused &&
+        window.snap.teacher == null &&
+        window.snap.tanks.length === 2 &&
+        window.snap.walls.length === 3 &&
+        window.snap.ores[0].chunks.length === 4 &&
+        window.snap.loot.length === 2,
+    ),
+  )
+  await chat.waitFor({ state: 'hidden', timeout: 5000 })
   await p.evaluate(() => document.querySelector('#openTech').click())
   await p.click('#toMentor', { timeout: 5000 })
   await p.screenshot({ path: '.tools/mentor-tree.png' })

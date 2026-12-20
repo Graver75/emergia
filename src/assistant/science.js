@@ -273,6 +273,12 @@ export function analyze(c, tech, probe) {
 export function uniqueDesignReports(reports, refs) {
   const seen = new Set()
   return reports.filter(({ name, args, report }) => {
+    if (name === 'planLesson') {
+      const key = JSON.stringify(['lesson', args.ref, report])
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    }
     if (name !== 'proposeDesign') return true
     const base = refs[args.ref]?.spec
     const changes = Object.entries(report.patch)

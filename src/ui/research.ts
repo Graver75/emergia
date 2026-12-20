@@ -83,6 +83,7 @@ const icons = [
   '✥',
   '⊞',
   '⠿',
+  '▧', '◎', '◆', '▥', '≋',
 ]
 function impact(t: Tech) {
   const patch: Record<string, number[]> = {
@@ -240,6 +241,11 @@ export function setupResearch(
     intervention: [745, 145],
     mentorKit: [765, 365],
     mentorFleet: [575, 370],
+    mentorMaps: [998, 417],
+    mentorStarts: [815, 525],
+    mentorResources: [1030, 575],
+    mentorWalls: [1225, 422],
+    mentorSurface: [1425, 465],
     skills: [1140, 195],
     transfer: [1330, 185],
     exams: [1515, 265],
@@ -265,18 +271,18 @@ export function setupResearch(
   }
   function fit() {
     x = 520 - (hasPilot() ? 260 : 0)
-    y = 0
+    y = 86
     zoom = 1
   }
   function focusOn(t: Tech) {
     ;[x, y] = point(t.branch === 5 && !hasPilot() ? byId.get('operator')! : t)
     if (t.id === 'diagnose') {
       x = 1145
-      y = 250
+      y = 350
       const w = svg.clientWidth,
         h = svg.clientHeight
       zoom =
-        w && h ? Math.min(w / 1330, h / 510) / Math.min(w / (2770 + (hasPilot() ? 520 : 0)), h / 995) : 1
+        w && h ? Math.min(w / 1330, h / 650) / Math.min(w / (2770 + (hasPilot() ? 520 : 0)), h / 1170) : 1
       return
     }
     zoom = innerWidth <= 800 ? (t.id === 'operator' ? 3 : 4) : learnt() ? 2.45 : 1.75
@@ -286,7 +292,7 @@ export function setupResearch(
     const w = svg.clientWidth,
       h = svg.clientHeight
     if (!w || !h) return
-    scale = Math.min(w / (2770 + (hasPilot() ? 520 : 0)), h / 995) * zoom
+    scale = Math.min(w / (2770 + (hasPilot() ? 520 : 0)), h / 1170) * zoom
     const a = w / scale,
       b = h / scale
     svg.setAttribute('viewBox', [x - a / 2, y - b / 2, a, b].join(' '))

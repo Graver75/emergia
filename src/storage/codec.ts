@@ -63,6 +63,13 @@ export function verify(s: Session) {
   for (const w of s.runs) {
     geometry(w.side)
     const maxCells = (w.side / tile) ** 2
+    if (w.ground !== undefined)
+      check(
+        Array.isArray(w.ground) && w.ground.length <= 40 &&
+        w.ground.every(p => p && ['ice','sand','moss'].includes(p.kind) &&
+          Number.isInteger(p.r) && p.r > 0 && p.r <= 384 &&
+          [p.x,p.y].every(n => Number.isInteger(n) && n >= 0 && n < w.side)),
+      )
     check(
       Array.isArray(w.walls) &&
         w.walls.length <= maxCells &&
@@ -295,6 +302,7 @@ export function upgrade(s: Session) {
   const defaults = world(1, '', '', [])
   for (const w of s.runs) {
     if (w.walls === undefined) w.walls = []
+    w.ground ??= []
     if (w.side === undefined) w.side = 1600
     // Freeze an old world multiplier in its original species before normalizing the world.
     const factor = w.sheet.factors.find((row) => row.key === 'sense')

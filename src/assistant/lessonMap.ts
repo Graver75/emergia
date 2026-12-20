@@ -1,0 +1,167 @@
+import { budget } from '../beta/policy'
+import { extent } from '../engine/design'
+import { mote } from '../engine/physics'
+import { paint } from '../engine/ore'
+import { spawn, type World } from '../engine/state'
+import { addWall } from '../engine/walls'
+
+export const kinds = ['spawn', 'home', 'wall', 'ore', 'material', 'ice', 'sand', 'moss'] as const
+export const mapTools = {
+  mentorStarts: ['spawn', 'home'],
+  mentorResources: ['ore', 'material'],
+  mentorWalls: ['wall'],
+  mentorSurface: ['ice', 'sand', 'moss'],
+}
+export function missingMapTech(text: string, ids: string[]) {
+  if (
+    !/карт|полигон|урок|тренир|расстав|размест/i.test(text) ||
+    !/созда|сдела|собер|подготов|настро|состав|расстав|размест|постро|добав|постав|нарису/i.test(text)
+  )
+    return
+  if (!ids.includes('mentorMaps')) return 'mentorMaps'
+  if (/спавн|точк[аиу] старт|расстав.*танч/i.test(text) && !ids.includes('mentorStarts'))
+    return 'mentorStarts'
+  if (/руд[уыаойе]|россып|размест.*материал/i.test(text) && !ids.includes('mentorResources'))
+    return 'mentorResources'
+  if (/стен|проход|коридор/i.test(text) && !ids.includes('mentorWalls')) return 'mentorWalls'
+  if (/текстур|мох|мха|песок|песк|лёд/i.test(text) && !ids.includes('mentorSurface'))
+    return 'mentorSurface'
+}
+type Placement = {
+  kind: (typeof kinds)[number]
+  x: number
+  y: number
+  size?: number
+  vertical?: boolean
+}
+export function checkLayout(items: Placement[], ids: string[]) {
+  if (!Array.isArray(items) || !items.length || items.length > 40)
+    throw Error('На схеме нужно от 1 до 40 объектов')
+  if (!ids.includes('mentorMaps')) throw Error('Нужно исследовать «Учебные карты»')
+  let starts = 0,
+    homes = 0
+  for (const p of items) {
+    if (
+      !p ||
+      !kinds.includes(p.kind) ||
+      Object.keys(p).some((k) => !['kind', 'x', 'y', 'size', 'vertical'].includes(k)) ||
+      ![p.x, p.y].every((n) => Number.isInteger(n) && Math.abs(n) <= 720) ||
+      (p.vertical !== undefined && typeof p.vertical !== 'boolean') ||
+      (p.size !== undefined && (!Number.isInteger(p.size) || p.size < 1 || p.size > 12))
+    )
+      throw Error('Проверь координаты и размеры объектов')
+    if (Object.entries(mapTools).some(([id, kinds]) => kinds.includes(p.kind) && !ids.includes(id)))
+      throw Error('Открой расстановку этого объекта в ветке «Учебные карты»')
+    if (p.kind === 'spawn' && ++starts > budget(ids).count)
+      throw Error('Проверь лимит численности колонии')
+    if (p.kind === 'home' && ++homes > 1) throw Error('На карте одна база')
+    if (p.kind === 'wall' && !ids.includes('walls')) throw Error('Нужно исследовать «Препятствия»')
+    if (['ice', 'sand', 'moss'].includes(p.kind) && !ids.includes('procedural'))
+      throw Error('Для текстур нужны «Биомы»')
+    if (['material', 'ore'].includes(p.kind) && !ids.includes('density'))
+      throw Error('Нужно исследовать «Ресурсы»')
+  }
+  return items
+}
+
+// Coordinates relative to the centre of a standard 1600 × 1600 lab.
+export function arrange(w: World, items: Placement[], ids: string[], distance: number, loaded: boolean) {
+  checkLayout(items, ids)
+  const at = (p: Placement) => ({ x: 800 + p.x, y: 800 + p.y })
+  const base = items.find((p) => p.kind === 'home')
+  w.home = base ? at(base) : { x: 800, y: 800 }
+  const starts = items.filter((p) => p.kind === 'spawn').map(at)
+  if (!starts.length) starts.push({ x: w.home.x + (w.home.x > 800 ? -distance : distance), y: w.home.y })
+  w.drill = null
+  w.tanks = []
+  w.loot = []
+  w.ores = []
+  w.walls = []
+  w.ground = []
+  const g = w.groups[0],
+    radius = extent(g.b.s.kit)
+  g.cap = g.quota = g.b.s.population = g.b.s.seeded = starts.length
+  g.born = 0
+  for (const p of starts) {
+    if (w.tanks.some((t) => Math.hypot(p.x - t.x, p.y - t.y) < 2 * radius + 2))
+      throw Error('Раздвинь точки старта')
+    const tank = spawn(w, 0, p)
+    if (!tank) throw Error('Точка старта занята')
+    tank.material = loaded ? 12 : 0
+  }
+  for (const p of items) {
+    const q = at(p),
+      n = p.size ?? 1
+    if (p.kind === 'ice' || p.kind === 'sand' || p.kind === 'moss')
+      w.ground.push({ ...q, kind: p.kind, r: n * 32 })
+    if (p.kind !== 'ore' && p.kind !== 'material' && p.kind !== 'wall') continue
+    for (let i = 0; i < n; i++) {
+      const d = (i - (n - 1) / 2) * (p.kind === 'wall' ? 32 : 16)
+      const point = { x: q.x + (p.vertical ? 0 : d), y: q.y + (p.vertical ? d : 0) }
+      if ([point.x, point.y].some((n) => n < 16 || n > 1584)) throw Error('Ряд выходит за край карты')
+      if (p.kind === 'wall') {
+        if (!addWall(w, point)) throw Error('Стена перекрывает базу, старт или ресурс')
+      } else {
+        if (
+          w.tanks.some((t) => Math.hypot(t.x - point.x, t.y - point.y) < radius + 10) ||
+          w.ores.some((o) => o.chunks.some((c) => Math.hypot(c.x - point.x, c.y - point.y) < 13)) ||
+          w.loot.some((c) => Math.hypot(c.x - point.x, c.y - point.y) < 13)
+        )
+          throw Error('Ресурс пересекает старт или другой ресурс')
+        if (p.kind === 'ore') paint(w, point)
+        else mote(w, point)
+        if (
+          ![...w.loot, ...w.ores.flatMap((o) => o.chunks)].some(
+            (c) => c.x === point.x && c.y === point.y,
+          )
+        )
+          throw Error('Ресурс внутри стены')
+      }
+    }
+  }
+}
+
+const names = {
+  home: 'База',
+  spawn: 'Старт',
+  wall: 'Стена',
+  material: 'Материал',
+  ore: 'Руда',
+  ice: 'Лёд',
+  sand: 'Песок',
+  moss: 'Мох',
+}
+export function describeLayout(items: Placement[]) {
+  const base = items.find((p) => p.kind === 'home') ?? { x: 0, y: 0 }
+  const objects = items.filter((p) => p.kind !== 'home')
+  const locations = objects.slice(0, 10).map((p) => {
+    const dx = p.x - base.x,
+      dy = p.y - base.y
+    const direction = [
+      dx < 0 ? 'слева' : dx > 0 ? 'справа' : '',
+      dy < 0 ? 'сверху' : dy > 0 ? 'снизу' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    return '- ' + names[p.kind] + ' — ' + (direction || 'на базе')
+  })
+  if (objects.length > 10) locations.push('- Остальные объекты видны на схеме')
+  return locations.length
+    ? 'Расположение относительно базы\n' + locations.join('\n')
+    : 'База отмечена на схеме.'
+}
+
+// Use the engine's Y-down coordinates for spatial claims. Preserve the model's other advice.
+export function mapReply(answer: string, items: Placement[]) {
+  const paragraphs = answer.split(/\n\s*\n/)
+  const advice = paragraphs.filter(
+    (text) =>
+      !/(сверху|снизу|справа|слева|выше|ниже|вверх|вниз|правее|левее|восток|запад|север|юг[аеу]?\s)/i.test(
+        text,
+      ),
+  )
+  if (advice.length === paragraphs.length) return answer
+  if (!advice.some((text) => text.includes('Открыть на паузе')))
+    advice.push('Проверь схему и нажми «Открыть на паузе».')
+  return [describeLayout(items), ...advice].join('\n\n')
+}

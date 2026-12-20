@@ -323,6 +323,7 @@ export function snapshot(s: Session, focused: number | null = null) {
   return {
     ...defaults.snapshot,
     walls: w.walls,
+    ground: w.ground,
     arena: w.side,
     worldSizes: sizes,
     catalog,

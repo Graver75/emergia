@@ -1,3 +1,4 @@
+import { arrange } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
@@ -139,9 +140,7 @@ function loop() {
   const cost = performance.now() - now
   setTimeout(
     loop,
-    s.paused
-      ? 20
-      : Math.max(1, cost * (100 / s.budget - 1), Math.min(12, (1 - acc) / (speed() * 0.06))),
+    s.paused ? 20 : Math.max(1, cost * (100 / s.budget - 1), Math.min(12, (1 - acc) / (speed() * 0.06))),
   )
 }
 let comparing:
@@ -220,8 +219,41 @@ function approve(key: string, stamp: string, value: unknown, token?: string, con
   return token
 }
 function shelf(data: any) {
-  const w = s.runs[s.active],
-    g = w.groups[data.index]
+  const active = s.runs[s.active]
+  let w = active
+  let fresh = false
+  const blueprint =
+    data.action === 'science' && data.plan && !data.spec && !data.message && data.blueprint
+  if (blueprint) {
+    if (active.teacher !== null || active.piloting) throw Error('Сначала заверши управление')
+    const { spec, index, weights } = blueprint
+    const base = index == null ? undefined : active.groups[index]
+    if (index != null && (!base || base.b.s.removed)) throw Error('Открой исходный вид заново')
+    const compatible =
+      base &&
+      ['wires', 'outputs', 'hidden', 'activations'].every(
+        (k) => JSON.stringify((base.b.s as any)[k]) === JSON.stringify(spec[k]),
+      )
+    if (compatible) {
+      spec.gains = base.b.s.gains
+      spec.thresholds = base.b.s.thresholds
+    }
+    if (lab) validateSpecies(spec, tech)
+    const params = compatible
+      ? base!.b.p
+      : weights === 'courier'
+        ? courierModel.weights
+        : weights
+          ? s.reference?.p
+          : undefined
+    fresh = !params
+    const net = create(spec, { seed: active.seed + 65537 * s.runs.length }, params)
+    w = world(active.seed, active.id, active.name, [net])
+    w.sheet = structuredClone(active.sheet)
+    if (base) w.groups[0].lineage = base.lineage
+    data.index = 0
+  }
+  const g = w.groups[data.index]
   if (data.action === 'science' || data.message?.science) {
     if (!g || g.b.s.removed || w.teacher !== null || w.piloting)
       throw Error('Выбери вид и заверши управление')
@@ -254,22 +286,17 @@ function shelf(data: any) {
       }
     }
     const key = data.ticket ?? data.message.science
-    if (sources.get(key) !== stamp)
+    if (!blueprint && sources.get(key) !== stamp)
       throw Error('Копия изменилась или открыта на другом устройстве. Прикрепи её заново.')
     if (data.action === 'science' && data.spec) {
       if (lab) validateSpecies(data.spec, tech)
       return approve(key, stamp, [data.task, data.spec])
     }
     if (data.action === 'science') {
-      const {
-        goal,
-        distance = 90,
-        loaded = false,
-        repeats = 1,
-        seed = 731,
-      } = data.plan as ScienceLesson
+      const { goal, distance = 90, loaded = false, repeats = 1, seed = 731 } = data.plan as ScienceLesson
       const ids = accessIds()
       if (
+        !ids.includes('mentorMaps') ||
         !['delivery', 'wall', 'ore'].includes(goal) ||
         typeof loaded !== 'boolean' ||
         !Number.isInteger(distance) ||
@@ -312,16 +339,26 @@ function shelf(data: any) {
         next.drill.scatter = true
         advanceDrill(next, true)
       }
+      if (data.plan.layout !== undefined) {
+        if (goal !== 'delivery') throw Error('Для своей карты выбери доставку')
+        arrange(next, data.plan.layout, ids, distance, loaded)
+      }
       next.mode = 'train'
-      next.groups[0].demo.trained = true
+      next.groups[0].demo.trained = !fresh
       next.groups[0].demo.options = { ...g.demo.options, ...(repeats > 1 ? { steps: repeats } : {}) }
       const point = ({ x, y }: { x: number; y: number }) => [Math.round(x), Math.round(y)]
       if (data.preview)
         return {
+          fresh,
           approval: approve(key, stamp, [data.task, data.plan]),
           side: next.side,
           start: point(next.tanks[0]),
-          loot: next.loot.slice(0, 60).map(point),
+          starts: next.tanks.map(point),
+          headings: next.tanks.map((t) => t.angle),
+          radius: g.b.s.kit?.radius ?? 16,
+          ground: next.ground,
+          ore: next.ores.flatMap((o) => o.chunks.map(point)),
+          loot: next.loot.map(point),
           target: next.marker.active ? point(next.marker) : next.home ? point(next.home) : null,
           walls: next.walls.slice(0, 1500),
           seed: next.seed,
@@ -384,9 +421,7 @@ function shelf(data: any) {
       const spec = structuredClone(item.model.spec)
       if (
         item.count != null &&
-        (!Number.isInteger(item.count) ||
-          item.count < 0 ||
-          item.count > (lab ? budget(tech).count : 24))
+        (!Number.isInteger(item.count) || item.count < 0 || item.count > (lab ? budget(tech).count : 24))
       )
         throw Error('Превышен лимит особей для вида')
       spec.population = spec.seeded = 1
@@ -750,9 +785,7 @@ async function boot() {
 }
 const pending: Request[] = []
 self.onmessage = (
-  event: MessageEvent<
-    Request | { op: 'render'; enabled: boolean } | { op: 'focus'; id: number | null }
-  >,
+  event: MessageEvent<Request | { op: 'render'; enabled: boolean } | { op: 'focus'; id: number | null }>,
 ) => {
   if (event.data.op === 'focus') {
     focused = event.data.id

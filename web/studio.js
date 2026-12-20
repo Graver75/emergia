@@ -404,6 +404,10 @@
     const s = scale / arena;
     const ox = (w - arena * s) / 2;
     const oy = (h - arena * s) / 2;
+    paintRadar(ctx,lastSnap,focusTanks(),s,ox,oy);
+  }
+  function paintRadar(ctx,lastSnap,focus,s,ox,oy) {
+    const arena=lastSnap.arena||1600;
     ctx.strokeStyle = "rgba(255,255,255,0.05)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -436,8 +440,6 @@
       ctx.arc(ox+item.x*s,oy+item.y*s,5,0,Math.PI*2);
       ctx.stroke();
     }
-    const focus = focusTanks();
-
     focus.forEach((tank) => {
       const row = (lastSnap.species || [])[tank.species];
       const kit=row?.body?.kit;
@@ -1428,7 +1430,7 @@
     paint(lastSnap, watch);
   });
 
-  window.monitor = { show: show, hide: hide, sync: sync, paintGauges };
+  window.monitor = { paintRadar, show: show, hide: hide, sync: sync, paintGauges };
 })();
 
 /* Species catalog, costume editor, and the door into the live monitor. */
@@ -2419,7 +2421,17 @@
           if(reset)draft.wantWeights=false;
           renderEdit();
         };
-        window.openScience({applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
+        const lessonSource=(finish=false)=>{
+          if(view!=="edit"||JSON.stringify(draft)!==stamp)throw Error('Схема изменилась. Открой Наставника заново.');
+          if(finish){originalDraft=stamp;close();return}
+          const chosen=draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:snap.references?.find(item=>item.id===draft.reference);
+          return {
+            index:draft.editing,
+            weights:draft.wantWeights&&chosen?.hasWeights&&referenceFits(chosen)?draft.reference:undefined,
+            spec:structuredClone({...draftRecipe(),name,color:hexToRgb(draft.color),population:1,wires:enabledWires()})
+          };
+        };
+        window.openScience({lessonSource,applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
           spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
       };
       main.append(mentor);

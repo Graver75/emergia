@@ -280,6 +280,11 @@ mentor(
   16,
   'mentorKit pop1',
 )
+mentor('mentorMaps', 'Учебные карты', 'Подготовка урока на копии сети. Проверь схему перед открытием карты на паузе.', 350, 1, 17, 'diagnose')
+mentor('mentorStarts', 'Точки старта', 'Выбери положение базы и расставь до восьми танчиков одной версии.', 450, 2, 18, 'mentorMaps')
+mentor('mentorResources', 'Россыпи и руда', 'Расставляй материал и руду по одному или рядами на схеме урока.', 550, 2, 19, 'mentorMaps density')
+mentor('mentorWalls', 'Стены полигона', 'Прокладывай стены и проходы на схеме урока.', 750, 2, 20, 'mentorMaps walls')
+mentor('mentorSurface', 'Текстуры карты', 'Обозначай участки льда, песка и мха. Цвет поверхности не меняет физику.', 900, 3, 21, 'mentorWalls procedural')
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
   const node = byId.get(id)

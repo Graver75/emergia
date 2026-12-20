@@ -68,6 +68,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     terrain:undefined as import('./terrain').Terrain|undefined,
     mapRecipe: undefined as import('./maps').MapRecipe | undefined,
     walls: [] as number[],
+    ground: [] as (Point & {kind:'sand'|'moss'|'ice'; r:number})[],
     side,
     id,
     name,

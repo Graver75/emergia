@@ -216,3 +216,86 @@
     display: none;
   }
 }
+
+#science .lessonStage {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px;
+  margin: 10px 0;
+  background: linear-gradient(130deg, #10303a77, #071622aa);
+  border: 1px solid #265062;
+  border-radius: 12px;
+}
+#science .lessonStage h4 {
+  color: #58ead3;
+  margin: 0;
+  font: 600 13px monospace;
+}
+#science .lessonStage > button:first-of-type {
+  background: #51dbc7;
+  color: #072127;
+  border-color: #51dbc7;
+  font-weight: 700;
+}
+#science .lessonStage details section {
+  flex-wrap: wrap;
+}
+#science .lessonStage summary {
+  cursor: pointer;
+}
+
+#science .lessonRadar {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+#science .lessonRadar canvas {
+  width: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #296171;
+}
+#science .lessonRadar canvas:active {
+  cursor: grabbing;
+}
+#science .lessonRadar > div,
+#science .radarActions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+#science .lessonRadar :is(button, select),
+#science .radarActions button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 8px;
+  max-width: 100%;
+}
+#science .lessonRadar input[type='number'] {
+  width: 54px;
+}
+#science .lessonRadar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#science .lessonRadar small:first-of-type {
+  color: #59e2ce;
+  font: 12px monospace;
+}
+
+#science .lessonRadar select {
+  flex: 1 0 145px;
+  min-width: min(100%, 145px);
+}
+#science .lessonRadar > div:last-child {
+  padding: 8px;
+  background: #0b1c2a;
+  border-radius: 8px;
+}
