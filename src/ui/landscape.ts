@@ -23,6 +23,7 @@ function paint(
   oy: number,
   span: number,
   detail: boolean,
+  seamless: boolean,
 ) {
   c.fillStyle = '#101e2b'
   c.fillRect(ox, oy, span, span)
@@ -93,7 +94,10 @@ function paint(
     c.fillStyle = '#2a3e50'
     c.fillRect(x, y, 32, 32)
     for (const [j, d] of [-n, 1, n, -1].entries()) {
-      if (solid.has(k + d) && !(j === 1 && x === side - 32) && !(j === 3 && !x)) continue
+      let neighbor = k + d
+      if (j === 1 && x === side - 32) neighbor = seamless ? k + 1 - n : -1
+      if (j === 3 && !x) neighbor = seamless ? k - 1 + n : -1
+      if (solid.has(seamless ? (neighbor + n * n) % (n * n) : neighbor)) continue
       const p = j === 0 || j === 3 ? lit : edge
       const a = x + (j === 1 || j === 2 ? 32 : 0),
         b = y + (j >= 2 ? 32 : 0)
@@ -135,15 +139,41 @@ function paint(
   c.strokeStyle = '#89a8b8'
   c.stroke(lit)
 }
+// Extend only outlines that reach across a map edge. Cached tiles remain
+// indexed by the original world coordinates, including in the four corners.
+function periodicRegions(areas: Region[], side: number) {
+  const result = areas.slice()
+  for (const z of areas) {
+    if (!z.outline) continue
+    for (const x of [-side, 0, side])
+      for (const y of [-side, 0, side]) {
+        if (!x && !y) continue
+        if (
+          Math.abs(z.x + x - side / 2) > side / 2 + z.r * 1.6 ||
+          Math.abs(z.y + y - side / 2) > side / 2 + z.r * 1.6
+        )
+          continue
+        result.push({
+          ...z,
+          x: z.x + x,
+          y: z.y + y,
+          outline: z.outline.map((p) => ({ x: p.x + x, y: p.y + y })),
+        })
+      }
+  }
+  return result
+}
 export function landscapeLayer() {
   let tiles = new Map<string, HTMLCanvasElement>(),
     previous: Region[] | undefined,
+    regions: Region[] = [],
     signature = ''
-  return (ctx: C, areas: Region[], walls: number[], side: number, zoom: number) => {
-    const sig = walls.join(',')
+  return (ctx: C, areas: Region[], walls: number[], side: number, zoom: number, seamless = false) => {
+    const sig = side + ':' + seamless + ':' + walls.join(',')
     if (previous !== areas || signature !== sig) {
       tiles.clear()
       previous = areas
+      regions = seamless ? periodicRegions(areas, side) : areas
       signature = sig
     }
     const detail = zoom >= 0.55,
@@ -169,7 +199,7 @@ export function landscapeLayer() {
           const c = tile.getContext('2d')!
           c.scale(scale, scale)
           c.translate(4 - x, 4 - y)
-          paint(c, side, walls, areas, x, y, span, detail)
+          paint(c, side, walls, regions, x, y, span, detail, seamless)
           if (tiles.size >= 90) tiles.delete(tiles.keys().next().value!)
           tiles.set(key, tile)
         }
@@ -179,9 +209,15 @@ export function landscapeLayer() {
       }
   }
 }
-export function veinArt(ctx: C, ores: { chunks: Point[] }[], zoom: number) {
+export function veinArt(
+  ctx: C,
+  ores: { chunks: Point[] }[],
+  zoom: number,
+  visible: (x: number, y: number) => boolean,
+) {
   for (const o of ores)
     for (const p of o.chunks) {
+      if (!visible(p.x, p.y)) continue
       const k = hash(p.x + p.y)
       ctx.fillStyle = k > 0.55 ? '#ce8131' : '#ac6328'
       ctx.beginPath()

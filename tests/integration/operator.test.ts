@@ -3,6 +3,7 @@ import { newArena, join, deploy, recall, step, frame } from '../../src/beta/aren
 import { move, mote } from '../../src/engine/physics'
 import { rates } from '../../src/engine/state'
 import { advance, control, position, release, equipment } from '../../src/beta/operator'
+import { interpolate, nearestSight, visibleTiles } from '../../src/beta/operatorView'
 import { tileAt } from '../../src/engine/walls'
 
 function ticks(a: ReturnType<typeof newArena>, count: number) {
@@ -89,6 +90,55 @@ test('real ring coverage, collision, expiry and link loss', () => {
   p.slots[0].until = a.w.time
   step(a)
   expect(position(p)).toBeUndefined()
+})
+test('operator crosses the corner and places a marker by the shortest route, including via relay', () => {
+  const { a, p, base, send } = setup()
+  const { side } = a.w
+  p.tech = ['operator', 'marker']
+  a.w.walls = []
+  a.w.ores = []
+  base.x = base.y = 40
+  send('launch')
+  ticks(a, 180)
+  send('marker', side - 40, side - 40)
+  expect(p.marker).toEqual({ x: side - 40, y: side - 40 })
+  expect(() => send('marker', -1, 0)).toThrow(/границей/)
+  expect(() => send('marker', side - 410, side - 410)).toThrow(/видимости/)
+  const q = a.w.tanks[0]
+  q.x = 16
+  q.y = 1200
+  expect(() => send('marker', side - 16, q.y)).toThrow(/видимости/)
+  p.tech.push('relay')
+  send('marker', side - 16, q.y)
+  expect(p.marker?.x).toBe(side - 16)
+  for (let i = 0; i < 6; i++) {
+    send('move', -1, -1)
+    ticks(a, 10)
+  }
+  const op = position(p)!
+  expect(op.x).toBeGreaterThan(side - 120)
+  expect(op.y).toBeGreaterThan(side - 120)
+  send('marker', 40, 40)
+  expect(p.marker).toEqual({ x: 40, y: 40 })
+})
+
+test('operator view follows the nearest image on all edges and renders each visible tile once', () => {
+  const side = 4096
+  const eye = { x: 10, y: 20, r: 560 }
+  const relay = nearestSight(eye, 4080, 4070, 100, side)
+  expect(relay).toEqual({ x: -16, y: -26, r: 100 })
+  expect(interpolate({ x: 4094, y: 2 }, { x: 4, y: 4092 }, 0.5, side)).toEqual({ x: 1, y: 4095 })
+  expect(interpolate(eye, { x: 2100, y: 1040 }, 0.2, side)).toEqual({ x: 2100, y: 1040 })
+  for (const x of [10, 4086])
+    for (const y of [20, 4076]) {
+      const source = { x, y, r: 560 }
+      const tiles = visibleTiles(side, [source, source], 20000, 20000, 100)
+      expect(tiles).toHaveLength(4)
+      expect(tiles).toContainEqual({ x: x < 2048 ? -side : side, y: y < 2048 ? -side : side })
+    }
+  const central = { x: 1400, y: 1400, r: 560 }
+  expect(visibleTiles(side, [central, relay], 300, 200, 100)).toEqual([{ x: 0, y: 0 }])
+  expect(visibleTiles(side, [central, relay], 1600, 1600, 100)).toHaveLength(4)
 })
 test('operator upgrades have independent effects', () => {
   expect(equipment([])).toEqual({ speed: 150, range: 560, relay: false })

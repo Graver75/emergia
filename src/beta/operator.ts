@@ -1,5 +1,6 @@
 import type { Player, newArena } from './arena'
 import { accelerate, type DriverBody } from '../engine/physics'
+import { geometry } from '../engine/geometry'
 import { operatorPrice, secondsLeft } from './economy'
 import type { Point, Tank } from '../engine/state'
 
@@ -121,19 +122,18 @@ export function control(
       if (m.clear) p.marker = null
       else {
         const { x, y } = m,
+          { dist } = geometry(a.w.side),
           { range, relay } = equipment(p.tech)
         if (![x, y].every((n) => Number.isFinite(n) && n >= 0 && n < a.w.side))
           throw Error('За границей карты')
         if (
-          Math.hypot(x - op.x, y - op.y) > range &&
+          dist(m, op) > range &&
           !(
             relay &&
             a.w.tanks.some((t) => {
               if (!p.slots.some((s) => s.id === t.species)) return false
               const spec = a.w.groups[t.species].b.s
-              return (
-                spec.inputs.includes('ring') && Math.hypot(x - t.x, y - t.y) <= (spec.kit?.ring ?? 64)
-              )
+              return spec.inputs.includes('ring') && dist(m, t) <= (spec.kit?.ring ?? 64)
             })
           )
         )
@@ -266,7 +266,8 @@ export function resolveImpacts(a: Arena) {
     const op = pilots.get(p)
     if (op) owners.set(op, p)
   }
-  const safe = (q: Point, b: Point) => Math.hypot(q.x - b.x, q.y - b.y) <= 64
+  const { dist } = geometry(a.w.side)
+  const safe = (q: Point, b: Point) => dist(q, b) <= 64
   const hits = new Set<Tank | Control>()
   for (const [driver, p] of owners) {
     const op = driver as Control

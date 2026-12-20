@@ -15,6 +15,8 @@ import { operatorPrice } from './economy'
 import { loading, readyToPlay } from '../ui/boot'
 import './beta.css'
 import { equipment, type Pilot } from './operator'
+import { geometry } from '../engine/geometry'
+import { interpolate, nearestSight, visibleTiles, type Sight } from './operatorView'
 import { shade, paintPilot } from './fog'
 import './mobile.css'
 import './mapPanels.css'
@@ -979,6 +981,7 @@ let zoom = 1,
   cy = 0,
   drag = false
 let pilot: Pilot | undefined
+let sight: Sight[] = []
 let overview: { cx: number; cy: number; zoom: number } | undefined
 let steer: Point | undefined
 const keys = new Set<string>()
@@ -1149,8 +1152,9 @@ window.addEventListener('blur', () => {
 function follow(p: Pilot) {
   cx = p.x
   cy = p.y
-  const x = me.base.x - cx,
-    y = me.base.y - cy
+  const { delta } = geometry(scene?.side ?? 4096)
+  const x = delta(me.base.x - cx),
+    y = delta(me.base.y - cy)
   const d = Math.round(Math.hypot(x, y))
   const route =
     d < 40
@@ -1195,12 +1199,14 @@ el('clear').onclick = () => {
 canvas.onpointerdown = (e) => {
   if (!me) return
   if (placing) {
+    if (!pilot || !scene) return
     const x = cx + (e.clientX - innerWidth / 2) / zoom,
       y = cy + (e.clientY - innerHeight / 2) / zoom
-    if (x >= 0 && y >= 0 && x < 4096 && y < 4096) {
-      ws.send(JSON.stringify({ op: 'marker', x, y }))
+    if (sight.some((s) => Math.hypot(x - s.x, y - s.y) <= s.r)) {
+      const { wrap } = geometry(scene.side)
+      ws.send(JSON.stringify({ op: 'marker', x: wrap(x), y: wrap(y) }))
       placing = false
-    }
+    } else note('Укажи место в зоне обзора')
     return
   }
   if (pilot) {
@@ -1249,12 +1255,21 @@ function disk(x: number, y: number, r: number, color: string, outline = false) {
   if (outline) ctx.stroke()
   else ctx.fill()
 }
+function drawGrid(side: number, w: number, h: number) {
+  ctx.fillStyle = '#132232'
+  ctx.fillRect(scene ? 0 : -w, scene ? 0 : -h, side, side)
+  ctx.fillStyle = '#1d3042'
+  for (let i = scene ? 0 : -side; i <= side; i += 64) {
+    ctx.fillRect(i, scene ? 0 : -side, 1 / zoom, scene ? side : side * 2)
+    ctx.fillRect(scene ? 0 : -side, i, scene ? side : side * 2, 1 / zoom)
+  }
+}
 function draw() {
   const alpha = Math.min(1, (performance.now() - received) / 67)
   const pilots = live?.players.map(({ pilot: p }, i) => {
     const last = previousPilots[i]
-    if (!p || !last || alpha === 1 || Math.hypot(last.x - p.x, last.y - p.y) > 100) return p
-    return { ...p, x: last.x + (p.x - last.x) * alpha, y: last.y + (p.y - last.y) * alpha }
+    if (!p || !last || alpha === 1 || !scene) return p
+    return { ...p, ...interpolate(last, p, alpha, scene.side) }
   })
   const focus = pilot && (pilots?.[me.owner] ?? pilot)
   if (focus) follow(focus)
@@ -1268,107 +1283,130 @@ function draw() {
   ctx.translate(-cx, -cy)
   ctx.lineWidth = 1 / zoom
   const side = scene?.side ?? Math.max(w, h) * 2
-  ctx.fillStyle = '#132232'
-  ctx.fillRect(scene ? 0 : -w, scene ? 0 : -h, side, side)
-  ctx.fillStyle = '#1d3042'
-  for (let i = scene ? 0 : -side; i <= side; i += 64) {
-    ctx.fillRect(i, scene ? 0 : -side, 1 / zoom, scene ? side : side * 2)
-    ctx.fillRect(scene ? 0 : -side, i, scene ? side : side * 2, 1 / zoom)
-  }
   if (!scene) {
+    drawGrid(side, w, h)
     if (!me && !el('intro').hidden && innerWidth > 800) preview(performance.now())
     ctx.restore()
     return
   }
-  if (scene.map.regions.some((r) => r.outline) && input('relief').checked)
-    ground(ctx, scene.map.regions, scene.walls, side, zoom)
-  else {
-    for (const z of scene.map.regions) if (!z.outline) disk(z.x, z.y, z.r, zones[z.kind] + '20')
-    ctx.fillStyle = '#536677'
-    for (const k of scene.walls) ctx.fillRect((k % 128) * 32, Math.floor(k / 128) * 32, 31, 31)
-  }
-  veinArt(ctx, scene.ores, zoom)
-  for (const [x, y] of live?.loot ?? []) {
-    if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
-    disk(x, y, Math.max(1.25 / zoom, 5), '#ffe07d')
-  }
-  scene.map.bases.forEach((p, i) => {
-    const c = colors[i]
-    station(ctx, p, c, zoom)
-    ctx.fillStyle = c
-    ctx.font = 'bold ' + 12 / zoom + 'px system-ui'
-    ctx.textAlign = 'center'
-    ctx.fillText(i === me.owner ? 'МОЯ БАЗА' : (live?.players[i]?.name ?? ''), p.x, p.y - 48 - 4 / zoom)
-  })
   const tanks = (live?.tanks ?? []).map((t) => {
     const last = previousTanks.get(t[0])
-    if (!last || alpha === 1 || Math.hypot(last[1] - t[1], last[2] - t[2]) > 100) return t
+    if (!last || alpha === 1) return t
     const copy = t.slice()
-    for (const i of [1, 2]) copy[i] = last[i] + (t[i] - last[i]) * alpha
+    const pos = interpolate({ x: last[1], y: last[2] }, { x: t[1], y: t[2] }, alpha, side)
+    copy[1] = pos.x
+    copy[2] = pos.y
     return copy
   })
   const look = (t: number[]) => (t.length === 7 ? legacy.get(t[0])?.look : costumes[t[7]])
   const selected = monitor.hidden ? undefined : tanks.find((t) => t[0] === observed && t[3] === me.owner)
-  if (selected) {
-    const style = look(selected)
-    if (style?.inputs.includes('ring')) {
-      disk(selected[1], selected[2], style.kit.ring, style.color + '1f')
-      disk(selected[1], selected[2], style.kit.ring, style.color + '66', true)
-    }
-  }
-  for (const t of tanks) {
-    const [, x, y, i, load, r, angle] = t
-    const style = look(t) ?? {
-      color: colors[i],
-      inputs: [],
-      outputs: [],
-      hidden: [],
-      activations: [],
-      kit: { radius: r, ring: 0 },
-    }
-    const tank = { x, y, angle }
-    ctx.save()
-    if (r * zoom >= 5) window.tankArt.glow(ctx, tank, style.color, r * 2.8)
-    window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
-    ctx.restore()
-    const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
-    if (t[8] < 100) {
-      const width = Math.max(22 / zoom, 2 * r)
-      ctx.fillStyle = '#061421'
-      ctx.fillRect(x - width / 2, y - rim - 8 / zoom, width, 4 / zoom)
-      ctx.fillStyle = t[8] > 40 ? '#60f1bc' : '#ff716c'
-      ctx.fillRect(x - width / 2, y - rim - 8 / zoom, (width * t[8]) / 100, 3 / zoom)
-    }
-    if (load > 0) disk(x, y, rim, '#ffcb5b', true)
-    if (t === selected) disk(x, y, rim + 3 / zoom, '#ffffff', true)
-    // Ownership follows the base colour, independent of the species paint.
-    ctx.save()
-    ctx.lineWidth = 2.5 / zoom
-    ctx.strokeStyle = colors[i]
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    ctx.arc(x, y, rim + 1 / zoom, Math.PI * 0.33, Math.PI * 0.67)
-    ctx.stroke()
-    ctx.restore()
-  }
-  pilots?.forEach((p, i) => {
-    if (p) paintPilot(ctx, p, colors[i], zoom)
-  })
-  if (pilot && me.marker) {
-    disk(me.marker.x, me.marker.y, 16, '#fff', true)
-    disk(me.marker.x, me.marker.y, 4, '#fff')
-  }
+  sight = []
   if (focus) {
     const { range, relay } = equipment(me.tech)
-    const sources: { x: number; y: number; r: number }[] = [{ ...focus, r: range }]
+    sight.push({ ...focus, r: range })
     if (relay)
       for (const t of tanks) {
         const style = look(t)
         if (t[3] === me.owner && style?.inputs.includes('ring'))
-          sources.push({ x: t[1], y: t[2], r: style.kit.ring })
+          sight.push(nearestSight(focus, t[1], t[2], style.kit.ring, side))
       }
-    shade(ctx, sources)
   }
+  const horizon = sight.length === 1 ? sight[0].r : Infinity
+  const halfWidth = Math.min(w / (2 * zoom), horizon),
+    halfHeight = Math.min(h / (2 * zoom), horizon)
+  const margin = Math.max(100, 40 / zoom, selected ? (look(selected)?.kit.ring ?? 0) : 0)
+  const tiles = focus ? visibleTiles(side, sight, halfWidth, halfHeight, margin) : [{ x: 0, y: 0 }]
+  const relief = scene.map.regions.some((r) => r.outline) && input('relief').checked
+  // Paint all terrain first so adjacent tiles never cover a crossing tank or marker.
+  for (const tile of tiles) {
+    ctx.save()
+    ctx.translate(tile.x, tile.y)
+    drawGrid(side, w, h)
+    if (relief) ground(ctx, scene.map.regions, scene.walls, side, zoom, !!focus)
+    else {
+      for (const z of scene.map.regions) if (!z.outline) disk(z.x, z.y, z.r, zones[z.kind] + '20')
+      ctx.fillStyle = '#536677'
+      for (const k of scene.walls)
+        ctx.fillRect((k % (side / 32)) * 32, Math.floor(k / (side / 32)) * 32, 31, 31)
+    }
+    ctx.restore()
+  }
+  for (const tile of tiles) {
+    ctx.save()
+    ctx.translate(tile.x, tile.y)
+    const visible = (x: number, y: number) =>
+      Math.abs(x + tile.x - cx) <= halfWidth + margin && Math.abs(y + tile.y - cy) <= halfHeight + margin
+    veinArt(ctx, scene.ores, zoom, visible)
+    for (const [x, y] of live?.loot ?? []) {
+      if (!visible(x, y)) continue
+      if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
+      disk(x, y, Math.max(1.25 / zoom, 5), '#ffe07d')
+    }
+    scene.map.bases.forEach((p, i) => {
+      const c = colors[i]
+      station(ctx, p, c, zoom)
+      ctx.fillStyle = c
+      ctx.font = 'bold ' + 12 / zoom + 'px system-ui'
+      ctx.textAlign = 'center'
+      ctx.fillText(
+        i === me.owner ? 'МОЯ БАЗА' : (live?.players[i]?.name ?? ''),
+        p.x,
+        p.y - 48 - 4 / zoom,
+      )
+    })
+    if (selected) {
+      const style = look(selected)
+      if (style?.inputs.includes('ring')) {
+        disk(selected[1], selected[2], style.kit.ring, style.color + '1f')
+        disk(selected[1], selected[2], style.kit.ring, style.color + '66', true)
+      }
+    }
+    for (const t of tanks) {
+      const [, x, y, i, load, r, angle] = t
+      if (!visible(x, y)) continue
+      const style = look(t) ?? {
+        color: colors[i],
+        inputs: [],
+        outputs: [],
+        hidden: [],
+        activations: [],
+        kit: { radius: r, ring: 0 },
+      }
+      const tank = { x, y, angle }
+      ctx.save()
+      if (r * zoom >= 5) window.tankArt.glow(ctx, tank, style.color, r * 2.8)
+      window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
+      ctx.restore()
+      const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
+      if (t[8] < 100) {
+        const width = Math.max(22 / zoom, 2 * r)
+        ctx.fillStyle = '#061421'
+        ctx.fillRect(x - width / 2, y - rim - 8 / zoom, width, 4 / zoom)
+        ctx.fillStyle = t[8] > 40 ? '#60f1bc' : '#ff716c'
+        ctx.fillRect(x - width / 2, y - rim - 8 / zoom, (width * t[8]) / 100, 3 / zoom)
+      }
+      if (load > 0) disk(x, y, rim, '#ffcb5b', true)
+      if (t === selected) disk(x, y, rim + 3 / zoom, '#ffffff', true)
+      // Ownership follows the base colour, independent of the species paint.
+      ctx.save()
+      ctx.lineWidth = 2.5 / zoom
+      ctx.strokeStyle = colors[i]
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.arc(x, y, rim + 1 / zoom, Math.PI * 0.33, Math.PI * 0.67)
+      ctx.stroke()
+      ctx.restore()
+    }
+    pilots?.forEach((p, i) => {
+      if (p) paintPilot(ctx, p, colors[i], zoom)
+    })
+    if (pilot && me.marker) {
+      disk(me.marker.x, me.marker.y, 16, '#fff', true)
+      disk(me.marker.x, me.marker.y, 4, '#fff')
+    }
+    ctx.restore()
+  }
+  if (focus) shade(ctx, sight)
   ctx.restore()
 }
 function resize() {
