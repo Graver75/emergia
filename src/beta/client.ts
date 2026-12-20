@@ -533,6 +533,7 @@ const net = liveNet(
       return { id, x, y, species: index, selectable: owner === me.owner, r, angle, material }
     })
     return {
+      uid: (me as any).uid,
       tech: me.tech,
       arena: scene?.side,
       home: scene?.map.bases[me.owner],

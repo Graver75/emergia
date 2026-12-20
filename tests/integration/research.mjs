@@ -8,6 +8,7 @@ import { once } from 'node:events'
 const path = await mkdtemp(join(tmpdir(), 'colony-')),
   port = '4198',
   url = 'http://127.0.0.1:' + port
+const analysisNodes = process.env.VITE_NEURO_ANALYSIS === 'off' ? 0 : 3
 let server, browser
 async function start() {
   server = spawn(process.execPath, [process.env.TEST_SERVER || '.tools/server.mjs'], {
@@ -67,7 +68,9 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(300)
-    assert.equal(await p.locator('[data-tech]').count(), 51)
+    // The operator and learning branches expand after their hubs are purchased.
+    assert.equal(await p.locator('[data-tech]').count(), 69 + analysisNodes)
+    assert.equal(await p.locator('[data-tech^="neuro"]').count(), analysisNodes)
     await p.screenshot({ path: '.tools/tree' + width + '.png' })
     await p.fill('#techSearch', 'Память GRU')
     await p.click('#treeResults button')

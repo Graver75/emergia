@@ -172,6 +172,51 @@ body #monitor.wide-net .mon-body {
 }
 #monitor .mon-body .signal-toolbar {
   gap: 10px;
+  flex-wrap: wrap;
+}
+#monitor .na-quick:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid #2b6167;
+  background: linear-gradient(110deg, #123438, #0b1c2a);
+  color: #84eddc;
+  font: 600 12px/1.5 system-ui, sans-serif;
+  border-radius: 10px;
+}
+#monitor .na-quick[hidden],
+#monitor #mon-net:has(.na-quick:not([hidden])) .mon-summary {
+  display: none !important;
+}
+#monitor .na-quick button {
+  background: #144643;
+  color: #72edda;
+  border: 1px solid #317971;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#monitor #mon-net .neuron[data-effect]::after {
+  position: absolute;
+  pointer-events: none;
+  top: -8px;
+  right: -9px;
+  z-index: 3;
+  content: attr(data-effect);
+  background: #132d41;
+  border: 1px solid #387288;
+  color: #70dcff;
+  font: 700 14px/16px monospace;
+  border-radius: 50%;
+  width: 16px;
+  text-align: center;
+}
+#monitor #mon-net .neuron[data-effect='−']::after {
+  color: #ff9a82;
 }
 #monitor .mon-body .signal-toolbar h3 {
   margin-right: auto;

@@ -4,6 +4,7 @@ import { storage, normalized, type Catalog, type Node as Version, type Model } f
 import { stats } from '../engine/design'
 import { catalogBase, outputs } from '../brain/net'
 import type { Snapshot } from '../protocol/snapshot'
+import { bindMonitor, inspectNetwork, showFunctions } from '../analysis/monitor'
 import defaults from '../protocol/defaults.json'
 import { cosIcon } from './cosmos'
 import './speciesTree.css'
@@ -202,6 +203,29 @@ export function setupLibrary(
     lastSnap?.species.filter((r) => !r.gone && find(r.lineage)?.id === n.id) ?? []
   const deployed = (n: Version) => n.pub != null && me.slots?.some((s: any) => s.version === n.pub)
   const read = (id: string) => store.api({ action: 'read', id })
+  const analysisSource = async (index: number) => {
+    const d: Draft = await rpc('snapshot', { index })
+    const saved = uid && d.id && normalized(d.model) === normalized(await read(d.id))
+    return { uid, online: !!uid, tech: w.colonyLimits?.ids || me.tech, model: d.model, node: saved ? d.id : undefined }
+  }
+  bindMonitor(window, watch => analysisSource(watch.kind === 'species' ? watch.id : watch.species))
+  const librarySource = async (n: Version) => ({
+    uid, online: !!uid, tech: w.colonyLimits?.ids || me.tech, node:n.id, model:await read(n.id),
+  })
+  window.addEventListener('neuro-open', async event => {
+    try {
+      const current = snapshot()?.species.find(r => !r.gone)
+      const mode = (event as CustomEvent).detail.mode
+      if (current) await inspectNetwork(await analysisSource(current.index), { mode })
+      else {
+        await open()
+        const version = find(selected)
+        if (version) await inspectNetwork(await librarySource(version), { mode })
+      }
+    } catch (error) {
+      status.textContent = (error as Error).message
+    }
+  })
   const local = async (d: Draft) => {
     drafts = [{ ...d, when: Date.now() }, ...drafts]
     await store.write('drafts', drafts)
@@ -801,6 +825,7 @@ export function setupLibrary(
       summary.append(repair)
     }
     actions(summary)
+    if (showFunctions) actions(withIcon(btn('Функции сети', async () => inspectNetwork(await librarySource(n))), 'net'))
     const compareButton = withIcon(
       btn(other === n ? 'Отменить сравнение' : other ? 'Сбросить сравнение' : 'Сравнить версии', () => {
         compare = other ? '' : n.id

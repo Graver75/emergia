@@ -1,6 +1,7 @@
 import { create, inspectRecorded, catalogBase } from '../brain/net'
 import { networkDetails } from '../protocol/snapshot'
 import './liveNet.css'
+import { bindMonitor } from '../analysis/monitor'
 type Frame = {
   id: number
   version: number
@@ -74,6 +75,12 @@ export function liveNet(
         return fail()
       }
       loaded = true
+      bindMonitor(w, async (watch) => {
+        const target = frame
+        if (!target || target.id !== watch.id) throw Error('Дождись решения выбранного танчика.')
+        const { uid, tech } = scene()
+        return { uid, tech, online: true, pub: target.version, model: await load(target.version) }
+      })
       w.leave = close
       w.switchTank = (id: number) => {
         if (frame?.id === id || !scene().tanks.some((t: any) => t.id === id && t.selectable)) return

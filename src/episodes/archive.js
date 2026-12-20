@@ -590,6 +590,19 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         <p>${safe(m.result?.summary)}</p>`,
       )
       preview($('#portrait'), spec)
+      if (import.meta.env?.VITE_NEURO_ANALYSIS !== 'off') {
+        const functions = document.createElement('button')
+        functions.className = 'accent'
+        functions.innerHTML = cosIcon('net', 16) + ' Функции сети'
+        functions.onclick = guard(async () => {
+          pausePlayback()
+          const { inspectNetwork } = await import('../analysis/monitor')
+          if (!d.open || token !== epoch) return
+          await inspectNetwork({ uid, tech, online:true, node:m.parent, clip:c, episode:id },
+            { start:settings.start, end:settings.end, goal:settings.goal === 'free' ? 'home' : settings.goal })
+        })
+        $('#network').after(functions)
+      }
       if (m.result) {
         const child = document.createElement('button')
         child.textContent = 'Результат в древе ↗'

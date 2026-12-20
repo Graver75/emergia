@@ -9,9 +9,10 @@ import { world } from '../../src/engine/state'
 import { checkpoint, importFile } from '../../src/storage/codec'
 const full = research.map((t) => t.id)
 test('all nodes reachable and alternatives work independently', () => {
-  expect(byId.size).toBe(82)
+  const extra = byId.has('neuroMap') ? 3 : 0
+  expect(byId.size).toBe(82 + extra)
   expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
-    10, 10, 10, 12, 12, 6, 9, 13,
+    10, 10, 10, 12, 12, 6, 9, 13 + extra,
   ])
   const p = join(newArena(), 'A', 'A')
   p.bank = 1e6
@@ -45,7 +46,23 @@ test('all nodes reachable and alternatives work independently', () => {
       expect(p.bank).toBe(bank - node.cost)
     }
   }
-  expect(p.tech.length).toBe(82)
+  expect(p.tech.length).toBe(82 + extra)
+})
+test('neuron analysis is purchased in stages, never granted by migration', () => {
+  const env = (globalThis as { process?: { env: Record<string, string> } }).process?.env
+  const enabled =
+    import.meta.env.VITE_NEURO_ANALYSIS !== 'off' &&
+    env?.VITE_NEURO_ANALYSIS !== 'off' &&
+    env?.NEURO_ANALYSIS !== 'off'
+  for (const [id, cost, needs] of [
+    ['neuroMap', 1200, ['intervention']],
+    ['neuroTrial', 2500, ['neuroMap', 'skills']],
+    ['neuroDeep', 8000, ['neuroTrial']],
+  ] as const) {
+    expect(legacy(7)).not.toContain(id)
+    if (enabled) expect(byId.get(id)).toMatchObject({ branch: 7, cost, needs })
+    else expect(byId.has(id)).toBe(false)
+  }
 })
 test('independent limits and migration of all legacy saves', () => {
   expect(limits(['w1']).wires).toEqual(limits([]).wires)

@@ -1,5 +1,6 @@
 import { mentor } from './mentor.mjs'
 import { episodes } from './episodes.mjs'
+import { analysis } from './analysis.mjs'
 import { library } from './library.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -39,6 +40,7 @@ async function serve() {
   const pool = await rooms(db, settings, serial)
   const lib = await library(db, pool)
   const archive = await episodes(db, pool, lib)
+  const reports = await analysis(db)
   const ai=await mentor(db,serial)
   const rates = new Map()
   function rate(id, max) {
@@ -136,10 +138,12 @@ async function serve() {
       rate(ip + ':all', 3000)
       if (['login', 'join', 'bind', 'recover'].includes(op)) rate(ip + op, 12)
       const chunks = []
+      const maxBody =
+        ['model', 'library', 'analysis'].includes(op) || op.startsWith('mentor') ? 131072 : 4096
       let size = 0
       for await (const buf of req) {
         size += buf.length
-        if (size > (op === 'model' || op === 'library' || op.startsWith('mentor') ? 131072 : 4096)) return send({}, 413)
+        if (size > maxBody) return send({}, 413)
         chunks.push(buf)
       }
       const body = size ? JSON.parse(Buffer.concat(chunks).toString()) : {}
@@ -241,6 +245,13 @@ from firsts group by mobile`,
           return send({})
         }
         const user = await auth(sid)
+        if (op === 'analysis') {
+          if (!post) return send({}, 405)
+          if (!user) return send({}, 401)
+          const part = body.action === 'part'
+          rate(user.id + (part ? 'analysisPart' : 'analysis'), part ? 450 : 90)
+          return send(await reports(user.id, body))
+        }
         if (op === 'episodes') {
           if (!user) return send({}, 401)
           const m = post ? body : { action: 'list' }
@@ -448,7 +459,7 @@ from firsts group by mobile`,
                   ? 'Ошибка операции'
                   : e.message.slice(0, 160),
           },
-          400,
+          path === '/api/analysis' && Number.isInteger(e.status) ? e.status : 400,
         )
     }
   })

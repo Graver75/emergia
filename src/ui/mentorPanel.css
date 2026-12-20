@@ -961,3 +961,31 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+#science .analysisBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+#science .analysisBody :is(h4, p) {
+  margin: 0;
+}
+#science .analysisBody progress {
+  width: 100%;
+  accent-color: #5ae1c9;
+}
+#science .analysisOptions {
+  padding-top: 9px;
+  border-top: 1px solid #264756;
+}
+#science .analysisOptions select {
+  flex: 1 1 136px;
+  font-size: 13px;
+}
+#science .analysisOptions label {
+  flex-basis: 100%;
+  cursor: pointer;
+  color: #ffc472;
+}
+#science .analysisError {
+  color: #ffadb4;
+}

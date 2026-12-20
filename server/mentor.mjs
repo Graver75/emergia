@@ -11,6 +11,9 @@ import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
 import { arrange, kinds, mapTools, describeLayout, mapReply } from '../src/assistant/lessonMap.ts'
 import { navigation, playerText } from '../src/assistant/mentorLanguage.js'
+import { analysisOptions, availableModes, chatSummary } from '../src/analysis/chat.js'
+import { ENGINE, goals as analysisGoals, modes as analysisModes } from '../src/analysis/results.js'
+import { analysisEnabled } from './analysis.mjs'
 import { randomUUID } from 'node:crypto'
 import { gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
@@ -43,7 +46,12 @@ const need = (v, msg = 'Проверь параметры запроса') => {
 const natural = (x, max = 1000000) => Number.isSafeInteger(x) && x >= 0 && x <= max
 const ident = (x) => typeof x === 'string' && /^[-\w]{8,70}$/.test(x)
 const fixed = { type: 'integer', minimum: 0 }
+const analysisHint =
+  ' Для вопроса о роли нейрона или влиянии сети на навык один раз вызови analyzeNetwork по нужному вложению. Выбери версию или эпизод. У схемы конструктора весов нет. ' +
+  'В сводке номера слоёв и нейронов с единицы. В примере original и changed — тяга X,Y до и после отключения. Изменение команды не доказывает результат заезда. В skills wins означает успех только с нейроном, losses — только без него. Разделяй эпизоды и испытания. Для hypothesis вывод предварительный. Отвечай только по измеренным фактам. Покажи один пример и предложи «Открыть анализ».'
 const fields = {
+  mode: { type: 'string', enum: Object.keys(analysisModes) },
+  skill: { type: 'string', enum: Object.keys(analysisGoals) },
   start: { type: 'number', minimum: 0, maximum: 30, description: 'Секунды от начала записи' },
   end: { type: 'number', minimum: 0, maximum: 30, description: 'Секунды от начала записи' },
   ref: fixed,
@@ -91,6 +99,7 @@ const fields = {
   },
 }
 const defs = {
+  analyzeNetwork: ['ref', 'mode', 'skill'],
   inspectSpecies: ['ref'],
   episodeSummary: ['ref'],
   expeditionStats: ['ref'],
@@ -105,6 +114,12 @@ const tools = Object.entries(defs).map(([name, keys]) => ({
   type: 'function',
   function: {
     name,
+    ...(name === 'analyzeNetwork'
+      ? {
+          description:
+            'Прочитать итог и пример для версии, эпизода или локальной сети. Если отчёта нет, запросить экспресс-проверку (express) или предложить серию (standard, deep). Серию подтверждает игрок.',
+        }
+      : {}),
     ...(name === 'measureSignal'
       ? {
           description:
@@ -115,7 +130,7 @@ const tools = Object.entries(defs).map(([name, keys]) => ({
       type: 'object',
       additionalProperties: false,
       properties: Object.fromEntries(keys.map((k) => [k, fields[k]])),
-      required: keys.slice(0, name === 'measureSignal' ? 3 : 2),
+      required: keys.slice(0, name === 'measureSignal' ? 3 : name === 'analyzeNetwork' ? 1 : 2),
     },
   },
 }))
@@ -320,6 +335,47 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     const ref = t.refs[args.ref]
     need(ref, 'Вложение недоступно')
     const { type, id } = ref
+    if (name === 'analyzeNetwork') {
+      need(analysisEnabled() && t.analysis !== false, 'Анализ временно отключён')
+      const options = analysisOptions(ref, tech, args)
+      const proposal = { source: type, ...options }
+      // Local copies can have different weights from their parent, even when
+      // name, inputs and outputs still match. Only the device can identify them.
+      if (type === 'local') return proposal
+      let node = id
+      if (type === 'episode') {
+        const [recording] = await q(
+          `select p.node from episodes e join publications p
+             on p.uid=e.uid and p.node=e.meta->>'parent' and p.version::text=e.meta->>'version'
+             where e.uid=$1 and e.id=$2`,
+          uid,
+          id,
+        )
+        need(recording, 'Запись недоступна для этой версии')
+        node = recording.node
+      }
+      const [saved] = await q(
+        `select r.data from analysis_reports r join species_versions v
+           on v.uid=r.uid and v.id=r.node and v.hash=r.hash
+           where r.uid=$1 and r.node=$2 and r.mode=$3 and r.data->>'goal'=$4
+             and r.data->>'engine'=$5 and r.data->>'only'='true'
+             and coalesce(r.data->>'full','false')='false'
+             and r.data->'scenarios' @> $6::jsonb
+           order by r.created desc limit 1`,
+        uid,
+        node,
+        options.mode,
+        options.goal,
+        ENGINE,
+        json(type === 'episode' ? [{ episode: id }] : []),
+      )
+      if (!saved) return proposal
+      const data = saved.data
+      need(data.node === node && data.mode === options.mode, 'Отчёт другой версии')
+      // Do not expose the database row, opaque references, stored labels or the
+      // original recording to the provider.
+      return { ...proposal, saved: data.id, summary: chatSummary(data) }
+    }
     if (name === 'researchPath') {
       need(type === 'tech')
       return route(id, tech)
@@ -623,6 +679,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   // proposal against today's research on read, without rewriting the task or charging again.
   async function historyTask(uid, t, tech) {
     const result = equipmentHistory(publicTask(t), tech)
+    result.reports = (result.reports ?? []).filter(
+      (r) =>
+        r.name !== 'analyzeNetwork' ||
+        (analysisEnabled() && availableModes(tech).includes(r.report.mode)),
+    )
     if (
       t.state !== 'done' ||
       !withoutHome(t.text) ||
@@ -673,6 +734,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       if (b.action === 'list') {
         return {
           models,
+          analysisOwner: analysisEnabled() ? uid : null,
           needsResearch: !tech.includes('diagnose'),
           balance,
           cap: c.cap,
@@ -824,6 +886,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         }
         t = {
           schema: 1,
+          analysis:
+            b.analysis !== false &&
+            analysisEnabled() &&
+            tech.includes('neuroMap') &&
+            b.refs.some((r) => ['version', 'episode', 'local'].includes(r.type)),
           id: b.id,
           thread: b.thread,
           device: b.device,
@@ -845,10 +912,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 ' ' +
                 note,
             },
-            ...prev.flatMap((x) => [
-              { role: 'user', content: x.question.slice(0, 400) },
-              { role: 'assistant', content: playerText(x.reply, x.question).slice(0, 600) },
-            ]),
+            // A card can finish without a prose reply or another model call.
+            ...prev
+              .filter((x) => x.reply)
+              .flatMap((x) => [
+                { role: 'user', content: x.question.slice(0, 400) },
+                { role: 'assistant', content: playerText(x.reply, x.question).slice(0, 600) },
+              ]),
             {
               role: 'user',
               content:
@@ -861,6 +931,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             },
           ],
         }
+        if (t.analysis)
+          t.messages[0].content +=
+            analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
         if (requestsLidar(b.text) && !tech.includes('lidar')) {
           t.answer = missingLidarAnswer(tech) + ' Кредиты не списаны.'
@@ -912,11 +985,16 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       const payload = {
         model: m.id,
         messages: t.messages,
-        ...(t.step < 4 && t.refs.length && !t.reports.some((r) => r.preset)
+        ...(t.step < 4 &&
+        t.refs.length &&
+        !t.reports.some((r) => r.preset || r.name === 'analyzeNetwork')
           ? {
-              tools: tech.includes('mentorMaps')
-                ? tools
-                : tools.filter((t) => t.function.name !== 'planLesson'),
+              tools: tools.filter(
+                ({ function: { name } }) =>
+                  (name !== 'planLesson' || tech.includes('mentorMaps')) &&
+                  (name !== 'analyzeNetwork' ||
+                    (t.analysis && analysisEnabled() && tech.includes('neuroMap'))),
+              ),
             }
           : {}),
         max_tokens: 900,
@@ -1036,6 +1114,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             }
           }
         } else if (Array.isArray(message?.tool_calls) && message.tool_calls.length && t.step < 4) {
+          const previousAnalysis = t.reports.find((r) => r.name === 'analyzeNetwork')
+          let analysisError
           const calls = message.tool_calls
             .slice(0, 4)
             .filter(
@@ -1046,11 +1126,19 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             )
           t.messages.push({ role: 'assistant', content: null, tool_calls: calls })
           for (const call of calls) {
+            if (previousAnalysis) break
             const name = call?.function?.name
             let report, args
             try {
               need(t.stop !== 'cancel' && Object.hasOwn(defs, name))
               if (name === 'planLesson') need(!t.reports.some((r) => r.preset))
+              if (name === 'analyzeNetwork') {
+                need(
+                  t.analysis,
+                  'Прикрепи эпизод, версию или копию сети после исследования «Карта влияния».',
+                )
+                need(!t.reports.some((r) => r.name === name), 'Проверка уже добавлена')
+              }
               args = JSON.parse(call.function.arguments)
               const key = episodeCheckKey(name, args)
               const previous = t.reports.find(
@@ -1067,42 +1155,61 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               if (key || name === 'planLesson' || name === 'proposeDesign')
                 t.reports = uniqueDesignReports(t.reports, t.refs)
             } catch (error) {
+              if (name === 'analyzeNetwork') {
+                analysisError =
+                  /^(Сначала открой|Прикрепи|У снимка|Запись недоступна|Анализ временно)/.test(
+                    error.message,
+                  )
+                    ? error.message
+                    : 'Не удалось подготовить проверку. Проверь выбранную версию и доступ к исследованиям.'
+              }
               report = {
                 error:
-                  name === 'measureSignal'
-                    ? 'Проверь inputs из episodeSummary. Нужен index с нуля, время в секундах от 0 до конца записи. Для сравнения материала с точкой используй kind=material, index=0.'
-                    : (name === 'planLesson' || name === 'proposeDesign') &&
-                        error instanceof Error &&
-                        /^(Подключи лучи|Превышена мощность|Нужн|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой)/.test(
-                          error.message,
-                        )
-                      ? error.message
-                      : 'Недоступно. Проверь вложение, параметры и исследования.',
+                  name === 'analyzeNetwork'
+                    ? analysisError
+                    : name === 'measureSignal'
+                      ? 'Проверь inputs из episodeSummary. Нужен index с нуля, время в секундах от 0 до конца записи. Для сравнения материала с точкой используй kind=material, index=0.'
+                      : (name === 'planLesson' || name === 'proposeDesign') &&
+                          error instanceof Error &&
+                          /^(Подключи лучи|Превышена мощность|Нужн|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой)/.test(
+                            error.message,
+                          )
+                        ? error.message
+                        : 'Недоступно. Проверь вложение, параметры и исследования.',
               }
             }
             t.messages.push({
               role: 'tool',
               tool_call_id: call?.id,
               content: json(
-                name === 'planLesson' && report.copyReady
-                  ? {
-                      ...report,
-                      размещение: report.layout ? describeLayout(report.layout) : undefined,
-                      важно:
-                        'На учебной копии уже предусмотрены мешок, направление на базу по обеим осям и тяга X/Y. Не переноси выводы об исходной схеме на эту копию. Опиши только объекты карты и следующее действие игрока.',
-                    }
-                  : name === 'inspectSpecies' && report.spec
+                name === 'analyzeNetwork' && report.saved
+                  ? { source: report.source, summary: report.summary }
+                  : name === 'planLesson' && report.copyReady
                     ? {
                         ...report,
-                        цельНавигации: navigation(report.spec),
-                        spec: describeEquipment(report.spec),
-                        подключеноЛучейЛидара: beams(report.spec.wires).length,
+                        размещение: report.layout ? describeLayout(report.layout) : undefined,
+                        важно:
+                          'На учебной копии уже предусмотрены мешок, направление на базу по обеим осям и тяга X/Y. Не переноси выводы об исходной схеме на эту копию. Опиши только объекты карты и следующее действие игрока.',
                       }
-                    : report,
+                    : name === 'inspectSpecies' && report.spec
+                      ? {
+                          ...report,
+                          цельНавигации: navigation(report.spec),
+                          spec: describeEquipment(report.spec),
+                          подключеноЛучейЛидара: beams(report.spec.wires).length,
+                        }
+                      : report,
               ),
             })
           }
-          state = t.spent < t.budget ? 'paused' : 'limit'
+          const analysis = t.reports.find((r) => r.name === 'analyzeNetwork')
+          // Only a completed summary can require one final explanatory reply.
+          // All computation, confirmation and progress stay on the device.
+          if (previousAnalysis || (analysis && !analysis.report.summary)) state = 'done'
+          else if (!analysis && analysisError) {
+            t.answer = analysisError
+            state = 'done'
+          } else state = t.spent < t.budget ? 'paused' : 'limit'
         } else if (typeof message?.content === 'string' && message.content.trim()) {
           const lesson = t.reports.findLast((x) => x.name === 'planLesson')?.report
           const answer = playerText(message.content.slice(0, 9000), t.text)

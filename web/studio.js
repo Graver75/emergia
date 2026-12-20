@@ -19,6 +19,7 @@
   let heldKey = "";
   let built = false;
   let watch = null;
+  let resetFunctions;
   let lastSnap = null;
   let netSig = "";
   let scheduled = false;
@@ -239,6 +240,7 @@
       if(!open)drawArena();
     };
     toolbar.append(timeline);
+    resetFunctions = window.neuroMount?.(net,toolbar,()=>watch);
     body.append(history);
     root.append(head,body);
     const resize=new ResizeObserver(()=>{
@@ -1420,6 +1422,7 @@
     }
     const raw = lastSnap && lastSnap.inspect;
     const key = watch ? watch.kind + ":" + watch.id : "";
+    resetFunctions?.(key + ":" + watch?.species);
     if (key !== heldKey) heldKey = key;
     const matched = raw && raw.layers && raw.layers.length && matches(raw) ? raw : null;
     if (matched) held = matched;
@@ -1452,6 +1455,7 @@
   }
 
   function hide() {
+    resetFunctions?.(null);
     root.hidden = true;
   }
 

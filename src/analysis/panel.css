@@ -1,0 +1,543 @@
+dialog.na-dialog {
+  --base: #081521;
+  --edge: #284658;
+  --aqua: #63f1d9;
+  --muted: #a2bdce;
+  --ice: #7dcaff;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(1440px, 97vw);
+  height: 94dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  color: #e3f2f9;
+  background: radial-gradient(ellipse at 12% 0, #10344180, transparent 58%), var(--base);
+  padding: 0;
+  border: 1px solid #33586a;
+  border-radius: 16px;
+  overflow: hidden;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color-scheme: dark;
+  box-shadow: 0 12px 60px #01081199;
+}
+.na-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.na-dialog::backdrop {
+  background: #010810c9;
+  backdrop-filter: blur(4px);
+}
+.na-dialog * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.na-dialog [hidden] {
+  display: none !important;
+}
+.na-dialog .na-top,
+.na-dialog .na-line,
+.na-dialog .na-config {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.na-dialog .na-top {
+  padding: 14px 22px;
+  background: linear-gradient(112deg, #12343e, #102331 60%, #0c1a28);
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: nowrap;
+}
+.na-dialog .na-head {
+  overflow: hidden;
+}
+.na-dialog h2,
+.na-dialog h3 {
+  margin: 0;
+  font-size: clamp(17px, 1.3vw, 21px);
+  line-height: 1.35;
+  color: #eef8ff;
+}
+.na-dialog h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.na-dialog small {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  display: block;
+}
+.na-dialog .na-head small,
+.na-dialog .na-inspect > small:first-child {
+  color: var(--aqua);
+  letter-spacing: 1.6px;
+  font: 700 10px/1.8 monospace;
+}
+.na-dialog button,
+.na-dialog select,
+.na-dialog .na-archive > summary {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  min-height: 36px;
+  border: 1px solid #345365;
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: #152b3c;
+  color: #e2f0f9;
+  font:
+    600 13px/1.35 system-ui,
+    sans-serif;
+  cursor: pointer;
+  text-align: left;
+  white-space: normal;
+}
+.na-dialog select {
+  background: #0b1c2a;
+  max-width: 245px;
+}
+.na-dialog .na-close {
+  flex: none;
+  padding: 0;
+  width: 38px;
+  height: 38px;
+  text-align: center;
+  font-size: 22px;
+}
+.na-dialog :is(button, select):hover:enabled,
+.na-dialog button[aria-pressed='true'],
+.na-dialog .na-archive > summary:hover {
+  background-color: #103d42;
+  color: var(--aqua);
+  border-color: #36988d;
+}
+.na-dialog :focus-visible {
+  outline: 2px solid #8ccfff;
+  outline-offset: 3px;
+}
+.na-dialog button.na-primary,
+.na-dialog button.na-primary:enabled:hover {
+  background: linear-gradient(115deg, #41d5c1, #82f6de);
+  border-color: #77efd8;
+  color: #062532;
+  font-weight: 800;
+}
+.na-dialog button:disabled,
+.na-dialog select:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.na-dialog .na-content {
+  padding: 16px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #34556a transparent;
+  flex: 1;
+}
+.na-dialog .na-config {
+  justify-content: flex-start;
+  align-items: end;
+  gap: 12px;
+  position: relative;
+}
+.na-dialog label small {
+  margin-bottom: 3px;
+}
+.na-dialog .na-config > label:has(input) {
+  line-height: 36px;
+}
+.na-dialog .na-config > div:last-child {
+  margin-left: auto;
+}
+.na-dialog input {
+  accent-color: var(--aqua);
+  vertical-align: middle;
+}
+.na-dialog input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0 8px 0 0;
+}
+.na-dialog .na-menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(410px, 100%);
+  box-shadow: 0 25px 60px #000b;
+  max-height: 45dvh;
+  overflow: auto;
+  background: #122737;
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid #41788c;
+  border-radius: 12px;
+}
+.na-dialog .na-menu label {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.na-dialog .na-status,
+.na-dialog .na-card,
+.na-dialog .na-field {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: linear-gradient(128deg, #102837, #0d1d2b 55%);
+  padding: 16px;
+}
+.na-dialog .na-status {
+  margin: 14px 0;
+  padding: 13px 16px;
+  border-color: #25545d;
+  background: linear-gradient(105deg, #113236, #102332 82%);
+}
+.na-dialog .na-info {
+  flex: 1;
+  min-width: min(100%, 240px);
+}
+.na-dialog .na-info strong {
+  color: var(--aqua);
+}
+.na-dialog progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--aqua);
+  height: 9px;
+  margin: 10px 0;
+}
+.na-dialog .na-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(345px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.na-dialog .na-card,
+.na-dialog .na-replay,
+.na-dialog .na-map {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.na-dialog .na-card {
+  position: relative;
+}
+.na-dialog .na-card:before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  top: -1px;
+  width: 54px;
+  height: 2px;
+  background: var(--aqua);
+  box-shadow: 0 1px 9px var(--aqua);
+}
+.na-dialog .na-inspect:before {
+  background: var(--ice);
+  box-shadow: 0 1px 9px var(--ice);
+}
+.na-dialog .na-inspect {
+  max-height: max(380px, calc(94dvh - 295px));
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.na-dialog .na-stat {
+  padding: 4px 0;
+  border-bottom: 1px solid #28485a88;
+}
+.na-dialog .na-stat strong,
+.na-dialog .na-entry strong,
+.na-dialog output {
+  font: 700 13px/1.5 monospace;
+  color: var(--aqua);
+}
+.na-dialog .na-layers {
+  position: relative;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: flex-start;
+  gap: 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  min-height: clamp(250px, 40dvh, 520px);
+  max-height: 54dvh;
+  padding: 18px;
+  isolation: isolate;
+  border-radius: 12px;
+  background:
+    radial-gradient(#224554 1px, transparent 1.2px) 0 0/19px 19px,
+    #061622;
+  border: 1px solid #203f50;
+}
+.na-dialog .na-col {
+  flex: 1 0 110px;
+  text-align: center;
+  align-self: center;
+}
+.na-dialog .na-layers svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  fill: none;
+  opacity: 0.74;
+  z-index: -1;
+}
+.na-dialog .na-ports {
+  display: grid;
+  align-self: center;
+  gap: 12px;
+  flex: 0 0 clamp(104px, 19%, 158px);
+}
+.na-dialog .na-ports small {
+  color: #8fbbd1;
+  font: 600 11px/1.6 monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.na-dialog button.na-port {
+  font-size: 12px;
+  font-weight: 600;
+  background: #0d2434;
+  border-color: #264c61;
+  padding: 6px 9px;
+  width: 100%;
+}
+.na-dialog button.na-port strong {
+  display: block;
+  color: var(--ice);
+  font: 600 12px/1.5 monospace;
+}
+.na-dialog .na-col small {
+  color: #a7d6ef;
+  font: 700 12px/1.6 monospace;
+}
+.na-dialog .na-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px 18px;
+  justify-content: center;
+  max-width: 410px;
+  margin: 16px auto;
+}
+.na-dialog .na-map .na-line {
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 12px;
+}
+.na-dialog .helps {
+  --c: #57edd2;
+  color: var(--c);
+}
+.na-dialog .hurts {
+  --c: #ff937b;
+  color: var(--c);
+}
+.na-dialog .both {
+  --c: #ffca76;
+  color: var(--c);
+}
+.na-dialog .equal {
+  --c: #b2b9e8;
+  color: var(--c);
+}
+.na-dialog .signal {
+  --c: #80caff;
+  color: var(--c);
+}
+.na-dialog .none {
+  --c: #88a6bf;
+}
+.na-dialog button.na-unit {
+  position: relative;
+  width: 49px;
+  height: 49px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid #4d7186;
+  border-radius: 50%;
+  color: var(--c);
+  background:
+    radial-gradient(closest-side, #0c212f 83%, transparent 86%),
+    conic-gradient(var(--c) var(--mag), #213b4d 0);
+  font: 700 15px monospace;
+  padding: 0;
+}
+.na-dialog .na-unit i {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  color: var(--c);
+  font: 700 14px/17px monospace;
+  border-radius: 50%;
+  background: #102637;
+  width: 17px;
+  text-align: center;
+}
+.na-dialog .na-unit i:empty {
+  display: none;
+}
+.na-dialog button.na-unit:is(:hover, [aria-pressed='true']) {
+  color: var(--c);
+  outline: 2px solid var(--c);
+  outline-offset: 4px;
+  box-shadow: 0 0 16px #75ebff4a;
+}
+.na-dialog summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--ice);
+}
+.na-dialog details[open] > summary {
+  margin-bottom: 8px;
+}
+.na-dialog .na-archive[open] > summary {
+  margin-bottom: 0;
+}
+.na-dialog .na-skill {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+.na-dialog .na-skill .na-entry {
+  margin-top: 7px;
+}
+.na-dialog .na-entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.na-dialog .na-warning,
+.na-dialog .na-error,
+.na-dialog .na-hint {
+  background: #342c24;
+  border-left: 3px solid #fcbf5c;
+  color: #ffcd83;
+  padding: 10px 12px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.na-dialog .na-error:empty {
+  display: none;
+}
+.na-dialog .na-error {
+  margin-top: 10px;
+  color: #ffab97;
+  border-color: #ff937b;
+}
+.na-dialog .na-hint {
+  color: #b4d9f4;
+  background: #0b1c2b;
+  border-color: #68caff;
+}
+.na-dialog .na-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.na-dialog .na-field canvas {
+  display: block;
+  width: 100%;
+  height: clamp(210px, 55dvh, 650px);
+  margin: 10px 0;
+  border-radius: 10px;
+}
+.na-dialog .na-replay input {
+  flex: 1;
+  min-width: 140px;
+}
+@media (max-width: 940px) {
+  .na-dialog .na-stage {
+    grid-template-columns: 1fr;
+  }
+  .na-dialog .na-inspect {
+    max-height: none;
+  }
+  .na-dialog .na-layers {
+    min-height: 170px;
+  }
+  .na-dialog .na-config > div:last-child {
+    margin-left: 0;
+  }
+}
+@media (max-width: 660px) {
+  dialog.na-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .na-dialog .na-content,
+  .na-dialog .na-top,
+  .na-dialog .na-status,
+  .na-dialog .na-card,
+  .na-dialog .na-field {
+    padding: 10px;
+  }
+  .na-dialog .na-config {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .na-dialog .na-config select {
+    width: 100%;
+    padding-inline: 6px;
+  }
+  .na-dialog .na-config > div:last-child,
+  .na-dialog .na-archive[open] {
+    grid-column: 1/-1;
+  }
+  .na-dialog button,
+  .na-dialog select {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .na-dialog .na-layers {
+    justify-content: flex-start;
+    padding: 8px;
+    gap: 6px;
+  }
+  .na-dialog .na-ports {
+    flex-basis: 94px;
+  }
+  .na-dialog button.na-port {
+    font-size: 11px;
+    padding: 4px;
+  }
+  .na-dialog .na-stack {
+    gap: 15px 9px;
+  }
+  .na-dialog button.na-unit {
+    width: 42px;
+    height: 42px;
+  }
+  .na-dialog .na-col {
+    flex-basis: 104px;
+  }
+  .na-dialog .na-pair {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .na-dialog .na-field canvas {
+    height: 24dvh;
+    margin: 4px 0;
+  }
+  .na-dialog .na-replay {
+    gap: 7px;
+  }
+  .na-dialog .na-replay input {
+    order: -1;
+    flex: 1 0 100%;
+    height: 24px;
+  }
+}

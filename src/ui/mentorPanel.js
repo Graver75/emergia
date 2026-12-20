@@ -1,4 +1,12 @@
 import { catalogBase, outputs } from '../brain/net'
+import {
+  analysisRunner,
+  availableModes,
+  chatSummary,
+  confirmation,
+  describeAnalysis,
+} from '../analysis/chat.js'
+import { goals, modes } from '../analysis/results.js'
 function el(tag, cls = '', text = '') {
   const n = document.createElement(tag)
   n.className = cls
@@ -6,6 +14,7 @@ function el(tag, cls = '', text = '') {
   return n
 }
 const marks = {
+  analyzeNetwork: '∿',
   inspectSpecies: '⌬',
   compareFrozen: '◫',
   episodeSummary: '◷',
@@ -16,6 +25,212 @@ const marks = {
   measureSignal: '∿',
   previewWorld: '◎',
   reply: '✦',
+}
+
+// Keep the card itself across history refreshes. Neither a refresh nor opening
+// an old conversation is permission to start (or pay for) a new calculation.
+export function analysisPanel({ dialog, button, source, tech, discuss }) {
+  const runner = analysisRunner()
+  const cards = new Map()
+  let generation = 0
+  window.addEventListener('neuro-progress', ({ detail }) => {
+    if (!dialog.open || !detail?.id) return
+    for (const card of cards.values()) {
+      if (card.row.isConnected && card.row.dataset.run === detail.id) card.update(detail)
+    }
+  })
+
+  function show(box, ref, proposal, auto = false) {
+    const key = JSON.stringify([ref.type, ref.id, proposal.mode, proposal.goal])
+    const existing = cards.get(key)
+    if (existing && (!proposal.saved || proposal.saved === existing.row.dataset.run)) {
+      box.append(existing.row)
+      existing.refresh()
+      if (auto) existing.activate()
+      return
+    }
+    if (existing) existing.row.remove()
+    const row = panel('analyzeNetwork', 'Карта влияния', ref.label)
+    if (proposal.saved) row.dataset.run = proposal.saved
+    const body = el('div', 'analysisBody')
+    const error = el('small', 'analysisError')
+    error.setAttribute('role', 'status')
+    row.append(body, error)
+    box.append(row)
+    let plan = { mode: proposal.mode, goal: proposal.goal, only: true, full: false }
+    let api,
+      job,
+      loading = false
+    let result = proposal.summary
+    let progress, count
+    const active = () => row.isConnected && dialog.open
+    const update = (next) => {
+      if (!active() || (next !== job && next.id !== row.dataset.run)) return
+      row.dataset.run = next.id
+      job = next
+      if (job.status === 'running' && progress?.isConnected) {
+        progress.value = job.done
+        count.textContent = job.done + ' / ' + job.total
+      } else {
+        if (job.status === 'done' && !result) result = chatSummary(job.report)
+        draw()
+      }
+    }
+    async function prepare(options, automatic = false, open = false) {
+      if (loading || !active()) return
+      const current = generation
+      loading = true
+      error.textContent = ''
+      body.replaceChildren(el('small', '', 'Проверяю версию и объём работы…'))
+      try {
+        const [controller, data] = await Promise.all([import('../analysis/controller.js'), source(ref)])
+        if (current !== generation || !active()) return
+        const next =
+          open && proposal.saved
+            ? await controller.reopen(data, { id: proposal.saved })
+            : await controller.prepare(data, options)
+        if (current !== generation || !active()) return
+        api = controller
+        plan = options
+        row.dataset.run = next.id
+        for (const other of cards.values()) {
+          if (other.row !== row && other.row.dataset.run === next.id) other.row.remove()
+        }
+        result = null
+        update(next)
+        loading = false
+        if (open) await api.openAnalysis(job)
+        else if (automatic && !document.hidden) await runner.start(api, job, update)
+      } catch (e) {
+        error.textContent = e.message
+      } finally {
+        loading = false
+        if (active() && !body.querySelector('section')) draw()
+      }
+    }
+    function activate() {
+      if (!job && !result) void prepare(plan, true)
+      row.scrollIntoView({ block: 'nearest' })
+    }
+    cards.set(key, {
+      row,
+      update,
+      activate,
+      refresh() {
+        if (job) update(job)
+        else if (!loading) draw()
+      },
+    })
+    function draw() {
+      body.replaceChildren(el('h4', '', modes[plan.mode] + ' · ' + goals[plan.goal]))
+      const actions = el('section', 'analysisActions')
+      if (result) {
+        body.append(el('p', '', describeAnalysis(result, false)))
+        actions.append(
+          button('Открыть анализ', () =>
+            job && api ? api.openAnalysis(job) : prepare(plan, false, true),
+          ),
+        )
+        if (discuss) actions.append(button('Обсудить результат', () => discuss(ref, result)))
+      } else if (!job) {
+        actions.append(button('Проверить на устройстве', () => prepare(plan, true)))
+      } else {
+        body.append(line('Стартов', job.scenarios.length), line('Всего проверок', job.total))
+        if (job.mode === 'deep') {
+          const starts = job.scenarios.filter((s) => !s.id.startsWith('verify-')).length
+          body.append(
+            line('Нейронов · связей', job.neurons + ' · ' + job.links),
+            line('Пар · заездов для пар', job.pairCount + ' · ' + job.pairCount * starts),
+          )
+        }
+        if (job.status === 'running') {
+          count = el('strong', '', job.done + ' / ' + job.total)
+          progress = el('progress')
+          progress.max = job.total
+          progress.value = job.done
+          progress.setAttribute('aria-label', 'Ход анализа')
+          body.append(progress, count)
+          actions.append(button('Пауза', () => api.pause(job)))
+        } else if (job.status === 'cancelled') {
+          body.append(el('p', '', job.error || 'Расчёт остановлен'))
+          actions.append(button('Проверить план', () => prepare(plan)))
+        } else {
+          const approval = confirmation(job)
+          if (job.status === 'error')
+            body.append(el('small', 'analysisError', job.error || 'Расчёт прерван'))
+          const start = button(job.status === 'paused' ? 'Продолжить расчёт' : 'Запустить', async () => {
+            if (!active() || !start.isConnected || !availableModes(tech()).includes(job.mode)) return
+            start.disabled = true
+            try {
+              await runner.start(api, job, update, approval)
+            } finally {
+              start.disabled = false
+            }
+          })
+          start.className = 'primary'
+          actions.append(start)
+          if (job.status === 'paused')
+            actions.append(
+              button('Отменить расчёт', async () => {
+                if (confirm('Удалить незавершённый расчёт?')) await api.cancel(job)
+              }),
+            )
+          body.append(
+            el(
+              'small',
+              '',
+              job.status === 'paused'
+                ? 'Пауза · проверено ' + job.done + ' из ' + job.total
+                : 'На копии одного танчика. Запуск подтвердит этот объём.',
+            ),
+          )
+        }
+      }
+      body.append(actions)
+      if (job?.status !== 'running') {
+        const configure = el('section', 'analysisOptions')
+        function choice(label, key, values) {
+          const select = el('select')
+          select.setAttribute('aria-label', label)
+          for (const [k, v] of Object.entries(values)) select.add(new Option(v, k))
+          select.value = plan[key]
+          select.onchange = () => prepare({ ...plan, [key]: select.value, full: false })
+          configure.append(select)
+        }
+        choice(
+          'Режим анализа',
+          'mode',
+          Object.fromEntries(availableModes(tech()).map((k) => [k, modes[k]])),
+        )
+        if (tech().includes('skills')) choice('Цель анализа', 'goal', goals)
+        if (plan.mode === 'deep') {
+          const full = el('input')
+          full.type = 'checkbox'
+          full.checked = plan.full
+          full.onchange = () => prepare({ ...plan, full: full.checked })
+          const label = el('label')
+          label.append(full, ' Полный перебор пар')
+          configure.append(label)
+        }
+        body.append(configure)
+      }
+      body.append(el('small', '', 'Расчёт на устройстве · без обучения и списания кредитов'))
+    }
+    draw()
+    if (auto) activate()
+  }
+  return {
+    show,
+    pause() {
+      generation++
+      runner.close()
+    },
+    clear() {
+      this.pause()
+      for (const { row } of cards.values()) row.remove()
+      cards.clear()
+    },
+  }
 }
 export function panel(kind, title, sub) {
   const p = el('article', 'card telemetry ' + kind)

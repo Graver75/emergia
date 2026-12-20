@@ -306,6 +306,41 @@ for (const [i, t] of expansions.entries()) {
     i ? expansions[i - 1].id : 'pop3',
   )
 }
+// Keep older icon indexes, save files and legacy grants independent of the rollout.
+const env = (globalThis as { process?: { env?: Record<string, string> } }).process?.env
+if (
+  import.meta.env?.VITE_NEURO_ANALYSIS !== 'off' &&
+  env?.VITE_NEURO_ANALYSIS !== 'off' &&
+  env?.NEURO_ANALYSIS !== 'off'
+) {
+  mentor(
+    'neuroMap',
+    'Карта влияния',
+    'Экспресс-анализ в Мониторе покажет, как каждый нейрон меняет команды танчика. В разделе «Функции» можно посмотреть примеры решений.',
+    1200,
+    3,
+    22,
+    'intervention',
+  )
+  mentor(
+    'neuroTrial',
+    'Поведенческий анализ',
+    'Стандартный режим в Мониторе сравнит заезды с нейроном и без него. Проверь, как изменятся подбор, возврат на базу и другие навыки.',
+    2500,
+    4,
+    23,
+    'neuroMap skills',
+  )
+  mentor(
+    'neuroDeep',
+    'Взаимодействие нейронов',
+    'Глубокий анализ в Мониторе проверяет связи и пары нейронов. Выбери объём проверок и сравни совместное отключение с одиночными.',
+    8000,
+    5,
+    24,
+    'neuroTrial',
+  )
+}
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
   const node = byId.get(id)

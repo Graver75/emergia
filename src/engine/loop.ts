@@ -99,7 +99,11 @@ export function flush(w: World) {
   w.updates++
   w.queue.shift()
 }
-export function tick(w: World, drain = true) {
+export function tick(
+  w: World,
+  drain = true,
+  frozenDecision?: (tank: Tank, obs: Float32Array) => Float32Array | undefined,
+) {
   const p = rates(w),
     c = w.control
   if (w.teacher !== null && w.drill?.flash && w.drill.wait) {
@@ -164,7 +168,8 @@ export function tick(w: World, drain = true) {
           if (w.lessonSettings.record) t.lesson = { obs, force, reward: 0, time: w.time }
           return [t, force] as const
         }
-        if (w.mode === 'frozen') return [t, deterministic(t.l.b, obs)] as const
+        if (w.mode === 'frozen')
+          return [t, frozenDecision?.(t, obs) ?? deterministic(t.l.b, obs)] as const
         const result = decide(g, t.l, obs, t.rng, w.time)
         if (g.demo.practice.success) {
           const trail = (t.trail ??= [])

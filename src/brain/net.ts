@@ -204,25 +204,79 @@ function derivative(a: string, x: number, y: number) {
       return 1
   }
 }
-export function forward(b: Net, obs: ArrayLike<number>, state = b.memory, mask?: {layer:number;index:number}) {
+type Ablation =
+  | { kind?: 'neuron'; layer: number; index: number }
+  | { kind: 'link'; matrix: string; layer: number; from: number; index: number }
+type Intervention = { neurons: number[][]; weights: Params }
+type Mask = Intervention | Ablation | Ablation[]
+
+// Compile once per experiment. Only copy the affected matrices. In particular,
+// never patch a shared model while a worker is suspended between two decisions.
+export function intervention(b: Net, targets: Ablation[]): Intervention | undefined {
+  if (!targets.length) return
+  const neurons: number[][] = b.s.hidden.map(() => [])
+  const weights: Params = {}
+  const inRange = (x: number, size: number) => Number.isSafeInteger(x) && x >= 0 && x < size
+  for (const t of targets) {
+    const { layer, index } = t
+    if (t.kind === 'link') {
+      const { matrix, from } = t
+      const key = matrix + '.weight'
+      const rows = b.p[matrix + '.bias']?.length
+      const output = matrix === 'policy_mean' || matrix === 'policy_binary'
+      const recurrent = ['hidden.keep', 'hidden.reset', 'hidden.memory'].includes(matrix)
+      const expectedLayer = output ? b.s.hidden.length : recurrent ? 0 : layer
+      if (
+        !rows ||
+        !inRange(index, rows) ||
+        !inRange(from, b.p[key].length / rows) ||
+        (!output && !recurrent && matrix !== 'hidden.' + layer) ||
+        !inRange(layer, b.s.hidden.length + Number(output)) ||
+        layer !== expectedLayer
+      )
+        throw Error('Нет такой связи сети')
+      const w = (weights[key] ??= b.p[key].slice())
+      w[index * (w.length / rows) + from] = 0
+    } else {
+      if (
+        (t.kind !== undefined && t.kind !== 'neuron') ||
+        !inRange(layer, neurons.length) ||
+        !inRange(index, b.s.hidden[layer])
+      )
+        throw Error('Нет такого нейрона')
+      neurons[layer].push(index)
+    }
+  }
+  return { neurons, weights }
+}
+
+export function forward(b: Net, obs: ArrayLike<number>, state = b.memory, mask?: Mask) {
   // A full sensor vector may use every channel in a different order.
   const compact = obs.length < 87 && obs.length === b.s.wires.length
-  return passFromInputs(b, compact ? obs : b.s.wires.map((i) => obs[i]), state,undefined,mask)
+  const disabled =
+    mask && 'neurons' in mask ? mask : mask && intervention(b, Array.isArray(mask) ? mask : [mask])
+  return passFromInputs(b, compact ? obs : b.s.wires.map((i) => obs[i]), state, undefined, disabled)
 }
 // Rollout observations are already gathered in the network's input order.
 export function forwardInput(b: Net, ordered: ArrayLike<number>, state = b.memory) {
-  return passFromInputs(b,ordered,state)
+  return passFromInputs(b, ordered, state)
 }
 
 // Rebuild the inspection data from recorded outputs, including recurrent layers.
 // No state is advanced and no recorded activation is replaced by a prediction.
 export function inspectRecorded(b: Net, ordered: ArrayLike<number>, recorded: number[][]) {
-  return passFromInputs(b,ordered,undefined,recorded)
+  return passFromInputs(b, ordered, undefined, recorded)
 }
-function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array, recorded?: number[][], mask?: {layer:number;index:number}) {
+function passFromInputs(
+  b: Net,
+  ordered: ArrayLike<number>,
+  state?: Float32Array,
+  recorded?: number[][],
+  mask?: Intervention,
+) {
   const input = Float32Array.from(ordered)
   function linear(k: string, x: Float32Array) {
-    const w = b.p[k + '.weight'],
+    const w = mask?.weights[k + '.weight'] ?? b.p[k + '.weight'],
       y = new Float32Array(b.p[k + '.bias'] ?? [])
     for (let i = 0; i < y.length; i++) {
       let sum = y[i]
@@ -238,10 +292,10 @@ function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array
       z = linear(k, h)
     if (recorded) {
       if (recorded[i]?.length !== z.length) throw Error('Размер слоя не совпадает с версией')
-      const threshold = a === 'gru' ? 0 : b.s.thresholds?.[i] ?? 0
+      const threshold = a === 'gru' ? 0 : (b.s.thresholds?.[i] ?? 0)
       if (threshold) for (let j = 0; j < z.length; j++) z[j] -= threshold
       h = Float32Array.from(recorded[i])
-      return {k, x, z, y:h, a}
+      return { k, x, z, y: h, a }
     }
     if (a === 'gru') {
       const prev = state ?? new Float32Array(z.length)
@@ -252,13 +306,13 @@ function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array
       const rec = linear('hidden.memory', gated)
       const candidate = z.map((v, j) => Math.tanh(v + rec[j]))
       h = candidate.map((v, j) => v * (1 - keep[j]) + prev[j] * keep[j])
-      if(mask?.layer===i)h[mask.index]=0
+      if (mask) for (const j of mask.neurons[i]) h[j] = 0
       return { k, x, z, y: h, a, cell: { both, prev, keep, reset, gated, candidate } }
     }
     const threshold = b.s.thresholds?.[i] ?? 0
     if (threshold) for (let j = 0; j < z.length; j++) z[j] -= threshold
     h = z.map((v) => activate(a, v))
-    if(mask?.layer===i)h[mask.index]=0
+    if (mask) for (const j of mask.neurons[i]) h[j] = 0
     return { k, x, z, y: h, a }
   })
   return {
@@ -368,13 +422,16 @@ export function advanceMemory(b: Net, f: Pass) {
   h.push(layer.y.reduce((a, v) => a + Math.abs(v), 0) / layer.y.length)
   if (h.length > 48) h.shift()
 }
-export function deterministic(b: Net, obs: Float32Array) {
-  const f = forward(b, obs),
-    a = new Float32Array(actionWidth(b))
-  advanceMemory(b, f)
+export function commands(b: Net, f: Pass) {
+  const a = new Float32Array(actionWidth(b))
   b.cont.forEach((j, i) => (a[j] = Math.tanh(f.mean[i])))
   b.bin.forEach((j, i) => (a[j] = Number(f.logits[i] >= 0)))
   return a
+}
+export function deterministic(b: Net, obs: Float32Array, mask?: Mask) {
+  const f = forward(b, obs, b.memory, mask)
+  advanceMemory(b, f)
+  return commands(b, f)
 }
 export function act(
   b: Net,

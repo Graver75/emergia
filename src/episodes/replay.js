@@ -1,6 +1,6 @@
 import { begin } from '../training/method'
 import { step } from '../beta/arena'
-import { replayPilot, position, restoreContacts } from '../beta/operator'
+import { replayPilot, position, restoreContacts, contactSnapshot, pilotSample } from '../beta/operator'
 import { create, deterministic } from '../brain/net'
 import { group, life } from '../training/population'
 import { playerAction, finishShowing, review, remember } from '../training/demo'
@@ -9,35 +9,58 @@ import { geometry } from '../engine/geometry'
 import { stats } from '../engine/design'
 
 const net = (m) => create(structuredClone(m.spec), { seed: 1 }, m.weights)
-export function simulation(c, start, changed, only) {
+export function simulation(c, start, changed, only, diagnostic) {
+  const saved = diagnostic?.snapshot
   const { actors, tank, models } = c,
     focus = actors[tank],
-    w = structuredClone(c.world)
-  w.groups = []
-  w.tanks = []
-  const players = c.bases.map((_, i) => ({
-    key: String(i),
-    slots: [],
-    models: [],
-    custom: [],
-    tech: [],
-    bank: 0,
-    total: 0,
-  }))
+    w = structuredClone(saved?.world ?? c.world)
+  if (!saved) {
+    w.groups = []
+    w.tanks = []
+  }
+  if (diagnostic) w.mode = 'frozen'
+  const players = saved
+    ? structuredClone(saved.players)
+    : c.bases.map((_, i) => ({
+        key: String(i),
+        slots: [],
+        models: [],
+        custom: [],
+        tech: [],
+        bank: 0,
+        total: 0,
+      }))
   const a = { w, players, map: { bases: c.bases, regions: w.terrain?.regions || [] }, events: [] }
-  let previous = [],
-    i = 0,
+  let previous = saved?.previous ?? [],
+    i = saved?.index ?? 0,
     delivered = 0
-  const gone = new Set()
+  const gone = new Set(saved?.gone)
+  if (saved) {
+    players.forEach((p, j) => replayPilot(p, saved.pilots[j], w.time))
+    restoreContacts(a, saved.contacts)
+  }
+  // Operator bodies and hit timers live outside the world in weak maps.
+  // Capture them too when forking a replay at the selected decision interval.
+  function snapshot() {
+    return {
+      world: structuredClone(w),
+      players: structuredClone(players),
+      pilots: players.map((p) => pilotSample(p, w.time)),
+      contacts: contactSnapshot(a),
+      gone: [...gone],
+      previous,
+      index: i,
+    }
+  }
   function sync(f) {
     if (f.ids) {
+      diagnostic?.roster?.(w, f, previous)
       for (const id of previous) if (!f.ids.includes(id)) w.tanks = w.tanks.filter((t) => t.id !== id)
       for (const id of f.ids) {
         if (previous.includes(id)) continue
         const x = actors[id],
           t = structuredClone(x.body),
-          s = t.species,
-          p = players[x.owner]
+          s = t.species
         const replace = changed && x.version === focus.version && (!only || id === tank)
         const b = replace
           ? net(changed)
@@ -81,12 +104,21 @@ export function simulation(c, start, changed, only) {
     if (i === 1 && c.contacts) restoreContacts(a, c.contacts)
     const t = selected()
     if (!t) return
+    diagnostic?.before?.(w, f, t)
     const before = t.material,
       prior = delivered
     step(
       a,
       (body, obs) => {
         const row = f.commands.find((r) => r[0] === body.id)
+        if (diagnostic) {
+          // Other owners and unselected members follow their recorded commands,
+          // including after the interacting bodies have started to diverge.
+          const x = actors[body.id]
+          if (x.version !== focus.version || x.owner !== focus.owner || (only && body !== t))
+            return row?.[1] ?? body.action
+          return diagnostic.decide(body, obs, row, f)
+        }
         if (actors[body.id].version == null) return row?.[1] ?? body.action
         if (f.k < start) {
           deterministic(body.l.b, Float32Array.from(row?.[2] ?? obs))
@@ -122,7 +154,7 @@ export function simulation(c, start, changed, only) {
       marker: p.marker,
     }
   }
-  while (c.frames[i]?.k < start) next()
+  if (!diagnostic) while (c.frames[i]?.k < start) next()
   function view(state) {
     return {
       ...state,
@@ -162,6 +194,7 @@ export function simulation(c, start, changed, only) {
     }
     return JSON.parse(exportModel(g.b))
   }
+  if (diagnostic) return { next, view, snapshot, w }
   return { next, view, train, examples, w }
 }
 

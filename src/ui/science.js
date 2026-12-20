@@ -4,6 +4,7 @@ import mentorStyles from './mentorPanel.css?inline'
 import { lessonRadar } from './lessonRadar'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import {
+  analysisPanel,
   attachment,
   costStrip,
   signalBoard,
@@ -16,12 +17,14 @@ import {
   resizePanel,
   command,
 } from './mentorPanel'
+import { analysisOptions, availableModes, describeAnalysis } from '../analysis/chat.js'
 import { research } from '../beta/tree'
 import { mapContext } from '../assistant/mapCommands'
 import { mapTools, missingMapTech } from '../assistant/lessonMap'
 import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
+const analysisEnabled = import.meta.env?.VITE_NEURO_ANALYSIS !== 'off'
 const node = (tag, text = '', cls = '') => {
   const e = document.createElement(tag)
   e.className = cls
@@ -129,6 +132,49 @@ export function setupScience(index, colony) {
     refreshTimer,
     tariffs = []
   const tech = () => replay?.tech ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
+  let analysisOwner = colony ? null : 'sandbox'
+  let freshAnalysis
+  const analysisAllowed = () => analysisEnabled && analysisOwner && tech().includes('neuroMap')
+  const analysis = analysisPanel({
+    dialog,
+    button,
+    tech,
+    async source(ref) {
+      if (!analysisAllowed()) throw Error('Для анализа нужна «Карта влияния»')
+      const base = { uid: analysisOwner, online: colony, tech: tech() }
+      if (ref.type === 'local') {
+        const model = local.get(ref.id)?.model
+        if (!model?.weights) throw Error('Копия недоступна. Прикрепи текущую сеть заново.')
+        return { ...base, model }
+      }
+      const clip = ref.type === 'episode' ? episodes.find((e) => e.id === ref.id) : null
+      const version = items.find((v) => v.type === 'version' && v.id === (clip?.parent ?? ref.id))
+      if (!version || (ref.type === 'episode' && !clip)) throw Error('Эта версия или запись недоступна.')
+      const data = { ...base, node: version.id, pub: version.pub }
+      if (clip) return { ...data, episode: clip.id }
+      return { ...data, model: await request({ action: 'read', id: version.id }, 'library') }
+    },
+    discuss:
+      colony &&
+      (async (ref, report) => {
+        if (text.value.trim() && !confirm('Заменить введённый вопрос?')) return
+        if (ref.type === 'local') {
+          // Keep the exact copy, even if the player selected another species since.
+          if (local.has(ref.id) && !refs.some((x) => x.id === ref.id) && refs.length < 8) {
+            refs.push({ ...ref })
+            render()
+          }
+        } else {
+          const item = items.find((x) => x.type === ref.type && x.id === ref.id)
+          if (item) await attach(item)
+        }
+        text.value = 'Объясни этот результат и его ограничения. ' + describeAnalysis(report)
+        $('#sLab').open = false
+        reading(false)
+        text.focus()
+        price()
+      }),
+  })
   const number = (max, v = 1) => {
     const i = node('input')
     i.type = 'number'
@@ -832,6 +878,14 @@ export function setupScience(index, colony) {
       const line = node('section')
       panel.append(node('small', r.label), line)
       const add = (name) => line.append(button(labels[name], () => manual(r, name)))
+      if (analysisAllowed() && ['version', 'episode', 'local'].includes(r.type)) {
+        line.append(
+          button('Карта влияния', () => {
+            $('#sLab').open = false
+            analysis.show(answer, r, analysisOptions(r, tech()), true)
+          }),
+        )
+      }
       if (r.type === 'tech') add('researchPath')
       if (r.type === 'version') {
         add('inspectSpecies')
@@ -1014,6 +1068,10 @@ export function setupScience(index, colony) {
       selected = thread
     const data = await request({ action: 'list', thread })
     if (token !== epoch || selected !== thread || !dialog.open) return
+    if (analysisOwner !== data.analysisOwner) {
+      analysis.clear()
+      analysisOwner = data.analysisOwner
+    }
     const old = models.value
     tariffs = data.models
     models.replaceChildren(...tariffs.map((m) => new Option(m.name, m.id)))
@@ -1091,6 +1149,17 @@ export function setupScience(index, colony) {
       const episodeCheck = (x) => ['measureSignal', 'episodeSummary'].includes(x.name)
       const attached = new Set()
       for (const x of reports) {
+        if (x.name === 'analyzeNetwork') {
+          if (
+            analysisAllowed() &&
+            availableModes(tech()).includes(x.report.mode) &&
+            t.state !== 'cancelled'
+          ) {
+            analysis.show(log, t.refs[x.args.ref], x.report, freshAnalysis === t.id)
+            if (freshAnalysis === t.id) freshAnalysis = undefined
+          }
+          continue
+        }
         if (episodeCheck(x)) {
           const id = x.args.ref
           if (!attached.has(id))
@@ -1196,6 +1265,7 @@ export function setupScience(index, colony) {
           ...(!t.step
             ? {
                 budget: t.budget,
+                analysis: !!analysisAllowed(),
                 text: t.text,
                 refs: t.refs,
                 thread,
@@ -1224,6 +1294,13 @@ export function setupScience(index, colony) {
           $('#sLab').open = false
         }
         t = next
+        if (
+          !t.stop &&
+          !t.duplicate &&
+          t.state === 'done' &&
+          t.reports?.some((x) => x.name === 'analyzeNetwork' && !x.report.summary)
+        )
+          freshAnalysis = t.id
         if (t.reports?.some((x) => x.name === 'planLesson')) mapDraft = null
         if (t.state !== 'paused' || t.stop || t.duplicate || t.step !== step + 1) break
         // Updating the visible history is optional between read-only measurements.
@@ -1265,6 +1342,8 @@ export function setupScience(index, colony) {
     })
   })
   function pause(action = 'pause') {
+    freshAnalysis = undefined
+    analysis.pause()
     if (current) void request({ action, id: current }).catch(() => {})
     current = null
     consulting = false
@@ -1304,6 +1383,7 @@ export function setupScience(index, colony) {
   function change(id) {
     reading(false)
     pause()
+    analysis.clear()
     thread = id
     refs = editor
       ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech')

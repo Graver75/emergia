@@ -8,7 +8,7 @@ export function appearance(s: Spec) {
     outputs: s.outputs.filter((k) => ['fx', 'fy', 'turn', 'fire', 'bolt', 'divide'].includes(k)),
     hidden: s.hidden,
     activations: s.activations,
-    kit: { radius: s.kit!.radius, ring: s.kit!.ring },
+    kit: { radius: s.kit?.radius ?? 16, ring: s.kit?.ring ?? 64 },
   }
 }
 export type Appearance = ReturnType<typeof appearance> & { hull?: 'operator' }

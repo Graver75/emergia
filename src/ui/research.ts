@@ -97,6 +97,9 @@ const icons = [
 const symbols: Record<string, string> = {
   diagnose: 'spark',
   intervention: 'pulse',
+  neuroMap: 'chart',
+  neuroTrial: 'clip',
+  neuroDeep: 'tree',
   skills: 'check',
   transfer: 'history',
   exams: 'flag',
@@ -175,9 +178,19 @@ function impact(t: Tech) {
       .join('')
   )
 }
+const analysisModes = new Map([
+  ['neuroMap', 'express'],
+  ['neuroTrial', 'standard'],
+  ['neuroDeep', 'deep'],
+])
 export function applyTechnology(id: string) {
   const t = byId.get(id)
   if (!t) return
+  const mode = analysisModes.get(id)
+  if (mode) {
+    window.dispatchEvent(new CustomEvent('neuro-open', { detail: { mode } }))
+    return
+  }
   if (t.branch === 7 && !['exams', 'tuneLesson', 'transfer'].includes(id)) {
     if (['mentorKit', 'mentorFleet'].includes(id)) {
       if (document.querySelector('#editor[hidden]')) window.studio.open('create')
@@ -302,6 +315,9 @@ export function setupResearch(
   const mentorNodes: Record<string, number[]> = {
     diagnose: [925, 372],
     intervention: [765, 250],
+    neuroMap: [805, 128],
+    neuroTrial: [1060, 128],
+    neuroDeep: [1340, 128],
     mentorKit: [803, 492],
     mentorFleet: [681, 510],
     mentorMaps: [1028, 530],
@@ -357,7 +373,8 @@ export function setupResearch(
     section = sector(t)
     ;[x, y] = point(t.branch === 5 && !hasPilot() ? byId.get('operator')! : t)
     if (t.id === 'diagnose') {
-      frame(1120, 473, 1070, 626)
+      if (byId.has('neuroMap')) frame(1120, 422, 1090, 754)
+      else frame(1120, 473, 1070, 626)
       return
     }
     if (t.id === 'operator' && hasPilot()) return frame(-935, 16, 548, 725)
@@ -764,8 +781,9 @@ export function setupResearch(
       done = p.tech.includes(t.id),
       st = state(t)
     get('#readyOnly').textContent = 'Доступные · ' + research.filter((t) => state(t) === 'can').length
-    get('#treeCount').textContent = p.tech.length + ' / ' + research.length
-    get('header .cos-meter i').style.width = (100 * p.tech.length) / research.length + '%'
+    const known = p.tech.filter((id) => byId.has(id)).length
+    get('#treeCount').textContent = known + ' / ' + research.length
+    get('header .cos-meter i').style.width = (100 * known) / research.length + '%'
     panel.style.setProperty('--tone', hues[t.branch])
     renderBack()
     const old = panel.querySelector<HTMLSelectElement>('#trialVersion')?.value
@@ -820,7 +838,9 @@ export function setupResearch(
         : '') +
       '<div class="actions">' +
       (done
-        ? '<button id="useTech">Перейти к применению →</button>'
+        ? '<button id="useTech">' +
+          (analysisModes.has(t.id) ? 'Открыть «Функции» в Мониторе' : 'Перейти к применению') +
+          ' →</button>'
         : '<button id="unlock">Исследовать · ' +
           t.cost +
           ' ◆</button><button id="pinTech">' +
@@ -917,7 +937,7 @@ export function setupResearch(
         profile.name
       const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
       if (saved && byId.has(saved.chosen)) ({ x, y, zoom, chosen, section = 'fitTech' } = saved)
-      else chosen = profile.pin ?? 'r1'
+      else chosen = profile.pin && byId.has(profile.pin) ? profile.pin : 'r1'
     }
     {
       const target = sessionStorage.getItem(

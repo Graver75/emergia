@@ -1,10 +1,68 @@
 import { navigation } from './mentorLanguage'
 import { capacity, emptyUsage } from '../beta/swarm'
-import { create, forward, slots, validate, catalogBase } from '../brain/net'
+import { create, forward, slots, validate, catalogBase, commands, intervention } from '../brain/net'
 import { stats } from '../engine/design'
+import { appliedAction } from '../engine/physics'
 import { budget, validateSpecies } from '../beta/policy'
 import { research, tests } from '../beta/tree'
 const round = (n) => Math.round(n * 10000) / 10000
+
+// Accept old JSON records (objects with numeric keys) and current typed arrays.
+export function recordedVector(x) {
+  if (!x || typeof x !== 'object') return
+  let a = x
+  if (!Array.isArray(x) && !ArrayBuffer.isView(x)) {
+    if (!Object.keys(x).every((key, index) => key === String(index))) return
+    a = Object.values(x)
+  }
+  if (!a.length || !a.every(Number.isFinite)) return
+  const v = a instanceof Float32Array ? a : Float32Array.from(a)
+  if (v.every(Number.isFinite)) return v
+}
+
+export function commandError(actual, recorded) {
+  if (!recorded || recorded.length !== actual.length) return Infinity
+  let e = 0
+  for (let i = 0; i < actual.length; i++) {
+    if (!Number.isFinite(actual[i]) || !Number.isFinite(recorded[i])) return Infinity
+    if (i >= 3 && actual[i] !== recorded[i]) return Infinity
+    e = Math.max(e, Math.abs(actual[i] - recorded[i]))
+  }
+  return e
+}
+
+// This function never advances the model's memory. A missing recurrent state
+// in the middle of an episode must not be reconstructed from a zero vector.
+export function inspectDecision(b, raw, mem, recorded) {
+  const obs = recordedVector(raw)
+  const wires = b.s.wires
+  if (
+    !obs ||
+    !(
+      (obs.length === wires.length && obs.length < 87) ||
+      ([87, 93, 97, 107].includes(obs.length) && wires.every((i) => i < obs.length))
+    )
+  )
+    return { reason: 'Нет полного набора входов' }
+  const state = recordedVector(mem)
+  if (b.s.activations[0] === 'gru' && state?.length !== b.s.hidden[0])
+    return { reason: 'Нет памяти GRU перед решением' }
+  const action = recordedVector(recorded)
+  if (!action) return { reason: 'Нет записанной команды' }
+  const pass = forward(b, obs, state)
+  const requested = commands(b, pass)
+  const applied = appliedAction(b, requested)
+  const error = commandError(applied, action)
+  return {
+    pass,
+    requested,
+    applied,
+    error,
+    obs,
+    state,
+    reason: error > 1e-5 ? 'Команда расходится с записью' : undefined,
+  }
+}
 export function signalNames(spec) {
   return spec.wires.map((i) => catalogBase.wires[i]?.label ?? 'Дополнительный датчик')
 }
@@ -133,10 +191,22 @@ export function analyze(c, tech, probe) {
   const start = c.start + Math.round(fromSecond * 60),
     end = Math.min(c.end, c.start + Math.round(toSecond * 60))
   if (start > end) throw Error('Отрезок за пределами записи')
+  const body = c.actors[c.tank].body
+  const period = body ? stats(model.spec).period : 0
+  const offset = body?.decisionOffset ?? 0
+  const recordedTicks = new Set()
+  const excluded = {}
+  const exclude = (reason) => (excluded[reason] = (excluded[reason] ?? 0) + 1)
   for (const f of c.frames) {
     if (f.k < start || f.k > end) continue
-    const cmd = f.commands.find((v) => v[0] === c.tank && v[2])
-    if (cmd) rows.push([f.k, ...cmd.slice(1)])
+    const cmd = f.commands.find((v) => v[0] === c.tank)
+    if (cmd) {
+      if (recordedTicks.has(f.k) || (period && f.k % period !== offset)) exclude('Нарушен ритм решений')
+      else {
+        rows.push([f.k, ...cmd.slice(1)])
+        recordedTicks.add(f.k)
+      }
+    }
     const p = f.poses.find((v) => v[0] === c.tank)
     if (p) {
       poses.push(p)
@@ -146,9 +216,9 @@ export function analyze(c, tech, probe) {
     }
     if (
       tech.includes('diagnose') &&
-      cmd &&
+      cmd?.[1] &&
       last &&
-      cmd[2][63] > 0 &&
+      cmd[2]?.[63] > 0 &&
       [63, 67, 68].every((i) => model.spec.wires.includes(i))
     ) {
       const a = last[3] + Math.atan2(cmd[2][67], cmd[2][68]),
@@ -159,6 +229,10 @@ export function analyze(c, tech, probe) {
       }
     } else if (cmd) sign = 0
   }
+  if (period)
+    for (let k = start; k <= end; k++)
+      if (k % period === offset && !recordedTicks.has(k)) exclude('Пропущено решение')
+  const unavailable = Object.values(excluded).reduce((a, n) => a + n, 0)
   const result = {
     fullFrame,
     rangeSeconds: [round((start - c.start) / 60), round((end - c.start) / 60)],
@@ -172,7 +246,7 @@ export function analyze(c, tech, probe) {
     tank: c.tank,
     publication: version,
     seconds: round(Math.max(0, Math.min(end, c.end) - start) / 60),
-    decisions: rows.length,
+    decisions: rows.length + unavailable,
     death: c.dead && end >= c.end,
     samples: poses.length,
     full: poses.filter((p) => p[4] >= 11.99).length,
@@ -180,7 +254,28 @@ export function analyze(c, tech, probe) {
     contactSamples: poses.filter((p) => p[7]).length,
     cargo: poses.at(-1)?.[4],
   }
-  if (!probe) return result
+  if (!probe) {
+    if (tech.includes('diagnose')) {
+      const b = create(model.spec, { seed: 1 }, model.weights)
+      let matched = 0,
+        mismatched = 0
+      for (const [, recorded, raw, mem] of rows) {
+        const check = inspectDecision(b, raw, mem, recorded)
+        if (!check.reason) matched++
+        else {
+          exclude(check.reason)
+          if (check.error !== undefined) mismatched++
+        }
+      }
+      Object.assign(result, {
+        matched,
+        mismatched,
+        skipped: result.decisions - matched - mismatched,
+        excluded,
+      })
+    }
+    return result
+  }
   if (!tech.includes('diagnose')) throw Error('Нужна диагностика')
   const { kind, index, layer = 0, from = 0 } = probe
   if (
@@ -204,31 +299,33 @@ export function analyze(c, tech, probe) {
           : !(index < (layer === s.hidden.length ? b.cont.length : s.hidden[layer]) && from < width)
   )
     throw Error('Нет такого элемента сети')
-  const outputs = (f) => {
-    const a = slots.map(() => 0)
-    b.cont.forEach((j, i) => (a[j] = Math.tanh(f.mean[i])))
-    b.bin.forEach((j, i) => (a[j] = Number(f.logits[i] >= 0)))
-    return a
-  }
+  const disabled =
+    kind === 'link' || kind === 'neuron'
+      ? intervention(b, [{ kind, layer, index, matrix: key, from }])
+      : undefined
+  const padded = (a) => slots.map((_, i) => a[i] ?? 0)
+  const outputs = (f) => padded(appliedAction(b, commands(b, f)))
   let error = 0,
     n = 0,
     peak = 0,
     example
   const sum = slots.map(() => 0)
+  let mismatched = 0
   let conflictExample,
     conflictPeak = -1
   let opposite = 0,
     tested = 0
   for (const [tick, recorded, raw, mem] of rows) {
-    if (s.activations[0] === 'gru' && !mem) continue
-    const obs = Float32Array.from(Object.values(raw)),
-      state = mem ? Float32Array.from(Object.values(mem)) : undefined
-    const a = forward(b, obs, state),
-      base = outputs(a)
-    const e = Math.max(...base.map((v, i) => Math.abs(v - (recorded[i] ?? 0))))
-    if (!Number.isFinite(e)) continue
-    error = Math.max(error, e)
-    if (e > 1e-5) continue
+    const checked = inspectDecision(b, raw, mem, recorded)
+    if (Number.isFinite(checked.error)) error = Math.max(error, checked.error)
+    if (checked.reason) {
+      exclude(checked.reason)
+      if (checked.error !== undefined) mismatched++
+      continue
+    }
+    const { state, pass: a } = checked
+    const obs = checked.obs.slice()
+    const base = padded(checked.applied)
     let alt
     const compact = obs.length === s.wires.length && obs.length < 87
     const at = (wire) => (compact ? s.wires.indexOf(wire) : wire)
@@ -272,15 +369,7 @@ export function analyze(c, tech, probe) {
         }
       }
     }
-    if (kind === 'neuron') alt = forward(b, obs, state, { layer, index })
-    if (kind === 'link') {
-      const w = b.p[key + '.weight'],
-        i = index * width + from,
-        old = w[i]
-      w[i] = 0
-      alt = forward(b, obs, state)
-      w[i] = old
-    }
+    if (disabled) alt = forward(b, obs, state, disabled)
     const changed = outputs(alt),
       diff = changed.map((v, i) => Math.abs(v - base[i]))
     diff.forEach((v, i) => (sum[i] += v))
@@ -291,6 +380,8 @@ export function analyze(c, tech, probe) {
         seconds: round((tick - c.start) / 60),
         original: base.map(round),
         masked: changed.map(round),
+        requested: padded(checked.requested).map(round),
+        requestedMasked: padded(commands(b, alt)).map(round),
         value: round(
           kind === 'material'
             ? (raw[at(63)] ?? 0)
@@ -307,6 +398,9 @@ export function analyze(c, tech, probe) {
     ...result,
     probe,
     matched: n,
+    skipped: result.decisions - n - mismatched,
+    mismatched,
+    excluded,
     conflict: tested
       ? {
           opposite,

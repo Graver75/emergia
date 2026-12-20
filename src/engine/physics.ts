@@ -1,4 +1,5 @@
 import { contact, slide, ray, visible } from './walls'
+import type { Net } from '../brain/net'
 import { Grid } from './spatial'
 import { geometry } from './geometry'
 import { collectSuccess } from '../training/demo'
@@ -129,13 +130,29 @@ function emit(w: World, t: Tank | undefined, q: Point, a: number, speed: number,
     ended: false,
   })
 }
+// The recorder stores the applied command, after the two thrust axes have
+// shared their unit-length limit. Keep this conversion identical in replays.
+export function appliedAction(b: Net, a: ArrayLike<number>) {
+  const action = Float32Array.from(a)
+  if (!b.cont.includes(2)) action[2] = 0
+  const n = Math.max(1, Math.hypot(a[0], a[1]))
+  action[0] /= n
+  action[1] /= n
+  return action
+}
+
+// Optional diagnostics live outside world state. Cargo deltas alone cannot
+// distinguish unloading, death, splitting and a pickup used to restore HP.
+type Transfer = (t: Tank, kind: 'picked' | 'delivered', amount: number) => void
+const transfers = new WeakMap<World, Transfer>()
+export function observeTransfers(w: World, record: Transfer) {
+  transfers.set(w, record)
+  return () => transfers.delete(w)
+}
+
 export function execute(w: World, t: Tank, a: ArrayLike<number>, p: Rates, manual = false) {
   const { dist, delta } = geometry(w.side)
-  t.action = Float32Array.from(a)
-  if (!t.l.b.cont.includes(2)) t.action[2] = 0
-  const n = Math.max(1, Math.hypot(a[0], a[1]))
-  t.action[0] /= n
-  t.action[1] /= n
+  t.action = appliedAction(t.l.b, a)
   if (a[3] >= 0.5 && !t.cd[0]) {
     t.shots++
     w.groups[t.species].shots++
@@ -339,7 +356,8 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (w.walls.length) slide(w, driver, () => circles(driver))
     }
   }
-  if (w.deposits) for (const tank of w.tanks) tank.hullContact = false
+  const trackContacts = w.deposits || transfers.has(w)
+  if (trackContacts) for (const tank of w.tanks) tank.hullContact = false
   // Radii do not change during resolution. Coordinates can change after
   // each impulse, so keep the original pair order and read live positions.
   const ranges = w.tanks.length >= 32 ? w.tanks.map(reach) : undefined
@@ -350,7 +368,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
         const r = ranges[i] + ranges[j]
         if (Math.abs(delta(a.x - b.x)) >= r || Math.abs(delta(a.y - b.y)) >= r) continue
       }
-      if (resolve(a, b, a) !== undefined && w.deposits) a.hullContact = b.hullContact = true
+      if (resolve(a, b, a) !== undefined && trackContacts) a.hullContact = b.hullContact = true
     }
   })
   if (op) for (const t of w.tanks) resolve(op, t, op)
@@ -607,6 +625,7 @@ export function objects(w: World, p: Rates) {
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
       t.material += stored
+      transfers.get(w)?.(t, 'picked', stored + heal / 15)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
       reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
@@ -631,6 +650,7 @@ export function objects(w: World, p: Rates) {
         if (w.deposits) w.deposits[t.species] = (w.deposits[t.species] ?? 0) + t.material
         if (w.mode === 'train') collectSuccess(w, t)
         w.delivered += t.material
+        transfers.get(w)?.(t, 'delivered', t.material)
         reward(w, t, value(w, t, p, 'delivery') * t.material, 'доставка')
         t.material = 0
       }
