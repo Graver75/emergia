@@ -85,7 +85,7 @@
     margin-top: 8px;
     max-width: 85vw;
   }
-  #emBoot button {
+  #emBoot :is(button, a) {
     width: auto;
     margin: 18px auto;
     padding: 10px 24px;
@@ -94,6 +94,15 @@
     color: #68ebd8;
     background: #163734;
     cursor: pointer;
+    text-decoration: none;
+  }
+  #emBoot[data-waiting] span {
+    width: min(390px, 85vw);
+  }
+  #emBoot[data-waiting] button {
+    display: none;
+  }
+  #emBoot button {
     animation-delay: 10s;
   }
   #emBoot[data-error] button {

@@ -797,8 +797,17 @@ async function boot() {
 }
 const pending: Request[] = []
 self.onmessage = (
-  event: MessageEvent<Request | { op: 'render'; enabled: boolean } | { op: 'focus'; id: number | null }>,
+  event: MessageEvent<
+    | Request
+    | { op: 'writerVisibility'; visible: boolean }
+    | { op: 'render'; enabled: boolean }
+    | { op: 'focus'; id: number | null }
+  >,
 ) => {
+  if (event.data.op === 'writerVisibility') {
+    void waitForWriter(event.data.visible)
+    return
+  }
   if (event.data.op === 'focus') {
     focused = event.data.id
     dirty = true
@@ -810,34 +819,45 @@ self.onmessage = (
     return
   }
   if (!started) {
+    if (event.data.op === 'hidden' && writer !== 'held') return
     if (pending.length < 100) pending.push(event.data)
     return
   }
   receive(event.data)
 }
-// A reloading tab can overlap its previous worker while IndexedDB finishes a save.
-function startWithLock(attempt = 0) {
-  void navigator.locks.request(
-    lab ? 'colony-writer' : 'diep-writer',
-    { ifAvailable: true },
-    async (lock) => {
-      if (!lock) {
-        if (attempt < 12) {
-          setTimeout(() => startWithLock(attempt + 1), 150)
-          return
-        }
-        status('Мир открыт в другой вкладке. Закройте её и обновите страницу.', true)
-        return
-      }
+// Only visible tabs queue for a world. Once acquired, keep the lock for the
+// worker's lifetime, including background saves and the final navigation save.
+let writer: AbortController | 'held' | undefined
+async function waitForWriter(visible: boolean) {
+  if (!navigator.locks || writer === 'held') return
+  if (!visible) {
+    writer?.abort()
+    writer = undefined
+    return
+  }
+  if (writer) return
+  writer = new AbortController()
+  const { signal } = writer
+  const notice = setTimeout(() => postMessage({ type: 'worldWait', waiting: true }), 1200)
+  try {
+    await navigator.locks.request(lab ? 'colony-writer' : 'diep-writer', { signal }, async () => {
+      clearTimeout(notice)
+      if (signal.aborted) return
+      writer = 'held'
+      postMessage({ type: 'worldWait', waiting: false })
       await boot()
+      if (!started) return
       for (const m of pending) receive(m)
       pending.length = 0
       await new Promise(() => {})
-    },
-  )
+    })
+  } catch {
+    if (!signal.aborted) status('Не удалось открыть локальный мир. Попробуйте ещё раз.', true)
+  } finally {
+    clearTimeout(notice)
+  }
 }
-if (navigator.locks) startWithLock()
-else {
+if (!navigator.locks) {
   status('Сохранение недоступно без HTTPS или localhost. Используйте экспорт.', true)
   started = true
   publish()

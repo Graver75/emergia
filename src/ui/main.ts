@@ -98,7 +98,7 @@ const model = el<HTMLSelectElement>('model'),
   mode = el<HTMLSelectElement>('mode')
 import { limits } from '../beta/policy'
 import { colonyNav } from './colonyNav'
-import { loading, readyToPlay } from './boot'
+import { loading, readyToPlay, waitingForWorld } from './boot'
 loading('Готовим лабораторию…')
 import { applyTechnology, setupResearch } from './research'
 let initialView = true
@@ -473,6 +473,11 @@ function render(next: Snapshot, actual: number) {
 import { landscapeLayer } from './landscape'
 const ground = landscapeLayer()
 worker.onmessage = ({ data }) => {
+  if (data.type === 'worldWait') {
+    if (data.waiting) waitingForWorld(colony != null)
+    else loading('Готовим лабораторию…')
+    return
+  }
   if (data.type === 'terrain') {
     ;(window as any).paintTerrain = data.regions
       ? (ctx: CanvasRenderingContext2D, walls: number[], side: number, zoom: number) =>
@@ -717,10 +722,13 @@ window.addEventListener('pointerup', () => {
   fire = false
   manual()
 })
-document.addEventListener('visibilitychange', () => {
+function syncVisibility() {
+  worker.postMessage({ op: 'writerVisibility', visible: !document.hidden })
   if (document.hidden) {
     clear()
     send({ op: 'hidden' })
   }
-})
+}
+syncVisibility()
+document.addEventListener('visibilitychange', syncVisibility)
 window.addEventListener('pagehide', () => send({ op: 'hidden' }))

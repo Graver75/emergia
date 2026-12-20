@@ -25,7 +25,7 @@ async function download(page, id) {
   const [d] = await Promise.all([page.waitForEvent('download'), page.click('#' + id)])
   return JSON.parse(await readFile(await d.path(), 'utf8'))
 }
-const page = await open()
+let page = await open()
 const waitSnap = (fn) => page.waitForFunction(fn)
 try {
   await page.evaluate(() => {
@@ -56,7 +56,28 @@ try {
   console.log('PPO / save', ticks)
   const tab = await open(page.context())
   await tab.getByText(/другой вкладке/).waitFor()
-  await tab.close()
+  assert.equal(await tab.isVisible('#emBoot button'), false)
+  // A background waiter must not take the world away from the visible tab.
+  await tab.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const next = await open(page.context())
+  await next.getByText(/другой вкладке/).waitFor()
+  await page.close()
+  page = next
+  await page.locator('#emBoot').waitFor({ state: 'detached' })
+  assert.equal(parseInt(await page.locator('#metrics').getAttribute('title')), ticks)
+  assert(await tab.isVisible('#emBoot'))
+  await tab.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.close()
+  page = tab
+  await page.locator('#emBoot').waitFor({ state: 'detached' })
+  assert.equal(parseInt(await page.locator('#metrics').getAttribute('title')), ticks)
+  console.log('automatic lock handoff / saved training / background waiter OK')
   const other = await open()
   assert.match(await other.locator('#metrics').innerText(), /PPO 0$/)
   // Exercise the visibility handler and backup using only a disposable browser profile.

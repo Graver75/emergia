@@ -82,10 +82,11 @@ try {
   await start()
   const errors = []
   for (const width of [1366, 390]) {
-    const p = await browser.newPage({
+    const context = await browser.newContext({
       viewport: { width, height: width === 390 ? 844 : 768 },
       hasTouch: width === 390,
     })
+    const p = await context.newPage()
     p.on('pageerror', (e) => {
       errors.push(e.message)
       console.log(e.message)
@@ -210,6 +211,14 @@ try {
       // Enter a cold lab, then open its research tree with the refresh still pending.
       await p.click('#openLab')
       await p.waitForSelector('#dock [data-species]')
+      const waiting = await context.newPage()
+      waiting.setDefaultTimeout(7500)
+      await waiting.goto(p.url())
+      await waiting.getByText(/Лаборатория открыта в другой вкладке/).waitFor()
+      await waiting.getByRole('link', { name: 'На карту', exact: true }).click()
+      await waiting.waitForSelector('#clock:has-text("На карте")')
+      await waiting.close()
+      assert(await p.isVisible('#dock [data-species]'))
       await p.route(
         '**/api/me',
         async (route) => {
@@ -250,7 +259,7 @@ try {
       await p.waitForSelector('#clock:has-text("На карте")')
       await checkResume()
     }
-    await p.close()
+    await context.close()
   }
   assert.deepEqual(errors, [])
   console.log('OK desktop and touch')
