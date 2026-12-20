@@ -1,5 +1,6 @@
 import { appearance } from '../src/beta/appearance.ts'
 import { Recorder } from './recorder.mjs'
+import { applyAnalysisGrant } from './analysisGrant.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
 import { control, release } from '../src/beta/operator.ts'
@@ -298,6 +299,7 @@ function broadcast(map, r) {
 }
 export function change(p, { path, body }) {
   if (path === 'unlock') unlock(p, body.id, body.revision)
+  else if (path === 'grantAnalysis') applyAnalysisGrant(p)
   else if (path === 'model') publish(p, body, true)
   else if (path === 'pin') {
     if (body.id !== null && !byId.has(body.id)) throw Error('Неизвестная цель')

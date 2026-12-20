@@ -27,7 +27,7 @@ await build({
             return {
               contents: text.replace(
                 'db.save(guest(uid, name))',
-                "db.save({...guest(uid,name),tech:['skills','learning','neuroMap','neuroTrial','neuroDeep']})",
+                "db.save({...guest(uid,name),tech:['skills','learning','intervention']})",
               ),
             }
           return {
@@ -58,7 +58,7 @@ const server = spawn(process.execPath, [bundle], {
     PUBLIC_ORIGIN: '',
     EMERGIA_TEST_DB: 'memory://',
     ARION_API_KEY: '',
-    ADMIN_TOKEN: '',
+    ADMIN_TOKEN: 'test-only',
     INVITE: 'test',
     NEURO_ANALYSIS: '',
     VITE_NEURO_ANALYSIS: '',
@@ -90,10 +90,49 @@ try {
   ])
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
   p = await device()
-  await p.goto(url + '/#invite=test')
-  await p.fill('#name', 'Test Pilot')
-  await p.click('#enter button')
-  await p.click('#deploy')
+  const post = (page, path, data, admin = false) =>
+    page.request.post(url + '/api/' + path, {
+      headers: { Origin: url, ...(admin && { Authorization: 'Bearer test-only' }) },
+      data,
+    })
+  const profile = async (page) => (await page.request.get(url + '/api/me')).json()
+  const grant = { action: 'grantAnalysis', colony: 'crocs' }
+  const second = await device()
+  assert.ok((await post(second, 'join', { name: 'Other', invite: 'test' })).ok())
+  assert.ok((await post(p, 'join', { name: grant.colony, invite: 'test' })).ok())
+  assert.equal((await post(p, 'admin', grant, true)).status(), 400)
+  assert.ok((await post(p, 'bind', { login: 'owner', password: 'test-password-only' })).ok())
+  assert.ok((await post(p, 'deploy', { count: 1, version: 0 })).ok())
+  const before = await profile(p)
+  assert.equal(before.slots.length, 1)
+  assert.equal((await post(p, 'admin', grant)).status(), 403)
+  assert.equal((await post(p, 'grantAnalysis', grant)).status(), 404)
+  assert.equal((await post(p, 'admin', { ...grant, colony: 'Other' }, true)).status(), 400)
+  assert.equal((await post(p, 'admin', { ...grant, uid: before.uid }, true)).status(), 400)
+  assert.equal((await post(p, 'analysis', { action: 'list' })).status(), 403)
+  const owner = await device()
+  await owner.goto(url + '/admin.html')
+  await owner.fill('#token', 'test-only')
+  await owner.click('form button')
+  owner.once('dialog', (d) => d.accept())
+  await owner.getByRole('button', { name: 'Открыть анализ для crocs' }).click()
+  await owner.getByRole('button', { name: 'Все три открыты', disabled: true }).waitFor()
+  const repeat = await post(owner, 'admin', grant, true)
+  assert.ok(repeat.ok())
+  const after = await profile(p)
+  assert.deepEqual(after.tech, [...before.tech, 'neuroMap', 'neuroTrial', 'neuroDeep'])
+  assert.equal(after.revision, before.revision + 3)
+  assert.equal(after.bank - before.bank, after.total - before.total)
+  assert.equal(after.arena, before.arena)
+  assert.equal(after.slots.length, before.slots.length)
+  const events = await (await p.request.get(url + '/api/history')).json()
+  assert.equal(events.filter((e) => e.kind === 'grantAnalysis').length, 1)
+  assert.deepEqual((await profile(second)).tech, before.tech)
+  assert.equal((await post(second, 'analysis', { action: 'list' })).status(), 403)
+  await owner.context().close()
+  await second.context().close()
+  console.log('Admin granted only crocs once during a live expedition, no debit')
+  await p.goto(url + '/')
   await p.waitForFunction(() => document.querySelector('#clock').textContent.includes('На карте'))
   const state = await p.context().storageState()
   const initial = await (await p.request.get(url + '/api/model/0')).json()

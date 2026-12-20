@@ -78,6 +78,10 @@
     summary {
       cursor: pointer;
     }
+    button:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
     button:hover,
     button:focus {
       border-color: #5ce4cf;
@@ -158,6 +162,13 @@
       <h2>Колонии</h2>
       <div id="users" class="scroll"></div>
       <small>Первые 100 по имени. Выбор колонии подставит её ID в настройки.</small>
+    </section>
+    <section id="analysisAccess" hidden>
+      <h2>Функции сети · <strong id="analysisColony"></strong></h2>
+      <div id="analysisNodes" class="row"></div>
+      <p><small>Откроются только недостающие исследования. Материал не списывается.</small></p>
+      <button id="grantAnalysis"></button>
+      <output id="analysisMessage" aria-live="polite"></output>
     </section>
     <section>
       <h2>Управление доступом</h2>
@@ -246,7 +257,29 @@
       v.className = limit(n) ? 'good' : 'bad'
       return v
     }
+    function renderAnalysis(access) {
+      el('#analysisAccess').hidden = !access
+      if (!access) return
+      const { colony, nodes } = access
+      el('#analysisColony').textContent = colony
+      el('#analysisNodes').replaceChildren(
+        ...nodes.map(({ name, open }) => {
+          const item = document.createElement('span')
+          item.textContent = (open ? '✓ ' : '○ ') + name
+          if (open) item.className = 'good'
+          return item
+        }),
+      )
+      const grant = el('#grantAnalysis')
+      grant.disabled = nodes.every((node) => node.open)
+      grant.textContent = grant.disabled ? 'Все три открыты' : 'Открыть анализ для ' + colony
+      grant.onclick = () => {
+        if (confirm('Открыть исследования анализа только для ' + colony + ' без списания материала?'))
+          load({ action: 'grantAnalysis', colony })
+      }
+    }
     function render(p) {
+      renderAnalysis(p.analysisAccess)
       const count = (k) => p.events.find((e) => e.kind === k)?.n || 0
       cards('#summary', [
         ['Игроков онлайн', p.online],
@@ -331,6 +364,9 @@
     async function load(data) {
       if (busy) return
       busy = true
+      const granting = data?.action === 'grantAnalysis'
+      const message = el('#analysisMessage')
+      if (granting) message.textContent = 'Проверяем доступ…'
       try {
         const r = await fetch('/api/admin', {
           method: data ? 'POST' : 'GET',
@@ -348,9 +384,13 @@
         }
         if (!r.ok) throw Error(p.error || 'Нет доступа')
         el('output').textContent = ''
-        if (p.link) el('#gift').textContent = p.link
+        if (granting) {
+          renderAnalysis(p.analysisAccess)
+          message.textContent = 'Доступ сохранён в колонии ' + p.analysisAccess.colony
+        } else if (p.link) el('#gift').textContent = p.link
         else render(p)
       } catch (e) {
+        if (granting) message.textContent = e.message
         el('output').textContent = e.message
         el('#status').textContent = 'Данные не обновлены'
       } finally {

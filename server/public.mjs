@@ -1,6 +1,7 @@
 import { mentor } from './mentor.mjs'
 import { episodes } from './episodes.mjs'
 import { analysis } from './analysis.mjs'
+import { analysisAccess } from './analysisGrant.mjs'
 import { library } from './library.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -176,6 +177,8 @@ async function serve() {
         if (op === 'status') return send({ mode: settings.mode, protocol: 2 })
         if (op === 'admin') {
           if (!admin(req)) return send({}, 403)
+          if (post && body.action === 'grantAnalysis')
+            return send({ analysisAccess: await analysisAccess(q, pool, body) })
           if (post) {
             if (['closed', 'paused', 'open'].includes(body.mode)) {
               if (body.mode === 'open' && env.ALLOW_PUBLIC !== 'yes')
@@ -221,6 +224,7 @@ from firsts group by mobile`,
           )
           return send({
             cohorts,
+            analysisAccess: await analysisAccess(q, pool),
             diskFree: disk.bavail * disk.bsize,
             settings,
             online: new Set([...pool.clients].map((c) => c.uid)).size,
