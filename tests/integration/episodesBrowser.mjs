@@ -18,7 +18,7 @@ await build({
               /mentor\(db,\s*serial\)/,
               `mentor(db,serial,async p=>{
           const role='assistant'
-          const message=p.messages.at(-1).role==='tool'?{role,content:'Зелёный тест'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
+          const message=p.messages.at(-1).role==='tool'?{role,content:'**Зелёный тест**\\n- Проверка сигнала\\n> Совет <img src=x>'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
           return {choices:[{message}],usage:{prompt_tokens:120,completion_tokens:10,total_tokens:130}}
           })`,
             )
@@ -160,7 +160,7 @@ try {
   await root.getByText('Разобрать с наставником', { exact: false }).click()
   const chat = p.locator('#science')
   await chat.getByText('События', { exact: true }).click()
-  await chat.getByText('замеров', { exact: false }).waitFor()
+  await chat.getByText('замеров', { exact: false }).first().waitFor()
   await chat.getByText('Измерить', { exact: true }).click()
   await chat.getByText('Совпало', { exact: false }).waitFor()
   assert.match(await p.locator('#sResults').innerText(), /Совпало [1-9]/)
@@ -171,7 +171,11 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     assert(await chat.evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
+    const beforeReading = await chat.locator('main').evaluate((e) => e.clientHeight)
+    await p.click('#sRead')
+    assert((await chat.locator('main').evaluate((e) => e.clientHeight)) > beforeReading)
     await p.screenshot({ path: '.tools/science' + width + '.png' })
+    await p.click('#sRead')
   }
   await p.click('#sLocal')
   await chat.locator('input[type=checkbox]').check()
@@ -216,6 +220,16 @@ try {
   await p.click('#sSend')
   await chat.getByText('Зелёный тест', { exact: true }).waitFor()
   await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '98 кр.')
+  assert.equal(await chat.locator('.reply li').count(), 1)
+  assert.equal(await chat.locator('.reply img').count(), 0)
+  const grip = chat.locator('.mentorGrip')
+  const box = await grip.boundingBox()
+  await p.mouse.move(box.x + 6, box.y + 120)
+  await p.mouse.down()
+  await p.mouse.move(box.x - 194, box.y + 120, { steps: 10 })
+  await p.mouse.up()
+  assert.equal((await chat.boundingBox()).width, 710)
+  await chat.screenshot({ path: '.tools/mentor-wide.png' })
   await p.click('#sClose')
   await p.evaluate(() => {
     history.pushState(null, '', window.localArena ? '#/edit/0' : '/edit/0')
@@ -223,6 +237,22 @@ try {
   })
   await p.click('#editorScience', { timeout: 5000 })
   await p.locator('#sRefs').getByText('до правок').waitFor({ timeout: 5000 })
+  assert.equal((await chat.boundingBox()).width, 710)
+  await p.goto(url + '/index.html?colony=0')
+  await p.click('#labScience')
+  assert.equal((await chat.boundingBox()).width, 710)
+  await p.click('#sClose')
+  await p.evaluate(() => {
+    history.pushState(null, '', window.localArena ? '#/edit/0' : '/edit/0')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await p.click('#editorScience')
+  await p.locator('#sRefs').getByText('до правок').waitFor({ timeout: 5000 })
+  await grip.dblclick()
+  assert.equal((await chat.boundingBox()).width, 510)
+  await p.locator('#sResults .channel').first().click()
+  await p.locator('#sResults .signalDesc').waitFor()
+  await chat.screenshot({ path: '.tools/mentor-scope.png' })
   await p.locator('#sQuick').getByText('Итоги экспедиций').click()
   await p.locator('#sResults').getByText('всего доставлено').waitFor({ timeout: 5000 })
   await p.locator('#sQuick').getByText('Проверить сеть').click()

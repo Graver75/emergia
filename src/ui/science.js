@@ -1,4 +1,5 @@
 import './science.css'
+import { panel, metrics, gauge, line, architecture, reply, resizePanel, command } from './mentorPanel'
 import { research } from '../beta/tree'
 import { design, route, inspectDesign, signalNames } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
@@ -52,7 +53,7 @@ export function setupScience(index, colony) {
     local = new Map()
   const dialog = node('dialog')
   dialog.id = 'science'
-  dialog.innerHTML = `<header><div><small>EMERGIA　/　ЛАБОРАТОРИЯ</small><h2>Научный наставник</h2></div><button id="sClose" aria-label="Закрыть">×</button></header>
+  dialog.innerHTML = `<header><div><small>EMERGIA　/　ЛАБОРАТОРИЯ</small><h2>Научный наставник</h2></div><button id="sRead" aria-pressed="false" title="Скрыть поле ввода и инструменты">Читать</button><button id="sClose" aria-label="Закрыть">×</button></header>
  <section><select id="sThreads" aria-label="Диалог"></select><button id="sNew">＋ Диалог</button><button id="sDelete">Удалить</button></section>
  <main><article id="sLog"></article><article id="sResults"></article></main>
  <footer><output role="status"></output><div id="sRefs"></div><section id="sQuick"></section>
@@ -62,6 +63,7 @@ export function setupScience(index, colony) {
  <section><select id="sModels" aria-label="Модель"></select><span id="sBalance"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
  <small id="sInfo"></small><section><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
   document.body.append(dialog)
+  resizePanel(dialog)
   for (const key of ['keydown', 'keyup']) dialog.addEventListener(key, (e) => e.stopPropagation())
   const $ = (s) => dialog.querySelector(s),
     out = $('output'),
@@ -109,28 +111,17 @@ export function setupScience(index, colony) {
     return i
   }
   function preview(box, name, v, r, task = uuid()) {
-    const row = node('article', '', 'card')
-    row.append(node('b', labels[name]), node('small', r?.label ?? ''))
+    const row = panel(name, labels[name], r?.label)
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
-        node(
-          'p',
-          '№ ' +
-            v.tank +
-            ' · ' +
-            v.seconds +
-            ' с · решений ' +
-            v.decisions +
-            ' · груз ' +
-            (v.cargo ?? '—') +
-            '\nПолный мешок ' +
-            v.full +
-            ' / ' +
-            v.samples +
-            ' замеров · скорость ниже 3 в ' +
-            v.slow +
-            ' замерах',
-        ),
+        metrics([
+          ['Танк', '№ ' + v.tank],
+          ['Время', v.seconds + ' с'],
+          ['Решения', v.decisions],
+          ['Груз', v.cargo ?? '—'],
+        ]),
+        gauge('Полный мешок', v.full, v.samples, ' замеров'),
+        gauge('Скорость ниже 3', v.slow, v.samples, ' замеров'),
       )
       if (v.fullFrame)
         row.append(
@@ -164,39 +155,26 @@ export function setupScience(index, colony) {
               ' решений.',
           ),
         )
-      if (v.scope)
+      if (v.scope) {
         row.append(
-          node('p', v.scope + ' Совпало ' + v.matched + ' из ' + v.decisions),
-          node(
-            'p',
-            v.example
-              ? v.outputs
-                  .slice(0, 3)
-                  .map((o, i) => o + '　' + v.example.original[i] + ' → ' + v.example.masked[i])
-                  .join('\n') +
-                  '\nСамое сильное изменение на ' +
-                  v.example.seconds +
-                  ' с'
-              : 'Нет совпавших решений',
-          ),
+          node('p', v.scope),
+          gauge('Совпало ' + v.matched + ' решений', v.matched, v.decisions, ' решений'),
         )
-    } else if (name === 'researchPath') {
-      row.append(
-        node(
-          'p',
-          v.steps
-            .map(
-              (x) =>
-                x.name +
-                ' · ' +
-                x.cost +
-                ' ◆' +
-                (x.oneOf.length ? '\nОдно из испытаний — ' + x.oneOf.join(' / ') : ''),
+        if (v.example) {
+          row.append(node('h4', 'Максимальное изменение · ' + v.example.seconds + ' с'))
+          v.outputs
+            .slice(0, 3)
+            .forEach((o, i) =>
+              row.append(line(command(o), v.example.original[i] + ' → ' + v.example.masked[i])),
             )
-            .join('\n') || 'Уже изучено',
-        ),
-        node('small', 'Всего ' + v.total + ' ◆'),
-      )
+        } else row.append(node('small', 'Нет совпавших решений'))
+      }
+    } else if (name === 'researchPath') {
+      for (const [i, x] of v.steps.entries()) {
+        row.append(line(String(i + 1).padStart(2, '0') + '　' + x.name, x.cost + ' ◆'))
+        if (x.oneOf.length) row.append(node('small', 'Одно из испытаний — ' + x.oneOf.join(' / ')))
+      }
+      row.append(line(v.steps.length ? 'Всего' : 'Уже изучено', v.total + ' ◆', 'ok'))
       if (colony)
         row.append(
           button('Показать в исследованиях', () => {
@@ -206,55 +184,73 @@ export function setupScience(index, colony) {
         )
     } else if (name === 'planLesson' || name === 'proposeDesign') {
       const data = local.get(r.id)
-      if (name === 'planLesson')
+      if (name === 'planLesson') {
+        row.append(
+          node('h4', goals[v.goal]),
+          line('Повторения', v.repeats > 1 ? v.repeats : 'Обычное'),
+          line('Старт', 'На паузе'),
+        )
+        if (v.goal === 'delivery')
+          row.append(
+            line('Дистанция', v.distance + ' ед.'),
+            line('Груз', v.loaded ? '12 ◆ · мимо россыпи' : 'Пустой мешок'),
+          )
+        if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
+        if (v.criterion) row.append(node('p', v.criterion))
+        if (v.warning) row.append(node('blockquote', v.warning))
+      } else {
+        const changes = node('details')
+        changes.append(node('summary', 'Изменения конструкции'))
+        for (const [key, value] of Object.entries(v.patch)) {
+          const label = {
+            hull: 'Корпус',
+            radius: 'Радиус',
+            thrust: 'Тяга',
+            core: 'Ядро',
+            hz: 'Частота',
+            ring: 'Обзор',
+            hidden: 'Нейроны',
+            activations: 'Активации',
+            outputs: 'Команды',
+            wires: 'Сигналы',
+          }[key]
+          changes.append(
+            line(
+              label ?? key,
+              key === 'wires'
+                ? signalNames({ wires: value }).join(', ')
+                : key === 'outputs'
+                  ? value.map(command).join(', ')
+                  : String(value),
+            ),
+          )
+        }
+        row.append(changes)
+        for (const [title, key] of [
+          ['Параметр'],
+          ['Масса', 'mass'],
+          ['Скорость', 'speed'],
+          ['Энергия', 'energy'],
+          ['Вычисления', 'load'],
+          ['Ремонт', 'repair'],
+        ]) {
+          const tr = node('div', '', 'compareLine')
+          const format = (d) =>
+            key === 'repair' ? repairQuote(d).price + ' ◆' : d[key].toFixed(key === 'load' ? 0 : 1)
+          tr.append(
+            node('span', title),
+            node('span', key ? format(v.before) : 'Было'),
+            node('strong', key ? format(v.after) : 'Стало'),
+          )
+          row.append(tr)
+        }
         row.append(
           node(
-            'p',
-            goals[v.goal] +
-              (v.goal === 'delivery'
-                ? ' · ' + v.distance + ' ед. · ' + (v.loaded ? '12 ◆ · мимо россыпи' : 'пустой мешок')
-                : v.goal === 'ore'
-                  ? ' · зерно ' + v.seed
-                  : '') +
-              '\n' +
-              (v.repeats > 1 ? v.repeats + ' шагов повторения' : 'Обычное повторение') +
-              ' · старт на паузе\n' +
-              (v.criterion || '') +
-              ' ' +
-              (v.warning || ''),
+            'blockquote',
+            v.reset ? 'Новая сеть со случайными весами' : 'Совместимые веса сохранятся',
           ),
         )
-      else
-        row.append(
-          node(
-            'p',
-            Object.entries(v.patch)
-              .map(([k, val]) => k + ' → ' + val)
-              .join(' · ') +
-              '\nМасса ' +
-              v.before.mass.toFixed(1) +
-              ' → ' +
-              v.after.mass.toFixed(1) +
-              ' · скорость ' +
-              v.before.speed.toFixed(1) +
-              ' → ' +
-              v.after.speed.toFixed(1) +
-              '\nЭнергия ' +
-              v.before.energy.toFixed(1) +
-              ' → ' +
-              v.after.energy.toFixed(1) +
-              ' · вычисления ' +
-              v.before.load +
-              ' → ' +
-              v.after.load +
-              ' · ремонт ' +
-              repairQuote(v.before).price +
-              ' → ' +
-              repairQuote(v.after).price +
-              ' ◆\n' +
-              (v.reset ? 'Новая сеть со случайными весами' : 'Совместимые веса сохранятся'),
-          ),
-        )
+      }
       if (name === 'proposeDesign' && v.swarm)
         row.append(
           node(
@@ -337,81 +333,36 @@ export function setupScience(index, colony) {
             },
           ),
         )
-    } else if (name === 'compareFrozen')
+    } else if (name === 'compareFrozen') {
+      for (const [k, x] of Object.entries(v)) {
+        if (!Number.isFinite(x.score)) continue
+        row.append(
+          x.income
+            ? line(k, x.score.toFixed(1) + ' ◆ · ' + x.n + ' проверок')
+            : gauge(k, x.score.toFixed(1), x.n),
+        )
+      }
+    } else if (name === 'expeditionStats') {
       row.append(
-        node(
-          'p',
-          Object.entries(v)
-            .filter(([k, x]) => Number.isFinite(x.score))
-            .map(([k, x]) => k + '　' + x.score.toFixed(1) + ' / ' + x.n)
-            .join('\n'),
-        ),
+        metrics([
+          ['Публикация', v.publication],
+          ['Всего доставлено', (v.aggregate?.income ?? 0).toFixed(2) + ' ◆'],
+        ]),
       )
-    else if (name === 'expeditionStats')
+      if (!v.lives?.length) row.append(node('small', 'Индивидуальные замеры пока не поступили'))
+      for (const x of v.lives ?? []) {
+        row.append(
+          line('Выход ' + x.expedition + ' · № ' + x.tank, x.delivered.toFixed(2) + ' ◆'),
+          node('small', 'Доставок ' + x.trips + ' · простой ' + x.idle.toFixed(1) + ' с'),
+        )
+      }
+    } else if (name === 'inspectSpecies') architecture(row, v)
+    else if (name === 'previewWorld')
       row.append(
-        node(
-          'p',
-          'Публикация ' +
-            v.publication +
-            ' · всего доставлено ' +
-            (v.aggregate?.income ?? 0).toFixed(2) +
-            ' ◆',
-        ),
-        node(
-          'p',
-          v.lives
-            ?.map(
-              (x) =>
-                'Выход ' +
-                x.expedition +
-                ' · № ' +
-                x.tank +
-                ' · ' +
-                x.trips +
-                ' доставок · ' +
-                x.delivered.toFixed(2) +
-                ' ◆ · простой ' +
-                x.idle.toFixed(1) +
-                ' с',
-            )
-            .join('\n') || 'Индивидуальные замеры пока не поступили',
-        ),
-      )
-    else if (name === 'inspectSpecies')
-      row.append(
-        node(
-          'p',
-          'Датчики · ' +
-            signalNames(v.spec).join(', ') +
-            '\nКоманды · ' +
-            v.spec.outputs
-              .map((key) => ({ fx: 'Тяга X', fy: 'Тяга Y', turn: 'Поворот' })[key] ?? 'Модуль')
-              .join(', ') +
-            (v.spec.wires.includes(95) && v.spec.wires.includes(96)
-              ? '\nТочка · ' +
-                ({ marker: 'метка Оператора', scout: 'сообщение разведчика' }[v.spec.kit?.source] ??
-                  'своя база')
-              : ''),
-        ),
-      )
-    if (v.audit)
-      row.append(
-        node('strong', 'Аудит схемы · рекомендуемые сигналы'),
-        ...v.audit.map((a) =>
-          node(
-            'p',
-            a.task +
-              ' · ' +
-              (a.missing.length ? 'добавить ' + a.missing.join(', ') : '✓ сигналы подключены'),
-          ),
-        ),
-      )
-    if (v.fleet)
-      row.append(
-        node(
-          'strong',
-          'Рой с нуля · до ' + v.fleet.count + ' шт. · ограничение — ' + v.fleet.limits.join(', '),
-        ),
+        metrics([
+          ['Сторона карты', v.side],
+          ['Танки', v.tanks],
+        ]),
       )
     const details = node('details')
     details.append(node('summary', 'Данные проверки'), node('pre', JSON.stringify(v, null, 2)))
@@ -420,8 +371,10 @@ export function setupScience(index, colony) {
       const more = node('details')
       more.append(node('summary', 'Подробнее · ' + labels[name]), row)
       box.append(more)
-    } else box.append(row)
-    $('main').scrollTop = $('main').scrollHeight
+    } else {
+      box.append(row)
+      if (box === answer) row.scrollIntoView({ block: 'start' })
+    }
   }
   const manual = async (r, name, args = {}) => {
     let v
@@ -457,11 +410,13 @@ export function setupScience(index, colony) {
       r.check = v
       out.textContent = 'Результаты прикреплены'
       for (const other of refs.filter((x) => x !== r && x.check)) {
-        const delta = Object.keys(v)
-          .filter((k) => other.check[k])
-          .map((k) => k + '　' + other.check[k].score.toFixed(1) + ' → ' + v[k].score.toFixed(1))
-          .join('\n')
-        answer.append(node('p', other.label + ' → ' + r.label + '\n' + delta, 'card'))
+        const delta = panel('compareFrozen', 'Сравнение навыков', other.label + ' → ' + r.label)
+        for (const [k, x] of Object.entries(v))
+          if (other.check[k]) {
+            const suffix = x.income ? ' ◆' : ' / ' + x.n
+            delta.append(line(k, other.check[k].score.toFixed(1) + ' → ' + x.score.toFixed(1) + suffix))
+          }
+        answer.append(delta)
       }
     } else if (!colony && name === 'planLesson') v = args
     else
@@ -749,7 +704,7 @@ export function setupScience(index, colony) {
         ),
       )
       for (const x of t.reports) preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
-      if (t.answer) log.append(node('p', t.answer))
+      if (t.answer) log.append(reply(t.answer, t.model.name))
       log.append(
         node(
           'small',
@@ -774,7 +729,16 @@ export function setupScience(index, colony) {
           )
     }
     price()
-    $('main').scrollTop = $('main').scrollHeight
+    const area = $('main')
+    area.scrollTop = area.scrollHeight
+    const latest = log.querySelector('.reply:last-of-type')
+    if (
+      latest &&
+      latest.offsetHeight > area.clientHeight &&
+      !answer.childElementCount &&
+      data.tasks.at(-1)?.answer
+    )
+      latest.scrollIntoView({ block: 'start' })
     clearTimeout(refreshTimer)
     if (data.tasks.some((x) => x.state === 'running') && !current)
       refreshTimer = setTimeout(guard(sync), 2500)
@@ -848,6 +812,14 @@ export function setupScience(index, colony) {
     pause('cancel')
     return sync()
   })
+  const reading = (on) => {
+    dialog.classList.toggle('reading', on)
+    const b = $('#sRead')
+    b.setAttribute('aria-pressed', String(on))
+    b.textContent = on ? 'К чату' : 'Читать'
+    b.title = on ? 'Вернуть поле ввода и инструменты' : 'Скрыть поле ввода и инструменты'
+  }
+  $('#sRead').onclick = () => reading(!dialog.classList.contains('reading'))
   $('#sClose').onclick = () => dialog.close()
   dialog.onclose = () => pause()
   addEventListener('pagehide', () => pause())
@@ -856,6 +828,7 @@ export function setupScience(index, colony) {
     else if (dialog.open) void guard(sync)()
   })
   function change(id) {
+    reading(false)
     pause()
     thread = id
     refs = editor ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech') : []
@@ -873,6 +846,7 @@ export function setupScience(index, colony) {
     }
   })
   async function show(ref) {
+    reading(false)
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
     origin = null

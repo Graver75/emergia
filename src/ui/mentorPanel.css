@@ -1,0 +1,405 @@
+#science {
+  width: min(var(--mentor-width, 510px), 100vw - 32px);
+  overflow: hidden;
+  background: linear-gradient(115deg, #112533 0, #091420 40%);
+  box-shadow: -16px 0 70px #0007;
+}
+#science main {
+  background:
+    radial-gradient(ellipse at 75% 0%, #123b4f55, transparent 58%),
+    radial-gradient(#39536c54 0.7px, transparent 0.9px) 0 0/19px 19px,
+    #07111d;
+  scroll-padding: 14px;
+  scrollbar-color: #325467 #0a1623;
+}
+#science .mentorGrip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 13px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+}
+#science .mentorGrip:before {
+  content: '';
+  height: 72px;
+  width: 4px;
+  border-radius: 4px;
+  background: #416479;
+  box-shadow: 0 0 0 3px #0d1d2b;
+}
+#science .mentorGrip:is(:hover, :focus-visible):before,
+#science.resizing .mentorGrip:before {
+  background: #61ffe1;
+  box-shadow: 0 0 14px #2cf8e5;
+}
+#science.resizing {
+  user-select: none;
+  cursor: ew-resize;
+}
+#science .telemetry {
+  --accent: #60efd4;
+  position: relative;
+  isolation: isolate;
+  overflow-wrap: anywhere;
+  margin: 10px 0 14px;
+  border: 1px solid #2c4c62;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #15324377, transparent 50%), #0f2030;
+  box-shadow:
+    inset 0 1px #ffffff08,
+    0 6px 18px #02091333;
+  padding: 15px 16px;
+  font-variant-numeric: tabular-nums;
+}
+#science .telemetry:before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: -1px;
+  width: 50px;
+  height: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 11px var(--accent);
+}
+#science :is(.episodeSummary, .measureSignal, .proposeDesign) {
+  --accent: #77ceff;
+}
+#science :is(.researchPath, .planLesson) {
+  --accent: #c0abff;
+}
+#science .expeditionStats {
+  --accent: #ffce80;
+}
+#science .teleTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  letter-spacing: -0.25px;
+}
+#science .teleTitle b {
+  color: #eefaff;
+}
+#science .teleMark {
+  color: var(--accent);
+  font: 23px/1 system-ui;
+  text-shadow: 0 0 12px #61fcd57a;
+}
+#science .stripes {
+  margin-left: auto;
+  width: 34px;
+  height: 10px;
+  opacity: 0.5;
+  transform: skew(-28deg);
+  background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 6px);
+}
+#science .teleSub {
+  margin: 2px 0 12px 32px;
+  color: #a6c4d6;
+}
+#science .telemetry h4 {
+  font: 600 12px/1.35 system-ui;
+  letter-spacing: 1.3px;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin: 16px 0 5px;
+}
+#science .readout,
+#science .compareLine {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto);
+  align-items: center;
+  gap: 5px 12px;
+  border-top: 1px solid #b1dbff12;
+  padding: 7px 0;
+  color: #b9cddd;
+  font-size: 13px;
+}
+#science .readout strong,
+#science .compareLine strong {
+  color: #e2f2fb;
+  font-weight: 600;
+  text-align: right;
+}
+#science .compareLine {
+  grid-template-columns: 1.4fr 1fr 1fr;
+  text-align: right;
+}
+#science .compareLine :first-child {
+  text-align: left;
+}
+#science .compareLine strong,
+#science .ok strong {
+  color: #74ecd0;
+}
+#science .warn strong {
+  color: #ffc474;
+}
+#science .missing {
+  padding: 0 0 8px;
+}
+#science .meter {
+  grid-column: 1/-1;
+  background: #233b50;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#science .meter div {
+  height: 5px;
+  background: repeating-linear-gradient(90deg, transparent 0 10px, #0b2031 10px 12px), var(--accent);
+}
+#science .gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 12px 0;
+  background: #2c4457;
+}
+#science .gauges > div {
+  flex: 1 1 74px;
+  background: #0a1927;
+  padding: 8px 4px;
+  text-align: center;
+}
+#science .gauges small {
+  font-size: 11px;
+  color: #a2bfd4;
+}
+#science .gauges strong {
+  font:
+    600 16px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  color: var(--accent);
+}
+#science .scope {
+  position: relative;
+  background:
+    radial-gradient(ellipse, #163f4b77, transparent 78%),
+    linear-gradient(#3c729322 1px, transparent 1px) 0 0/18px 18px,
+    linear-gradient(90deg, #3c729322 1px, transparent 1px) 0 0/18px 18px,
+    #081623;
+  border: 1px solid #234254;
+  border-radius: 9px;
+  overflow: hidden;
+}
+#science .scope svg {
+  display: block;
+  width: 100%;
+  height: clamp(74px, 10vh, 116px);
+  margin: 5px 0;
+}
+#science .scope:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 57px;
+  width: 15%;
+  background: linear-gradient(90deg, transparent, #70fff311);
+  border-right: 1px solid #75fdfa40;
+  animation: mentorSweep 7s linear infinite;
+  pointer-events: none;
+}
+@keyframes mentorSweep {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(680%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #science .scope:before {
+    display: none;
+  }
+}
+#science .scope .gauges {
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid #203e50;
+}
+#science .scope .gauges > div:first-child strong {
+  color: #62dffa;
+}
+#science .scope .gauges > div:last-child strong {
+  color: #ffc472;
+}
+#science .signalRack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0;
+}
+#science .channel {
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  color: #bde1f6;
+  background: #173248;
+  border-color: #295069;
+  font-weight: 500;
+}
+#science .channel:first-letter {
+  text-transform: uppercase;
+}
+#science .channel[aria-expanded='true'] {
+  border-color: #62dffa;
+  color: #62dffa;
+}
+#science .signalDesc {
+  margin-bottom: 10px;
+}
+#science .fleet {
+  background: #123639;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin: 7px 0 10px;
+}
+#science .fleet strong {
+  color: #76ffe0;
+  font-size: 16px;
+}
+#science .fleet small {
+  text-align: right;
+  color: #b2d7d1;
+}
+#science .fleetSlots {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#science .fleetSlots i {
+  height: 10px;
+  width: 10px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: #66e8d0;
+}
+#science .telemetry pre,
+#science .tableWrap {
+  overflow: auto;
+  max-height: 300px;
+  padding: 8px;
+  background: #06131f;
+  border-radius: 6px;
+  font-size: 12px;
+}
+#science .reply {
+  background: linear-gradient(155deg, #143238, #101f2f 155px);
+  border-color: #28505b;
+  font-size: 15px;
+  line-height: 1.6;
+}
+#science .reply :is(p, li, blockquote) {
+  max-width: 76ch;
+}
+#science .reply p {
+  margin: 10px 0;
+}
+#science .reply strong,
+#science li::marker {
+  color: #8df9df;
+}
+#science .reply :is(ul, ol) {
+  padding-left: 23px;
+  margin: 8px 0;
+}
+#science .reply li {
+  padding-left: 4px;
+  margin: 5px 0;
+}
+#science .reply code {
+  color: #9edbff;
+  background: #081823;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.94em;
+}
+#science .telemetry blockquote {
+  margin: 10px 0;
+  border-left: 2px solid var(--accent);
+  background: #07192480;
+  padding: 8px 12px;
+  color: #d0e7f2;
+}
+#science .reply table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+#science .reply :is(th, td) {
+  text-align: left;
+  padding: 6px;
+  border-bottom: 1px solid #233b50;
+}
+#science .modelTag {
+  max-width: 50%;
+  font-weight: 500;
+}
+#science #sLog > button {
+  margin: 6px 5px 0 0;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+#science output:not(:empty) {
+  display: block;
+  font-size: 13px;
+  padding: 6px 10px;
+  background: #12373c;
+  border-left: 2px solid #5ae1c9;
+  margin-bottom: 8px;
+}
+@media (max-width: 600px) {
+  #science {
+    width: 100vw;
+  }
+  #science .mentorGrip {
+    display: none;
+  }
+  #science main {
+    padding: 10px;
+  }
+  #science .telemetry {
+    padding: 12px;
+  }
+  #science .reply {
+    font-size: 14px;
+  }
+  #science .teleTitle {
+    font-size: 15px;
+  }
+  #science .gauges > div {
+    flex-basis: 60px;
+  }
+}
+#science #sRead {
+  margin-left: auto;
+  color: #7ce6d6;
+}
+#science.reading footer {
+  display: none;
+}
+#science #sRead[aria-pressed='true'] {
+  background: #13423f;
+  border-color: #60efd4;
+}
+@media (max-width: 600px) {
+  #science header {
+    gap: 4px;
+  }
+  #science header small {
+    font-size: 10px;
+  }
+  #science header h2 {
+    font-size: 16px;
+  }
+  #science #sRead {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+}
