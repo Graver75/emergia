@@ -339,3 +339,34 @@ export function signalBoard(before, after) {
   board.append(header, legend, ...Array.from(groups.values(), (g) => g.lane))
   return board
 }
+
+export function attachment(item, target, description = '') {
+  const kind =
+    { local: 'Сеть', version: 'Версия', episode: 'Запись', blueprint: 'Схема', tech: 'Наука' }[
+      item.type
+    ] ?? 'Объект'
+  const symbol = { local: '∿', version: '◈', episode: '▷', blueprint: '◇', tech: '✧' }[item.type] ?? '@'
+  const title = item.label.replace(/^(Снимок схемы|Эпизод|Наука) · /, '') + description
+  const chip = target ?? el('span')
+  chip.classList.add('sampleChip', item.type)
+  chip.append(el('i', '', symbol), el('span', '', title))
+  if (target) chip.append(el('i', 'removeSample', '×'))
+  chip.title = kind + ' · ' + title
+  chip.setAttribute('aria-label', (target ? 'Открепить · ' : '') + chip.title)
+  return chip
+}
+export function costStrip(t, status) {
+  const bar = el('div', 'costStrip')
+  bar.dataset.state = t.state
+  const level = el('span', 'creditMeter')
+  const fill = el('i')
+  fill.style.width = (t.budget > 0 ? Math.min(100, (t.spent / t.budget) * 100) : 0) + '%'
+  level.append(fill)
+  bar.append(
+    el('span', 'jobState', status),
+    level,
+    el('span', 'usage', t.spent + ' / ' + t.budget + ' кр.'),
+  )
+  bar.title = t.model.name + ' · Расход за вопрос и его лимит'
+  return bar
+}

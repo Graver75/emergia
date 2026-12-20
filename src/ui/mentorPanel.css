@@ -535,3 +535,402 @@
     padding: 3px 7px;
   }
 }
+
+/* Navigation, dialogue and controls */
+#science header {
+  background:
+    radial-gradient(ellipse at 4% 5%, #1a534f77, transparent 58%),
+    linear-gradient(115deg, #102635, #0e1e30);
+  padding: 12px 16px;
+  gap: 10px;
+}
+#science .orbital {
+  width: 44px;
+  flex: none;
+  color: #68f6dc;
+  filter: drop-shadow(0 0 6px #3bf3cf66);
+}
+#science .orbitTrack {
+  transform-origin: 26px 26px;
+}
+#science.processing .orbitTrack {
+  animation: mentorOrbit 5s linear infinite;
+}
+@keyframes mentorOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#science header small {
+  font:
+    600 10px/1.6 Consolas,
+    monospace;
+  letter-spacing: 1.55px;
+  color: #7fe6d7;
+}
+#science header h2 {
+  font-size: 20px;
+  line-height: 1.35;
+}
+#science header + section {
+  padding: 0 16px 10px;
+  background: #0e1e30;
+}
+#science #sThreads,
+#science #sSearch,
+#science #sModels,
+#science #sLimit {
+  background-color: #0a1927;
+  border-color: #264357;
+  font-size: 13px;
+}
+#science #sDelete {
+  background: transparent;
+  color: #a6bace;
+}
+#science #sDelete:hover {
+  color: #ffafbb;
+  border-color: #b65a73;
+}
+#science #sNew {
+  color: #94dbff;
+  background: #132e42;
+  border-color: #27536e;
+}
+#science :is(input, textarea, button, select, summary):focus-visible {
+  outline: 2px solid #6be4db;
+  outline-offset: 1px;
+}
+#science .mentorWelcome {
+  background:
+    linear-gradient(125deg, #113339a6, #0d2133e6),
+    radial-gradient(#69b7ce58 0.7px, transparent 0.9px) 0 0/14px 14px;
+  margin: 0;
+}
+#science .mentorWelcome p {
+  color: #a7c3d6;
+  font-size: 13px;
+  margin: 12px 0;
+}
+#science .topic {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  background: #0c1a298f;
+  border-color: #28475c;
+  padding: 9px 13px;
+  margin-top: 6px;
+  color: #d9ecf7;
+}
+#science .topic:hover {
+  background: #123a42;
+  border-color: #45afa9;
+}
+#science .topic i {
+  font: 18px/1.2 system-ui;
+  color: #79e7d4;
+}
+#science .topic i:last-child {
+  margin-left: auto;
+  color: #79b5d5;
+  font-size: 15px;
+}
+#science .question {
+  position: relative;
+  background: linear-gradient(120deg, #10263b, #113037);
+  padding: 11px 15px;
+  margin: 20px 0 12px 26px;
+  border-radius: 12px 3px 12px 12px;
+  border-color: #245060;
+  border-right: 2px solid #5ec8e3;
+}
+#science .question:first-child {
+  margin-top: 0;
+}
+#science .question:before {
+  content: 'ВЫ';
+  display: block;
+  color: #86cce7;
+  font: 600 10px/1.5 system-ui;
+  letter-spacing: 1.6px;
+}
+#science .question p {
+  margin: 4px 0 0;
+  color: #ebf6ff;
+  font-size: 14px;
+}
+#science .historyRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+#science #sRefs .sampleChip,
+#science .historyRefs .sampleChip {
+  --tint: #91d6ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  font: 500 12px/1.35 system-ui;
+  color: #dcebf7;
+  background: #0a1928;
+  border: 1px solid color-mix(in srgb, var(--tint) 32%, #0a1928);
+  border-radius: 7px;
+  padding: 4px 8px;
+  text-align: left;
+}
+#science :is(#sRefs, .historyRefs) .sampleChip.episode {
+  --tint: #ffca81;
+}
+#science :is(#sRefs, .historyRefs) .sampleChip.local {
+  --tint: #60ead1;
+}
+#science :is(#sRefs, .historyRefs) .sampleChip.tech {
+  --tint: #d0adff;
+}
+#science :is(#sRefs, .historyRefs) .sampleChip.version {
+  --tint: #aabfff;
+}
+#science .sampleChip i {
+  font: 16px/1 system-ui;
+  color: var(--tint);
+}
+#science .sampleChip span {
+  overflow-wrap: anywhere;
+}
+#science .sampleChip .removeSample {
+  color: #93acbf;
+  padding-left: 4px;
+}
+#science #sRefs .sampleChip:hover {
+  border-color: var(--tint);
+}
+#science #sRefs .sampleChip:hover .removeSample {
+  color: #ffa3b2;
+}
+#science #sLog > details {
+  background: #112132;
+  border: 1px solid #233d50;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+#science #sLog > details > summary {
+  color: #92cbef;
+}
+#science .costStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 12px/1.4 system-ui;
+  color: #a3bdd2;
+}
+#science .jobState {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#science .jobState:before {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffbf68;
+  flex: none;
+}
+#science [data-state='done'] .jobState:before {
+  background: #6df4cd;
+  box-shadow: 0 0 7px #6df4cd77;
+}
+#science [data-state='error'] .jobState:before {
+  background: #ff879d;
+}
+#science .usage {
+  white-space: nowrap;
+  font-family: Consolas, monospace;
+}
+#science .creditMeter {
+  overflow: hidden;
+  margin-left: auto;
+  width: 90px;
+  min-width: 32px;
+  height: 6px;
+  background: #233e52;
+  mask: repeating-linear-gradient(90deg, black 0 7%, transparent 7% 10%);
+}
+#science .creditMeter i {
+  display: block;
+  height: 100%;
+  background: #7dd8ff;
+}
+#science #sLog > button {
+  color: #b4cfe0;
+  background: #0e2131;
+  border-color: #284055;
+}
+#science footer {
+  background: linear-gradient(130deg, #0d1e2d, #0c1929);
+  border-top: 1px solid #2d5063;
+  scrollbar-color: #325467 #0a1623;
+  padding: 10px 16px 6px;
+}
+#science #sQuick:empty {
+  display: none;
+}
+#science #sQuick button {
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+#science #sLab summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  padding: 4px 0;
+}
+#science #sLab summary:before {
+  content: '▸';
+  color: #72ddcd;
+}
+#science #sLab[open] summary:before {
+  content: '▾';
+}
+#science #sLab summary span {
+  color: #80ddc0;
+  background: #113631;
+  border: 1px solid #22554d;
+  border-radius: 4px;
+  font: 600 10px/1.6 system-ui;
+  letter-spacing: 0.5px;
+  padding: 0 6px;
+  text-transform: uppercase;
+}
+#science #sManual {
+  padding: 0 10px;
+  background: #081827;
+  border-radius: 10px;
+  border: 1px solid #20384b;
+}
+#science #sManual > small {
+  margin-top: 10px;
+  color: #aac6d9;
+}
+#science #sManual button {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+#science #sList button {
+  margin: 2px 0;
+  font-weight: 500;
+}
+#science textarea {
+  display: block;
+  background: linear-gradient(100deg, #091928, #071521);
+  border: 1px solid #336072;
+  border-left: 3px solid #52cebc;
+  padding: 10px 12px;
+  min-height: 56px;
+  margin: 6px 0;
+}
+#science textarea::placeholder,
+#science #sSearch::placeholder {
+  color: #87a2b9;
+}
+#science #sBalance {
+  color: #7ef3db;
+  white-space: nowrap;
+  font:
+    600 14px Consolas,
+    monospace;
+}
+#science #sBalance:before {
+  content: '◈ ';
+  font-size: 15px;
+}
+#science .modelBar label {
+  color: #a6bfd3;
+  font-size: 12px;
+}
+#science .modelBar #sLimit {
+  width: 62px;
+  padding: 6px;
+}
+#science #sInfo {
+  font-size: 11px;
+  line-height: 1.4;
+}
+#science #sSend {
+  background: linear-gradient(100deg, #45ddc1, #79eadc);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+#science #sSend:after {
+  content: '　↗';
+}
+#science #sSend:hover {
+  box-shadow: 0 0 14px #61e6cd36;
+}
+#science #sCancel {
+  color: #ffadb4;
+  border-color: #634254;
+}
+#science .sendBar {
+  margin: 7px 0 3px;
+}
+#science.processing output:not(:empty) {
+  background: linear-gradient(110deg, #113937 26%, #1b5053 48%, #113937 70%);
+  background-size: 230% 100%;
+  animation: mentorBusy 3s linear infinite;
+}
+@keyframes mentorBusy {
+  to {
+    background-position: 230% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #science.processing .orbitTrack,
+  #science.processing output:not(:empty) {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  #science header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  #science .orbital {
+    width: 32px;
+  }
+  #science header small {
+    font-size: 9px;
+    letter-spacing: 0.65px;
+  }
+  #science header h2 {
+    font-size: 16px;
+  }
+  #science header + section,
+  #science footer {
+    padding: 6px 10px;
+  }
+  #science footer {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  #science .question {
+    margin-left: 10px;
+  }
+  #science :is(#sThreads, #sSearch, #sModels, #sLimit) {
+    font-size: 16px;
+  }
+  #science .modelBar #sLimit {
+    width: 52px;
+  }
+}
+@media (max-width: 360px) {
+  #science .orbital {
+    display: none;
+  }
+}

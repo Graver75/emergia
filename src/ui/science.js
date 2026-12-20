@@ -1,6 +1,8 @@
 import './science.css'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import {
+  attachment,
+  costStrip,
   signalBoard,
   panel,
   metrics,
@@ -64,15 +66,17 @@ export function setupScience(index, colony) {
     local = new Map()
   const dialog = node('dialog')
   dialog.id = 'science'
-  dialog.innerHTML = `<header><div><small>EMERGIA　/　ЛАБОРАТОРИЯ</small><h2>Научный наставник</h2></div><button id="sRead" aria-pressed="false" title="Скрыть поле ввода и инструменты">Читать</button><button id="sClose" aria-label="Закрыть">×</button></header>
+  dialog.innerHTML = `<header><svg class="orbital" viewBox="0 0 52 52" aria-hidden="true">
+ <g fill="none" stroke="currentColor"><circle cx="26" cy="26" r="24" opacity=".23"/><circle class="orbitTrack" cx="26" cy="26" r="21" stroke-dasharray="27 5 3 6" stroke-width="1.5"/><path d="M12 30 20 14 36 18 39 34 24 40Z M12 30 26 25 36 18 M20 14 26 25 39 34 M24 40 26 25" opacity=".72"/></g>
+ <g fill="currentColor"><circle cx="12" cy="30" r="2"/><circle cx="20" cy="14" r="2.5"/><circle cx="36" cy="18" r="2"/><circle cx="39" cy="34" r="2.5"/><circle cx="24" cy="40" r="2"/><circle cx="26" cy="25" r="4"/></g></svg><div><small>EMERGIA　/　ЛАБОРАТОРИЯ</small><h2>Научный наставник</h2></div><button id="sRead" aria-pressed="false" title="Скрыть поле ввода и инструменты">Читать</button><button id="sClose" aria-label="Закрыть">×</button></header>
  <section><select id="sThreads" aria-label="Диалог"></select><button id="sNew">＋ Диалог</button><button id="sDelete">Удалить</button></section>
  <main><article id="sLog"></article><article id="sResults"></article></main>
  <footer><output role="status"></output><div id="sRefs"></div><section id="sQuick"></section>
  <section><input id="sSearch" placeholder="@ Вид, эпизод, технология" autocomplete="off"><button id="sLocal">＋ Текущая сеть</button></section><div id="sList"></div>
- <details id="sLab"><summary>Инструменты лаборатории · бесплатно</summary><div id="sManual"></div></details>
- <textarea maxlength="2400" placeholder="Почему с полным мешком он не едет домой?"></textarea>
- <section><select id="sModels" aria-label="Модель"></select><span id="sBalance"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
- <small id="sInfo"></small><section><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
+ <details id="sLab"><summary>Инструменты лаборатории <span>Бесплатно</span></summary><div id="sManual"></div></details>
+ <textarea aria-label="Вопрос наставнику" maxlength="2400" placeholder="Почему с полным мешком он не едет домой?"></textarea>
+ <section class="modelBar"><select id="sModels" aria-label="Модель"></select><span id="sBalance" title="Остаток ИИ-кредитов"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
+ <small id="sInfo"></small><section class="sendBar"><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
   document.body.append(dialog)
   resizePanel(dialog)
   for (const key of ['keydown', 'keyup']) dialog.addEventListener(key, (e) => e.stopPropagation())
@@ -568,10 +572,13 @@ export function setupScience(index, colony) {
     if (!refs.length) panel.append(node('small', 'Прикрепи объект через @ или выбери текущую сеть.'))
     for (const r of refs) {
       chips.append(
-        button('@ ' + r.label + ' ×', () => {
-          refs = refs.filter((x) => x !== r)
-          render()
-        }),
+        attachment(
+          r,
+          button('', () => {
+            refs = refs.filter((x) => x !== r)
+            render()
+          }),
+        ),
       )
       const line = node('section')
       panel.append(node('small', r.label), line)
@@ -723,6 +730,8 @@ export function setupScience(index, colony) {
   $('#sLocal').onclick = guard(() => attach({ type: 'local', editorIndex: editor?.editorIndex }))
   function price() {
     const m = tariffs.find((x) => x.id === models.value)
+    dialog.classList.toggle('processing', !!current)
+    $('#sPause').hidden = $('#sCancel').hidden = !current
     $('#sSend').disabled = !m || !!current
     $('#sInfo').textContent = m
       ? m.description +
@@ -750,35 +759,61 @@ export function setupScience(index, colony) {
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
     log.replaceChildren()
-    if (!data.tasks.length)
-      log.append(
-        node('h3', 'Что исследуем?'),
-        node(
-          'p',
-          'Прикрепи эпизод и проверь, как один сигнал меняет тягу. Или выбери текущую сеть и подготовь урок на копии. Показ всегда за тобой.',
-        ),
+    if (!data.tasks.length) {
+      const start = panel('reply', 'Что исследуем?', null)
+      start.classList.add('mentorWelcome')
+      start.append(
+        node('p', 'Выбери тему, чтобы подставить вопрос. Перед отправкой его можно изменить.'),
       )
+      for (const [icon, title, prompt] of [
+        [
+          '⌬',
+          'Конструкция',
+          'Какие сигналы нужны танчику, чтобы собирать материал и возвращаться на базу?',
+        ],
+        [
+          '◷',
+          'Разбор эпизода',
+          'Почему танчик застрял в этом эпизоде? Какие сигналы повлияли на его решение?',
+        ],
+        ['✧', 'Исследования', 'Какие исследования помогут моему виду лучше обходить препятствия?'],
+      ]) {
+        const b = button('', () => {
+          if (text.value.trim() && !confirm('Заменить набранный вопрос?')) return
+          reading(false)
+          text.value = prompt
+          price()
+          text.focus()
+          if (title === 'Разбор эпизода' && !refs.some((r) => r.type === 'episode')) chooseClip()
+        })
+        b.className = 'topic'
+        b.append(node('i', icon), node('span', title), node('i', '↗'))
+        start.append(b)
+      }
+      log.append(start)
+    }
     for (const t of data.tasks) {
-      log.append(
-        node('p', t.text, 'question'),
-        node(
-          'small',
-          t.refs
-            .map(
-              (x) =>
-                '@ ' +
-                x.label +
-                (x.type === 'local' && !local.has(x.id)
-                  ? ' (локальная копия недоступна)'
-                  : x.type === 'episode' &&
-                      items.some((y) => y.type === 'version') &&
-                      !items.some((y) => y.id === x.id)
-                    ? ' (запись удалена)'
-                    : ''),
-            )
-            .join(' · '),
-        ),
-      )
+      const question = node('article', '', 'question')
+      question.append(node('p', t.text))
+      if (t.refs.length) {
+        const samples = node('div', '', 'historyRefs')
+        for (const x of t.refs)
+          samples.append(
+            attachment(
+              x,
+              null,
+              x.type === 'local' && !local.has(x.id)
+                ? ' (копия недоступна)'
+                : x.type === 'episode' &&
+                    items.some((y) => y.type === 'version') &&
+                    !items.some((y) => y.id === x.id)
+                  ? ' (запись удалена)'
+                  : '',
+            ),
+          )
+        question.append(samples)
+      }
+      log.append(question)
       for (const x of uniqueDesignReports(t.reports, t.refs))
         preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
       if (t.answer) {
@@ -796,12 +831,7 @@ export function setupScience(index, colony) {
         }
         log.append(card)
       }
-      log.append(
-        node(
-          'small',
-          t.model.name + ' · ' + states[t.state] + ' · ' + t.spent + ' / ' + t.budget + ' кр.',
-        ),
-      )
+      log.append(costStrip(t, states[t.state]))
       if (t.state === 'paused' && !current)
         log.append(
           button('Продолжить', () => run(t)),
@@ -821,7 +851,7 @@ export function setupScience(index, colony) {
     }
     price()
     const area = $('main')
-    area.scrollTop = area.scrollHeight
+    area.scrollTop = data.tasks.length || answer.childElementCount ? area.scrollHeight : 0
     const latest = log.querySelector('.reply:last-of-type')
     if (
       latest &&
