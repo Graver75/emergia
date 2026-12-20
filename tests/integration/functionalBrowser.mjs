@@ -55,6 +55,19 @@ try {
     await p.setViewportSize({ width, height })
     await widthCheck()
     await p.screenshot({ path: '.tools/na-' + width + '.png' })
+    if (width === 390) {
+      await ui.locator('.na-unit').first().click()
+      await ui.locator('.na-sheet-close').waitFor()
+      await p.screenshot({ path: '.tools/na-sheet.png' })
+      await ui.locator('.na-skill[open] .na-entry').first().click()
+      await ui.getByLabel('Общая перемотка').waitFor()
+      await widthCheck()
+      await p.keyboard.press('Escape')
+      await ui.locator('.na-sheet-close').click()
+      await ui.locator('.na-sheet-toggle').click()
+      await p.keyboard.press('Escape')
+      assert.equal(await ui.locator('.na-inspect').isVisible(), false)
+    }
   }
   await p.setViewportSize({ width: 1366, height: 768 })
   await ui.getByLabel('Режим анализа').selectOption('deep')

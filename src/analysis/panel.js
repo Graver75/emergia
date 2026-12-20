@@ -1,7 +1,16 @@
 import { catalogBase } from '../brain/net'
 import { field } from '../episodes/field'
 import { targets } from './experiments'
-import { evaluate, unitName, scoreSummary, goals, modes, researchNames, ENGINE } from './results'
+import {
+  evaluate,
+  unitName,
+  scoreSummary,
+  goals,
+  modes,
+  researchNames,
+  ENGINE,
+  hasMarker,
+} from './results'
 import {
   allowed,
   prepare,
@@ -475,7 +484,10 @@ export async function show(input, initial, options = {}) {
     }
   }
   const resize = () => {
-    if (current && !cleanup) renderMap(false)
+    if (source && state.table && current && !cleanup) {
+      if (!compact.matches) setSheet(false)
+      renderMap(false)
+    }
   }
   window.addEventListener('resize', resize)
   window.addEventListener('neuro-progress', progress)
@@ -487,13 +499,20 @@ export async function show(input, initial, options = {}) {
     dialog.remove()
     options.onBack?.(current, state.key)
   }
-  dialog.addEventListener('keydown', (e) => e.stopPropagation())
-  dialog.oncancel = (e) => {
+  function popView(e) {
     if (cleanup) {
       e.preventDefault()
       back()
+    } else if (dialog.classList.contains('na-sheet-open')) {
+      e.preventDefault()
+      setSheet(false)
     }
   }
+  dialog.addEventListener('keydown', (e) => {
+    e.stopPropagation()
+    if (e.key === 'Escape') popView(e)
+  })
+  dialog.oncancel = popView
   try {
     source = await resolveSource(input)
   } catch (e) {
@@ -522,7 +541,24 @@ export async function show(input, initial, options = {}) {
     map = node('', 'na-card na-mapbox'),
     inspector = node('', 'na-card na-inspect')
   const pair = node('', 'na-replay')
-  stage.append(map, inspector)
+  const compact = matchMedia('(max-width:940px)')
+  const openSheet = button('Подробнее', () => setSheet(true), 'na-sheet-toggle')
+  const hideSheet = button('↓ К схеме', () => setSheet(false), 'na-sheet-close')
+  const shade = node('', 'na-shade')
+  shade.onclick = () => setSheet(false)
+  const sheet = node('', 'na-sheet')
+  sheet.append(hideSheet, inspector)
+  stage.append(map, openSheet, shade, sheet)
+  function setSheet(on) {
+    if (!on && !dialog.classList.contains('na-sheet-open')) return
+    dialog.classList.toggle('na-sheet-open', on)
+    openSheet.setAttribute('aria-expanded', String(on))
+    for (const item of [config, progressBox, map, openSheet]) item.inert = on
+    if (on) {
+      inspector.scrollTop = 0
+      hideSheet.focus({ preventScroll: true })
+    } else if (compact.matches && !stage.hidden) openSheet.focus({ preventScroll: true })
+  }
   pair.hidden = true
   content.replaceChildren(config, error, progressBox, stage, pair)
   let mode = initial?.mode || options.mode || 'express',
@@ -532,7 +568,7 @@ export async function show(input, initial, options = {}) {
   if (!modesAvailable.includes(mode)) mode = modesAvailable[0]
   const hasSkills = !source.online || source.tech?.includes('skills')
   if (!hasSkills || !goals[goal]) goal = 'home'
-  const marker = spec.wires.some((i) => i >= 87 && i <= 92)
+  const marker = hasMarker(spec)
   if (!marker && ['marker', 'detour'].includes(goal)) goal = 'home'
   const modeChoice = picker(
     'Режим анализа',
@@ -703,6 +739,7 @@ export async function show(input, initial, options = {}) {
     if (current.sync === 'pending' && current.status === 'done') void upload(current)
   }
   const refresh = safe(async (focus) => {
+    setSheet(false)
     const gen = ++version
     current = null
     progressBox.textContent = 'Подбираем старты…'
@@ -765,19 +802,20 @@ export async function show(input, initial, options = {}) {
       job.neurons + ' нейр.',
       job.mode === 'deep' ? job.links + ' связей · ' + fmt(job.pairCount) + ' пар' : '',
       done ? decisions : 'до ' + fmt(shots) + ' заездов',
-      job.storageError
-        ? 'Память устройства заполнена'
-        : job.sync === 'synced'
-          ? 'Сохранено в колонии'
-          : job.sync === 'sending'
-            ? 'Синхронизация…'
-            : job.sync === 'pending'
-              ? 'Ожидает синхронизации'
+      job.storageError ? 'Не удалось сохранить на устройстве' : '',
+      job.sync === 'synced'
+        ? 'Сохранено в колонии'
+        : job.sync === 'sending'
+          ? 'Синхронизация…'
+          : job.sync === 'pending'
+            ? 'Ожидает синхронизации'
+            : job.storageError
+              ? 'Только в этой вкладке'
               : 'На устройстве',
     ]
     left.append(small(info.filter(Boolean).join('  ·  ')))
     controls.append(left)
-    if (busy) controls.append(button('Пауза', () => pause(job)))
+    if (busy) controls.append(button(job.waiter ? 'Не ждать' : 'Пауза', () => pause(job)))
     else if (!done) {
       if (job.status === 'paused' || job.status === 'error')
         controls.append(
@@ -860,18 +898,24 @@ export async function show(input, initial, options = {}) {
     stage.hidden = config.hidden = progressBox.hidden = false
     renderStatus()
     renderMap(false)
+    if (dialog.classList.contains('na-sheet-open')) hideSheet.focus({ preventScroll: true })
   }
   function viewPair(index) {
     const key = state.key
     config.hidden = stage.hidden = progressBox.hidden = true
     pair.hidden = false
     cleanup = compareFields(pair, current, key, index, back)
+    pair.querySelector('button').focus()
   }
   function choose(k) {
     if (k.startsWith('n')) state.unit = k
     state.key = k
     renderMap()
-    if (matchMedia('(max-width:940px)').matches) inspector.scrollIntoView({ block: 'start' })
+    if (compact.matches) setSheet(true)
+    else
+      map
+        .querySelector('[aria-pressed=true][data-unit], .na-entry[aria-pressed=true]')
+        ?.focus({ preventScroll: true })
   }
   function renderMap(reset = true) {
     if (!current || cleanup) return
@@ -1013,6 +1057,7 @@ export async function show(input, initial, options = {}) {
       eff = state.effects.get(k)
     const keep = reset ? 0 : inspector.scrollTop
     const opened = new Set([...inspector.querySelectorAll('details[open]')].map((e) => e.dataset.skill))
+    openSheet.textContent = label(k, ts, spec) + '  ·  Подробнее ↑'
     inspector.replaceChildren(
       small('ВЫБРАНО  /  ' + (k[0] === 'p' ? 'ПАРА' : k[0] === 'l' ? 'СВЯЗЬ' : 'НЕЙРОН')),
       title(label(k, ts, spec)),

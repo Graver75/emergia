@@ -1,5 +1,6 @@
 // node tests/performance/functional.mjs
-// No server, writes or full pair searches. Measure the production series.js
+// No server or writes. Include the small exhaustive search with --deep.
+// Measure the production series.js
 // scheduler with a separate frozen simulation running on the calling thread.
 import assert from 'node:assert/strict'
 import { Worker } from 'node:worker_threads'
@@ -76,7 +77,7 @@ function jobFor(hidden, mode) {
   for (let seed = 0; seed < (mode === 'express' ? 2 : 5); seed++) add('home', seed)
   add('collect', 0)
   add('escape', 0)
-  if (mode === 'standard') for (let seed = 20; seed < 30; seed++) add('home', seed, true)
+  if (mode !== 'express') for (let seed = 20; seed < 30; seed++) add('home', seed, true)
   return {
     id: 'benchmark',
     mode,
@@ -159,15 +160,15 @@ async function measure(job, pause = false) {
       }
     })
   })
-  const timeout = setTimeout(() => worker.terminate(), 30000)
+  const timeout = setTimeout(() => worker.terminate(), job.mode === 'deep' ? 120000 : 60000)
   try {
     const data = await complete
     if (pause) assert.ok(Number.isFinite(data.pauseMs))
     else {
-      assert.equal(data.effects, job.neurons)
+      assert.equal(data.effects, job.neurons + (job.mode === 'deep' ? job.links : 0))
       assert.equal(data.skipped, 0)
-      assert.equal(data.valid, job.mode === 'standard' ? 490 : 280)
-      assert.equal(data.rows, job.mode === 'standard' ? job.total - job.neurons : 0)
+      assert.equal(data.valid, job.mode === 'express' ? 280 : 490)
+      assert.equal(data.rows, job.mode === 'express' ? 0 : job.total - data.effects)
       data.foregroundTicksPerSec = await game
     }
     return data
@@ -196,6 +197,9 @@ for (const hidden of sizes) {
     links: standard.links,
     express: await measure(jobFor(hidden, 'express')),
     standard: await measure(standard),
+    ...(standard.neurons === 10 && process.argv.includes('--deep')
+      ? { deep: await measure(jobFor(hidden, 'deep')) }
+      : {}),
     ...(await measure(standard, true)),
   }
   console.log(JSON.stringify(result))

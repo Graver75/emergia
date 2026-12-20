@@ -165,7 +165,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
     window.addEventListener(name, fn, { capture: true, signal: events.signal })
   for (const name of ['keydown', 'keyup'])
     listen(name, (e) => {
-      if (!d.open) return
+      if (!d.open || document.querySelector('.na-dialog[open]')) return
       if (discussion && e.key === 'Escape') {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -596,8 +596,9 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         functions.innerHTML = cosIcon('net', 16) + ' Функции сети'
         functions.onclick = guard(async () => {
           pausePlayback()
+          const currentPage = epoch
           const { inspectNetwork } = await import('../analysis/monitor')
-          if (!d.open || token !== epoch) return
+          if (!d.open || currentPage !== epoch || !functions.isConnected) return
           await inspectNetwork({ uid, tech, online:true, node:m.parent, clip:c, episode:id },
             { start:settings.start, end:settings.end, goal:settings.goal === 'free' ? 'home' : settings.goal })
         })

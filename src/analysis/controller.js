@@ -1,8 +1,8 @@
 import { targets } from './experiments'
-import { estimate, emptyReport, descriptor } from './series'
-import { ENGINE, goals, required, researchNames } from './results'
+import { estimate, emptyReport } from './series'
+import { ENGINE, goals, required, researchNames, hasMarker } from './results'
 import { modelHash, readReport, listReports, saveReport } from './cloud'
-import { restore, persist, discard, saved } from './checkpoints'
+import { restore, persist, discard, saved, progressOf } from './checkpoints'
 export { summary } from './results'
 
 export const enabled = import.meta.env?.VITE_NEURO_ANALYSIS !== 'off'
@@ -28,7 +28,7 @@ const scope = (j) =>
     j.only,
     j.focus || '',
     j.full,
-    j.scenarios.map(descriptor),
+    j.scenarios.map((s) => [s.id, s.goal, s.seed, s.episode, s.start, s.end]),
   ])
 const send = (job) => window.dispatchEvent(new CustomEvent('neuro-progress', { detail: job }))
 async function api(path, body) {
@@ -74,6 +74,7 @@ export async function resolveSource(input) {
   if (source.clip && source.hash !== (await modelHash(source.clip.models[source.pub])))
     throw Error('Эпизод относится к другой сети.')
   if (source.node && source.online) {
+    void resumeUploads(source)
     try {
       source.archive = (await api('episodes')).filter((r) => r.meta.parent === source.node)
     } catch {
@@ -85,7 +86,7 @@ export async function resolveSource(input) {
   return source
 }
 async function makeScenarios(source, { mode, goal, only, episodes, start, end }) {
-  const canMarker = source.model.spec.wires.some((i) => i >= 87 && i <= 92)
+  const canMarker = hasMarker(source.model.spec)
   if (['marker', 'detour'].includes(goal) && !canMarker)
     throw Error('Для этой проверки подключи сигнал метки.')
   if (goal !== 'home' && !supports(source, 'skills'))
@@ -137,7 +138,7 @@ async function makeScenarios(source, { mode, goal, only, episodes, start, end })
   return scenarios
 }
 function adopt(job, old) {
-  if (!old || old.report.engine !== ENGINE || old.report.hash !== job.hash) return job
+  if (!old || old.owner !== job.owner || !matching(job, old.report)) return job
   const { id, created, done, total, report, savedCounts, sync } = old
   Object.assign(job, {
     id,
@@ -156,11 +157,11 @@ const matching = (job, r) =>
   r.node === job.node &&
   r.hash === job.hash &&
   r.mode === job.mode &&
+  (r.focus || '') === (job.focus || '') &&
   r.only === job.only &&
   r.goal === job.goal &&
   r.full === job.full &&
-  JSON.stringify(r.scenarios.map((s) => [s.id, s.start, s.end])) ===
-    JSON.stringify(job.scenarios.map((s) => [s.id, s.start, s.end]))
+  scope({ ...r, owner: job.owner }) === scope(job)
 function completed(job, r) {
   return {
     ...job,
@@ -206,12 +207,19 @@ export async function prepare(input, opts = {}) {
   }
   job.key = scope(job)
   if (active.has(job.key)) return active.get(job.key)
-  if (hot.has(job.key)) return hot.get(job.key)
+  if (hot.get(job.key)?.status === 'done') return hot.get(job.key)
   const local = await restore(job.key).catch(() => null)
-  if (local) return adopt(job, local)
-  if (job.node && !opts.focus && !source.offline) {
+  if (local && local.owner === job.owner && matching(job, local.report)) return adopt(job, local)
+  if (hot.has(job.key)) return hot.get(job.key)
+  if (job.node && !source.offline) {
     const latest = await listReports(job.node).catch(() => [])
-    const best = latest.find((r) => r.mode === mode && r.hash === job.hash)
+    const best = latest.find(
+      (r) =>
+        r.mode === mode &&
+        r.hash === job.hash &&
+        r.goal === goal &&
+        (r.focus || '') === (job.focus || ''),
+    )
     if (best) {
       const report = await readReport(best.id).catch(() => null)
       if (report && matching(job, report)) return completed(job, report)
@@ -298,16 +306,58 @@ export async function reopen(input, item) {
     scenarios,
     model: source.model,
     owner: account(source),
-    focus: item.focus,
+    focus: r.focus ?? item.focus,
     ...estimate(neurons, links, mode, scenarios, full),
   }
   job.key = item.key || scope(job)
   if (!r.finished && (r.engine !== ENGINE || scenarios.some((s) => s.episode && !s.clip)))
     throw Error('Условия изменились. Запусти новую проверку.')
-  return active.get(job.key) ?? (data ? adopt(job, data) : completed(job, r))
+  if (r.finished) return data && r.engine === ENGINE ? adopt(job, data) : completed(job, r)
+  return active.get(job.key) ?? adopt(job, data)
+}
+// A closed tab may have left a finished report between its last checkpoint
+// and the server acknowledgement. Retry only for the current colony.
+const uploads = new Map()
+const recovering = new Set()
+async function resumeUploads(source) {
+  const owner = account(source)
+  if (recovering.has(owner) || !navigator.onLine) return
+  recovering.add(owner)
+  try {
+    for (const entry of await saved(owner)) {
+      if (
+        entry.sync !== 'pending' ||
+        !entry.header.finished ||
+        !entry.header.node ||
+        !allowed(source, entry.header.mode) ||
+        active.has(entry.key)
+      )
+        continue
+      const job = await restore(entry.key)
+      if (job?.owner === owner && job.id === entry.id && job.sync === 'pending')
+        await upload({ ...job, source, node: job.report.node })
+    }
+  } catch {
+    /* Local storage may be unavailable. The live job can still upload. */
+  } finally {
+    recovering.delete(owner)
+  }
 }
 export async function upload(job) {
   if (!job.node || !job.report?.finished || job.sync === 'synced') return
+  const existing = uploads.get(job.id)
+  if (existing) {
+    const result = await existing
+    job.sync = result.sync
+    job.syncError = result.syncError
+    send(job)
+    return
+  }
+  const request = syncReport(job).finally(() => uploads.delete(job.id))
+  uploads.set(job.id, request)
+  await request
+}
+async function syncReport(job) {
   job.sync = 'sending'
   send(job)
   try {
@@ -326,17 +376,19 @@ export async function upload(job) {
       job.storageError = true
     })
   send(job)
+  return job
 }
 function payload(job) {
-  const { model, scenarios, mode, full, focus, report } = job
-  return { model, scenarios, mode, full, focus, report }
+  const { id, model, scenarios, mode, full, focus, report } = job
+  return { id, model, scenarios, mode, full, focus, report }
 }
 function calculate(job) {
   return new Promise((ok, fail) => {
     const worker = events()
     const start = performance.now(),
       initial = job.done
-    let lastSave = 0,
+    let lastSave = -Infinity,
+      sequence = 0,
       write = Promise.resolve()
     function checkpoint() {
       write = write
@@ -359,6 +411,10 @@ function calculate(job) {
     runs.set(job.key, worker)
     worker.onerror = (e) => finish(Error(e.message || 'Ошибка фонового расчёта'))
     worker.onmessage = ({ data }) => {
+      if (data.id !== job.id || data.sequence <= sequence || runs.get(job.key) !== worker) return
+      if (data.sequence !== sequence + 1)
+        return finish(Error('Пропущен результат. Продолжи с сохранённой точки.'))
+      sequence = data.sequence
       if (data.error) return finish(Error(data.error))
       if (data.paused) {
         job.status = 'paused'
@@ -390,14 +446,29 @@ function calculate(job) {
 export async function run(job, onUpdate) {
   if (!allowed(job.source, job.mode)) throw Error('Нет доступа к исследованию')
   if (job.status === 'done') return job
-  if (active.has(job.key)) return active.get(job.key).promise
+  if (active.has(job.key)) {
+    const other = active.get(job.key)
+    const relay = (e) => {
+      if (e.detail !== other) return
+      if (job !== other) {
+        Object.assign(job, other)
+        send(job)
+      }
+      onUpdate?.(job)
+    }
+    window.addEventListener('neuro-progress', relay)
+    try {
+      return await other.promise
+    } finally {
+      window.removeEventListener('neuro-progress', relay)
+    }
+  }
   const listener = (e) => {
     if (e.detail === job) onUpdate?.(job)
   }
   window.addEventListener('neuro-progress', listener)
   const execute = async (lock) => {
-    if (!lock)
-      throw Error('Расчёт уже идёт в другой вкладке. Здесь можно открыть результат после завершения.')
+    if (!lock) return followTab(job)
     const old = await restore(job.key).catch(() => null)
     if (old) adopt(job, old)
     if (job.status === 'done' || job.stopRequested) {
@@ -433,9 +504,41 @@ export async function run(job, onUpdate) {
     })
   return job.promise
 }
+// Keep a single writer per experiment across tabs. Web Locks releases the
+// writer on crashes. A follower only reads committed checkpoints.
+async function followTab(job) {
+  job.status = 'running'
+  job.stage = 'Расчёт в другой вкладке'
+  const stop = (job.waiter = new AbortController())
+  send(job)
+  const timer = setInterval(async () => {
+    const saved = await progressOf(job.key).catch(() => null)
+    if (job.waiter === stop && saved?.owner === job.owner) {
+      job.done = saved.done
+      send(job)
+    }
+  }, 1000)
+  try {
+    await navigator.locks.request('analysis:' + job.key, { signal: stop.signal }, async () => {
+      const old = await restore(job.key).catch(() => null)
+      if (!old || !matching(job, old.report))
+        throw Error('Расчёт остановлен в другой вкладке. Запусти проверку заново.')
+      adopt(job, old)
+    })
+  } catch (e) {
+    if (!stop.signal.aborted) throw e
+    job.status = 'ready'
+    job.done = 0
+  } finally {
+    clearInterval(timer)
+    delete job.waiter
+  }
+  return job
+}
 export function pause(job) {
   const current = active.get(job.key)
   if (current) current.stopRequested = true
+  current?.waiter?.abort()
   runs.get(job.key)?.postMessage({ op: 'pause' })
 }
 export async function cancel(job) {
@@ -443,8 +546,18 @@ export async function cancel(job) {
     pause(job)
     await active.get(job.key).promise.catch(() => {})
   }
-  hot.delete(job.key)
-  await discard(job.key, job.id)
+  const remove = async (lock) => {
+    if (!lock) throw Error('Дождись завершения расчёта в другой вкладке.')
+    if (job.report.finished) return
+    const entry = await progressOf(job.key).catch(() => null)
+    if (entry?.header.finished) throw Error('Расчёт уже завершён. Открой его в истории.')
+    hot.delete(job.key)
+    if (entry) await discard(job.key, job.id)
+  }
+  if (navigator.locks)
+    await navigator.locks.request('analysis:' + job.key, { ifAvailable: true }, remove)
+  else await remove(true)
+  if (job.report.finished) return
   job.status = 'cancelled'
   send(job)
 }
@@ -465,7 +578,7 @@ export function compare(job, key, scenario, signal) {
     w.onerror = (e) => finish(e.message || 'Сравнение недоступно')
     w.postMessage({
       op: 'replay',
-      job: { model: job.model, scenarios: [job.scenarios[scenario]] },
+      job: { id: job.id, model: job.model, scenarios: [job.scenarios[scenario]] },
       key,
       scenario: 0,
     })

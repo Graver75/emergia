@@ -91,7 +91,7 @@ async function start() {
       INVITE: 'test',
       MAX_ARENAS: '2',
       ADMIN_TOKEN: 'test-only',
-      BETA_DIST: '.tools/publicdist',
+      BETA_DIST: process.env.BETA_DIST || '.tools/publicdist',
     },
   })
   child.stderr.pipe(process.stderr)
@@ -110,7 +110,7 @@ async function stop() {
 }
 import { chromium } from 'playwright'
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
 try {
   await start()
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })

@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { starter } from '../src/beta/policy'
 import { stats } from '../src/engine/design'
+import { create } from '../src/brain/net'
+import { exportModel } from '../src/storage/codec'
 import { targets } from '../src/analysis/experiments'
 import { series, estimate, replay, choosePairs } from '../src/analysis/series'
-import { signP, interactions, summary, evaluate, unitKey } from '../src/analysis/results'
+import { signP, interactions, summary, evaluate, unitKey, hasMarker } from '../src/analysis/results'
 import { reportJSON, modelHash } from '../src/analysis/cloud'
 import { Recorder } from '../server/recorder.mjs'
 import { newArena, join, deploy, step } from '../src/beta/arena'
@@ -104,8 +106,37 @@ describe('Функции сети', () => {
     expect(adaptive).toEqual(choosePairs(keys, false))
     expect(full).toEqual(expect.arrayContaining(adaptive))
   })
+  it('полный перебор продолжает адаптивную серию без повторных заездов', () => {
+    const net = create(
+      { ...structuredClone(starter.spec), hidden: [17], wires: [55], outputs: ['fx'] },
+      { seed: 11 },
+    )
+    for (const row of Object.values(net.p)) row.fill(0)
+    const model = JSON.parse(exportModel(net))
+    const job = { ...plan('deep', [test]), model, neurons: 17, links: stats(net.s).links }
+    const partial = exhaust(series(job, () => {}))
+    expect(partial.pairs).toHaveLength(128)
+    let runs = 0
+    const full = exhaust(
+      series(
+        {
+          ...job,
+          full: true,
+          report: { ...partial, full: true, rows: partial.rows.slice(), finished: 0 },
+        },
+        (stage) => {
+          if (stage === 'Пары нейронов') runs++
+        },
+      ),
+    )
+    expect(runs).toBe(8)
+    const expected = []
+    for (let i = 0; i < 17; i++) for (let j = i + 1; j < 17; j++) expected.push('p0.' + i + '-0.' + j)
+    expect(full.pairs.map((row) => row[0]).sort()).toEqual(expected.sort())
+    expect(full.rows.slice(0, partial.rows.length)).toEqual(partial.rows)
+  }, 15000)
   it('повтор одного успеха не создаёт уверенности, учитываются независимые старты, ничьи и пропуски', () => {
-    const scenarios = Array.from({ length: 11 }, (_, i) => ({ ...test, id: 'verify-' + i }))
+    const scenarios = Array.from({ length: 11 }, (_, i) => ({ ...test, seed: i, id: 'verify-' + i }))
     const rows = scenarios.flatMap((_, i) => [
       ['b', i, 1, 1],
       ['n0.0', i, +!!i, 0],
@@ -114,6 +145,13 @@ describe('Функции сети', () => {
     const result = evaluate({ scenarios, rows })
     expect(result.get('n0.0').get('hometests')).toMatchObject({ confidence: 'confirmed', wins: 10 })
     expect(result.get('n0.1').get('hometests').confidence).toBe('neutral')
+    const same = evaluate({
+      scenarios: scenarios.map((x) => ({ ...x, seed: 42 })),
+      rows: [...rows, ...rows],
+    })
+    expect(same.get('n0.1').get('hometests').count).toBe(1)
+    const retried = evaluate({ scenarios, rows: [...rows, ...rows] })
+    expect(retried.get('n0.0').get('hometests').hold).toBe(10)
     expect(signP(2, 0)).toBe(0.5)
     expect(
       interactions([
@@ -123,5 +161,20 @@ describe('Функции сети', () => {
         ['p0.0-0.1', 0, 1, 0],
       ]),
     ).toEqual([['p0.0-0.1', -1, 1]])
+  })
+  it('учитывает метку через сенсор точки только при правильном источнике', () => {
+    expect(hasMarker(starter.spec)).toBe(false)
+    expect(hasMarker({ ...starter.spec, kit: { ...starter.spec.kit, source: 'marker' } })).toBe(true)
+    expect(hasMarker({ wires: [89, 90] })).toBe(true)
+  })
+  it('не находит функциональных различий в полностью нейтральной сети', () => {
+    const job = plan('standard', [test])
+    job.model = structuredClone(starter)
+    for (const w of Object.values(job.model.weights)) w.fill(0)
+    const report = exhaust(series(job, () => {}))
+    expect(report.effects.every((e) => e[3] === 0 && e[4] === 0)).toBe(true)
+    expect(
+      [...evaluate(report).values()].every((skills) => skills.get('hometests').confidence === 'neutral'),
+    ).toBe(true)
   })
 })

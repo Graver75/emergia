@@ -169,6 +169,17 @@ test('standard starts yield, stop safely and count real pickups and unloading', 
   expect(starter).toEqual(before)
 })
 
+test('redundant home direction neurons can each take over, disabling both prevents delivery', () => {
+  const b = toy({ wires: [95] })
+  b.p['hidden.0.weight'].fill(1)
+  b.p['policy_mean.weight'].fill(2)
+  const m = modelOf(b),
+    s = { goal: 'home', seed: 0 },
+    mask = targets(m).neurons
+  for (const disabled of [[], [mask[0]], [mask[1]]]) expect(run(m, s, disabled).delivered).toBe(12)
+  expect(run(m, s, mask).delivered).toBe(0)
+})
+
 test('four-tank jam keeps other commands fixed or disables the whole group', () => {
   const b = toy({ hidden: [1] })
   b.p['hidden.0.bias'][0] = 1

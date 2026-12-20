@@ -15,7 +15,9 @@ export const researchNames = {
   standard: 'Поведенческий анализ',
   deep: 'Взаимодействие нейронов',
 }
-export const ENGINE = 'fn-1'
+export const ENGINE = 'fn-2'
+export const hasMarker = (spec) =>
+  spec.wires.some((i) => (i >= 87 && i <= 92) || (spec.kit?.source === 'marker' && i >= 93 && i <= 96))
 export const round = (n) => (Number.isFinite(n) ? Math.round(n * 1e5) / 1e5 : 0)
 export const unitKey = (t) => 'n' + t.layer + '.' + t.index
 export const pairKey = (a, b) => 'p' + a.slice(1) + '-' + b.slice(1)
@@ -72,12 +74,23 @@ export function evaluate(report) {
   const controls = new Map(),
     table = new Map(),
     families = new Map()
+  // A retried batch or a renamed copy of a start must never inflate confidence.
+  const starts = new Map(),
+    seen = new Set()
+  for (const [i, s] of report.scenarios.entries()) {
+    const identity = s.episode ? 'episode:' + s.episode : s.goal + ':' + s.seed
+    if (!starts.has(identity)) starts.set(identity, i)
+  }
+  const unique = new Set(starts.values())
   for (const row of report.rows) if (row[0] === 'b') controls.set(row[1], row)
   for (const row of report.rows) {
     const [key, i] = row,
       base = controls.get(i),
       s = report.scenarios[i]
-    if (!base || !s || key === 'b') continue
+    if (!base || !s || key === 'b' || !unique.has(i)) continue
+    const run = key + '#' + i
+    if (seen.has(run)) continue
+    seen.add(run)
     if (!table.has(key)) table.set(key, new Map())
     const skills = table.get(key),
       src = s.episode ? 'episodes' : 'tests',

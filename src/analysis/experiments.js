@@ -195,8 +195,10 @@ function specimen(seed, goal, b) {
   const jam = goal === 'escape',
     mark = goal === 'marker'
   b.s.population = b.s.seeded = jam ? 4 : 1
-  const w =
-    goal === 'detour' ? wallScene(b, seed, 30 * ((seed % 5) - 2)) : world(seed, 'check', 'Проверка', [b])
+  // Interleave ten new positions between the five original wall trials.
+  const offset =
+    seed >= 20 ? (((seed - 20) % 5) - 2) * 30 + (seed < 25 ? -10 : 10) : 30 * ((seed % 5) - 2)
+  const w = goal === 'detour' ? wallScene(b, seed, offset) : world(seed, 'check', 'Проверка', [b])
   w.mode = 'frozen'
   for (const f of w.sheet.factors) f.on = false
   if (goal !== 'detour') {

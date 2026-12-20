@@ -9,7 +9,7 @@ const balance = research.reduce((n, t) => n + t.cost, 0)
 const passed = ['cargo', 'lean']
 player.bank = balance
 player.proofs = [{ version: 1, scenario: 1, passed, summary: 'Fixture' }]
-const browser = await chromium.launch()
+const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = []

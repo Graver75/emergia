@@ -40,7 +40,7 @@ async function stop() {
 const errors = []
 try {
   await start()
-  browser = await chromium.launch()
+  browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
   const pages = []
   for (let i = 0; i < 1; i++) {
     const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })

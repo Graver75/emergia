@@ -324,7 +324,7 @@ dialog.na-dialog {
   flex-wrap: wrap;
   gap: 22px 18px;
   justify-content: center;
-  max-width: 410px;
+  max-width: 290px;
   margin: 16px auto;
 }
 .na-dialog .na-map .na-line {
@@ -456,18 +456,87 @@ dialog.na-dialog {
   flex: 1;
   min-width: 140px;
 }
+.na-dialog .na-sheet-toggle,
+.na-dialog .na-sheet-close,
+.na-dialog .na-shade {
+  display: none;
+}
+@media (min-width: 941px) {
+  .na-dialog .na-stack:has(:nth-child(5)):not(:has(:nth-child(11))) {
+    max-width: 128px;
+    gap: 14px 18px;
+  }
+}
 @media (max-width: 940px) {
   .na-dialog .na-stage {
     grid-template-columns: 1fr;
   }
-  .na-dialog .na-inspect {
+  .na-dialog .na-sheet {
+    display: none;
+  }
+  .na-dialog button.na-sheet-toggle {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: 12px;
+    width: 100%;
+    text-align: center;
+    color: var(--aqua);
+    border-color: #368f89;
+    background: #12373e;
+    box-shadow: 0 6px 20px 10px var(--base);
+  }
+  .na-dialog.na-sheet-open .na-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: #00101bbb;
+    z-index: 3;
+  }
+  .na-dialog.na-sheet-open .na-sheet {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    position: absolute;
+    inset: auto 0 0;
+    max-height: 82dvh;
+    padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #133245, #0a1a29);
+    border-top: 1px solid #5094a0;
+    border-radius: 20px 20px 0 0;
+    z-index: 4;
+  }
+  .na-dialog .na-sheet .na-inspect {
     max-height: none;
+    min-height: 0;
+    overscroll-behavior: contain;
+    padding: 14px;
+  }
+  .na-dialog button.na-sheet-close {
+    display: block;
+    justify-self: center;
+    margin-bottom: 10px;
+    color: var(--aqua);
+    text-align: center;
+    min-width: 125px;
+    background: #0b212e;
   }
   .na-dialog .na-layers {
     min-height: 170px;
   }
   .na-dialog .na-config > div:last-child {
     margin-left: 0;
+  }
+}
+@media (max-width: 940px) and (prefers-reduced-motion: no-preference) {
+  .na-dialog.na-sheet-open .na-sheet {
+    animation: na-rise 0.18s ease-out;
+  }
+  @keyframes na-rise {
+    from {
+      transform: translateY(35%);
+      opacity: 0.4;
+    }
   }
 }
 @media (max-width: 660px) {

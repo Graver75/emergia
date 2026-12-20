@@ -148,10 +148,8 @@ function loop() {
     status('Ошибка симуляции. ' + String(e), true)
   }
   const cost = performance.now() - now
-  setTimeout(
-    loop,
-    s.paused ? 20 : Math.max(1, cost * (100 / s.budget - 1), Math.min(12, (1 - acc) / (speed() * 0.06))),
-  )
+  const idle = s.paused ? 1 : Math.min(12, (1 - acc) / (speed() * 0.06))
+  setTimeout(loop, s.paused && !comparing ? 20 : Math.max(1, cost * (100 / s.budget - 1), idle))
 }
 let comparing:
   | { group: object; test: ReturnType<typeof compareDelivery> | ReturnType<typeof compareWalls> }
@@ -159,7 +157,8 @@ let comparing:
 function progressComparison() {
   if (!comparing) return
   const { test, group } = comparing
-  const deadline = performance.now() + 3
+  // When the arena is paused its frame allowance can go to the trial.
+  const deadline = performance.now() + (s.paused ? 10 : 3)
   do {
     const next = test.next()
     if (next.done) {

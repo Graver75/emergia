@@ -23,6 +23,10 @@ export async function saved(owner) {
   const tx = (await db()).transaction('jobs')
   return read(tx.objectStore('jobs').index('owner').getAll(owner))
 }
+export async function progressOf(key) {
+  const tx = (await db()).transaction('jobs')
+  return read(tx.objectStore('jobs').get(key))
+}
 export async function restore(key) {
   const tx = (await db()).transaction(['jobs', 'parts'])
   const row = await read(tx.objectStore('jobs').get(key))

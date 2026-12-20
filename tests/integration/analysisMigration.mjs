@@ -4,6 +4,7 @@ import { serialize, deserialize } from 'node:v8'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join as pathJoin, resolve, dirname } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import { testPostgres } from './analysisPostgres.mjs'
 import { connect } from '../../server/store.mjs'
 import { library } from '../../server/library.mjs'
 import { episodes } from '../../server/episodes.mjs'
@@ -21,6 +22,8 @@ Object.assign(process.env, {
   EMERGIA_TEST_DB: pathJoin(dir, 'before'),
   ARION_API_KEY: '',
 })
+const postgres = process.argv.includes('--docker') ? await testPostgres() : null
+if (postgres) process.env.DATABASE_URL = postgres.url
 const uid = randomUUID(),
   map = randomUUID()
 async function snapshot(db) {
@@ -86,17 +89,23 @@ try {
   await preAnalysis()
   await db.close()
   db = null
-  const disk = await PGlite.create(process.env.EMERGIA_TEST_DB)
   let dump
-  try {
-    dump = await disk.dumpDataDir('gzip')
-  } finally {
-    await disk.close()
+  if (postgres) {
+    dump = await postgres.restore()
+    process.env.DATABASE_URL = dump.url
+  } else {
+    const disk = await PGlite.create(process.env.EMERGIA_TEST_DB)
+    try {
+      dump = await disk.dumpDataDir('gzip')
+    } finally {
+      await disk.close()
+    }
+    assert.ok(dump.size > 0)
+    process.env.EMERGIA_TEST_DB = pathJoin(dir, 'restored')
+    const restored = await PGlite.create(process.env.EMERGIA_TEST_DB, { loadDataDir: dump })
+    await restored.close()
   }
   assert.ok(dump.size > 0)
-  process.env.EMERGIA_TEST_DB = pathJoin(dir, 'restored')
-  const restored = await PGlite.create(process.env.EMERGIA_TEST_DB, { loadDataDir: dump })
-  await restored.close()
   db = await connect()
   await preAnalysis()
   assert.deepEqual(await snapshot(db), before)
@@ -113,7 +122,9 @@ try {
   assert.ok(world.w.time > ticks)
   assert.equal((await db.load(uid)).bank, player.bank)
   console.log(
-    'PGlite dump and restore passed. Gzip bytes',
+    postgres
+      ? 'PostgreSQL pg_dump and pg_restore passed. Bytes'
+      : 'PGlite dump and restore passed. Gzip bytes',
     dump.size,
     'tables unchanged after two migrations',
     Object.keys(before).length,
@@ -121,6 +132,10 @@ try {
     createHash('sha256').update(JSON.stringify(before)).digest('hex'),
   )
 } finally {
-  await db?.close()
+  try {
+    await db?.close()
+  } finally {
+    await postgres?.close()
+  }
   if (dirname(dir) === root) await rm(dir, { recursive: true, force: true })
 }

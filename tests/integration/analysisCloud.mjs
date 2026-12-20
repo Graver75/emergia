@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { listReports, modelHash, readReport, saveReport } from '../../src/analysis/cloud.js'
+import { ENGINE } from '../../src/analysis/results.js'
 
 // An isolated loopback server and a disposable in-memory database. Only the
 // fixture accounts receive access; no production credentials are used.
@@ -21,7 +22,10 @@ await build({
   packages: 'external',
 })
 try {
-  const migration = spawn(process.execPath, [migrationBundle], { windowsHide: true, stdio: 'inherit' })
+  const migration = spawn(process.execPath, [migrationBundle, ...process.argv.slice(2)], {
+    windowsHide: true,
+    stdio: 'inherit',
+  })
   assert.equal((await once(migration, 'exit'))[0], 0)
 } finally {
   await unlink(migrationBundle)
@@ -126,7 +130,7 @@ try {
     finished: now + 1,
     goal: 'home',
     mode: 'express',
-    engine: 'fn-1',
+    engine: ENGINE,
     full: false,
     focus: 'n0.1',
     only: true,

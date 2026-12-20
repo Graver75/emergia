@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run --exclude \".tools/**\"",
+    "test:analysis": "node tests/integration/analysisCloud.mjs && node tests/integration/analysisRecovery.mjs && node tests/integration/functionalBrowser.mjs && node tests/integration/functionalColony.mjs",
     "preview": "vite preview",
     "browser": "node tests/integration/browser.mjs",
     "start": "node tools/static.mjs",
