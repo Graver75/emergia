@@ -1,3 +1,4 @@
+import { ATTEMPT_SECONDS, SERIES_LENGTH } from './drills'
 import { replenish } from './terrain'
 import { sensingIndex } from './spatial'
 import { geometry } from './geometry'
@@ -269,9 +270,10 @@ export function advanceDrill(w: World, reset = false) {
     return
   }
   const won = w.delivered > d.last
-  if (!reset && !won && w.time - d.start < 18) return
+  if (!reset && !won && w.time - d.start < ATTEMPT_SECONDS) return
   if (!reset) {
     d.attempts++
+    if (d.series && d.series.length < SERIES_LENGTH) d.series.push(won)
     if (won) d.wins++
     if (d.attempts >= 5 && d.auto) {
       if (d.wins >= 4) d.level = Math.min(5, d.level + 1)

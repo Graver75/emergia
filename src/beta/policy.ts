@@ -1,3 +1,4 @@
+import { swarmBudget } from './swarm'
 import { create, validateTuning, type Spec } from '../brain/net'
 import { stats, validateKit } from '../engine/design'
 import courier from '../protocol/courier.json'
@@ -23,7 +24,7 @@ export function limits(access: Access) {
   return {
     ids,
     ranges,
-    count: budget(ids).count,
+    count: labCapacity(ids),
     width: has('w3') ? 32 : has('w2') ? 16 : has('w1') ? 8 : 6,
     layers: has('d3') ? 4 : has('d2') ? 3 : has('d1') ? 2 : 1,
     outputs: has('turn') ? ['fx', 'fy', 'turn'] : ['fx', 'fy'],
@@ -103,14 +104,8 @@ export function unpack(m: typeof starter, level: Access) {
     throw Error('Недопустимые параметры')
   return b
 }
+// Teaching maps have their own population and save format.
+export function labCapacity(ids:Access) { return Math.min(8, budget(ids).count) }
 export function budget(level: Access) {
-  const ids = typeof level === 'number' ? legacy(level) : level
-  const base = { mass: 20.92, energy: 15.58, load: 3570 },
-    count = ids.includes('pop3') ? 8 : ids.includes('pop2') ? 5 : ids.includes('pop1') ? 4 : 3
-  return {
-    count,
-    mass: Math.ceil(base.mass * count) * (ids.includes('mass') ? 1.15 : 1),
-    energy: Math.ceil(base.energy * count) * (ids.includes('energy') ? 1.15 : 1),
-    compute: Math.ceil(base.load * count) * (ids.includes('compute') ? 1.15 : 1),
-  }
+  return swarmBudget(typeof level === 'number' ? legacy(level) : level)
 }

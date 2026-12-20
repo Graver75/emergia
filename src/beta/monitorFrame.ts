@@ -3,9 +3,13 @@ import '../../web/studio.js'
 import '../ui/panel.css'
 import '../ui/hud.css'
 import '../ui/sensors.css'
+import '../ui/cosmos.css'
+import '../ui/cosmosMonitor.css'
+import { cosIcon } from '../ui/cosmos'
 import './monitorFrame.css'
 
 const w = window as any
+w.monitor.icon = cosIcon
 let lastId = -1
 w.studio = {
   open: () => w.leave?.(),

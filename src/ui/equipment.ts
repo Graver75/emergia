@@ -46,10 +46,7 @@ function equipment(
 ) {
   const access = window.colonyLimits
   const opened = new Set(
-    Array.from(
-      host.querySelectorAll('details[open]'),
-      (el) => el.querySelector('summary')?.textContent,
-    ),
+    Array.from(host.querySelectorAll('details[open]'), (el) => el.querySelector('summary')?.textContent),
   )
   const initialized = !!host.firstChild
   host.replaceChildren()
@@ -62,7 +59,13 @@ function equipment(
   const summary = element('div')
   summary.className = 'device-summary'
   const warning = element('small')
-  host.append(title, summary, warning)
+  const load = element('div')
+  load.className = 'core-load'
+  load.setAttribute('role', 'meter')
+  load.setAttribute('aria-label', 'Загрузка ядра')
+  load.setAttribute('aria-valuemin', '0')
+  load.setAttribute('aria-valuemax', '100')
+  host.append(title, summary, warning, load)
   const balance = element('small')
   const footnotes: Partial<Record<Channel, HTMLElement>> = {}
   function update() {
@@ -114,6 +117,11 @@ function equipment(
       row.append(element('b', value))
       summary.append(row)
     }
+    load.hidden = old
+    const percent = Math.min(100, Math.round((d.load / Math.max(1, d.core)) * 100))
+    load.style.setProperty('--load', percent + '%')
+    load.setAttribute('aria-valuenow', String(percent))
+    load.classList.toggle('over', d.load > d.core)
     warning.textContent = old
       ? 'Прежняя физика. Изменение параметров включит расчёт массы и тяги.'
       : d.maxHz < 2

@@ -1,4 +1,14 @@
-import { advance, operatorHealth, position, release, resolveImpacts, repairSeconds } from './operator'
+import {
+  advance,
+  operatorHealth,
+  position,
+  release,
+  resolveImpacts,
+  repairSeconds,
+  pilotRadius,
+} from './operator'
+import { capacity, emptyUsage, swarmLimit, usageWith } from './swarm'
+import { geometry } from '../engine/geometry'
 import { repairQuote, secondsLeft, stopped } from './economy'
 import { appearance } from './appearance'
 import { world, spawn, rates, type Point } from '../engine/state'
@@ -8,7 +18,7 @@ import { execute, mote } from '../engine/physics'
 import { observe, scanDue } from '../engine/senses'
 import { deterministic } from '../brain/net'
 import { group } from '../training/population'
-import { stats } from '../engine/design'
+import { stats, extent } from '../engine/design'
 import { generate, recipe } from '../engine/maps'
 import { byId, legacy, ready, type Trial } from './tree'
 import { budget, unpack, starter } from './policy'
@@ -38,8 +48,10 @@ export type Player = {
   personal?: number
   deliveries?: number[]
   expeditionNo?: number
+  expeditionStartedAt?: number
   lives?: {
     expedition: number
+    startedAt?: number
     tank: number
     version: number
     seconds: number
@@ -66,6 +78,7 @@ export type Player = {
     id: number
     version: number
     until: number
+    launchAt?: number
     repair?: { token: number; price: number; due: number }
   }[]
 }
@@ -110,18 +123,14 @@ export function migrate(p: Player) {
     delete p.level
   }
 }
+function swarmUsage(a: Arena, p: Player) {
+  return p.slots.reduce((sum, s) => usageWith(sum, stats(a.w.groups[s.id].b.s), 1), emptyUsage)
+}
 export function account(a: Arena, p: Player) {
   const { key, models, lives: _lives, ...profile } = p
   const i = a.players.indexOf(p)
-  const used = { mass: 0, energy: 0, compute: 0 }
-  for (const s of p.slots) {
-    const d = stats(a.w.groups[s.id].b.s)
-    used.mass += d.mass
-    used.energy += d.energy
-    used.compute += d.load
-  }
   return {
-    used,
+    used: swarmUsage(a, p),
     ...profile,
     repair: repairSeconds(p),
     health: operatorHealth(p),
@@ -186,17 +195,38 @@ export function unlock(p: Player, id: string, revision: number) {
 }
 function respawn(a: Arena, id: number) {
   const w = a.w,
-    b = w.bases![id]
-  for (let j = 0; j < 20; j++) {
-    const angle = id * 2.399963 + (j * Math.PI) / 4,
-      r = 48 + Math.floor(j / 8) * 44
-    const born = spawn(w, id, { x: b.x + r * Math.cos(angle), y: b.y + r * Math.sin(angle) })
-    if (born) {
-      born.vx = 50 * Math.cos(angle)
-      born.vy = 50 * Math.sin(angle)
-      return true
+    b = w.bases![id],
+    { dist, wrap } = geometry(w.side)
+  const radius = extent(w.groups[id].b.s.kit)
+  const drivers = a.players.map(position)
+  // Search outward, in deterministic order. Explicit spawn points only check walls.
+  for (const [r, n] of [
+    [48, 8],
+    [88, 15],
+    [128, 22],
+    [168, 29],
+  ]) {
+    for (let j = 0; j < n; j++) {
+      const angle = id * 2.399963 + (j * Math.PI * 2) / n
+      const pos = { x: wrap(b.x + r * Math.cos(angle)), y: wrap(b.y + r * Math.sin(angle)) }
+      if (
+        w.tanks.some((t) => dist(t, pos) < radius + extent(t.l.b.s.kit) + 1) ||
+        drivers.some((d) => d && dist(d, pos) < radius + pilotRadius + 1) ||
+        w.ores.some((o) => o.chunks.some((c) => dist(c, pos) < radius + 10))
+      )
+        continue
+      const born = spawn(w, id, pos)
+      if (born) {
+        // Keep old clips on phase zero. New fleets share the same 60 Hz clock
+        // but spread their observations and decisions over the whole period.
+        if (w.groups.length > 8) born.decisionOffset = id % stats(born.l.b.s).period
+        born.vx = 50 * Math.cos(angle)
+        born.vy = 50 * Math.sin(angle)
+        return true
+      }
     }
   }
+  return false
 }
 function drop(w: Arena['w'], t: Arena['w']['tanks'][number]) {
   const cargo = t.material
@@ -220,7 +250,7 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     !p.models[version] ||
     !Number.isInteger(count) ||
     count < 1 ||
-    count > 8
+    count > swarmLimit
   )
     throw Error('Проверь версию и численность')
   const b = unpack(p.models[version], p.tech),
@@ -231,13 +261,8 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
   p.locks = stopped(p.locks)
   if (p.slots.length + count + p.locks.length > lim.count && p.locks.length)
     throw Error('Часть мест на ремонте')
-  const costs = [...p.slots.map((s) => stats(w.groups[s.id].b.s)), ...Array(count).fill(stats(b.s))]
-  if (
-    costs.length > lim.count ||
-    costs.reduce((s, v) => s + v.mass, 0) > lim.mass ||
-    costs.reduce((s, v) => s + v.energy, 0) > lim.energy ||
-    costs.reduce((s, v) => s + v.load, 0) > lim.compute
-  )
+  const free = capacity(lim, swarmUsage(a, p), p.slots.length + p.locks.length, stats(b.s))
+  if (count > free.count)
     throw Error('Бюджет колонии исчерпан. Уменьши численность или отзови экспедицию.')
   if (!p.slots.length) p.expeditionNo = (p.expeditionNo ?? 0) + 1
   for (let j = 0; j < count; j++) {
@@ -249,8 +274,10 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     w.groups[id] = g
     w.bases![id] = a.map.bases[a.players.indexOf(p)]
     w.deposits![id] = 0
-    p.slots.push({ id, version, until: w.time + 7200 })
-    respawn(a, id)
+    const slot: Player['slots'][number] = { id, version, until: w.time + 7200 }
+    p.slots.push(slot)
+    const delay = Math.floor(j / 8) * 0.5
+    if (delay || !respawn(a, id)) slot.launchAt = w.time + (delay || 0.25)
   }
 }
 export function recall(a: Arena, p: Player, expired = false, version?: number) {
@@ -284,25 +311,38 @@ export function step(
     p = rates(w)
   let ix: ReturnType<typeof sensingIndex> | undefined
   const drivers = []
+  const owners: Player[] = []
+  const existing = w.ticks % 180 === 0 ? new Set(w.tanks.map((t) => t.species)) : null
   for (const player of a.players) {
     if (player.slots.some((s) => s.until <= w.time)) recall(a, player, true)
     const driver = advance(a, player)
     if (driver) drivers.push(driver)
     for (const s of player.slots) {
+      owners[s.id] = player
       if (s.repair) {
-        if (w.time + 1e-8 >= s.repair.due && respawn(a, s.id)) delete s.repair
-      } else if (w.ticks % 180 === 0 && !w.tanks.some((t) => t.species === s.id)) respawn(a, s.id)
+        if (w.time + 1e-8 >= s.repair.due && (s.launchAt ?? 0) <= w.time) {
+          if (respawn(a, s.id)) {
+            delete s.repair
+            delete s.launchAt
+          } else s.launchAt = w.time + 0.25
+        }
+      } else if (s.launchAt !== undefined || (existing && !existing.has(s.id))) {
+        if ((s.launchAt ?? 0) > w.time + 1e-8) continue
+        if (respawn(a, s.id)) delete s.launchAt
+        else s.launchAt = w.time + 0.25
+      }
     }
   }
   const alive = w.tanks.slice()
   for (const t of alive) {
-    const owner = a.players.find((x) => x.slots.some((s) => s.id === t.species))!
+    const owner = owners[t.species]
     const mark = owner.marker
     w.marker.active = !!mark
     if (mark) Object.assign(w.marker, mark)
-    const due = w.ticks % stats(t.l.b.s).period === 0
+    const due = w.ticks % stats(t.l.b.s).period === (t.decisionOffset ?? 0)
+    if (!due && t.decisionOffset !== undefined && !t.samples) continue
     if (due || scanDue(w, t)) {
-      const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)))
+      const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)), true)
       if (due) {
         t.decisionInput = obs
         t.decisionNo = (t.decisionNo ?? 0) + 1
@@ -311,9 +351,10 @@ export function step(
     }
   }
   physics(w, p, drivers, drivers.length ? () => resolveImpacts(a) : undefined)
+  const present = new Set(w.tanks)
   for (const t of alive) {
-    if (w.tanks.includes(t)) continue
-    const owner = a.players.find((q) => q.slots.some((s) => s.id === t.species))!
+    if (present.has(t)) continue
+    const owner = owners[t.species]
     const slot = owner.slots.find((s) => s.id === t.species)!
     const { price, seconds } = repairQuote(stats(t.l.b.s))
     const token = (owner.repairSeq = (owner.repairSeq ?? 0) + 1)
@@ -388,6 +429,10 @@ export function costumes(a: Arena) {
 
 export function frame(a: Arena) {
   const { w } = a
+  const owners: number[] = []
+  a.players.forEach((p, i) => {
+    for (const s of p.slots) owners[s.id] = i
+  })
   return {
     time: Math.floor(w.time),
     players: a.players.map((p) => ({
@@ -412,6 +457,7 @@ export function frame(a: Arena) {
           : [],
       ),
       count: p.slots.length,
+      launching: p.slots.filter((s) => s.launchAt !== undefined && !s.repair).length,
       revision: p.revision,
       earned: p.earned ?? 0,
       personal: p.personal ?? 0,
@@ -420,7 +466,7 @@ export function frame(a: Arena) {
       t.id,
       Math.round(t.x),
       Math.round(t.y),
-      a.players.findIndex((p) => p.slots.some((s) => s.id === t.species)),
+      owners[t.species],
       Math.round(t.material * 10) / 10,
       t.l.b.s.kit!.radius,
       t.angle,

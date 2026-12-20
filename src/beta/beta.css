@@ -146,31 +146,9 @@ section {
   color: #fff;
 }
 aside {
-  width: 274px;
-  top: 80px;
-  max-height: calc(100vh - 175px);
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #32465b transparent;
-}
-#left {
-  left: 16px;
-}
-#right {
-  right: 16px;
-  width: 248px;
-}
-#ledger div {
-  flex: 1;
-  background: #192b39;
-  padding: 10px;
-  color: #99b2c4;
-  border-radius: 10px;
-  font-size: 12px;
-}
-b {
-  display: block;
-  font: 600 22px/1.4 monospace;
+  scrollbar-color: #325064 transparent;
 }
 .line,
 .row {
@@ -234,24 +212,8 @@ dialog::backdrop {
 #capacity {
   letter-spacing: 0;
 }
-@media (max-width: 900px) {
-  footer small,
-  header small {
-    display: none;
-  }
-  aside {
-    width: 220px;
-    padding: 12px;
-  }
-  #right {
-    width: 200px;
-  }
-  main {
-    left: 5%;
-  }
-}
 .gameMap #toast {
-  top: 110px;
+  top: calc(var(--cos-offset) + 10px);
   z-index: 6;
 }
 #stageBar {

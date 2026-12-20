@@ -24,6 +24,20 @@ try {
   await click('#brush')
   assert.equal(await p.isVisible('#scores'), false)
   await capture('brush')
+  await p.evaluate(() => {
+    const ingest = window.arena.ingest
+    window.arena.ingest = (s) => {
+      window.snap = s
+      ingest(s)
+    }
+  })
+  await p.click('#labBrushes [data-add=empty]')
+  await p.waitForFunction(() => window.snap?.env.id.startsWith('empty-'))
+  await p.dragAndDrop('#brushGrid [data-tool=material]', '#view', { targetPosition: { x: 690, y: 400 } })
+  await p.waitForFunction(() => window.snap.loot.length === 1)
+  await p.click('#brushGrid [data-tool=look]')
+  await p.selectOption('#brushWorld', { index: 0 })
+  await p.waitForFunction(() => !window.snap.env.id.startsWith('empty-'))
   await click('#brush')
   await click('.tabs button:last-child')
   await capture('compare')
@@ -32,6 +46,7 @@ try {
   assert.equal(await p.isVisible('#dock'), false)
   await click('#focus')
   await click('[data-view=catalog]')
+  await p.waitForSelector('#tree:not([hidden])')
   assert.equal(await p.isVisible('#dock'), false)
   await click('[data-view=catalog]')
   await p.waitForSelector('#dock.catalog')
@@ -39,6 +54,9 @@ try {
   await p.waitForSelector('#dock.wide')
   await capture('world')
   await click('[data-view=catalog]')
+  await p.waitForSelector('#tree:not([hidden])')
+  await click('[data-view=catalog]')
+  await p.waitForSelector('#tree', { state: 'hidden' })
   await click('#toggle')
   await click('#presets button:nth-child(2)')
   await p.waitForSelector('#presets button:nth-child(2)[aria-pressed=true]')

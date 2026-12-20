@@ -31,3 +31,70 @@
   border-color: #34766d;
   background: #153533;
 }
+
+#liveNet [data-clip] {
+  position: absolute;
+  width: auto;
+  margin: 0;
+  top: 15px;
+  right: 72px;
+  z-index: 5;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font:
+    600 13px/1.2 'Segoe UI',
+    sans-serif;
+  color: var(--cos-t);
+  background: #0f3537;
+  border: 1px solid #267266;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#liveNet [data-clip='save'] {
+  right: 196px;
+  color: #daeaf7;
+  background: #142c3d;
+  border-color: #31546c;
+}
+#liveNet [data-clip]:hover {
+  border-color: var(--cos-t);
+  color: #fff;
+}
+#liveNet:has(.net-loading:not([hidden])) [data-clip],
+#liveNet [data-clip][hidden] {
+  display: none;
+}
+@media (max-width: 1170px), (max-height: 810px) {
+  #liveNet [data-clip] {
+    top: 11px;
+    right: 60px;
+  }
+  #liveNet [data-clip='save'] {
+    right: 185px;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  #liveNet [data-clip] {
+    top: 8px;
+  }
+}
+@media (max-width: 760px) {
+  #liveNet [data-clip] {
+    top: 46px;
+    right: 8px;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  #liveNet [data-clip='save'] {
+    right: 111px;
+  }
+}
+@media (max-width: 350px) {
+  #liveNet [data-clip] svg {
+    display: none;
+  }
+}

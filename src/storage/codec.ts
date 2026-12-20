@@ -1,3 +1,4 @@
+import { SERIES_LENGTH } from '../engine/drills'
 import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
@@ -336,7 +337,12 @@ export function upgrade(s: Session) {
           [0, 1, 2].includes(w.drill.wait) &&
           Number.isInteger(w.drill.level) &&
           w.drill.level >= 0 &&
-          w.drill.level <= 5,
+          w.drill.level <= 5 &&
+          (w.drill.series === undefined ||
+            (!w.drill.flash &&
+              Array.isArray(w.drill.series) &&
+              w.drill.series.length <= SERIES_LENGTH &&
+              w.drill.series.every((v) => typeof v === 'boolean'))),
       )
     if (w.lessonSettings) {
       for (const g of w.groups) {

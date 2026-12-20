@@ -87,6 +87,18 @@ try {
   assert.equal(await p.locator('#sense-inputs canvas').count(), 8)
   await p.waitForTimeout(500)
   await capture('allSensors')
+  await p.click('#sensorDetails')
+  const rows = p.locator('#sense-inputs.expanded .gauge pre')
+  assert.equal(await rows.count(), 8)
+  for (const row of await rows.all()) {
+    assert(await row.isVisible())
+    assert.equal(
+      await row.textContent(),
+      await row.evaluate((el) => el.parentElement.querySelector('canvas').dataset.readings),
+    )
+  }
+  await p.click('#sensorDetails')
+  assert.equal(await p.locator('#sense-inputs .gauge pre:visible').count(), 0)
   await p.click('#tankEyes')
   assert.equal(await p.locator('#eyes article').count(), 8)
   for (const mode of ['perceive', 'diagnose']) {

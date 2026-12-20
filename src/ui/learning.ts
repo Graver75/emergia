@@ -32,8 +32,8 @@ export function controls(
       methods[p.mode].name +
       ' · ' +
       p.steps +
-      ' обновлений' +
-      (p.keep ? ' · прежние примеры ' + p.keep + '%' : '') +
+      ' обновлений сети' +
+      (p.keep ? ' · доля прежних примеров ' + p.keep + '%' : '') +
       '</small>' +
       (p.mode === 'retrain' && trained
         ? '<small style="color:#ffb374">Сильное изменение. Возможна потеря навыков.</small>'
@@ -130,6 +130,10 @@ export function runAudit(
     }
     worker.terminate()
     el.replaceChildren()
+    if (!data.clip) {
+      showLabAudit(el, m, choose, ready)
+      return
+    }
     function line(text: string, warn = false) {
       const l = document.createElement('div')
       l.textContent = text
@@ -186,4 +190,115 @@ export function runAudit(
   }
   worker.postMessage(data)
   return worker
+}
+
+type AuditChoice = {
+  level: number
+  risk: string[]
+  lines: string[]
+  delivery: { before: number; after: number; total: number }
+  training?: { risk: boolean; summary: string }
+}
+
+function showLabAudit(
+  el: HTMLElement,
+  { results, warnings }: { results: AuditChoice[]; warnings: string[] },
+  choose: (choice: AuditChoice) => unknown,
+  ready: (choice: AuditChoice) => void,
+) {
+  const first = results.find((r) => r.level === 100)!
+  let applied = first
+  const best = results
+    .filter((r) => !r.risk.length && r.delivery.after >= r.delivery.before)
+    .sort((a, b) => b.delivery.after - a.delivery.after || a.level - b.level)[0]
+  const names: Record<number, string> = {
+    100: 'Полностью',
+    75: 'Три четверти',
+    50: 'Половину',
+    25: 'Четверть',
+  }
+  el.className = 'lab-audit'
+  el.innerHTML = `
+    <div class="audit-title"><b>Возврат с грузом</b><span></span></div>
+    <div class="delivery-score"><div>До показа<b></b></div>→<div>После показа<b></b></div></div>
+    <p>Сколько раз танчик с полным мешком успел доставить груз на базу за 7 секунд.</p>
+    <section><b>Сколько изменений оставить?</b>
+    <p>100% сохраняет все изменения весов. При 50% сеть получает половину каждой поправки.</p>
+    <div class="strengths"></div><p class="advice"></p><button class="apply"></button></section>
+    <p class="audit-risk" role="status"></p><details><summary>Все проверки и сигналы</summary></details>`
+  const block = el.querySelector('section')!
+  block.hidden = results.length === 1
+  const details = el.querySelector('details')!
+  const apply = el.querySelector<HTMLButtonElement>('.apply')!
+  const options = el.querySelector('.strengths')!
+  const risk = el.querySelector<HTMLElement>('.audit-risk')!
+  const advice = el.querySelector('.advice')!
+  const rows = el.querySelectorAll('.delivery-score b')
+  const score = (n: number) => n + ' из ' + first.delivery.total
+  rows[0].textContent = score(first.delivery.before)
+  let current = first
+  const paint = () => {
+    rows[1].textContent = score(current.delivery.after)
+    el.querySelector('.audit-title span')!.textContent =
+      current === applied ? 'На карте' : 'Предпросмотр'
+    const gain = current.delivery.after - current.delivery.before
+    rows[1].className = gain < 0 ? 'lower' : gain > 0 ? 'higher' : ''
+    Array.from(options.children).forEach((btn, i) =>
+      btn.setAttribute('aria-pressed', String(results[i] === current)),
+    )
+    advice.textContent = best
+      ? 'При ' +
+        best.level +
+        '% танчик справился в ' +
+        score(best.delivery.after) +
+        ' стартах. Это самая мягкая поправка с таким результатом без замеченных потерь навыков.'
+      : 'Сравни результаты. Безопасный вариант подобрать не удалось.'
+    risk.textContent = current.risk.length ? 'Есть риск потерять навык · ' + current.risk.join(', ') : ''
+    risk.hidden = !current.risk.length
+    apply.disabled = current === applied
+    apply.textContent =
+      current === applied
+        ? 'Применено · ' + current.level + '%'
+        : 'Оставить ' + current.level + '% изменений'
+    details.replaceChildren(details.firstElementChild!)
+    for (const text of [...current.lines, ...warnings]) {
+      const row = document.createElement('p')
+      row.textContent = text
+      if (text.startsWith('⚠') || warnings.includes(text)) row.className = 'caution'
+      details.append(row)
+    }
+  }
+  for (const r of results) {
+    r.training = { risk: !!r.risk.length, summary: r.level + '% · ' + r.lines.join(' · ') }
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.innerHTML = '<span></span><small></small><i></i><b></b>'
+    btn.firstElementChild!.textContent = names[r.level]
+    btn.querySelector('small')!.textContent = r.level + '%'
+    const { after, total } = r.delivery
+    btn.querySelector('i')!.style.setProperty('--wins', (after / total) * 100 + '%')
+    btn.querySelector('i')!.style.setProperty('--trials', String(total))
+    btn.lastElementChild!.textContent = after + '/' + total
+    btn.classList.toggle('caution', !!r.risk.length || after < r.delivery.before)
+    btn.setAttribute('aria-label', 'Выбрать ' + r.level + '% · ' + score(after) + ' доставок')
+    btn.onclick = () => {
+      current = r
+      paint()
+    }
+    options.append(btn)
+  }
+  apply.onclick = async () => {
+    const choice = current
+    if (choice === applied) return
+    apply.disabled = true
+    for (const button of options.querySelectorAll('button')) button.disabled = true
+    try {
+      if ((await choose(choice)) !== false) applied = choice
+    } finally {
+      for (const button of options.querySelectorAll('button')) button.disabled = false
+      paint()
+    }
+  }
+  ready(first)
+  paint()
 }

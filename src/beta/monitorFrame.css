@@ -1,65 +1,79 @@
 #monitor .mon-head :is(.mon-speed, .seg) {
   display: none;
 }
-@media (max-width: 760px) {
-  #monitor:not([hidden]) {
-    display: block;
-    overflow: auto;
+#monitor .mon-head .live {
+  order: 1;
+  padding-left: 20px;
+  border-left: 1px solid #355165;
+}
+#monitor .mon-head .decision-status {
+  order: 2;
+  min-width: 0;
+  font:
+    13px/1.45 'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #c0d5ed;
+}
+#monitor .mon-head .decision-status.touching {
+  color: var(--cos-g);
+}
+/* The save and assistant controls belong to the outer dialog. */
+#monitor .mon-head .mon-x {
+  order: 3;
+  margin-left: auto;
+}
+#monitor .mon-head .decision-status {
+  margin-right: 268px;
+}
+@media (max-width: 1170px) {
+  #monitor .mon-head .live {
+    padding-left: 12px;
   }
+  #monitor .mon-title .mon-name {
+    max-width: 20vw;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
   #monitor .mon-head {
-    position: sticky;
-    top: 0;
-    z-index: 5;
     flex-wrap: wrap;
-    height: auto;
-    gap: 4px;
-    padding: 8px;
   }
-  #monitor .mon-head .decision-status {
-    order: 2;
-    width: 100%;
+  #monitor .mon-head .mon-title {
+    max-width: calc(100% - 325px);
+  }
+  #monitor .mon-head .mon-name {
+    max-width: 40vw;
   }
   #monitor .mon-head .live {
-    font-size: 10px;
+    order: 4;
+    flex-basis: 10%;
+    border: none;
+    padding: 0;
   }
-  #monitor .mon-body {
-    display: flex;
-    flex-direction: column;
-    overflow: visible;
-  }
-  #monitor .mon-body .mon-panel {
-    flex: none;
-  }
-  #monitor #mon-net {
-    order: -1;
-    height: 72dvh;
-  }
-  #monitor .signal-toolbar {
-    flex-wrap: wrap;
-  }
-  #monitor #mon-inputs {
-    max-height: 70dvh;
-    overflow: auto;
-  }
-  #monitor .mon-history {
-    height: 320px;
-  }
-  #monitor .radar-panel {
-    height: 320px;
-  }
-  #monitor .mon-name {
-    max-width: 42vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  #monitor .mon-head .decision-status {
+    order: 5;
+    flex: 1 0 70%;
+    margin-right: 0;
   }
 }
-
-#monitor .decision-status {
-  color: #b4cadb;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-#monitor .decision-status.touching {
-  color: #ffcb70;
+@media (max-width: 760px) {
+  #monitor .mon-head .mon-x {
+    order: 1;
+  }
+  #monitor .mon-title .mon-name {
+    max-width: 44vw;
+  }
+  #monitor .mon-head .live {
+    order: 2;
+    height: 32px;
+    padding: 0;
+    border: none;
+    flex-basis: 100%;
+  }
+  #monitor .mon-head .decision-status {
+    order: 3;
+    font-size: 12px;
+    width: 100%;
+    margin-right: 0;
+  }
 }

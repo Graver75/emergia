@@ -1,3 +1,4 @@
+import { seriesFinished } from '../engine/drills'
 import { wallScene } from '../engine/wallScene'
 import { recording, closeReport, manualReport } from '../training/results'
 import { addWall, tileAt, contact } from '../engine/walls'
@@ -44,6 +45,7 @@ export type Command =
       selected?: number
       remaining?: number
     }
+  | { op: 'series'; limited: boolean }
   | {
       op: 'drill'
       fresh?: Spec
@@ -286,6 +288,7 @@ export function command(s: Session, m: Command) {
         lab.groups[0].lineage = g.lineage
       }
       lab.drill = {
+        series: m.flash ? undefined : [],
         flash: !!m.flash,
         wait: 0,
         distance: clamp(m.distance, 60, 200),
@@ -406,6 +409,11 @@ export function command(s: Session, m: Command) {
       if (m.active != null) a.active = m.active
       break
     }
+    case 'series':
+      if (w.drill && !w.drill.flash && m.limited !== !!w.drill.series) {
+        w.drill.series = m.limited ? [] : undefined
+      }
+      break
     case 'pause':
       w.pressed = {}
       s.paused = !s.paused
@@ -482,7 +490,7 @@ export function command(s: Session, m: Command) {
       next.groups = w.groups
       next.walls = w.walls.slice()
       next.home = w.home
-      if (w.drill) next.drill = { ...w.drill, attempts: 0, wins: 0, start: 0, last: 0, level: 0 }
+      if (w.drill) next.drill = { ...w.drill, series: w.drill.series ? [] : undefined, attempts: 0, wins: 0, start: 0, last: 0, level: 0 }
       next.mode = w.mode
       next.enabled = w.enabled
       next.sheet = w.sheet
@@ -737,6 +745,11 @@ export function command(s: Session, m: Command) {
         command(s, { op: 'rules', index: w.groups.length - 1, key, value })
       break
     }
+  }
+  const drill = s.runs[s.active].drill
+  if (drill && seriesFinished(drill) && !s.paused) {
+    if (m.op === 'start' || m.op === 'pause' || m.op === 'speed') drill.series = []
+    else s.paused = true
   }
   if (w.teacher != null && !w.tanks.some((t) => t.id === w.teacher)) endTeaching(w)
 }

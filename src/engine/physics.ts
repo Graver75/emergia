@@ -177,8 +177,7 @@ export function execute(w: World, t: Tank, a: ArrayLike<number>, p: Rates, manua
 export function powered(t: Tank, i: number) {
   const spec = t.l.b.s
   return (
-    !(spec.kit?.battery && t.cooling) &&
-    (!(stats(spec).controlled & (1 << i)) || t.action[6 + i] >= 0.5)
+    !(spec.kit?.battery && t.cooling) && (!(stats(spec).controlled & (1 << i)) || t.action[6 + i] >= 0.5)
   )
 }
 export function supply(t: Tank) {
@@ -262,8 +261,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     // Remove motion into a wall before crediting progress towards a target.
     if (w.walls.length) slide(w, t, () => hull(t, w.side))
     // Only the agent's displacement counts, not a moving target or collision correction.
-    if (target)
-      reward(w, t, (gain * (before - dist(t, target))) / 100, 'pointProgress', undefined, true)
+    if (target) reward(w, t, (gain * (before - dist(t, target))) / 100, 'pointProgress', undefined, true)
     t.angle = (t.angle + clamp(t.action[2]) * turn + tau) % tau
     t.age += dt
     if (p.hunger && ++t.hunger >= Math.round(p.hunger * 60)) {
@@ -342,9 +340,16 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     }
   }
   if (w.deposits) for (const tank of w.tanks) tank.hullContact = false
+  // Radii do not change during resolution. Coordinates can change after
+  // each impulse, so keep the original pair order and read live positions.
+  const ranges = w.tanks.length >= 32 ? w.tanks.map(reach) : undefined
   w.tanks.forEach((a, i) => {
     for (let j = i + 1; j < w.tanks.length; j++) {
       const b = w.tanks[j]
+      if (ranges) {
+        const r = ranges[i] + ranges[j]
+        if (Math.abs(delta(a.x - b.x)) >= r || Math.abs(delta(a.y - b.y)) >= r) continue
+      }
       if (resolve(a, b, a) !== undefined && w.deposits) a.hullContact = b.hullContact = true
     }
   })

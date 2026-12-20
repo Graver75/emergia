@@ -1,4 +1,4 @@
-import { budget } from '../beta/policy'
+import { labCapacity } from '../beta/policy'
 import { extent } from '../engine/design'
 import { mote } from '../engine/physics'
 import { paint } from '../engine/ore'
@@ -52,7 +52,7 @@ export function checkLayout(items: Placement[], ids: string[]) {
       throw Error('Проверь координаты и размеры объектов')
     if (Object.entries(mapTools).some(([id, kinds]) => kinds.includes(p.kind) && !ids.includes(id)))
       throw Error('Открой расстановку этого объекта в ветке «Учебные карты»')
-    if (p.kind === 'spawn' && ++starts > budget(ids).count)
+    if (p.kind === 'spawn' && ++starts > labCapacity(ids))
       throw Error('Проверь лимит численности колонии')
     if (p.kind === 'home' && ++homes > 1) throw Error('На карте одна база')
     if (p.kind === 'wall' && !ids.includes('walls')) throw Error('Нужно исследовать «Препятствия»')
@@ -65,13 +65,29 @@ export function checkLayout(items: Placement[], ids: string[]) {
 }
 
 // Coordinates relative to the centre of a standard 1600 × 1600 lab.
-export function arrange(w: World, items: Placement[], ids: string[], distance: number, loaded: boolean) {
+export type MapGoal = 'delivery' | 'pickup' | 'wall'
+export function arrange(
+  w: World,
+  items: Placement[],
+  ids: string[],
+  distance: number,
+  loaded: boolean,
+  goal: MapGoal = 'delivery',
+) {
   checkLayout(items, ids)
+  const noBase = goal !== 'delivery'
+  if (noBase && items.some((p) => p.kind === 'home')) throw Error('Для урока без базы убери объект базы')
+  if (goal === 'pickup' && (loaded || !items.some((p) => p.kind === 'material')))
+    throw Error('Нужны материал и пустой мешок для подбора')
+  if (goal === 'wall' && !items.some((p) => p.kind === 'wall')) throw Error('Нужна стена для объезда')
   const at = (p: Placement) => ({ x: 800 + p.x, y: 800 + p.y })
   const base = items.find((p) => p.kind === 'home')
-  w.home = base ? at(base) : { x: 800, y: 800 }
+  const center = base ? at(base) : { x: 800, y: 800 }
+  w.home = noBase ? null : center
+  w.marker.active = false
   const starts = items.filter((p) => p.kind === 'spawn').map(at)
-  if (!starts.length) starts.push({ x: w.home.x + (w.home.x > 800 ? -distance : distance), y: w.home.y })
+  if (!starts.length)
+    starts.push({ x: center.x + (noBase || center.x > 800 ? -distance : distance), y: center.y })
   w.drill = null
   w.tanks = []
   w.loot = []
@@ -131,7 +147,8 @@ const names = {
   sand: 'Песок',
   moss: 'Мох',
 }
-export function describeLayout(items: Placement[]) {
+export function describeLayout(items: Placement[], goal: MapGoal = 'delivery') {
+  const relative = goal === 'delivery'
   const base = items.find((p) => p.kind === 'home') ?? { x: 0, y: 0 }
   const objects = items.filter((p) => p.kind !== 'home')
   const locations = objects.slice(0, 10).map((p) => {
@@ -143,11 +160,12 @@ export function describeLayout(items: Placement[]) {
     ]
       .filter(Boolean)
       .join(' ')
-    return '- ' + names[p.kind] + ' — ' + (direction || 'на базе')
+    return '- ' + names[p.kind] + ' — ' + (direction || (relative ? 'на базе' : 'в центре'))
   })
   if (objects.length > 10) locations.push('- Остальные объекты видны на схеме')
   return locations.length
-    ? 'Расположение относительно базы\n' + locations.join('\n')
+    ? (relative ? 'Расположение относительно базы\n' : 'Карта без базы · от центра поля\n') +
+        locations.join('\n')
     : 'База отмечена на схеме.'
 }
 

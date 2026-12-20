@@ -93,6 +93,13 @@
   }
 
   function build() {
+    // The standalone studio has no colony icon library.
+    const icon = (name, size = 18) => window.monitor.icon?.(name, size) || "";
+    const heading = (name, title) => {
+      const row = el("h3", "cos-title", title);
+      row.insertAdjacentHTML("afterbegin", icon(name, 20));
+      return row;
+    };
     root.innerHTML = "";
     const head = el("header", "mon-head");
     const title = el("div", "mon-title");
@@ -104,6 +111,10 @@
     nextTank.type = "button";
     nextTank.setAttribute("aria-label", "Следующая особь");
     nextTank.addEventListener("click", () => stepTank(1));
+    if (icon("back")) {
+      prevTank.innerHTML = icon("back", 16);
+      nextTank.innerHTML = icon("next", 16);
+    }
     title.append(prevTank, el("i", "chip"), el("strong", "mon-name", "Монитор"), el("span", "mon-step-count", ""), nextTank);
     if(document.body.dataset.version) title.append(el("small","lab-origin",document.body.dataset.version));
     const seg = el("div", "seg");
@@ -153,11 +164,30 @@
     arenaCanvas.addEventListener("pointermove", (event) => {
       arenaCanvas.style.cursor = tankAt(arenaCanvas, event.offsetX, event.offsetY) ? "pointer" : "default";
     });
-    arena.classList.add("radar-panel"); arena.append(el("h3", "", "Арена"), arenaCanvas);
+    arena.classList.add("radar-panel", "cos-card");
+    const radarLabel = heading("map", "Арена");
+    const zoom = el("button", "radar-expand");
+    zoom.type = "button";
+    zoom.title = "Развернуть радар";
+    zoom.setAttribute("aria-label", zoom.title);
+    zoom.setAttribute("aria-pressed", "false");
+    zoom.innerHTML = icon("expand", 18) || "⛶";
+    zoom.onclick = () => {
+      const large = root.classList.toggle("radar-large");
+      zoom.title = large ? "Свернуть радар" : "Развернуть радар";
+      zoom.setAttribute("aria-label", zoom.title);
+      zoom.setAttribute("aria-pressed", String(large));
+      drawArena();
+    };
+    radarLabel.append(zoom);
+    arena.append(radarLabel, arenaCanvas);
     const inputs = el("section", "mon-panel");
     inputs.id = "mon-inputs";
-    inputs.append(el("h3", "", "Сенсоры"),el("div","gauge-tabs"));
-    const net = el("section", "mon-panel mon-net");
+    inputs.classList.add("cos-card");
+    const sensorsLabel = heading("aim", "Сенсоры");
+    sensorsLabel.append(el("i","cos-stripes"));
+    inputs.append(sensorsLabel,el("div","gauge-tabs"));
+    const net = el("section", "mon-panel mon-net cos-card");
     net.id = "mon-net";
     const stage = el("div", "mon-stage");
     const layers = el("div", "mon-layers");
@@ -169,21 +199,30 @@
     const toggle=el("button","","Все связи");
     toggle.title="По умолчанию виден самый сильный вклад в каждый нейрон";
     toggle.onclick=()=>{ const all=net.classList.toggle("show-all");toggle.setAttribute("aria-pressed",String(all));paintNet(held); };
-    const expand=el("button","","Развернуть");
+    toggle.insertAdjacentHTML("afterbegin",icon("net",16));
+    const expand=el("button","");
+    const labelExpand = (wide) => {
+      expand.setAttribute("aria-pressed",String(wide));
+      expand.innerHTML = icon("expand",16)+(wide?"Свернуть":"Развернуть");
+    };
+    labelExpand(false);
     expand.onclick=()=>{
       root.classList.remove("timeline-open");
       root.querySelector(".timeline-toggle")?.setAttribute("aria-pressed","false");
-      expand.textContent=root.classList.toggle("wide-net")?"Свернуть":"Развернуть";
+      labelExpand(root.classList.toggle("wide-net"));
       paintNet(held);
     };
-    toolbar.append(el("h3","","Нейросеть"),el("span","pos","＋ сигнал"),el("span","neg","− сигнал"),toggle,expand);
-    net.append(toolbar,stage, el("p", "mon-note"));
+    toolbar.append(heading("net","Нейросеть"),toggle,expand);
+    const summary=el("div","mon-summary");
+    summary.insertAdjacentHTML("afterbegin",icon("pulse"));
+    summary.append(el("p","mon-note"),el("span","pos","＋ сигнал"),el("span","neg","− сигнал"));
+    net.append(toolbar,stage,summary);
     const commands = el("section", "mon-panel");
     commands.id = "mon-commands";
     commands.append(el("h3", "", "Команды"));
     body.append(arena, inputs, net, commands);
 
-    const history = el("footer", "mon-history");
+    const history = el("footer", "mon-history cos-card");
     history.hidden = true;
     const historyHead = document.createElement("header");
     historyHead.append(el("span", "history-title", "Последние 10 секунд"), el("span", "history-mark"));
@@ -192,8 +231,9 @@
     history.append(historyHead, plot);
 
     const timeline=el("button","timeline-toggle","История");
+    timeline.insertAdjacentHTML("afterbegin",icon("history",16));
     timeline.onclick=()=>{
-      root.classList.remove("wide-net");expand.textContent="Развернуть";
+      root.classList.remove("wide-net");labelExpand(false);
       const open=root.classList.toggle("timeline-open");
       timeline.setAttribute("aria-pressed",String(open));paintHistory(held);
       if(!open)drawArena();
@@ -205,6 +245,7 @@
       if(root.hidden||!held)return;
       drawArena();paintInputs(held);paintNet(held);
     });
+    resize.observe(arenaCanvas);
     resize.observe(stage);
     resize.observe(inputs);
     built = true;
@@ -725,6 +766,7 @@
     const max=Math.max(...stacks.map(x=>x.childElementCount),1);
     const size=clamp(Math.floor((host.clientHeight-50)/max)-6,26,48);
     host.style.setProperty("--node",size+"px");
+    host.style.setProperty("--node-gap",clamp(Math.floor((host.clientHeight-58)/max)-size,6,30)+"px");
     host.style.setProperty("--layer-h",Math.max(0,max*(size+6)+46)+"px");
   }
 
@@ -758,7 +800,7 @@
       });
       const inputCol = el("div", "mon-col");
       const inputTitle = el("div", "mon-title-col");
-      inputTitle.append(el("b", "", "Входы"));
+      inputTitle.append(el("b", "", "Входы · "+(inspect.inputs || []).length));
       const inputStack = el("div", "neurons");
       (inspect.inputs || []).forEach((item, index) => {
         inputStack.append(ball("in", index, item.name, null, wireHint(item.name)));
@@ -769,7 +811,7 @@
         const col = el("div", "mon-col");
         const title = el("div", "mon-title-col");
         title.append(el("b", "", "Слой " + (index + 1)));
-        title.append(document.createTextNode(" · " + (layer.label || layer.activation || "")));
+        title.append(el("span","mon-activation", (layer.label || layer.activation || "Слой")+" · "+(layer.units || []).length));
         const stack = el("div", "neurons");
         (layer.units || []).forEach((unit, unitIndex) => {
           const cell = ball("hid", unitIndex, String(unitIndex + 1), { layer: String(index) });
@@ -780,7 +822,7 @@
       });
       const outputCol = el("div", "mon-col");
       const outputTitle = el("div", "mon-title-col");
-      outputTitle.append(el("b", "", "Выходы"));
+      outputTitle.append(el("b", "", "Команды · "+(inspect.commands || []).length));
       const outputStack = el("div", "neurons");
       (inspect.commands || []).forEach((command, index) => {
         outputStack.append(ball("out", index, command.name || command.key || String(index + 1)));
@@ -1993,7 +2035,7 @@
       add.className = "ghost library-add";
       add.textContent = "+ Добавить из библиотеки";
       add.onclick = () => window.speciesTree.open();
-      body.prepend(add);
+      body.insertBefore(add, fresh);
     }
     shell(window.speciesTree ? "Популяция" : "Каталог видов", body);
     catalogSig = catalogSignature(snap);
@@ -2133,6 +2175,7 @@
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if(event.detail===0)run();
       });
       return button;
     }
@@ -2153,6 +2196,7 @@
  monitor.textContent='Наблюдать'
  const menu=document.createElement('details'),head=document.createElement('summary')
  head.textContent='•••'
+ head.setAttribute('aria-label','Действия с видом '+row.name)
  menu.append(head,edit,actionButton('Открыть в древе',()=>window.speciesTree.open(row.lineage)),actionButton('Сохранить версию',()=>window.speciesTree.save(row.index)),actionButton('Создать копию',()=>window.speciesTree.copy(row.index)),actionButton('Вернуть исходные веса',()=>window.speciesTree.restart(row.index)),remove)
  actions.append(monitor,actionButton('Обучать',()=>window.speciesTree.train(row.index)),menu)
  }else actions.append(edit, monitor, remove);
@@ -2253,7 +2297,14 @@
     release.textContent = window.colonyLimits?"Выпустить в лаборатории":"Выпустить на арену";
     release.addEventListener("click", ()=>releaseDraft());
     if(window.openTuning&&snap.species.some(x=>!x.gone)&&(!window.colonyLimits||window.colonyLimits.ids.some(k=>k==="gain"||k==="threshold"))){
- const tune=document.createElement("button");tune.id="tuneNetwork";tune.textContent="Настройка сети";tune.onclick=()=>window.openTuning(snap,draft.editing);actions.append(tune)}
+      const tune = document.createElement("button");
+      tune.id = "tuneNetwork";
+      tune.type = "button";
+      tune.className = "ghost";
+      tune.innerHTML = (window.monitor.icon?.("adjust", 16) || "") + "Настройка сети";
+      tune.onclick = () => window.openTuning(snap, draft.editing);
+      actions.append(tune);
+    }
     actions.append(undo, save, release, shut);
     bar.append(brand, crumbs, actions);
 
@@ -2277,10 +2328,8 @@
     const caption = document.createElement("strong");
     caption.id = "costume-name";
     caption.textContent = draft.name.trim() || "вид";
-    const live = document.createElement("p");
-    live.className = "live-note";
-    live.textContent = "Костюм обновляется вживую.";
-    stage.append(frame, caption, live);
+    stage.append(caption, frame);
+    frame.title = "Предпросмотр обновляется при изменении конструкции.";
     const rules=document.createElement("div");
     rules.id="draft-rules";
     const gear=document.createElement("section");gear.id="equipment";stage.append(gear,rules);
@@ -2405,13 +2454,39 @@
       const mentor = document.createElement('button');
       mentor.type = 'button';
       mentor.id = 'editorScience';
-      mentor.innerHTML = '<strong>✦　Наставник</strong><span>Обсудить текущую схему</span><b>→</b>';
+      mentor.innerHTML = '<strong>✦　Ассистент</strong><span>Обсудить текущую схему</span><b>→</b>';
       mentor.onclick = () => {
         const {kit, hidden, activations, outputs} = draftRecipe();
         const name = draft.name.trim() || 'Новый вид';
         const stamp=JSON.stringify(draft);
         const applyDesign=(next,reset)=>{
-          if(view!=="edit"||JSON.stringify(draft)!==stamp)throw Error('Схема изменилась. Открой Наставника из конструктора ещё раз.');
+          if(view!=="edit"||!mentor.isConnected||JSON.stringify(draft)!==stamp)
+            throw Error('Снимок устарел. Открой Ассистента из конструктора ещё раз и запроси новую конфигурацию.');
+          const changes=[];
+          const wires=allWires().filter(w=>next.wires.includes(w.index));
+          const commands=catalog().outputs.filter(o=>next.outputs.includes(o.key));
+          if(wires.length!==next.wires.length||commands.length!==next.outputs.length)
+            throw Error('Часть входов или команд недоступна в конструкторе. Обнови снимок схемы.');
+          const changedWires=allWires().filter(w=>wireOn(w)!==next.wires.includes(w.index));
+          if(changedWires.length){
+            const added=wires.filter(w=>!wireOn(w));
+            const removed=changedWires.length-added.length;
+            const counts=[added.length && '+'+added.length,removed && '−'+removed].filter(Boolean).join(', ');
+            changes.push('Входы '+enabledWires().length+' → '+wires.length+' ('+counts+')');
+          }
+          const diff=(label,before,after)=>{
+            if(before!==after)changes.push(label+' '+before+' → '+after);
+          };
+          diff('Слои',hidden.join(' × '),next.hidden.join(' × '));
+          diff('Активации',activations.join(', '),next.activations.join(', '));
+          const names=keys=>catalog().outputs.filter(o=>keys.includes(o.key)).map(shortLabel).join(', ') || '—';
+          diff('Команды',names(outputs),names(next.outputs));
+          const targets={home:'своя база',marker:'метка Оператора',scout:'сообщение разведчика'};
+          diff('Цель',targets[kit.source],targets[next.kit.source]);
+          for(const [key,label] of Object.entries({hull:'Масса корпуса',radius:'Радиус',thrust:'Тяга',core:'Ядро',hz:'Частота',ring:'Ближний круг'}))
+            diff(label,kit[key],next.kit[key]);
+          if(!changes.length)return false;
+          if(changedWires.length)selectedSensor=changedWires.at(-1).group;
           draft.kit=structuredClone(next.kit);
           draft.hidden=next.hidden.slice();
           draft.activations=next.activations.slice();
@@ -2419,10 +2494,24 @@
           draft.outputs=Object.fromEntries(catalog().outputs.map(o=>[o.key,next.outputs.includes(o.key)]));
           syncInputsFromWires();
           if(reset)draft.wantWeights=false;
+          notice='';
           renderEdit();
+          const result=document.createElement('div');
+          result.className='design-result';
+          result.setAttribute('role','status');
+          const title=document.createElement('strong');
+          title.textContent='Конфигурация применена к черновику';
+          const hint=document.createElement('small');
+          hint.textContent=window.speciesTree
+            ? 'Для сохранения нажми «Сохранить версию». Обучение не запущено.'
+            : 'Обучение не запущено. На арене пока действует прежняя схема.';
+          result.append(title,document.createTextNode(changes.join(' · ')),hint);
+          editor.querySelector('.editor-main').prepend(result);
+          requestAnimationFrame(()=>result.scrollIntoView({block:'nearest'}));
+          return true;
         };
         const lessonSource=(finish=false)=>{
-          if(view!=="edit"||JSON.stringify(draft)!==stamp)throw Error('Схема изменилась. Открой Наставника заново.');
+          if(view!=="edit"||JSON.stringify(draft)!==stamp)throw Error('Схема изменилась. Открой Ассистента заново.');
           if(finish){originalDraft=stamp;close();return}
           const chosen=draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:snap.references?.find(item=>item.id===draft.reference);
           return {
@@ -2434,7 +2523,7 @@
         window.openScience({lessonSource,applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
           spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
       };
-      main.append(mentor);
+      actions.insertBefore(mentor,actions.firstChild);
     }
     const body = document.createElement("div");
     body.className = "editor-body";

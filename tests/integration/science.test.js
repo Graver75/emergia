@@ -5,6 +5,7 @@ import {
   uniqueDesignReports,
   returnPatch,
   analyze,
+  episodeMoment,
   design,
   route,
   inspectDesign,
@@ -49,6 +50,21 @@ test('merge duplicate designs per attachment but preserve alternatives and measu
     reordered,
   ])
 })
+test('duplicate measurements collapse, preserving different times, inputs and recordings', () => {
+  const measure = (extra = {}) => ({
+    name: 'measureSignal',
+    args: { kind: 'material', ref: 0, index: 0, ...extra },
+  })
+  const history = [
+    measure(),
+    measure({ index: 1, start: 0, end: 30 }),
+    measure({ start: 24, end: 28 }),
+    measure({ start: 27, end: 27 }),
+    measure({ ref: 1 }),
+    measure({ kind: 'input' }),
+  ]
+  expect(uniqueDesignReports(history, [])).toEqual([history[0], ...history.slice(2)])
+})
 const rights = ['diagnose', 'intervention']
 for (const activation of ['gru', 'tanh']) {
   test(activation + ' recorded interventions preserve source and previous memory', () => {
@@ -74,6 +90,26 @@ for (const activation of ['gru', 'tanh']) {
         commands: [[56, action, obs, b.lastMemory]],
       })
     }
+    const moment = episodeMoment(clip, 11)
+    expect(moment.decision.seconds).toBe(0.1)
+    expect(moment.pose.cargo).toBe(12)
+    expect(moment.decision.signals).toHaveLength(spec.wires.length)
+    expect(JSON.stringify(moment)).not.toContain('weights')
+    expect(() => episodeMoment(clip, 61)).toThrow()
+    expect(() => episodeMoment(clip, -1)).toThrow()
+    const shifted = {
+      ...clip,
+      start: 661000,
+      end: 661060,
+      frames: clip.frames.map((f) => ({ ...f, k: f.k + 661000 })),
+    }
+    const summary = analyze(shifted, rights, null)
+    expect(summary.rangeSeconds).toEqual([0, 1])
+    expect(summary.inputs.map((x) => x.wire)).toEqual(spec.wires)
+    expect(analyze(shifted, rights, { kind: 'input', index: 0, start: 0.3, end: 0.3 }).matched).toBe(1)
+    expect(() =>
+      analyze(shifted, rights, { kind: 'input', index: 0, start: 661000, end: 661060 }),
+    ).toThrow()
     const before = JSON.stringify(clip)
     for (const kind of ['input', 'neuron', 'link', 'material']) {
       const probe = { kind, index: 0 }

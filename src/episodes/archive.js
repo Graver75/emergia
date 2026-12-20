@@ -1,10 +1,59 @@
 import { controls, runAudit } from '../ui/learning'
 import { plan } from '../training/method'
+import { cosIcon } from '../ui/cosmos'
+import common from '../ui/cosmos.css?inline'
+import { appearance } from '../beta/appearance'
+import defaults from '../protocol/defaults.json'
 import css from './archive.css?inline'
 import { field, thumbnail, network } from './field'
 import { catalogBase, create, forward } from '../brain/net'
 const fmt = (n) => Number(n).toFixed(1)
 const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt(0) + ';')
+const heading = (icon, title) =>
+  `<div class="cos-title">${cosIcon(icon, 20)}${title}<i class="cos-stripes"></i></div>`
+const stages = ['Ситуация', 'Показ', 'Проверка', 'Результат']
+function preview(canvas, spec) {
+  canvas.width = canvas.height = 144
+  const ctx = canvas.getContext('2d')
+  ctx.translate(72, 72)
+  const style = appearance(spec)
+  const scale = 42 / Math.max(1, style.kit.radius)
+  ctx.scale(scale, scale)
+  window.tankArt.paint(
+    ctx,
+    { x: 0, y: 0, angle: -Math.PI / 2 },
+    style,
+    style.color,
+    true,
+    defaults.snapshot,
+  )
+}
+function message(goal, a, b, short) {
+  if (goal === 'free') return 'Сравни оба пути. В свободном показе нет обязательной цели.'
+  if (short)
+    return 'Для выхода из затора нужно двигаться без остановки две секунды. Выбери более длинный фрагмент.'
+  const outcome =
+    a.ok === b.ok
+      ? a.ok
+        ? 'Обе версии справились.'
+        : 'Обе версии не справились.'
+      : b.ok
+        ? 'С задачей справилась только новая версия.'
+        : 'С задачей справилась только исходная версия.'
+  const amount = Math.abs(b.score - a.score)
+  if (!Number.isFinite(amount) || amount < 0.05 || goal === 'find') return outcome
+  const better = b.score > a.score
+  const diff = fmt(amount).replace('.', ',')
+  const description = {
+    escape: `Наибольшее расстояние от старта ${better ? 'выросло' : 'сократилось'} на ${diff} ед.`,
+    home: `Доставлено на ${diff} ◆ ${better ? 'больше' : 'меньше'}.`,
+    collect: `Собрано на ${diff} ◆ ${better ? 'больше' : 'меньше'}.`,
+    marker: `Минимальное расстояние до метки ${better ? 'сократилось' : 'выросло'} на ${diff} ед.`,
+    detour: `В конце проверки танчик на ${diff} ед. ${better ? 'ближе к базе' : 'дальше от базы'}.`,
+    survive: `В конце проверки у танчика на ${diff} HP ${better ? 'больше' : 'меньше'}.`,
+  }
+  return outcome + ' ' + description[goal]
+}
 async function api(action, id, data = {}, route = 'episodes') {
   const r = await fetch('/api/' + route, {
     method: 'POST',
@@ -21,7 +70,7 @@ function modal(notice = false) {
   const parent = notice ? document.querySelector('dialog:modal') : null
   ;(parent ?? document.body).append(host)
   const shadow = host.attachShadow({ mode: 'open' })
-  shadow.innerHTML = '<style>' + css + '</style><dialog aria-label="Эпизоды"></dialog>'
+  shadow.innerHTML = '<style>' + common + css + '</style><dialog aria-label="Эпизоды"></dialog>'
   const d = shadow.querySelector('dialog')
   d.onclose = () => host.remove()
   if (notice) {
@@ -30,13 +79,17 @@ function modal(notice = false) {
   } else d.showModal()
   return d
 }
-export async function capture(tank, uid, tech, guest,discuss=false) {
+export async function capture(tank, uid, tech, guest, discuss = false) {
   const id = crypto.randomUUID()
   const d = modal(true)
   d.textContent = 'Сохраняем последние 30 секунд…'
   try {
     const m = await api('save', id, { tank })
-    if(discuss){d.close();location.assign('./index.html?colony='+m.version+'&discuss='+encodeURIComponent(id));return}
+    if (discuss) {
+      d.close()
+      archive(uid, tech, id, guest, true)
+      return
+    }
     d.innerHTML =
       '<strong>✓ Эпизод сохранён · ' +
       fmt(m.seconds) +
@@ -46,7 +99,7 @@ export async function capture(tank, uid, tech, guest,discuss=false) {
       tank +
       ' · ' +
       safe(m.title) +
-      '</b><button class="primary">Разобрать в лаборатории →</button><button>Позже</button>'
+      '</b><button class="primary">Открыть повтор →</button><button>Позже</button>'
     d.querySelector('button').onclick = () => {
       d.close()
       archive(uid, tech, id, guest)
@@ -86,16 +139,20 @@ function local(key, value) {
     }
   })
 }
-export function archive(uid, tech, id, guest) {
+export function archive(uid, tech, id, guest, discussOnOpen = false) {
   const d = modal(),
     $ = (s) => d.querySelector(s)
   let worker,
     raf,
     epoch = 0,
+    discussion,
+    pausePlayback = () => {},
     keys = {},
     keyboard = () => {},
     resize = () => {}
   const stop = () => {
+    discussion?.close()
+    pausePlayback = () => {}
     epoch++
     worker?.terminate()
     worker = null
@@ -108,11 +165,67 @@ export function archive(uid, tech, id, guest) {
     window.addEventListener(name, fn, { capture: true, signal: events.signal })
   for (const name of ['keydown', 'keyup'])
     listen(name, (e) => {
-      if (!d.open || e.key === 'Escape') return
+      if (!d.open) return
+      if (discussion && e.key === 'Escape') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (e.type === 'keydown') discussion.close()
+        return
+      }
+      if (e.key === 'Escape' || e.composedPath().includes(discussion?.panel)) return
       e.stopImmediatePropagation()
       if (!/INPUT|TEXTAREA|SELECT/.test(e.composedPath()[0].tagName)) keyboard(e)
     })
   listen('resize', () => resize())
+  // Keep the replay interactive in the same modal. The map and archive both
+  // style generic headers, footers and buttons, so isolate the chat from both.
+  function dock(panel, styles) {
+    const chat = document.createElement('div')
+    chat.className = 'discussion'
+    d.append(chat)
+    const shadow = chat.attachShadow({ mode: 'open' })
+    styles.textContent = '*{box-sizing:border-box}' + styles.textContent
+    panel.classList.add('inReplay')
+    shadow.append(styles, panel)
+    const toggle = $('.discuss')
+    const original = toggle.innerHTML
+    toggle.title = 'Скрыть ассистента'
+    toggle.innerHTML = cosIcon('spark', 16) + ' Скрыть ассистента'
+    d.classList.add('discussing')
+    function fit() {
+      d.style.setProperty('--chat', panel.offsetWidth + 'px')
+      resize()
+    }
+    const watch = new ResizeObserver(fit)
+    function release() {
+      if (discussion?.panel !== panel) return
+      discussion = null
+      watch.disconnect()
+      panel.removeEventListener('close', release)
+      panel.classList.remove('inReplay')
+      document.body.append(panel)
+      chat.remove()
+      toggle.title = 'Разобрать с ассистентом'
+      toggle.innerHTML = original
+      d.classList.remove('discussing')
+      d.style.removeProperty('--chat')
+      if (d.open) {
+        resize()
+        $('.discuss')?.focus({ preventScroll: true })
+      }
+    }
+    discussion = {
+      panel,
+      close() {
+        panel.close()
+        release()
+      },
+    }
+    panel.addEventListener('close', release)
+    panel.show()
+    watch.observe(panel)
+    fit()
+  }
   listen('blur', () => {
     keys = {}
     worker?.postMessage({ op: 'keys', control: { fx: 0, fy: 0 } })
@@ -130,22 +243,30 @@ export function archive(uid, tech, id, guest) {
   }
   function page(html) {
     stop()
+    d.className = ''
     d.innerHTML =
-      '<header><b>◈ Эпизоды</b><div class="grow row" id="toolbar"></div><button id="close">Закрыть ×</button></header>' +
+      `<header><b>${cosIcon('clip', 20)} Эпизоды</b><div class="grow row" id="toolbar"></div>
+      <button id="close" aria-label="Закрыть" title="Закрыть">${cosIcon('cross', 18)}</button></header>` +
       html
     $('#close').onclick = () => d.close()
   }
+  function toMap() {
+    d.close()
+    if (!document.body.classList.contains('gameMap')) document.getElementById('openMap')?.click()
+  }
   async function list() {
-    page('<section class="grid">Загрузка архива…</section>')
+    page(`<section class="grid">Загрузка архива…</section>`)
+    d.className = 'library'
+    const tools = $('#toolbar')
+    $('section').before(tools)
     const token = epoch,
       rows = await api('list')
     if (token !== epoch) return
     $('#toolbar').innerHTML =
-      '<input placeholder="Поиск по виду и заметкам"><select><option value="">Все версии</option></select><select id="type"><option value="">Все ситуации</option></select><select id="status"><option value="">Все записи</option><option>Закреплённые</option><option>С результатом</option><option>Без результата</option></select><button id="sort">Сначала новые</button><small>' +
-      rows.length +
-      ' / 30 · ' +
-      fmt(rows.reduce((n, r) => n + r.bytes, 0) / 1048576) +
-      ' / 100 МБ</small>'
+      `<label class="search"><input aria-label="Поиск по виду и заметкам" placeholder="Поиск по виду и заметкам">${cosIcon('search', 16)}</label><select aria-label="Версия"><option value="">Все версии</option></select><select id="type" aria-label="Ситуация"><option value="">Все ситуации</option></select><select id="status" aria-label="Состояние"><option value="">Все записи</option><option>Закреплённые</option><option>С результатом</option><option>Без результата</option></select><small>${rows.length} / 30　·　${fmt(rows.reduce((n, r) => n + r.bytes, 0) / 1048576)} / 100 МБ</small>`
+    $('#close').before(
+      Object.assign(document.createElement('button'), { id: 'sort', textContent: 'Сначала новые' }),
+    )
     for (const { meta: m } of rows) {
       if (!Array.from($('select').options).some((o) => o.value === String(m.version)))
         $('select').add(new Option(m.name + ' · v' + m.version, m.version))
@@ -166,7 +287,7 @@ export function archive(uid, tech, id, guest) {
         )
           continue
         const card = document.createElement('div')
-        card.className = 'card'
+        card.className = 'card cos-card'
         card.innerHTML =
           '<canvas></canvas><strong>' +
           safe(m.name) +
@@ -208,16 +329,21 @@ export function archive(uid, tech, id, guest) {
           }
         })
       }
-      if (!section.children.length)
+      if (!section.children.length) {
         section.innerHTML = rows.length
-          ? 'Нет совпадений'
-          : '<div class="card"><strong>Сохрани первую ситуацию</strong>На карте открой «Монитор роя», выбери своего танчика и нажми «Сохранить последние 30 с». Экспедиция продолжится.</div>'
+          ? '<div class="empty"><h2>Нет совпадений</h2><p>Попробуй изменить фильтры или запрос.</p></div>'
+          : `<div class="empty"><div class="dial">${cosIcon('history', 54)}</div><h2>Сохрани первый эпизод</h2>
+             <p>Выбери своего танчика на карте экспедиции и нажми <strong>«Сохранить последние 30 с»</strong>. Запись появится здесь.</p>
+             <button class="primary">${cosIcon('map', 17)} К экспедиции ${cosIcon('next', 16)}</button></div>`
+        if (!rows.length) $('.empty button').onclick = toMap
+      }
     }
     $('#toolbar').oninput = draw
     let reverse = false
     $('#sort').onclick = () => {
       reverse = !reverse
       rows.reverse()
+      $('#sort').classList.toggle('reversed', reverse)
       $('#sort').textContent = reverse ? 'Сначала старые' : 'Сначала новые'
       draw()
     }
@@ -298,64 +424,113 @@ export function archive(uid, tech, id, guest) {
     settings.tech = tech
     settings.options ??= {}
     const mobile = matchMedia('(max-width:800px)').matches
+    function setStage(stage) {
+      $('#toolbar').innerHTML = stages
+        .map(
+          (label, i) =>
+            `<span class="step ${i + 1 === stage ? 'on' : ''}" ${i + 1 === stage ? 'aria-current="step"' : ''}><i>${i + 1 < stage ? cosIcon('check', 15) : i + 1}</i>${label}</span>`,
+        )
+        .join('')
+    }
     function shell(stage, content) {
-      page(
-        '<main><article><div class="fields">' +
-          Array.from(
-            { length: stage === 4 ? 2 : 1 },
+      const pair = stage === 4
+      page(`<main><article>
+        <div class="field-title row">
+          <h2>${safe(pair ? goals[settings.goal] : m.title)}</h2>
+          <span class="badge">${stage === 1 ? 'Запись экспедиции' : pair ? 'Проверка' : 'Учебная копия'}</span>
+          <div class="decisions row"></div>
+        </div>
+        <div class="fields">
+          ${Array.from(
+            { length: pair ? 2 : 1 },
             (_, i) =>
-              '<div class="field"><canvas></canvas><b>' +
-              (stage === 4 ? ['До', 'После'][i] : stage === 1 ? 'Запись экспедиции' : 'Учебная копия') +
-              '</b></div>',
-          ).join('') +
-          '</div><div class="bar"></div><footer></footer></article><aside>' +
-          content +
-          '</aside></main>',
+              `<div class="field">${pair ? '<div class="field-head"></div>' : ''}<canvas></canvas></div>`,
+          ).join('')}
+        </div>
+        <div class="events"></div><div class="bar"></div><footer></footer>
+      </article><aside>${content}</aside></main>`)
+      d.className = pair ? 'result' : stage === 1 ? 'situation' : 'teaching'
+      $('header').insertAdjacentHTML(
+        'afterbegin',
+        `<button id="all" aria-label="Все записи">${cosIcon('back', 16)} <span>Все записи</span></button>`,
       )
-      $('#toolbar').innerHTML =
-        '<button>← Все записи</button>' +
-        ['Ситуация', 'Показ', 'Проверка', 'Результат']
-          .map(
-            (x, i) =>
-              '<span class="' + (stage === i + 1 ? 'on' : '') + '">' + (i + 1) + ' · ' + x + '</span>',
-          )
-          .join('')
-      $('#toolbar button').onclick = guard(list)
+      $('#all').onclick = guard(list)
+      setStage(stage)
+      const discuss = document.createElement('button')
+      discuss.className = 'accent discuss'
+      discuss.title = 'Разобрать с ассистентом'
+      discuss.innerHTML = cosIcon('spark', 16) + ' Разобрать с ассистентом'
+      discuss.onclick = guard(async () => {
+        if (discussion) return discussion.close()
+        pausePlayback()
+        const saved = epoch
+        if (!window.openScience) {
+          const { setupScience } = await import('../ui/science')
+          if (!window.openScience) setupScience(null, true)
+        }
+        if (!d.open || saved !== epoch || discussion) return
+        await window.openScience(
+          { type: 'episode', id, label: m.title },
+          {
+            dock,
+            tech,
+            offset: () => Number($('footer input').value) - c.start,
+            leave: () => d.close(),
+          },
+        )
+      })
+      if (stage === 1 || pair) $('#close').before(discuss)
     }
     function playback(start, end, paint, pair = false) {
       $('footer').innerHTML =
-        '<button id="play">▶</button><input type="range" min="' +
+        '<button class="primary" id="play" aria-label="Воспроизвести">▶</button><div class="track"><input aria-label="Позиция записи" type="range" min="' +
         start +
         '" max="' +
         end +
         '" value="' +
         start +
-        '"><output></output><select>' +
+        `"><div class="ticks">${Array.from({ length: 6 }, (_, i) => '<small>' + Number((((end - start + 1) * i) / 300).toFixed(1)) + ' с</small>').join('')}</div></div><output></output><select aria-label="Скорость воспроизведения">` +
         (pair ? [0.5, 1, 2, 5] : [0.25, 0.5, 1, 2])
           .map(
             (v) => '<option value="' + v + '" ' + (v === 1 ? 'selected' : '') + '>' + v + '×</option>',
           )
           .join('') +
-        '</select><button id="end">В конец</button>'
+        `</select><div class="speeds" role="group" aria-label="Скорость воспроизведения"></div><button id="end" title="В конец" aria-label="В конец">${cosIcon('next', 16)} В конец</button>`
       const slider = $('footer input')
+      const speed = $('footer select')
+      const buttons = Array.from(speed.options, (option) => {
+        const button = document.createElement('button')
+        button.textContent = option.textContent
+        button.onclick = () => {
+          speed.value = option.value
+          speed.onchange()
+        }
+        $('.speeds').append(button)
+        return button
+      })
+      speed.onchange = () =>
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === speed.selectedIndex)))
+      speed.onchange()
       let running = false,
         last = 0,
         k = start
       function seek(v) {
         k = Math.min(end, Math.max(start, v))
-        slider.value = k
+        slider.value = Math.floor(k)
+        slider.style.setProperty('--played', (100 * (k - start)) / Math.max(1, end - start) + '%')
         $('output').textContent = fmt((k - start) / 60) + ' / ' + fmt((end - start + 1) / 60) + ' с'
         paint(Math.floor(k))
       }
       function frame(now) {
         if (!running) return
-        seek(k + (now - last) * 0.06 * Number($('footer select').value))
+        seek(k + (now - last) * 0.06 * Number(speed.value))
         last = now
         if (k >= end) toggle()
         else raf = requestAnimationFrame(frame)
       }
       function toggle() {
         running = !running
+        $('#play').setAttribute('aria-label', running ? 'Пауза' : 'Воспроизвести')
         $('#play').textContent = running ? 'Ⅱ' : '▶'
         cancelAnimationFrame(raf)
         if (running) {
@@ -364,6 +539,7 @@ export function archive(uid, tech, id, guest) {
           raf = requestAnimationFrame(frame)
         }
       }
+      pausePlayback = () => { if (running) toggle() }
       slider.oninput = () => {
         if (running) toggle()
         seek(+slider.value)
@@ -395,62 +571,58 @@ export function archive(uid, tech, id, guest) {
     function situation() {
       shell(
         1,
-        '<strong>' +
-          safe(m.name) +
-          ' · № ' +
-          c.tank +
-          ' · v' +
-          m.version +
-          '</strong><h2>' +
-          safe(m.title) +
-          '</h2><p id="state"></p><details><summary>Сенсоры и сеть</summary><canvas id="signals"></canvas><small>Входы → слои → тяга · бирюзовый плюс, красный минус</small><pre></pre></details><div id="lesson"></div><details><summary>Название и заметка</summary><input maxlength="64" value="' +
-          safe(m.title) +
-          '"><textarea maxlength="500">' +
-          safe(m.note) +
-          '</textarea><button id="update">Сохранить</button></details><button id="pin">' +
-          (m.pin ? '★ Открепить' : '☆ Закрепить') +
-          '</button><button id="parent">Исходная версия ↗</button><p>' +
-          safe(m.result?.summary) +
-          '</p>',
+        `<div class="cos-card metrics">
+          <div class="cos-title">${cosIcon('hex', 20)}<b>${safe(m.name)} · № ${c.tank} · v${m.version}</b><span id="velocity"></span></div>
+          <div id="state">
+            <canvas id="portrait" aria-hidden="true"></canvas>
+            <div class="vital"><div class="row">Здоровье <b></b></div><div class="cos-meter"><i></i></div></div>
+            <div class="vital"><div class="row">Груз <b></b></div><div class="cos-meter segmented"><i></i></div></div>
+          </div>
+          ${['X', 'Y'].map((k) => `<div class="thrust">Тяга ${k}<div class="cos-meter"><i></i></div><b></b></div>`).join('')}
+          <details id="network"><summary>${cosIcon('net', 17)} Сенсоры и сеть</summary><canvas id="signals"></canvas><small>Входы → слои → тяга · бирюзовый плюс, красный минус</small><pre></pre></details>
+        </div>
+        <div id="lesson" class="cos-card"></div>
+        <div class="row actions">
+          <button id="pin">${m.pin ? '★ Открепить' : '☆ Закрепить'}</button>
+          <button id="parent">${cosIcon('tree', 16)} Исходная версия</button>
+        </div>
+        <details class="meta"><summary>${cosIcon('edit', 15)} Название и заметка</summary><input maxlength="64" aria-label="Название" value="${safe(m.title)}"><textarea aria-label="Заметка" maxlength="500">${safe(m.note)}</textarea><button id="update">Сохранить</button></details>
+        <p>${safe(m.result?.summary)}</p>`,
       )
+      preview($('#portrait'), spec)
       if (m.result) {
         const child = document.createElement('button')
         child.textContent = 'Результат в древе ↗'
         child.onclick = () => goTree(m.result.child)
         $('aside').append(child)
       }
-      const discuss=document.createElement('button')
-      discuss.textContent='✧ Разобрать с наставником'
-      discuss.onclick=()=>{d.close();if(window.openScience)window.openScience({type:'episode',id,label:m.title});else location.assign('./index.html?colony='+m.version+'&discuss='+encodeURIComponent(id))}
-      $('aside').prepend(discuss)
       $('#parent').onclick = () => goTree(m.parent)
       $('#update').onclick = guard(async () => {
-        m = await api('edit', id, { title: $('details input').value, note: $('textarea').value })
+        m = await api('edit', id, { title: $('.meta input').value, note: $('textarea').value })
         situation()
       })
       $('#pin').onclick = guard(async () => {
         m = await api('edit', id, { pin: !m.pin })
         situation()
       })
+      const vitals = Array.from(d.querySelectorAll('.vital'))
+      const thrust = Array.from(d.querySelectorAll('.thrust'))
       const p = playback(c.start, c.end, (k) => {
         const s = scenes.findLast((x) => x.k <= k) ?? scenes[0]
         if (!s) return
         field($('canvas'), c, s, path, '#84bcff')
         const [, a, obs, mem] = s.command ?? []
-        $('#state').textContent =
-          'Груз ' +
-          fmt(s.t[4]) +
-          ' ◆ · ' +
-          fmt(s.t[5]) +
-          ' HP · скорость ' +
-          fmt(s.t[6]) +
-          (a
-            ? ' · тяга ' +
-              a
-                .slice(0, 2)
-                .map((x) => x.toFixed(2))
-                .join(' / ')
-            : '')
+        $('#velocity').textContent = fmt(s.t[6]) + ' ед/с'
+        for (const [i, v] of [s.t[5], s.t[4]].entries()) {
+          vitals[i].querySelector('b').textContent = fmt(v) + (i ? ' / 12 ◆' : ' HP')
+          vitals[i].querySelector('i').style.width =
+            Math.min(100, Math.max(0, (100 * v) / (i ? 12 : 100))) + '%'
+          const x = a?.[i] ?? 0
+          const row = thrust[i]
+          row.querySelector('b').textContent = a ? (x > 0 ? '+' : '') + x.toFixed(2) : '—'
+          row.classList.toggle('negative', x < 0)
+          row.querySelector('i').style.width = Math.min(1, Math.abs(x)) * 50 + '%'
+        }
         if (obs) {
           const f = forward(brain, obs, mem ?? undefined)
           network($('#signals'), brain, f)
@@ -458,9 +630,7 @@ export function archive(uid, tech, id, guest) {
             spec.wires.map((i) => catalogBase.wires[i].label + '  ' + obs[i].toFixed(2)).join('\n') +
             '\n' +
             f.layers
-              .map(
-                (l, i) => 'Слой ' + (i + 1) + ' · ' + Array.from(l.y, (x) => x.toFixed(2)).join('  '),
-              )
+              .map((l, i) => 'Слой ' + (i + 1) + ' · ' + Array.from(l.y, (x) => x.toFixed(2)).join('  '))
               .join('\n')
         }
       })
@@ -479,7 +649,7 @@ export function archive(uid, tech, id, guest) {
                 ? (decisions.find((x) => x > p.now()) ?? c.end)
                 : step - 2,
           )
-        $('.bar').append(b)
+        $(Math.abs(step) === 1 ? '.decisions' : '.events').append(b)
       }
       p.seek(settings.start)
       const box = $('#lesson')
@@ -488,8 +658,7 @@ export function archive(uid, tech, id, guest) {
           c.format !== 1
             ? 'Старая версия физики · только просмотр'
             : mobile
-              ? 'Продолжи урок на ПК в «Эпизодах».' +
-                (guest ? ' Сначала привяжи логин в аккаунте.' : '')
+              ? 'Продолжи урок на ПК в «Эпизодах».' + (guest ? ' Сначала привяжи логин в аккаунте.' : '')
               : 'Слишком короткая запись'
         return
       }
@@ -530,12 +699,17 @@ export function archive(uid, tech, id, guest) {
         return
       }
       box.innerHTML =
-        '<label>Цель урока<select id="goal">' +
+        heading('aim', 'Цель урока') +
+        '<select id="goal" aria-label="Цель урока">' +
         Object.entries(goals)
           .filter(([g]) => g !== 'marker' || (spec.wires.includes(87) && scenes.some((s) => s.marker)))
           .map(([g, label]) => '<option value="' + g + '">' + label + '</option>')
           .join('') +
-        '</select></label><p id="interval"></p><button id="begin">Начать отсюда</button> <button id="until">Конец здесь</button><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих танчиков этой версии.</small><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label></details><div id="methods"></div><p>Пунктир — реальный путь. В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p><button class="primary" id="show">Показать решение →</button>'
+        '</select><div id="interval"></div><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих танчиков этой версии.</small><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label><p>В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p></details><div id="methods"></div><button class="primary" id="show">' +
+        cosIcon('play', 16) +
+        ' Показать решение →</button>'
+      $('.bar').innerHTML =
+        `<span class="legend">Путь в экспедиции</span><button class="accent" id="begin">${cosIcon('flag', 16)} Начать отсюда</button><button id="until">Конец здесь</button>`
       function interval() {
         explain()
         $('#interval').textContent =
@@ -550,7 +724,7 @@ export function archive(uid, tech, id, guest) {
         if ($('#show').disabled) $('#interval').textContent += ' · нет решений в отрезке'
       }
       const hint = document.createElement('small')
-      $('#interval').after(hint)
+      $('#interval').before(hint)
       function explain() {
         hint.textContent = {
           escape: 'Отъедь на ' + settings.target + ' ед. и двигайся непрерывно 2 с.',
@@ -730,9 +904,7 @@ export function archive(uid, tech, id, guest) {
               ? 'Обучение · ' + r.done + ' / ' + plan(settings.options, tech).steps
               : 'Сравниваем два прогона…',
           )
-          $('#toolbar')
-            .querySelectorAll('span')
-            .forEach((el, i) => el.classList.toggle('on', i === 2))
+          if (!$('#toolbar .step:nth-child(3).on')) setStage(3)
         }
         if (r.stage === 'result') {
           const history = draft?.history ?? []
@@ -750,7 +922,7 @@ export function archive(uid, tech, id, guest) {
         }
       }
     }
-    function result(a, b, items, cached) {
+    function result(a, b, items, cached, choice) {
       const short = settings.goal === 'escape' && settings.end - settings.start < 119
       const title =
         settings.goal === 'free'
@@ -777,29 +949,65 @@ export function archive(uid, tech, id, guest) {
         fmt(a.delivered) +
         ' → ' +
         fmt(b.delivered)
+      const stats = {
+        far: 'От старта, макс.',
+        idle: 'Простой, с',
+        picked: 'Собрано, ◆',
+        delivered: 'Доставлено, ◆',
+        hp: 'Здоровье, HP',
+      }
+      const mainMetric = {
+        escape: 'far',
+        home: 'delivered',
+        collect: 'picked',
+        survive: 'hp',
+        find: 'picked',
+      }[settings.goal]
+      const warning = title === 'Стало хуже' || short
       shell(
         4,
-        '<strong>' +
-          goals[settings.goal] +
-          '</strong><h2 class="' +
-          (title === 'Стало хуже' ? 'warn' : 'on') +
-          '">' +
-          title +
-          '</h2><p>' +
-          draft.count +
-          ' примеров · проверка без обучения</p><pre>' +
-          [
-            'До → После',
-            ...Object.entries({
-              far: 'Удаление',
-              idle: 'Простой, с',
-              picked: 'Собрано',
-              delivered: 'Доставлено',
-              hp: 'Здоровье',
-            }).map(([k, x]) => x + '   ' + fmt(a[k]) + ' → ' + fmt(b[k])),
-          ].join('\n') +
-          '</pre><div id="audit"></div><label><input id="solo" type="checkbox"> Только выбранному</label><button class="primary" id="save">Сохранить новую версию</button><button id="retry">Повторить показ</button><button id="record">← К записи</button><p>Сохранение добавит ветку в «Мои виды». Текущая публикация и экспедиция останутся прежними.</p>',
+        `<div class="cos-card outcome">
+          ${heading('flag', goals[settings.goal])}
+          <div class="verdict ${warning ? 'caution' : ''}"><h2>${title}</h2>${message(settings.goal, a, b, short)}</div>
+          <table><thead><tr><th>Показатель</th><th>До</th><th>После</th></tr></thead><tbody>
+          ${Object.entries(stats)
+            .map(
+              ([k, label]) =>
+                `<tr class="${mainMetric === k ? 'major' : ''}"><th>${label}</th><td>${fmt(a[k])}</td><td class="${fmt(a[k]) === fmt(b[k]) ? '' : b[k] > a[k] !== (k === 'idle') ? 'on' : 'warn'}">${fmt(b[k])}</td></tr>`,
+            )
+            .join('')}
+          </tbody></table>
+          <small class="trial-label">Примеров в уроке · ${draft.count}　Проверка без обучения</small>
+          <div class="return-check" hidden>
+            <div class="row"><span>Возврат на базу</span><b></b></div>
+            <div class="cos-meter"><i></i></div>
+          </div>
+          <div class="more row"><button id="allStats">${cosIcon('chart', 16)} Все показатели</button><button id="checks">${cosIcon('check', 16)} Проверки</button></div>
+        </div>
+        <div class="cos-card results">
+          ${heading('pulse', 'Проверка навыков')}
+          <small>Проценты показывают, какую долю изменений урока оставляем. При 50% сохраняется половина каждой правки к весам сети.</small>
+          <div id="audit"></div>
+          <label><input id="solo" type="checkbox"> Только выбранному</label>
+          <button class="primary" id="retry">${cosIcon('history', 16)} Повторить показ</button>
+          <button id="save">${cosIcon('save', 16)} Сохранить новую версию</button>
+          <p>Появится ветка в «Моих видах». Публикация и экспедиция останутся прежними.</p>
+        </div>
+        <div class="row actions"><button id="record">← К записи</button><button id="pairPin">${m.pin ? '★ Открепить' : '☆ Закрепить'}</button></div>`,
       )
+      $('.field-title .badge').textContent = title
+      $('.field-title .badge').classList.toggle('warn', warning)
+      $('.outcome').classList.toggle('compact', !!mainMetric)
+      $('#allStats').hidden = !mainMetric
+      $('#allStats').onclick = () => {
+        const compact = $('.outcome').classList.toggle('compact')
+        $('#allStats').innerHTML = cosIcon('chart', 16) + (compact ? 'Все показатели' : 'Свернуть')
+      }
+      $('#checks').onclick = () => $('.results').scrollIntoView({ block: 'start' })
+      $('#pairPin').onclick = guard(async () => {
+        m = await api('edit', id, { pin: !m.pin })
+        $('#pairPin').textContent = m.pin ? '★ Открепить' : '☆ Закрепить'
+      })
       $('#solo').checked = settings.only
       $('#solo').onchange = () => {
         settings.only = !settings.only
@@ -834,14 +1042,24 @@ export function archive(uid, tech, id, guest) {
         }
       })
       const host = $('#audit')
+      function showDelivery(r) {
+        const { before, after, total } = r.delivery
+        const score = $('.return-check')
+        score.hidden = false
+        score.querySelector('b').textContent = `${before} из ${total} → ${after} из ${total}`
+        score.querySelector('i').style.width = (100 * after) / total + '%'
+        score.classList.toggle('drop', after < before)
+        score.style.setProperty('--tests', total)
+      }
       const select = (r) => {
         draft.model = r.model
         draft.training = r.training
         local(key, draft).catch(() => alert('Не удалось записать черновик'))
-        result(a, r.after, items, host)
+        result(a, r.after, items, host, r)
       }
       if (cached) {
         host.replaceWith(cached)
+        showDelivery(choice)
         $('#save').textContent = 'Сохранить · ' + draft.training.summary.split(' · ')[0]
       } else {
         worker = runAudit(
@@ -850,14 +1068,27 @@ export function archive(uid, tech, id, guest) {
           select,
           (r) => {
             draft.training = r.training
+            showDelivery(r)
           },
         )
       }
       const paths = [a, b].map((run) => run.frames.map((x) => [x.x, x.y]))
       $('.bar').innerHTML =
-        '<label><input id="overlay" type="checkbox"> Совместить пути · голубой до, бирюзовый после</label>'
+        '<label><input id="overlay" type="checkbox"> Совместить пути</label><span class="legend">До</span><span class="legend after">После</span>'
       const overlay = $('#overlay')
+      function pairHeadings() {
+        d.querySelectorAll('.field-head').forEach((el, i) => {
+          const run = i ? b : a
+          const status = run.ok ? cosIcon('check', 13) + ' Цель достигнута' : 'Цель не достигнута'
+          el.innerHTML = overlay.checked
+            ? 'Оба пути'
+            : (i ? 'После' : 'До') +
+              (run.ok === null ? '' : `<span class="badge ${run.ok ? '' : 'warn'}">${status}</span>`)
+        })
+      }
+      pairHeadings()
       overlay.onchange = () => {
+        pairHeadings()
         $('.field').hidden = overlay.checked
         resize()
       }
@@ -867,7 +1098,7 @@ export function archive(uid, tech, id, guest) {
         (k) => {
           const pair = [a, b].map((run) => run.frames.findLast((s) => s.k <= k) ?? run.frames[0])
           const center = [pair[0].x, pair[0].y]
-          d.querySelectorAll('canvas').forEach((canvas, i) => {
+          d.querySelectorAll('.field canvas').forEach((canvas, i) => {
             if (i === 0 && overlay.checked) return
             field(
               canvas,
@@ -878,13 +1109,6 @@ export function archive(uid, tech, id, guest) {
               Math.hypot(pair[1].x - center[0], pair[1].y - center[1]) < 240 ? center : null,
               overlay.checked ? paths[0] : null,
             )
-            canvas.nextElementSibling.textContent =
-              (overlay.checked ? 'Оба пути' : i ? 'После' : 'До') +
-              (overlay.checked || [a, b][i].ok == null
-                ? ''
-                : [a, b][i].ok
-                  ? ' · цель достигнута'
-                  : ' · цель не достигнута')
           })
         },
         true,
@@ -899,5 +1123,6 @@ export function archive(uid, tech, id, guest) {
     const row = (await api('list')).find((x) => x.id === id)
     if (!row) throw Error('Запись недоступна')
     await load(id, row.meta)
+    if (discussOnOpen && d.open) $('.discuss')?.click()
   })()
 }

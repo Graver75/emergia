@@ -299,3 +299,22 @@
   background: #0b1c2a;
   border-radius: 8px;
 }
+
+#science.inReplay {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  left: auto;
+  width: min(var(--mentor-width, 510px), 100vw);
+}
+@media (min-width: 1001px) {
+  #science.inReplay {
+    max-width: calc(100vw - 560px);
+  }
+}
+@media (max-width: 600px) {
+  #science.inReplay {
+    width: 100vw;
+  }
+}

@@ -934,3 +934,30 @@
     display: none;
   }
 }
+
+#science .episodeChecks > summary span {
+  float: right;
+  font: 12px/1.6 ui-monospace, monospace;
+  color: #64ebd2;
+}
+#science .episodeChecks > section {
+  gap: 6px;
+  padding-top: 10px;
+}
+#science .episodeChecks > section button {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+#science .episodeChecks [aria-pressed="true"] {
+  border-color: #3ab19f;
+  color: #6cf4db;
+  background: #103837;
+}
+#science .episodeChecks .card {
+  margin-bottom: 4px;
+  padding: 10px;
+}
+#science .episodeChecks .readout strong {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

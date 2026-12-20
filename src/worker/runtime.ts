@@ -1,3 +1,4 @@
+import { seriesFinished } from '../engine/drills'
 import { arrange } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
@@ -11,7 +12,7 @@ import { comparisons, snapshot } from '../protocol/snapshot'
 import { tick, flush, advanceDrill } from '../engine/loop'
 import { openDB, load, save } from '../storage/db'
 import { importFile, exportModel, checkpoint } from '../storage/codec'
-import { unpack, validateSpecies, budget } from '../beta/policy'
+import { unpack, validateSpecies, labCapacity } from '../beta/policy'
 import { world, spawn } from '../engine/state'
 const lab = (self as unknown as { name: string }).name?.match(/^colony-(\d+)$/)
 let tech: string[] = []
@@ -118,9 +119,18 @@ function loop() {
       acc = Math.min(acc + elapsed * target, Math.max(1, 100 * target))
       const until = now + (10 * s.budget) / 100
       while (acc >= 1 && performance.now() < until) {
-        for (const w of runningWorlds()) if (w.enabled) tick(w, false)
-        if (s.runs[s.active].enabled) steps++
+        for (const w of runningWorlds()) if (w.enabled && !seriesFinished(w.drill)) tick(w, false)
+        const active = s.runs[s.active]
+        if (active.enabled) steps++
         acc--
+        if (seriesFinished(active.drill)) {
+          active.pressed = {}
+          active.control = { fx: 0, fy: 0 }
+          s.paused = true
+          acc = 0
+          queueSave()
+          break
+        }
       }
       for (const w of runningWorlds()) if (w.enabled && w.queue.length) flush(w)
       dirty = true
@@ -297,7 +307,9 @@ function shelf(data: any) {
       const ids = accessIds()
       if (
         !ids.includes('mentorMaps') ||
-        !['delivery', 'wall', 'ore'].includes(goal) ||
+        !['delivery', 'wall', 'ore', 'pickup'].includes(goal) ||
+        (goal === 'pickup' && !data.plan.layout) ||
+        (goal === 'ore' && data.plan.layout !== undefined) ||
         typeof loaded !== 'boolean' ||
         !Number.isInteger(distance) ||
         distance < 60 ||
@@ -320,7 +332,7 @@ function shelf(data: any) {
       draft.runs[s.active] = structuredClone(w)
       command(
         draft,
-        goal === 'delivery'
+        goal === 'delivery' || data.plan.layout !== undefined
           ? { op: 'drill', index: data.index, distance, loaded, auto: true }
           : goal === 'wall'
             ? { op: 'wallLab', index: data.index, prepareOnly: true }
@@ -340,8 +352,8 @@ function shelf(data: any) {
         advanceDrill(next, true)
       }
       if (data.plan.layout !== undefined) {
-        if (goal !== 'delivery') throw Error('Для своей карты выбери доставку')
-        arrange(next, data.plan.layout, ids, distance, loaded)
+        if (goal === 'ore') throw Error('Для рудного поля нужна генерация')
+        arrange(next, data.plan.layout, ids, distance, loaded, goal)
       }
       next.mode = 'train'
       next.groups[0].demo.trained = !fresh
@@ -421,7 +433,7 @@ function shelf(data: any) {
       const spec = structuredClone(item.model.spec)
       if (
         item.count != null &&
-        (!Number.isInteger(item.count) || item.count < 0 || item.count > (lab ? budget(tech).count : 24))
+        (!Number.isInteger(item.count) || item.count < 0 || item.count > (lab ? labCapacity(tech) : 24))
       )
         throw Error('Превышен лимит особей для вида')
       spec.population = spec.seeded = 1
@@ -581,8 +593,8 @@ function receive(m: Request) {
         return
       }
       if (
-        ((m.op === 'quota' || m.op === 'cap') && m.value > budget(tech).count) ||
-        (m.op === 'release' && m.spec.population > budget(tech).count)
+        ((m.op === 'quota' || m.op === 'cap') && m.value > labCapacity(tech)) ||
+        (m.op === 'release' && m.spec.population > labCapacity(tech))
       )
         throw Error('Превышен лимит особей для вида')
       if (m.op === 'release') validateSpecies(m.spec, tech)

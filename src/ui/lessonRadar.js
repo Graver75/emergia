@@ -247,7 +247,10 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     mode.add(new Option('Выбор и перенос', ''))
     mode.setAttribute('aria-label', 'Инструмент радара')
     for (const [id, kinds] of Object.entries(mapTools))
-      if (tech.includes(id)) for (const k of kinds) mode.add(new Option('+ ' + labels[k], k))
+      if (tech.includes(id)) for (const k of kinds) {
+        if (k === 'home' && !plan.target) continue
+        mode.add(new Option('+ ' + labels[k], k))
+      }
     if (mode.length > 1) {
       size.type = 'number'
       size.min = 1

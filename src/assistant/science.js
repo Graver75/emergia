@@ -1,3 +1,5 @@
+import { navigation } from './mentorLanguage'
+import { capacity, emptyUsage } from '../beta/swarm'
 import { create, forward, slots, validate, catalogBase } from '../brain/net'
 import { stats } from '../engine/design'
 import { budget, validateSpecies } from '../beta/policy'
@@ -27,16 +29,7 @@ export function inspectDesign(spec, tech) {
     }))
   }
   if (tech.includes('mentorFleet') && spec.outputs.length && spec.wires.length) {
-    const b = budget(tech),
-      s = stats(spec)
-    const caps = {
-      места: b.count,
-      масса: Math.floor(b.mass / s.mass),
-      энергия: Math.floor(b.energy / s.energy),
-      вычисления: Math.floor(b.compute / s.load),
-    }
-    const count = Math.min(...Object.values(caps))
-    report.fleet = { count, limits: Object.keys(caps).filter((k) => caps[k] === count) }
+    report.fleet = capacity(budget(tech), emptyUsage, 0, stats(spec))
   }
   return report
 }
@@ -93,6 +86,34 @@ export function design(spec, patch, tech) {
   validateSpecies(next, tech)
   return { spec: next, reset, before: stats(spec), after: stats(next) }
 }
+// Use the last samples at or before the cursor, just like the replay renderer.
+// Decision ticks and physics samples need not coincide.
+export function episodeMoment(c, offset) {
+  if (!Number.isInteger(offset) || offset < 0 || c.start + offset > c.end)
+    throw Error('Выбери момент внутри записи')
+  const spec = c.models[c.actors[c.tank].version].spec
+  let pose, decision
+  for (const f of c.frames) {
+    if (f.k > c.start + offset) break
+    const p = f.poses.find((row) => row[0] === c.tank)
+    const cmd = f.commands.find((row) => row[0] === c.tank && row[2])
+    const seconds = round((f.k - c.start) / 60)
+    if (p) pose = { seconds, cargo: round(p[4]), hp: p[5], speed: round(p[6]), contact: !!p[7] }
+    if (cmd) decision = { seconds, cmd }
+  }
+  const sample = { tank: c.tank, seconds: round(offset / 60), pose }
+  if (!decision) return sample
+  const [, action, obs] = decision.cmd
+  const compact = Object.keys(obs).length === spec.wires.length && spec.wires.length < 87
+  const labels = signalNames(spec)
+  sample.decision = {
+    seconds: decision.seconds,
+    thrustX: round(action[0]),
+    thrustY: round(action[1]),
+    signals: spec.wires.map((w, i) => [labels[i], round(obs[compact ? i : w])]),
+  }
+  return sample
+}
 export function analyze(c, tech, probe) {
   const version = c.actors[c.tank].version,
     model = c.models[version]
@@ -102,9 +123,16 @@ export function analyze(c, tech, probe) {
     changes = 0,
     sign = 0,
     fullFrame
-  const start = c.start + Math.max(0, Number(probe?.start ?? 0)) * 60,
-    end = c.start + Math.min(30, Number(probe?.end ?? 30)) * 60
-  if (!(start <= end)) throw Error('Проверь границы отрезка')
+  const fromSecond = probe?.start ?? 0,
+    toSecond = probe?.end ?? 30
+  if (
+    ![fromSecond, toSecond].every((x) => Number.isFinite(x) && x >= 0 && x <= 30) ||
+    fromSecond > toSecond
+  )
+    throw Error('Задай отрезок в секундах от начала записи, от 0 до 30')
+  const start = c.start + Math.round(fromSecond * 60),
+    end = Math.min(c.end, c.start + Math.round(toSecond * 60))
+  if (start > end) throw Error('Отрезок за пределами записи')
   for (const f of c.frames) {
     if (f.k < start || f.k > end) continue
     const cmd = f.commands.find((v) => v[0] === c.tank && v[2])
@@ -114,7 +142,7 @@ export function analyze(c, tech, probe) {
       poses.push(p)
       last = p
       if (!fullFrame && p[4] >= 12 && p[5] >= 100)
-        fullFrame = { tick: f.k, seconds: round((f.k - c.start) / 60), cargo: p[4], hp: p[5] }
+        fullFrame = { seconds: round((f.k - c.start) / 60), cargo: p[4], hp: p[5] }
     }
     if (
       tech.includes('diagnose') &&
@@ -133,7 +161,12 @@ export function analyze(c, tech, probe) {
   }
   const result = {
     fullFrame,
-    range: [start, Math.min(end, c.end)],
+    rangeSeconds: [round((start - c.start) / 60), round((end - c.start) / 60)],
+    navigation: navigation(model.spec),
+    inputs:
+      !probe && tech.includes('diagnose')
+        ? signalNames(model.spec).map((name, index) => ({ index, name, wire: model.spec.wires[index] }))
+        : undefined,
     directionChanges: tech.includes('diagnose') ? changes : undefined,
     reference: 'По ближайшему объекту, один и тот же объект не гарантирован',
     tank: c.tank,
@@ -182,6 +215,8 @@ export function analyze(c, tech, probe) {
     peak = 0,
     example
   const sum = slots.map(() => 0)
+  let conflictExample,
+    conflictPeak = -1
   let opposite = 0,
     tested = 0
   for (const [tick, recorded, raw, mem] of rows) {
@@ -195,16 +230,18 @@ export function analyze(c, tech, probe) {
     error = Math.max(error, e)
     if (e > 1e-5) continue
     let alt
+    const compact = obs.length === s.wires.length && obs.length < 87
+    const at = (wire) => (compact ? s.wires.indexOf(wire) : wire)
     if (kind === 'input') {
-      obs[obs.length === s.wires.length && obs.length < 87 ? index : s.wires[index]] = 0
+      obs[compact ? index : s.wires[index]] = 0
       alt = forward(b, obs, state)
     }
     if (kind === 'material') {
-      for (const wire of [63, 66, 67, 68]) obs[wire] = 0
+      for (const wire of [63, 66, 67, 68]) if (at(wire) >= 0) obs[at(wire)] = 0
       alt = forward(b, obs, state)
-      if (raw[63] > 0 && s.wires.includes(95) && s.wires.includes(96)) {
+      if (s.wires.includes(63) && raw[at(63)] > 0 && s.wires.includes(95) && s.wires.includes(96)) {
         const target = Float32Array.from(Object.values(raw))
-        target[95] = target[96] = 0
+        target[at(95)] = target[at(96)] = 0
         const resource = outputs(alt),
           home = outputs(forward(b, target, state))
         const dx = base[0] - resource[0],
@@ -214,7 +251,24 @@ export function analyze(c, tech, probe) {
         const scale = Math.hypot(dx, dy) * Math.hypot(hx, hy)
         if (scale > 1e-5) {
           tested++
-          if (dx * hx + dy * hy < -0.5 * scale) opposite++
+          const cos = (dx * hx + dy * hy) / scale
+          if (cos < -0.5) {
+            opposite++
+            // Two independent masks, with the same observation and recurrent state.
+            const power = Math.max(Math.abs(dx), Math.abs(dy))
+            if (power > conflictPeak) {
+              conflictPeak = power
+              conflictExample = {
+                seconds: round((tick - c.start) / 60),
+                angleDegrees: round((Math.acos(Math.max(-1, cos)) * 180) / Math.PI),
+                original: base.slice(0, 2).map(round),
+                withoutMaterial: resource.slice(0, 2).map(round),
+                withoutDirection: home.slice(0, 2).map(round),
+                materialDelta: [round(dx), round(dy)],
+                directionDelta: [round(hx), round(hy)],
+              }
+            }
+          }
         }
       }
     }
@@ -239,7 +293,7 @@ export function analyze(c, tech, probe) {
         masked: changed.map(round),
         value: round(
           kind === 'material'
-            ? raw[63]
+            ? (raw[at(63)] ?? 0)
             : kind === 'input'
               ? a.input[index]
               : kind === 'neuron'
@@ -257,6 +311,7 @@ export function analyze(c, tech, probe) {
       ? {
           opposite,
           tested,
+          example: conflictExample,
           meaning: 'Влияние материала и направления на точку расходится более чем на 120 градусов',
         }
       : undefined,
@@ -269,10 +324,34 @@ export function analyze(c, tech, probe) {
   }
 }
 
+// Ignore irrelevant or omitted default parameters and JSON key order.
+export function episodeCheckKey(name, args) {
+  if (!args || !Number.isInteger(args.ref)) return null
+  if (name === 'episodeSummary') return JSON.stringify([name, args.ref])
+  if (name !== 'measureSignal') return null
+  const { kind, ref, index, from = 0, layer = 0, start = 0, end = 30 } = args
+  return JSON.stringify([
+    name,
+    ref,
+    kind,
+    kind === 'material' ? 0 : index,
+    kind === 'link' ? from : 0,
+    ['link', 'neuron'].includes(kind) ? layer : 0,
+    start,
+    end,
+  ])
+}
+
 // Preserve input order: network weights correspond to specific input positions.
 export function uniqueDesignReports(reports, refs) {
   const seen = new Set()
   return reports.filter(({ name, args, report }) => {
+    const check = episodeCheckKey(name, args)
+    if (check) {
+      if (seen.has(check)) return false
+      seen.add(check)
+      return true
+    }
     if (name === 'planLesson') {
       const key = JSON.stringify(['lesson', args.ref, report])
       if (seen.has(key)) return false

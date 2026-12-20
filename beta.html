@@ -12,12 +12,18 @@
   <body>
     <canvas id="sky"></canvas>
     <nav id="mapTools" aria-label="Инструменты карты" hidden>
-      <button id="expedition">Экспедиция</button><button id="liveMonitor">Монитор роя</button>
-      <button id="ranking">Рейтинг</button><button id="regions">Биомы</button>
+      <button id="expedition" data-glyph="aim">Экспедиция</button
+      ><button id="liveMonitor" data-glyph="pulse">Монитор роя</button>
+      <button id="ranking" data-glyph="chart">Рейтинг</button
+      ><button id="regions" data-glyph="layer">Биомы</button>
+      <div class="map-links">
+        <button id="topContact" hidden data-glyph="user"></button
+        ><button id="topEpisodes" hidden data-glyph="history">Эпизоды</button>
+      </div>
     </nav>
     <main id="intro" hidden>
-      <div class="word"><img width="48" src="/emergia.svg" /> EMERGIA</div>
-      <h1>Создай вид.<br />Научи его <em>выживать.</em></h1>
+      <div class="word cos-label"><i class="map-dot"></i> Онлайн-лаборатория</div>
+      <h1>Создай вид.<br />Научи его<br /><em>выживать.</em></h1>
       <p>Покажи танчикам, как добывать материал. Наблюдай за решениями их нейросетей в общем мире.</p>
       <form id="enter">
         <label
@@ -26,7 +32,8 @@
             maxlength="20"
             minlength="2"
             required
-            placeholder="От 2 до 20 символов"
+            placeholder="Придумай название"
+            title="От 2 до 20 символов"
         /></label>
         <label
           >Приглашение<input id="invite" type="password" placeholder="Для локальной игры оставь пустым"
@@ -34,7 +41,7 @@
         <button class="primary">Начать →</button>
       </form>
       <details>
-        <summary>У меня уже есть колония</summary>
+        <summary>Уже есть колония?　<strong>Войти</strong></summary>
         <form id="login">
           <input hidden autocomplete="username" id="handle" placeholder="Логин" /><input
             type="password"
@@ -48,91 +55,172 @@
       </details>
       <a href="/rules.html" id="rules" hidden target="_blank" rel="noopener">Правила и данные</a>
       <a class="sandbox" href="./index.html?sandbox"
-        ><strong>Свободная песочница ↗</strong><br />Все инструменты · отдельные сохранения</a
+        ><strong data-glyph="lab">Свободная песочница →</strong><span>Свои сохранения</span></a
       >
     </main>
     <div id="game" hidden>
-      <aside id="left">
-        <small>МОЯ КОЛОНИЯ</small>
-        <h2 id="colony"></h2>
-        <div id="ledger">
-          <div><b id="bank">0</b>На базе</div>
-          <div><b id="total">0</b>Доставлено</div>
+      <div id="mapSector"><i class="map-dot"></i>Месторождение　<span>01</span></div>
+      <aside id="left" aria-label="Колония и рой">
+        <div class="cos-card account-panel">
+          <div class="cos-title" data-glyph="hex">
+            <h2 id="colony"></h2>
+            <span class="cos-label">Колония</span>
+          </div>
+          <div id="ledger">
+            <div>На базе<b id="bank">0</b></div>
+            <div>Доставлено<b id="total">0</b></div>
+          </div>
+          <div id="clock"></div>
         </div>
-        <section>
-          <strong>Экспедиция</strong>
-          <p id="guide"></p>
-          <div id="queue" hidden></div>
-          <select id="familySelect" aria-label="Вид" hidden></select>
-          <select aria-label="Версия сети" id="version"></select>
+        <div id="queue" hidden class="cos-card"></div>
+        <div id="swarm" class="cos-card" hidden>
+          <div class="cos-title" data-glyph="col">Рой<span id="swarmCount" class="map-tag"></span></div>
+          <div id="population"></div>
+          <div class="line swarm-actions">
+            <button id="recall" title="После отзыва груз останется на карте">Отозвать всех</button>
+          </div>
+          <div id="fleets"></div>
+        </div>
+        <div class="cos-card" id="usedBudget" hidden>
+          <div class="cos-title" data-glyph="layer">Ресурсы роя<i class="cos-stripes"></i></div>
+          <div id="capacity"></div>
+        </div>
+        <div class="line" id="jump" hidden>
+          <button id="toLaunch" data-glyph="pilot"><span>Управление выпуском　›</span></button>
+          <button id="toLab" data-glyph="lab">Лаборатория</button>
+        </div>
+        <div id="pilotFee" class="cos-card" hidden></div>
+        <div class="cos-card" id="launcher">
+          <div class="cos-title" data-glyph="pilot">Выпуск роя<i class="cos-stripes"></i></div>
+          <div class="model-picker">
+            <div id="portrait" class="map-dial" hidden></div>
+            <div>
+              <select id="familySelect" aria-label="Вид" hidden></select>
+              <select aria-label="Версия сети" id="version"></select>
+            </div>
+          </div>
           <div id="versionCard" hidden></div>
-          <label class="line">Особей<input type="number" id="count" value="3" min="1" max="8" /></label>
-          <button id="deploy" class="primary">Отправить на карту</button
-          ><button id="recall">Отозвать всех</button> <small id="capacity"></small>
-          <p id="clock"></p>
-          <div id="pilotFee" hidden></div>
-          <div id="population" hidden></div>
-        </section>
-        <section>
-          <strong>Лаборатория</strong>
-          <p>Обучи копию выбранной версии на устройстве. После показа опубликуй новую версию.</p>
-          <button id="lab">Обучить выбранную версию</button>
-          <label class="file"
-            >Загрузить сеть из файла<input type="file" id="file" accept=".json" hidden
-          /></label>
-        </section>
-        <button id="quick">Короткий урок</button><button id="share" hidden>Пригласить друга</button
-        ><button id="identity" hidden>Аккаунт</button
-        ><button id="report" hidden>История экспедиций</button>
-        <button id="logout">Выйти</button>
+          <div class="line launch-count">
+            <label for="count">Особей</label>
+            <div class="line">
+              <button id="less" aria-label="Уменьшить количество">−</button
+              ><input type="number" id="count" value="3" min="1" max="3" /><button
+                id="more"
+                aria-label="Увеличить количество"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div id="fleetFit" hidden>
+            <button type="button" id="fillFleet"></button>
+            <span id="fleetBound"></span>
+          </div>
+          <div class="line" id="forecast">
+            <span>После выпуска</span><span id="slotPreview" class="map-tag"></span>
+          </div>
+          <div id="nextBudget"></div>
+          <div id="budgetWarning" role="status"></div>
+          <div class="line">Выпуск<strong class="free">Бесплатно</strong></div>
+          <div id="repairForecast" class="line" hidden>Быстрый ремонт<strong></strong></div>
+          <button id="deploy" class="primary">
+            <span data-glyph="pilot"></span><span id="deployText">Отправить на карту</span>
+          </button>
+          <span class="duration" data-glyph="clock">Экспедиция длится 2 часа</span>
+        </div>
+        <div class="cos-card" id="mapLab">
+          <div class="cos-title" data-glyph="lab">
+            <span id="lessonHeading">Лаборатория</span><i class="cos-stripes"></i>
+          </div>
+          <div id="labCopy" hidden></div>
+          <p id="guide"></p>
+          <button id="lab" data-glyph="lab" title="Обучить копию выбранной версии в лаборатории">
+            Обучить копию
+          </button>
+          <div class="line">
+            <label class="file" data-glyph="folder" title="Загрузить сеть из файла"
+              >Импорт<input type="file" id="file" accept=".json" hidden
+            /></label>
+            <button id="quick" data-glyph="play">Короткий урок</button>
+          </div>
+        </div>
+        <div id="accountActions" class="cos-card">
+          <button id="share" hidden data-glyph="user">Пригласить друга</button>
+          <button id="identity" hidden>Аккаунт</button>
+          <div class="line" id="mobileTools">
+            <button id="mobileRanks" data-glyph="chart">Рейтинг</button
+            ><button id="mobileRegions" data-glyph="layer">Биомы</button>
+          </div>
+          <button id="report" hidden data-glyph="history">История экспедиций</button>
+          <button id="logout">Выйти</button>
+        </div>
       </aside>
-      <aside id="right">
-        <small>МЕСТОРОЖДЕНИЕ &nbsp; / &nbsp; 01</small>
-        <div id="mission">
-          <h2 id="goal"></h2>
-          <p id="objective"></p>
+      <aside id="right" aria-label="Информация о карте">
+        <div id="mission" class="cos-card">
+          <div class="cos-title" data-glyph="tech">
+            <h2 id="goal"></h2>
+            <span class="map-tag" id="goalState" hidden></span>
+          </div>
+          <div class="line">
+            <div class="map-dial" data-glyph="aim"></div>
+            <p id="objective"></p>
+          </div>
           <progress id="stageBar" max="1"></progress>
-          <p id="stageValue"></p>
+          <div id="stageValue"></div>
           <button id="researchLink">К исследованиям →</button>
         </div>
-        <div id="monitorView" hidden>
+        <div id="monitorView" class="cos-card" hidden>
+          <div class="cos-title" data-glyph="aim">
+            <h2 id="focusTitle"></h2>
+            <span class="map-tag" id="feedState" hidden><i class="map-dot"></i>Онлайн</span>
+          </div>
+          <div id="telemetry">Выбери свою особь на карте.</div>
+          <details id="allSignals" hidden>
+            <summary>Все сигналы сенсоров</summary>
+            <div id="signalList"></div>
+          </details>
+          <button id="showNet" data-glyph="net" class="primary" hidden>Монитор сети</button>
+          <button id="serverEyes" data-glyph="eye" hidden>Глазами танчика</button>
+          <button id="deepView" data-glyph="lab" hidden>Открыть копию в лаборатории</button>
           <button id="backStats">← К экспедиции</button>
-          <h2 id="focusTitle"></h2>
-          <p>Выбери свою особь на карте. Здесь видны её последние решения с сервера.</p>
-          <button id="showNet" hidden>Монитор сети</button
-          ><button id="serverEyes" hidden>◉ Глазами танчика</button>
-          <div id="telemetry"></div>
-          <button id="deepView">Открыть копию в лаборатории</button>
         </div>
-        <section id="others">
-          <strong>Рейтинг по доставке</strong>
+        <div id="others" class="cos-card">
+          <div data-glyph="chart" class="cos-title">Рейтинг по доставке<i class="cos-stripes"></i></div>
+          <div class="line">Колония<span>Особи　/　Доставлено</span></div>
           <div id="list"></div>
-        </section>
-        <section id="biomePanel">
-          <strong>Биомы</strong>
-          <style>
-            #legend .row {
-              display: grid;
-              gap: 4px;
-              font-size: 12px;
-              margin: 12px 0;
-            }</style
-          ><label><input id="relief" type="checkbox" checked /> Рельеф карты</label>
+          <div class="line">Базы на карте<span class="map-tag" id="baseCount"></span></div>
+        </div>
+        <div id="biomePanel" class="cos-card">
+          <div data-glyph="layer" class="cos-title">Биомы<i class="cos-stripes"></i></div>
+          <label class="line">Рельеф карты<input id="relief" type="checkbox" checked /></label>
           <div id="legend"></div>
-        </section>
+        </div>
       </aside>
       <footer>
-        <button id="home">⌖ Моя база</button><button id="all">Вся карта</button
-        ><button id="operator" hidden>Оператор</button><span id="route" hidden></span
-        ><button id="marker" hidden>Метка</button><button id="clear" hidden>Снять метку</button
-        ><small id="mapHelp">Колесо — масштаб · тяни карту мышью</small>
+        <button id="home" data-glyph="aim">Моя база</button
+        ><button id="all" data-glyph="expand">Вся карта</button>
+        <button id="operator" hidden>
+          <span data-glyph="pilot"></span><span id="operatorText">Оператор</span></button
+        ><span id="route" hidden></span> <button id="marker" hidden data-glyph="flag">Метка</button
+        ><button id="clear" hidden>Снять метку</button>
+        <small id="mapHelp">Колесо — масштаб · тяни карту мышью</small>
       </footer>
+      <div id="deliveryHint" class="cos-card" role="status" hidden>
+        <div class="cos-title" data-glyph="box">
+          Первая доставка!<span id="hintAmount"></span
+          ><button aria-label="Закрыть подсказку" id="dismissHint" data-glyph="cross"></button>
+        </div>
+        <div class="line">
+          <button id="hintQuick" data-glyph="play">Короткий урок</button
+          ><button id="hintBind">Сохранить доступ</button>
+        </div>
+      </div>
     </div>
     <dialog id="key">
       <h2>Сохрани ключ входа</h2>
       <p>
-        Он даёт доступ к колонии с другого устройства. Не передавай его другим игрокам. Ключ
-        показывается один раз.
+        Он даёт доступ к колонии с другого устройства. Не передавай его другим игрокам. Ключ показывается
+        один раз.
       </p>
       <input readonly id="recovery" /><button id="copy">Копировать</button
       ><button class="primary" id="continue">Сохранил, к игре</button>

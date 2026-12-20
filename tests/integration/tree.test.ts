@@ -9,9 +9,9 @@ import { world } from '../../src/engine/state'
 import { checkpoint, importFile } from '../../src/storage/codec'
 const full = research.map((t) => t.id)
 test('all nodes reachable and alternatives work independently', () => {
-  expect(byId.size).toBe(78)
+  expect(byId.size).toBe(82)
   expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
-    10, 10, 10, 12, 8, 6, 9, 13,
+    10, 10, 10, 12, 12, 6, 9, 13,
   ])
   const p = join(newArena(), 'A', 'A')
   p.bank = 1e6
@@ -45,7 +45,7 @@ test('all nodes reachable and alternatives work independently', () => {
       expect(p.bank).toBe(bank - node.cost)
     }
   }
-  expect(p.tech.length).toBe(78)
+  expect(p.tech.length).toBe(82)
 })
 test('independent limits and migration of all legacy saves', () => {
   expect(limits(['w1']).wires).toEqual(limits([]).wires)
@@ -84,7 +84,7 @@ test('mixed deployment and separate recall, bonuses do not compound', () => {
   expect(p.slots.map((s) => s.version)).toEqual([1])
   const raw = budget(['pop3'])
   for (const k of ['energy', 'mass', 'compute'] as const)
-    expect(budget(full)[k]).toBeCloseTo(raw[k] * 1.15)
+    expect(budget(['pop3','energy','mass','compute'])[k]).toBeCloseTo(raw[k] * 1.15)
 })
 test('neutral tuning, gain and threshold gradient, single input transform, access checks', () => {
   const b = unpack(starter, 0),

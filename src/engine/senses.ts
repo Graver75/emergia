@@ -28,7 +28,14 @@ type Target = {
   shot?: Projectile
 }
 const byDistance = (a: Target, b: Target) => a.d - b.d
-function targets(w: World, t: Tank, scale: number, vision: boolean, index?: SensingIndex) {
+function targets(
+  w: World,
+  t: Tank,
+  scale: number,
+  vision: boolean,
+  index?: SensingIndex,
+  ringOnly = false,
+) {
   const { delta, dist } = geometry(w.side)
   const kit = t.l.b.s.kit,
     half = kit ? (kit.arc * Math.PI) / 360 : defaultHalf,
@@ -36,8 +43,8 @@ function targets(w: World, t: Tank, scale: number, vision: boolean, index?: Sens
   const all: Target[] = [],
     cones: Target[] = [],
     orePoints: Target[] = [],
-    limit = kit?.dome ?? 288 * scale,
-    search = Math.max(limit, ringRadius, extent(kit) + 56)
+    limit = ringOnly ? 0 : (kit?.dome ?? 288 * scale),
+    search = ringOnly ? ringRadius : Math.max(limit, ringRadius, extent(kit) + 56)
   // Cull outside the largest possible observation before computing angles and ranks.
   const inRange = (q: Point, r: number) =>
     Math.abs(delta(q.x - t.x)) <= r && Math.abs(delta(q.y - t.y)) <= r && visible(w, t, q)
@@ -162,13 +169,23 @@ export function pointTarget(w: World, t: Tank) {
 }
 // Retain the origin of a sampled scan for the focused overlay, without storing it in lessons.
 export const lidarPose = new WeakMap<Float32Array, Point & { angle: number }>()
-export function observe(w: World, t: Tank, scale: number, commit = true, index?: SensingIndex) {
+export function observe(
+  w: World,
+  t: Tank,
+  scale: number,
+  commit = true,
+  index?: SensingIndex,
+  connectedOnly = false,
+) {
   const { delta } = geometry(w.side)
   const kit = t.l.b.s.kit,
     half = kit ? (kit.arc * Math.PI) / 360 : defaultHalf
   if (kit && commit && !scanDue(w, t)) return t.last
-  const { all, dome, ring } = targets(w, t, scale, true, index),
-    wires = t.l.b.s.wires
+  const wires = t.l.b.s.wires
+  // Expedition models cannot use the dome, its memory or touch inputs.
+  // Preserve generic range-only slots: those still see every class of object.
+  const ringOnly = connectedOnly && !kit?.broadcast && !wires.some((i) => i < 54)
+  const { all, dome, ring } = targets(w, t, scale, !ringOnly, index, ringOnly)
   const v = new Float32Array(widthOf(wires))
   if (receives(w, t)) {
     const m = w.marker,
@@ -293,11 +310,72 @@ export function observe(w: World, t: Tank, scale: number, commit = true, index?:
   }
   return v
 }
+// In a frozen expedition with material-only ring slots, steering can affect
+// health and discovery, but cannot grant rewards. Use the same nearest visible
+// material, tie order, search cutoff and cruise damage without scanning ore,
+// walls behind distant objects, projectiles or the other 199 hulls.
+function materialSteering(w: World, t: Tank, p: Record<string, number>, index?: SensingIndex) {
+  const { wires, kit } = t.l.b.s
+  const slots = Number(wires.includes(63)) + Number(wires.includes(72)) + Number(wires.includes(81))
+  if (!slots) return
+  const range = kit?.ring ?? 64 * p.sense
+  const { delta } = geometry(w.side)
+  const nearest: { d: number; x: number; y: number; m: World['loot'][number] }[] = []
+  for (const m of index?.loot?.candidates(t, range) ?? w.loot) {
+    if (m.kind !== 'material') continue
+    const x = delta(m.x - t.x),
+      y = delta(m.y - t.y)
+    if (Math.abs(x) > range || Math.abs(y) > range) continue
+    const d = Math.hypot(x, y)
+    if (
+      d <= 1e-6 ||
+      d > range ||
+      (nearest.length === slots && nearest[slots - 1].d <= d) ||
+      !visible(w, t, m)
+    )
+      continue
+    let at = nearest.length
+    while (at && nearest[at - 1].d > d) at--
+    nearest.splice(at, 0, { d, x: x / d, y: y / d, m })
+    if (nearest.length > slots) nearest.pop()
+  }
+  const max = value(w, t, p, 'searchMax')
+  const speed = stats(t.l.b.s).speed
+  let away = 0
+  for (const q of nearest) {
+    if (!q.m.seenBy.includes(t.species)) {
+      q.m.seenBy.push(t.species)
+      w.groups[t.species].seen++
+    }
+    away += Math.max(0, -(t.vx * q.x + t.vy * q.y) / speed / nearest.length)
+  }
+  if (max && t.material >= max) return
+  if (!nearest.length) {
+    const v = Math.hypot(t.vx, t.vy)
+    if (v >= 20) away = v / speed
+  }
+  const lost = Math.min(
+    protectedTank(w, t) ? Infinity : t.hp,
+    (value(w, t, p, 'cruise') / 0.4) * away * dt,
+  )
+  if (lost > 0) damage(w, t, lost, true)
+}
+function materialOnly(i: number) {
+  if (i < 54) return false
+  if (i < 60 || i >= 87) return true
+  const channel = (i - 60) % 9
+  return channel === 3 || channel >= 6
+}
 export function steering(w: World, t: Tank, p: Record<string, number>, index?: SensingIndex) {
+  if (w.deposits && w.rewardsEnabled === false && t.l.b.s.wires.every(materialOnly))
+    return materialSteering(w, t, p, index)
   const { delta } = geometry(w.side)
   const kit = t.l.b.s.kit,
     speedLimit = stats(t.l.b.s).speed
-  const { dome, ring, orePoints } = targets(w, t, p.sense, true, index),
+  const ringOnly = Boolean(
+    w.deposits && w.rewardsEnabled === false && t.l.b.s.wires.every((i) => i >= 54),
+  )
+  const { dome, ring, orePoints } = targets(w, t, p.sense, !ringOnly, index, ringOnly),
     wires = t.l.b.s.wires
   const valid = (q: Target | undefined): q is Target => !!q
   const close = select(ring, wires, 60, 9).filter(valid),

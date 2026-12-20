@@ -1,3 +1,4 @@
+import { expansions } from './swarm'
 export const branches = [
   'Восприятие',
   'Интеллект',
@@ -6,7 +7,7 @@ export const branches = [
   'Колония',
   'Оператор',
   'Обучение',
-  'Наставник',
+  'Ассистент',
 ]
 export const hues = [
   '#65caff',
@@ -217,8 +218,8 @@ learn(
 const mentor = sector(7)
 mentor(
   'diagnose',
-  'Наставник',
-  'Анализ восприятия. Сравнение решений с сигналом и без него. Ручные инструменты работают без ИИ-кредитов. Чат доступен отдельно в лаборатории.',
+  'Ассистент',
+  'Открывает чат с ИИ в лаборатории для привязанного аккаунта. Сравнивай решения с сигналом и без него. Ручные проверки бесплатны, ответы моделей расходуют ИИ-кредиты.',
   250,
   1,
   9,
@@ -285,6 +286,26 @@ mentor('mentorStarts', 'Точки старта', 'Выбери положени
 mentor('mentorResources', 'Россыпи и руда', 'Расставляй материал и руду по одному или рядами на схеме урока.', 550, 2, 19, 'mentorMaps density')
 mentor('mentorWalls', 'Стены полигона', 'Прокладывай стены и проходы на схеме урока.', 750, 2, 20, 'mentorMaps walls')
 mentor('mentorSurface', 'Текстуры карты', 'Обозначай участки льда, песка и мха. Цвет поверхности не меняет физику.', 900, 3, 21, 'mentorWalls procedural')
+// Append to preserve the established order of research and icon indexes.
+for (const [i, t] of expansions.entries()) {
+  c(
+    t.id,
+    'Расширение ' + t.level,
+    'До ' +
+      t.count +
+      ' особей. Базовые лимиты — масса ' +
+      t.mass +
+      ', энергия ' +
+      t.energy +
+      ', вычисления ' +
+      t.compute +
+      '. Реальная численность зависит от конструкции. Бонусы колонии действуют дополнительно.',
+    t.cost,
+    4 + i,
+    0,
+    i ? expansions[i - 1].id : 'pop3',
+  )
+}
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
   const node = byId.get(id)

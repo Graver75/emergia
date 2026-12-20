@@ -205,7 +205,14 @@ export async function audit({ base, model, tech, clip, settings, family, items =
       lines.push('Среднее изменение тяги с грузом · ' + decisions(candidate).toFixed(2))
     const after = clip ? trial(clip, settings, candidate) : null
     if (missing) risk.push('Архив недоступен')
-    results.push({ level, lines, risk, after, model: candidate })
+    results.push({
+      level,
+      lines,
+      risk,
+      after,
+      model: candidate,
+      delivery: { before: old['Возврат'].score, after: rows['Возврат'].score, total: rows['Возврат'].n },
+    })
     if (level === 100 && risk.length && levels.length === 1) levels.push(50)
   }
   return { results, warnings }

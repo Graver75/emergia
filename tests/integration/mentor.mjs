@@ -15,7 +15,7 @@ const serial = (() => {
   }
 })()
 await db.q('insert into accounts(id,created) values($1,1)', uid)
-await db.q("insert into research values($1,'[]')", uid)
+await db.q('insert into research values($1,\'["diagnose"]\')', uid)
 let calls = 0
 const ai = await mentor(db, serial, async (p) => {
   calls++
@@ -104,5 +104,148 @@ await run({ action: 'delete', id: msg.thread })
 assert.equal((await list()).tasks.length, 0)
 await assert.rejects(run(msg))
 assert.equal((await ai.handle({ id: uid }, { action: 'list' })).models.length, 0)
+// The live catalog is open to existing and future bound accounts after research.
+const second = { id: 'player-two', login: 'second' }
+await db.q('insert into accounts(id,created) values($1,1)', second.id)
+await db.q("insert into research values($1,'[]')", second.id)
+await ai.admin({ ...c, access: 'research', allow: [] })
+const beforeCalls = calls
+assert.equal((await ai.handle(second, { action: 'list' })).models.length, 0)
+await assert.rejects(ai.handle(second, { ...msg, id: 'blocked-user' }), /изучи/)
+const tech = [
+  'learning',
+  'orient',
+  'diagnose',
+  'mentorMaps',
+  'mentorStarts',
+  'mentorWalls',
+  'mentorResources',
+  'walls',
+  'density',
+  'geometry',
+  'pop2',
+]
+await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), second.id)
+assert.equal((await ai.handle({ id: second.id }, { action: 'list' })).balance, 0)
+await assert.rejects(ai.handle({ id: second.id }, { ...msg, id: 'guest-user' }), /Привяжи/)
+const eligible = await ai.handle(second, { action: 'list' })
+assert.equal(eligible.models.length, 1)
+assert.equal(eligible.balance, 55)
+assert.equal((await ai.handle(second, { action: 'list' })).balance, 55)
+assert.equal((await list()).balance, 55)
+const { starter } = await import('../../src/beta/policy')
+const spec = {
+  name: 'вид',
+  kit: starter.spec.kit,
+  wires: [63, 66, 67, 68],
+  outputs: ['fx', 'fy'],
+  hidden: [4],
+  activations: ['tanh'],
+}
+const refs = [{ type: 'blueprint', id: 'test-blueprint', spec }]
+const layout = [
+  { kind: 'home', x: 0, y: 0 },
+  ...[-160, -80, 0, 80, 160].map((y) => ({ kind: 'spawn', x: -320, y })),
+  { kind: 'wall', x: 160, y: 0, size: 5, vertical: true },
+  { kind: 'material', x: 320, y: 0, size: 2 },
+]
+const args = { ref: 0, goal: 'delivery', layout }
+const report = (await ai.handle(second, { action: 'manual', refs, name: 'planLesson', args })).report
+const seed = {
+  ...msg,
+  id: 'first-map',
+  state: 'done',
+  text: 'урок объезда',
+  refs,
+  reports: [{ name: 'planLesson', args, report }],
+  answer: 'Карта',
+}
+const followup = 'нет, без базы, чисто урок объезда стены и подбора материала'
+await db.q('insert into ai_threads values($1,$2,$3,1)', second.id, msg.thread, 'Карта')
+await db.q(
+  'insert into ai_tasks values($1,$2,$3,1,$4)',
+  second.id,
+  seed.id,
+  msg.thread,
+  JSON.stringify(seed),
+)
+const corrected = await ai.handle(second, { ...msg, id: 'edit-map', refs, text: followup })
+assert.equal(corrected.state, 'done')
+assert.equal(corrected.spent, 0)
+assert.equal(corrected.reports[0].report.goal, 'pickup')
+assert.equal(corrected.reports[0].report.layout.length, 7)
+const failed = {
+  ...seed,
+  id: 'old-failure',
+  text: followup,
+  reports: [],
+  messages: [
+    {
+      tool_calls: [
+        {
+          function: {
+            name: 'planLesson',
+            arguments: JSON.stringify({ ...args, goal: 'wall', layout: layout.slice(1) }),
+          },
+        },
+      ],
+    },
+  ],
+}
+await db.q(
+  'insert into ai_tasks values($1,$2,$3,2,$4)',
+  second.id,
+  failed.id,
+  msg.thread,
+  JSON.stringify(failed),
+)
+const history = await ai.handle(second, { action: 'list', thread: msg.thread })
+assert.equal(history.tasks.find((x) => x.id === failed.id).reports[0].report.goal, 'pickup')
+assert.equal(history.balance, 55)
+assert.equal(calls, beforeCalls)
+assert.equal(
+  (await db.q("select jsonb_array_length(data->'reports') n from ai_tasks where id=$1", failed.id))[0].n,
+  0,
+)
+const lidarQuery = {
+  ...msg,
+  id: 'add-lidar-1',
+  thread: 'lidar-test',
+  text: 'создай мне танчик курьер с лидаром',
+  refs,
+}
+const locked = await ai.handle(second, lidarQuery)
+assert.equal(locked.spent, 0)
+assert.equal(locked.state, 'done')
+assert.equal(locked.researchId, 'lidar')
+assert.match(locked.answer, /1650 ◆/)
+assert.equal(locked.reports.length, 0)
+assert.equal(calls, beforeCalls)
+const { describeEquipment, requestsLidar, equipmentHistory } =
+  await import('../../server/mentorEquipment.mjs')
+assert.equal(requestsLidar('собери курьера без лидара'), false)
+assert.equal(requestsLidar('создай карту для проверки лидара'), false)
+const withDefaults = {
+  ...spec,
+  kit: { ...spec.kit, lidar: 256, scans: { ...spec.kit.scans, lidar: 10 } },
+}
+assert.equal(describeEquipment(withDefaults).kit.lidar, undefined)
+assert.equal(describeEquipment(withDefaults).kit.scans.lidar, undefined)
+assert.equal(withDefaults.kit.lidar, 256)
+const noBeams = { ref: 0, patch: { wires: [55, 63, 66, 67, 68, 95, 96] } }
+const obsolete = {
+  ...locked,
+  reports: [{ name: 'proposeDesign', args: noBeams, report: { patch: noBeams.patch } }],
+  answer: 'Лидар уже был установлен',
+}
+assert.match(equipmentHistory(obsolete, tech).answer, /нет лучей/)
+const rays = { ref: 0, patch: { wires: [...noBeams.patch.wires, 97, 98, 99, 100, 101, 102, 103, 104] } }
+const tryDesign = (args) =>
+  ai.handle(second, { ...lidarQuery, action: 'manual', name: 'proposeDesign', args })
+await assert.rejects(tryDesign(rays), /недоступны/)
+await db.q('update research set data=$1 where uid=$2', JSON.stringify([...tech, 'lidar']), second.id)
+await assert.rejects(tryDesign(noBeams), /Подключи лучи/)
+assert.equal((await tryDesign(rays)).report.lidarBeams, 8)
+assert.equal(describeEquipment({ ...withDefaults, wires: rays.patch.wires }).kit.lidar, 256)
 console.log('mentor OK')
 process.exit(0)

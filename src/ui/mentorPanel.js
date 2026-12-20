@@ -1,5 +1,4 @@
 import { catalogBase, outputs } from '../brain/net'
-import './mentorPanel.css'
 function el(tag, cls = '', text = '') {
   const n = document.createElement(tag)
   n.className = cls
@@ -169,7 +168,7 @@ function inline(parent, text) {
   }
 }
 export function reply(text, model) {
-  const p = panel('reply', 'Наставник', null)
+  const p = panel('reply', 'Ассистент', null)
   p.firstChild.lastChild.before(el('small', 'modelTag', model))
   let list = null,
     table = null,
@@ -238,7 +237,7 @@ export function resizePanel(dialog) {
   const handle = el('div', 'mentorGrip')
   handle.setAttribute('role', 'separator')
   handle.setAttribute('aria-orientation', 'vertical')
-  handle.setAttribute('aria-label', 'Ширина панели наставника')
+  handle.setAttribute('aria-label', 'Ширина панели ассистента')
   handle.title = 'Потяни за край · двойной щелчок вернёт исходную ширину'
   handle.tabIndex = 0
   dialog.append(handle)

@@ -7,7 +7,7 @@ import { statfs, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import { Worker, isMainThread } from 'node:worker_threads'
 import { WebSocketServer } from 'ws'
-import { simulation } from './simulation.mjs'
+import { expeditionReport, simulation } from './simulation.mjs'
 import { rooms, guest } from './rooms.mjs'
 import { connect, token, hash, password } from './store.mjs'
 import { candidate } from '../src/beta/arena.ts'
@@ -270,6 +270,18 @@ from firsts group by mobile`,
                 now,
               ),
             )
+          if (op === 'history/report') {
+            rate(uid + 'report', 30)
+            const live = await pool.active.get(uid)?.call('report', uid)
+            const report = live ?? expeditionReport(await db.load(uid))
+            const events = await q(
+              `select at,kind,data from events where uid=$1 and kind in
+              ('deploy','recall','expired','marker','model','delivery','unlock','tank_death',
+               'tank_recovery','operator_launch','operator_death') order by at desc limit 60`,
+              uid,
+            )
+            return send({ ...report, events })
+          }
           if (op === 'history')
             return send(
               await q('select at,kind,data from events where uid=$1 order by at desc limit 60', uid),

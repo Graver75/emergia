@@ -1,9 +1,23 @@
-import { operatorPrice, repairQuote } from './economy'
+import { cosIcon } from '../ui/cosmos'
+import {
+  element,
+  forecast,
+  initMapPanels,
+  meter,
+  paintModel,
+  profilePanels,
+  ranking,
+  tankId,
+  telemetry,
+  thumbnail,
+} from './mapPanels'
+import { operatorPrice } from './economy'
 import { loading, readyToPlay } from '../ui/boot'
 import './beta.css'
 import { equipment, type Pilot } from './operator'
 import { shade, paintPilot } from './fog'
 import './mobile.css'
+import './mapPanels.css'
 import { attach, expedition, track } from './access'
 import { demo } from './welcome'
 import '../../web/tank.js'
@@ -33,12 +47,13 @@ import { setupResearch } from '../ui/research'
 const { active } = colonyNav(false)
 
 import { byId, ready, researchGoal, research } from './tree'
-import { biomes, type Region } from '../engine/maps'
+import { type Region } from '../engine/maps'
 import type { account, frame } from './arena'
 import type { Point } from '../engine/state'
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const input = (id: string) => el<HTMLInputElement>(id)
-import { pigments, descriptions, landscapeLayer, veinArt, station } from '../ui/landscape'
+initMapPanels()
+import { pigments, landscapeLayer, veinArt, station } from '../ui/landscape'
 const ground = landscapeLayer()
 const colors = ['#5ce2ca', '#ff8e84', '#e2a0ff', '#80b8ff'],
   zones = pigments
@@ -54,6 +69,7 @@ let scene:
 let timer = 0,
   placing = false
 function note(msg: string) {
+  delete el('toast').dataset.deployed
   el('toast').textContent = msg
   el('toast').hidden = false
   clearTimeout(timer)
@@ -97,25 +113,43 @@ window.addEventListener('pagehide', rememberMap)
 const version = el<HTMLSelectElement>('version')
 import type { Catalog } from '../ui/speciesStore'
 const familySelect = el<HTMLSelectElement>('familySelect')
+let previewSpec: Spec | undefined
 let catalog: Catalog | undefined,
   libraryKey = ''
 async function publicationPicker() {
   const key = (me as any).uid + '-' + me.versions.length
-  if (!(me as any).uid) return
+  if (!(me as any).uid) {
+    const index = version.selectedIndex
+    try {
+      const spec = await modelSpec(index)
+      if (index === version.selectedIndex) {
+        previewSpec = spec
+        paintModel(spec, undefined, () => laboratory('&tree=pub:' + index, index))
+        forecast(me, spec)
+      }
+    } catch {
+      forecast(me)
+    }
+    return
+  }
   if (libraryKey !== key) {
     libraryKey = key
     try {
       catalog = await request('library')
     } catch {
       libraryKey = ''
+      forecast(me)
       return
     }
   }
   if (!catalog) return
   const nodes = catalog.nodes.filter((n) => n.active)
   const families = catalog.families.filter((f) => nodes.some((n) => n.family === f.id))
-  let n = nodes.find((x) => x.pub === version.selectedIndex) ?? nodes[0]
-  if (!n) return
+  const n = nodes.find((x) => x.pub === version.selectedIndex) ?? nodes[0]
+  if (!n) {
+    forecast(me)
+    return
+  }
   familySelect.hidden = false
   familySelect.replaceChildren(...families.map((f) => new Option(f.name, f.id)))
   familySelect.value = n.family
@@ -130,32 +164,13 @@ async function publicationPicker() {
     version.selectedIndex = nodes.find((x) => x.family === familySelect.value)!.pub!
     void publicationPicker()
   }
-  version.onchange = () => void publicationPicker()
-  const card = el('versionCard'),
-    canvas = document.createElement('canvas'),
-    link = document.createElement('button')
-  const info = stats(n.spec),
-    st = (me as any).stats?.[n.pub!]
-  link.textContent =
-    'Древо · ' +
-    info.mass.toFixed(1) +
-    ' массы · ' +
-    info.hz +
-    ' Гц · Ремонт ' +
-    repairQuote(info).price +
-    ' ◆' +
-    (st ? ' · ' + st.income.toFixed(1) + ' ◆' : '')
-  link.onclick = () => laboratory('&tree=' + n.id)
-  canvas.width = canvas.height = 96
-  canvas.style.cssText = 'position:static;width:44px;height:44px;flex:none'
-  const ctx = canvas.getContext('2d')!
-  ctx.translate(48, 48)
-  ctx.scale(1.5, 1.5)
-  const style = appearance(n.spec)
-  window.tankArt.paint(ctx, { x: 0, y: 0, angle: -0.5 }, style, style.color, true, defaults.snapshot)
-  card.hidden = false
-  card.className = 'line'
-  card.replaceChildren(canvas, link)
+  previewSpec = n.spec
+  paintModel(n.spec, (me as any).stats?.[n.pub!]?.income, () => laboratory('&tree=' + n.id))
+  forecast(me, n.spec)
+}
+version.onchange = () => void publicationPicker()
+input('count').oninput = () => {
+  if (me) forecast(me, previewSpec)
 }
 function mapGoal(me: ReturnType<typeof account>) {
   const passed = me.proofs.filter((t) => t.scenario === 1).flatMap((t) => t.passed)
@@ -163,22 +178,44 @@ function mapGoal(me: ReturnType<typeof account>) {
   const missing = next?.needs.filter((id) => !me.tech.includes(id)).map((id) => byId.get(id)!.name)
   const available = next && ready(next, me.tech, passed)
   const choice = !me.pin && !me.tech.length
-  el('goal').textContent = choice
-    ? 'Первое исследование'
-    : next
-      ? (me.pin ? 'Цель · ' : 'Следующее · ') + next.name
-      : 'Всё исследовано'
+  el('goal').textContent = choice ? 'Первое исследование' : next ? next.name : 'Всё исследовано'
   el('objective').textContent = choice
     ? 'Улучшений на выбор за ' +
       next.cost +
       ' ◆ — ' +
       research.filter((t) => ready(t, [], []) && t.cost === next.cost).length
     : (next?.info ?? 'Сравни свои версии на карте.')
+  if (!choice && next) {
+    const match = next.info.match(/^(.+?)\s+([0-9.,]+)\s*→\s*([0-9.,]+)$/)
+    if (match) {
+      const label = element('span', 'cos-label', match[1])
+      const value = element('strong', 'goal-difference', match[2] + ' → ')
+      value.append(element('span', '', match[3]))
+      el('objective').replaceChildren(label, value)
+    }
+  }
   return { next, available, missing }
 }
 let goal: ReturnType<typeof mapGoal>
+function goalProgress(bank: number) {
+  const { next, available, missing } = goal
+  const bar = el<HTMLProgressElement>('stageBar')
+  bar.hidden = !next
+  bar.value = next ? Math.min(1, bank / next.cost) : 1
+  const enough = bar.value === 1
+  el('goalState').hidden = !next
+  el('goalState').textContent = available && enough ? 'Доступно' : me.pin ? 'Закреплено' : 'Цель'
+  el('stageValue').textContent = next
+    ? (enough
+        ? 'Стоимость ' + next.cost + ' ◆'
+        : 'На базе ' + Math.floor(bank) + ' / ' + next.cost + ' ◆') +
+      (missing?.length ? ' · Сначала ' + missing.join(', ') : !available ? ' · Нужно испытание' : '')
+    : ''
+  el('researchLink').dataset.goal = next?.id ?? ''
+}
 function profile(p: typeof me) {
-  archiveButton.hidden = !(p as any).uid
+  archiveButton.hidden = el('topEpisodes').hidden = !(p as any).uid
+  const started = !!me?.slots.length !== !!p.slots.length
   const selected = version.selectedIndex
   const changed = me && me.owner !== p.owner
   me = p
@@ -188,6 +225,16 @@ function profile(p: typeof me) {
   el('total').textContent = p.total.toFixed(2)
   if (!p.slots.length) el('clock').textContent = ''
   goal = mapGoal(me)
+  goalProgress(me.bank)
+  const arena = (p as { arena?: string }).arena
+  el('mapSector').querySelector('span')!.textContent = arena
+    ? String(arena).slice(0, 4).toUpperCase()
+    : '01'
+  if ((p as any).login || me.total === 0) el('deliveryHint').hidden = true
+  if (!p.slots.length) {
+    el('list').textContent = 'Отправь рой, чтобы увидеть рейтинг карты.'
+    el('baseCount').textContent = '—'
+  }
   el('mapTools').hidden = false
   el('balance').textContent = p.bank.toFixed(2)
   el('intro').hidden = true
@@ -198,19 +245,6 @@ function profile(p: typeof me) {
   )
   version.selectedIndex = selected < 0 ? 0 : selected
   const b = p.budget
-  el('capacity').textContent =
-    'Масса ' +
-    p.used.mass.toFixed(1) +
-    ' / ' +
-    b.mass +
-    ' · энергия ' +
-    p.used.energy.toFixed(1) +
-    ' / ' +
-    b.energy +
-    ' · вычисления ' +
-    p.used.compute +
-    ' / ' +
-    b.compute
   renderPopulation(p)
   clearTimeout(lockTimer)
   if (p.blocked?.length) {
@@ -238,21 +272,18 @@ function profile(p: typeof me) {
   const free = Math.max(0, b.count - p.slots.length - (p.blocked?.length ?? 0))
   input('count').max = String(free)
   input('count').value = String(Math.max(1, Math.min(free, input('count').valueAsNumber || 1)))
-  el<HTMLButtonElement>('deploy').disabled = free === 0
-  el('deploy').textContent = free === 0 ? 'Все места заняты' : 'Отправить на карту'
   el('colonyNav').hidden = false
   if (!p.slots.length) endPilot()
   pilotUI()
-  el('guide').textContent = p.slots.length
-    ? 'Груз поступает при возвращении на базу. При отзыве груз останется в мире.'
-    : 'Запусти заводских курьеров. Проверь цель справа и открой исследования в лаборатории.'
-  el('recall').hidden = !p.slots.length
-  let groups = document.getElementById('fleets')
-  if (!groups) {
-    groups = document.createElement('div')
-    groups.id = 'fleets'
-    el('recall').after(groups)
+  previewSpec = undefined
+  profilePanels(p)
+  if ((p as any).uid && (!catalog || libraryKey !== (p as any).uid + '-' + me.versions.length)) {
+    el<HTMLButtonElement>('deploy').disabled = true
+    el('deployText').textContent = 'Загружаем виды…'
   }
+  if (started) el('left').scrollTop = 0
+  el('recall').hidden = !p.slots.length
+  const groups = el('fleets')
   groups.replaceChildren()
   if (p.tech.includes('mixed'))
     for (const v of new Set(p.slots.map((x) => x.version))) {
@@ -309,9 +340,10 @@ function renderPopulation(p: typeof me, state?: Frame) {
     const repair = own?.recoveries?.find((r) => r.id === slot.id)
     return { slot, tank, repair }
   })
-  list.hidden = !rows.length && !locks.length
+  el('swarm').hidden = !rows.length && !locks.length
   const key = JSON.stringify([
     locks,
+    monitor.hidden ? 0 : observed,
     rows.map(({ slot, tank, repair }) => [
       slot.id,
       slot.version,
@@ -324,21 +356,51 @@ function renderPopulation(p: typeof me, state?: Frame) {
   ])
   if (key !== list.dataset.key) {
     list.dataset.key = key
-    const title = document.createElement('strong')
-    title.textContent = 'Популяция · ' + rows.filter((r) => r.tank).length + ' / ' + p.budget.count
-    list.replaceChildren(title)
+    if (rows.length) el('recall').before(archiveButton)
+    else el('accountActions').prepend(archiveButton)
+    el('swarmCount').textContent =
+      rows.filter((r) => r.tank).length + ' / ' + p.budget.count + ' на карте' +
+      (own?.launching ? ' · стартуют ' + own.launching : '')
+    list.replaceChildren()
     for (const { slot, tank, repair } of rows) {
-      const line = document.createElement('div')
-      line.className = 'line'
-      const label = document.createElement('span'),
-        status = document.createElement('b')
-      label.textContent =
-        p.versions[slot.version] + (slot.version ? ' · v' + slot.version : ' · заводской')
+      const line = element('div', 'tank-row')
+      const choose = element('div', 'tank-choice')
+      if (tank) {
+        choose.setAttribute('role', 'button')
+        choose.tabIndex = 0
+        choose.title = 'Наблюдать за особью'
+        choose.onclick = () => showMonitor(tank[0])
+        choose.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            choose.click()
+          }
+        }
+        line.classList.toggle('selected', !monitor.hidden && observed === tank[0])
+      }
+      const hp = Math.ceil(tank?.[8] ?? 100)
+      const name = p.versions[slot.version] + (slot.version ? ' · v' + slot.version : '')
+      const label = element('strong', '', name)
+      label.title = name
+      const status = element('span', 'tank-health', tank ? hp + ' HP' : 'Выпуск')
       status.id = 'health-' + slot.id
-      status.textContent = tank ? Math.ceil(tank[8] ?? 100) + ' HP' : 'Выпуск'
-      line.append(label, status)
+      const art = thumbnail(costumes[slot.id] ?? (tank ? legacy.get(tank[0])?.look : undefined))
+      const readout = element('div', 'tank-info')
+      const bar = meter(tank ? hp / 100 : 0, false)
+      if (!tank) bar.hidden = true
+      readout.append(label, element('span', '', tank ? tankId(tank[0]) : ''), bar, status)
+      readout.classList.toggle('low', hp <= 40)
+      choose.append(art, readout)
+      line.append(choose)
       list.append(line)
-      if (tank && (p as any).uid) line.append(captureButton(() => tank[0], true))
+      if (tank && (p as any).uid) {
+        const clip = captureButton(() => tank[0], true)
+        clip.className = 'tank-clip'
+        clip.textContent = '30 с'
+        clip.insertAdjacentHTML('afterbegin', cosIcon('history', 16))
+        clip.setAttribute('aria-label', 'Сохранить 30 с · ' + tankId(tank[0]))
+        line.append(clip)
+      }
       if (repair) {
         const button = document.createElement('button')
         button.className = 'paid'
@@ -388,7 +450,10 @@ async function action(path: string, body: unknown = {}) {
       void publicationPicker()
     }
     if (path === 'deploy' && p.queue) note('Ожидание свободной базы')
-    else if (path === 'deploy') note('Экспедиция запущена на 2 часа')
+    else if (path === 'deploy' && el('deliveryHint').hidden) {
+      note('Экспедиция запущена на 2 часа')
+      el('toast').dataset.deployed = 'true'
+    }
   } catch (e) {
     note(String(e))
   }
@@ -508,7 +573,10 @@ archiveButton.onclick = async () =>
     !(me as any).login,
   )
 const fallen = document.createElement('div')
-el('lab').before(archiveButton, fallen)
+archiveButton.insertAdjacentHTML('afterbegin', cosIcon('history', 15))
+el('accountActions').prepend(archiveButton)
+el('swarm').append(fallen)
+el('topEpisodes').onclick = () => archiveButton.click()
 let checking = false
 setInterval(async () => {
   if (document.hidden || !(me as any)?.uid || checking) return
@@ -532,19 +600,26 @@ setInterval(async () => {
   }
 }, 3000)
 const saveClip = captureButton(() => observed)
+saveClip.className = 'save-clip'
+saveClip.insertAdjacentHTML('afterbegin', cosIcon('history', 16))
 el('showNet').after(saveClip)
 el('diagnose').before(captureButton(() => observed, true))
 const netClip = captureButton(() => observed, true)
-netClip.style.cssText +=
-  ';position:absolute;right:14px;bottom:8px;z-index:5;color:#57e4ce;background:#173333;border:1px solid #33766a;border-radius:8px;cursor:pointer'
+netClip.dataset.clip = 'save'
+netClip.textContent = 'Сохранить 30 с'
+netClip.removeAttribute('style')
+netClip.insertAdjacentHTML('afterbegin', cosIcon('history', 15))
 el('liveNet').append(netClip)
-const discuss=netClip.cloneNode() as HTMLButtonElement
-discuss.style.right='100px'
-discuss.textContent='✧ Сохранить и обсудить'
-discuss.onclick=async()=>{
- if(!observed)return
- const {capture}=await import('../episodes/archive.js')
- await capture(observed,(me as any).uid,me.tech,!(me as any).login,true)
+const discuss = netClip.cloneNode() as HTMLButtonElement
+discuss.dataset.clip = 'discuss'
+discuss.textContent = 'Ассистент'
+discuss.insertAdjacentHTML('afterbegin', cosIcon('spark', 15))
+discuss.title = 'Сохранить эпизод и обсудить с ассистентом'
+discuss.setAttribute('aria-label', discuss.title)
+discuss.onclick = async () => {
+  if (!observed) return
+  const { capture } = await import('../episodes/archive.js')
+  await capture(observed, (me as any).uid, me.tech, !(me as any).login, true)
 }
 el('liveNet').append(discuss)
 el('showNet').onclick = net.show
@@ -559,12 +634,14 @@ function tab(id: string) {
   currentTab = id
   if (id === 'liveMonitor') track('monitor')
   if (innerWidth <= 800) document.body.dataset.sheet = id === 'expedition' ? 'left' : 'right'
-  for (const button of document.querySelectorAll('#mapTools button'))
+  for (const button of document.querySelectorAll('#mapTools>button'))
     button.setAttribute('aria-pressed', String(button.id === id))
   monitor.hidden = id !== 'liveMonitor'
   el('mission').hidden = id !== 'expedition'
   el('others').hidden = id !== 'ranking'
   el('biomePanel').hidden = id !== 'regions'
+  if (id === 'expedition') el('left').scrollTop = 0
+  document.body.dataset.page = id
   el('right').scrollTop = 0
   if (!monitor.hidden) void observe()
 }
@@ -574,6 +651,8 @@ function showMonitor(id: number) {
   observed = id
   tab('liveMonitor')
 }
+el('mobileRanks').onclick = () => tab('ranking')
+el('mobileRegions').onclick = () => tab('regions')
 for (const id of ['liveMonitor', 'expedition', 'ranking', 'regions']) el(id).onclick = () => tab(id)
 el('backStats').onclick = () => tab('expedition')
 // Older arenas report ordered input pairs, without wire indices or policy predictions.
@@ -650,6 +729,7 @@ async function observe() {
     const d = await request('observe/' + id)
     if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
     if (observed !== id || monitor.hidden) return
+    el('feedState').hidden = el('allSignals').hidden = !!d.empty
     net.update(d.empty ? null : d)
     saveClip.hidden = !!d.empty || !(me as any).uid
     el('showNet').hidden = !!d.empty
@@ -663,44 +743,21 @@ async function observe() {
       return
     }
     observed = d.id
-    el('focusTitle').textContent = 'Сервер · № ' + d.id + ' · v' + d.version
     el('deepView').onclick = () => laboratory('#monitor', d.version)
-    view.replaceChildren(
-      ...(d.decision != null ? [row('Решение', colors[0], '№ ' + d.decision)] : []),
-      ...(d.contact ? [row('Контакт', '#ffbc68', 'Корпус')] : []),
-      row('Скорость', colors[0], d.speed.toFixed(1)),
-      row('Груз', colors[0], d.material.toFixed(1)),
-      row('Здоровье', colors[0], Math.ceil(d.hp) + ' HP'),
-      row(
-        'Ремонт',
-        colors[0],
-        d.recovery ? d.recovery.price + ' ◆ / ' + d.recovery.seconds + ' с' : '—',
-      ),
+    const tank = live?.tanks.find((t) => t[0] === d.id)
+    telemetry(
+      d,
+      me.versions[d.version],
+      catalog?.nodes.find((n) => n.pub === d.version)?.spec,
+      tank ? costumes[tank[7]] : legacy.get(d.id)?.look,
     )
-    for (const [key, n] of d.inputs) view.append(row(key, '#aec7db', n.toFixed(2)))
-    d.layers.forEach((layer: number[], i: number) => {
-      const cells = document.createElement('div')
-      cells.className = 'neurons'
-      cells.textContent = 'Слой ' + (i + 1) + ' '
-      for (const y of layer) {
-        const cell = document.createElement('i')
-        cell.style.background = y < 0 ? colors[1] : colors[0]
-        cell.style.opacity = String(0.15 + 0.85 * Math.abs(y))
-        cell.title = y.toFixed(3)
-        cells.append(cell)
-      }
-      view.append(cells)
-    })
-    for (const [key, n] of d.actions)
-      view.append(
-        row(key === 'fx' ? 'Тяга X' : key === 'fy' ? 'Тяга Y' : 'Поворот', colors[0], n.toFixed(2)),
-      )
   } catch {
     if (observed !== id || monitor.hidden) return
     if (!net.open()) net.update(null)
     el('showNet').hidden = true
     eye.close()
     el('serverEyes').hidden = true
+    el('feedState').hidden = el('allSignals').hidden = el('deepView').hidden = saveClip.hidden = true
     view.textContent = 'Нет связи с монитором'
   } finally {
     polling = false
@@ -712,16 +769,6 @@ setInterval(() => {
 setInterval(() => {
   if (eye.open() || net.open()) void observe()
 }, 100)
-function row(name: string, color: string, text = '') {
-  const e = document.createElement('div')
-  e.className = 'row'
-  const n = document.createElement('strong')
-  n.textContent = name
-  n.style.color = color
-  e.append(n, text)
-  return e
-}
-el('legend').replaceChildren(...biomes.map((b, i) => row(b, zones[i], descriptions[i])))
 const resources = new Map<number, number[]>()
 let previousPilots: (Pilot | undefined)[] = []
 let previousTanks = new Map<number, number[]>(),
@@ -751,10 +798,7 @@ function checkStream(wake = false) {
   const silent = now - lastFrame
   if (ws.readyState >= WebSocket.CLOSING) {
     if (wake || now >= retryAt) connect()
-  } else if (
-    (waitingForMap && silent > 10000) ||
-    (!waitingForMap && me.slots.length && silent > 5000)
-  ) {
+  } else if ((waitingForMap && silent > 10000) || (!waitingForMap && me.slots.length && silent > 5000)) {
     connect()
   }
 }
@@ -797,6 +841,7 @@ function connect() {
     backoff = Math.min(backoff * 2, 15000)
   }
   let pending = false
+  let goalBank: number | undefined
   async function refreshProfile() {
     if (pending) return
     pending = true
@@ -898,48 +943,29 @@ function connect() {
       !sessionStorage.getItem('hint:' + me.name)
     ) {
       sessionStorage.setItem('hint:' + me.name, '1')
-      el('guide').after(el('quick'))
-      note('Первая доставка! Открой короткий урок или сохрани доступ к колонии.')
+      if (me.total === 0) {
+        if (el('toast').dataset.deployed) el('toast').hidden = true
+        el('hintAmount').textContent = '+' + own.total.toFixed(2) + ' ◆'
+        el('deliveryHint').hidden = false
+        window.setTimeout(() => (el('deliveryHint').hidden = true), 15000)
+      }
     }
     if (own && el('bank').textContent !== own.bank.toFixed(2)) {
       el('bank').textContent = el('balance').textContent = own.bank.toFixed(2)
       el('total').textContent = own.total.toFixed(2)
     }
-    const { next, available, missing } = goal
-    const bar = el<HTMLProgressElement>('stageBar')
-    bar.hidden = !next
-    bar.value = next ? Math.min(1, own.bank / next.cost) : 1
-    el('stageValue').textContent = next
-      ? 'На базе ' +
-        Math.floor(own.bank) +
-        ' / ' +
-        next.cost +
-        (missing?.length ? ' · Сначала ' + missing.join(', ') : !available ? ' · Нужно испытание' : '')
-      : ''
-    el('researchLink').textContent =
-      available && bar.value === 1 ? 'Доступно исследование →' : 'К исследованиям →'
-    el('researchLink').dataset.goal = next?.id ?? ''
-    el('deploy').textContent =
-      own.count === 0 && version.selectedIndex === 0
-        ? 'Отправить первых курьеров'
-        : own.count + (own.blocked?.length ?? 0) >= me.budget.count
-          ? 'Все места заняты'
-          : 'Отправить на карту'
+    if (goalBank !== own.bank) {
+      goalProgress(own.bank)
+      goalBank = own.bank
+    }
     if (own.count !== me.slots.length || own.revision !== me.revision) void refreshProfile()
     const until = me.slots.length ? Math.min(...me.slots.map((s) => s.until)) : 0
     el('clock').textContent = until
-      ? 'На карте ' + own.count + ' · до возврата ' + Math.ceil((until - m.time) / 60) + ' мин'
+      ? 'На карте ' + (own.count - (own.launching ?? 0) - (own.recoveries?.length ?? 0)) + ' · до возврата ' + Math.ceil((until - m.time) / 60) + ' мин'
       : ''
     if (m.time !== lastTime) {
       lastTime = m.time
-      el('list').replaceChildren(
-        ...m.players
-          .map((p: typeof own, i: number) => ({ p, i }))
-          .sort((a: { p: typeof own }, b: { p: typeof own }) => b.p.total - a.p.total)
-          .map(({ p, i }: { p: typeof own; i: number }) =>
-            row(p.name, colors[i], p.count + ' шт · ' + Math.floor(p.total)),
-          ),
-      )
+      ranking(m.players, me.owner, colors)
     }
     draw()
     connected()
@@ -961,7 +987,7 @@ function pilotUI() {
   const locked = !me.tech.includes('operator')
   launch.hidden = false
   launch.disabled = !locked && (!me.slots.length || me.repair > 0)
-  launch.textContent = locked
+  el('operatorText').textContent = locked
     ? 'Изучить Оператора'
     : pilot
       ? 'Выйти'
@@ -983,15 +1009,16 @@ function pilotUI() {
     ' ◆ · последние 30 ◆ защищены' +
     (me.freeIn ? ' · бесплатно через ' + me.freeIn + ' с' : '')
   if (paid) {
-    launch.textContent = 'Оператор · ' + fee + ' ◆ · ' + me.freeIn + ' с до бесплатного'
+    el('operatorText').textContent = 'Оператор · ' + fee + ' ◆ · ' + me.freeIn + ' с до бесплатного'
     launch.disabled = me.bank < fee
-  } else if (!locked && !pilot && !me.repair) launch.textContent = 'Оператор · бесплатно'
+  } else if (!locked && !pilot && !me.repair) el('operatorText').textContent = 'Оператор · бесплатно'
   if (pilot?.phase === 'launch') {
     launch.disabled = true
-    launch.textContent = 'Выпуск · ' + Math.ceil(pilot.ticks / 60) + ' с'
+    el('operatorText').textContent = 'Выпуск · ' + Math.ceil(pilot.ticks / 60) + ' с'
   }
-  if (pilot?.phase === 'exit') launch.textContent = 'Отменить · ' + Math.ceil(pilot.ticks / 60) + ' с'
-  if (pilot?.phase === 'active') launch.textContent = 'Выйти · 5 с'
+  if (pilot?.phase === 'exit')
+    el('operatorText').textContent = 'Отменить · ' + Math.ceil(pilot.ticks / 60) + ' с'
+  if (pilot?.phase === 'active') el('operatorText').textContent = 'Выйти · 5 с'
   launch.title = locked
     ? 'Открыть ветку Оператора в исследованиях'
     : pilot
@@ -1136,7 +1163,10 @@ function follow(p: Pilot) {
 function home() {
   cx = me.base.x
   cy = me.base.y
-  zoom = Math.max(0.4, Math.min(innerWidth - 600, innerHeight - 160) / 640)
+  zoom = Math.max(
+    0.4,
+    Math.min(innerWidth <= 800 ? innerWidth * 1.65 : innerWidth - 650, innerHeight - 160) / 640,
+  )
   draw()
 }
 el('home').onclick = home
@@ -1144,7 +1174,7 @@ el('all').onclick = () => {
   cx = cy = 2048
   zoom = Math.max(
     0.05,
-    Math.min(innerWidth <= 800 ? innerWidth - 24 : innerWidth - 590, innerHeight - 206) / 4096,
+    Math.min(innerWidth <= 800 ? innerWidth - 24 : innerWidth - 660, innerHeight - 206) / 4096,
   )
   cy -= 12 / zoom
   draw()
@@ -1278,9 +1308,7 @@ function draw() {
     return copy
   })
   const look = (t: number[]) => (t.length === 7 ? legacy.get(t[0])?.look : costumes[t[7]])
-  const selected = monitor.hidden
-    ? undefined
-    : tanks.find((t) => t[0] === observed && t[3] === me.owner)
+  const selected = monitor.hidden ? undefined : tanks.find((t) => t[0] === observed && t[3] === me.owner)
   if (selected) {
     const style = look(selected)
     if (style?.inputs.includes('ring')) {
@@ -1413,11 +1441,16 @@ for (const [title, fn] of Object.entries({
   Наука: () => el('openTech').click(),
   Меню: () => {
     tab('expedition')
+    document.body.dataset.page = 'menu'
     el('left').scrollTop = el('left').scrollHeight
   },
 })) {
   const btn = document.createElement('button')
   btn.textContent = title
+  btn.insertAdjacentHTML(
+    'afterbegin',
+    cosIcon(['map', 'col', 'pulse', 'tech', 'bars'][dock.childElementCount], 20),
+  )
   btn.onclick = fn
   dock.append(btn)
 }

@@ -1,7 +1,7 @@
-import { kinds, mapTools, checkLayout } from './lessonMap'
-import { budget } from '../beta/policy'
+import { kinds, mapTools, checkLayout, type MapGoal } from './lessonMap'
+import { labCapacity } from '../beta/policy'
 type Item = Parameters<typeof checkLayout>[0][number]
-type Plan = { loaded: boolean; distance: number; layout?: Item[] }
+type Plan = { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
 export const mapTool = {
   type: 'function',
   function: {
@@ -13,6 +13,7 @@ export const mapTool = {
       required: ['commands'],
       properties: {
         commands: { type: 'array', items: { type: 'string' }, maxItems: 40 },
+        goal: { type: 'string', enum: ['delivery', 'pickup', 'wall'] },
         edit: { type: 'boolean' },
         loaded: { type: 'boolean' },
         more: { type: 'boolean' },
@@ -20,10 +21,48 @@ export const mapTool = {
     },
   },
 }
-export function wantsMap(text: string, previous: boolean) {
+export function withoutHome(text: string) {
+  return /без\s+(?:своей\s+)?базы|(?:убер[иём]+|удали)\s+базу|без\s+возврат[а-яё]*|баз[ау]\s+не\s+нуж/i.test(
+    text,
+  )
+}
+export function mapContext(text: string) {
   return (
-    !/объясни|почему|можно ли|как мне|как (создать|сделать)/i.test(text) &&
-    /сделай|создай|подготовь|поставь|построй|добавь|нарисуй|собери|убери|удали|перемести|перенеси|сдвинь|размести|расставь|составь/i.test(
+    withoutHome(text) ||
+    /карт|урок|стен|постав|размест|добав|убер|перенес|сдвин|старт|руд|россып|текстур|материал|объезд|препятств/i.test(
+      text,
+    )
+  )
+}
+// Only an unambiguous single edit can reuse the previous layout without a model call.
+export function simplePickupEdit(text: string, previous?: Plan) {
+  if (
+    !previous?.layout?.some((p) => p.kind === 'material') ||
+    !/^(?:нет[, ]+)?(?:без базы|убери базу|удали базу)(?:[, ]+(?:чисто |только )?(?:урок )?(?:объезда? (?:стены|препятствия) и )?подбора? материала)?[.! ]*$/i.test(
+      text.trim(),
+    )
+  )
+    return
+  if (/объезд/.test(text.toLowerCase()) && !previous.layout.some((p) => p.kind === 'wall')) return
+  return {
+    goal: 'pickup' as const,
+    loaded: false,
+    distance: previous.distance,
+    layout: previous.layout.filter((p) => p.kind !== 'home'),
+  }
+}
+export function wantsMap(text: string, previous: boolean) {
+  if (/объясни|почему|можно ли|как мне|как (создать|сделать)/i.test(text)) return false
+  if (withoutHome(text) && (previous || /урок|карта|карту|подбор|стен|препятств/i.test(text)))
+    return true
+  if (
+    /урок|тренир|упражнен/i.test(text) &&
+    /создай|сделай|составь|подготовь|перегенерируй|переделай/i.test(text) &&
+    /подбор|объезд|обход|препятств|стен/i.test(text)
+  )
+    return true
+  return (
+    /перегенерируй|переделай|сделай|создай|подготовь|поставь|построй|добавь|нарисуй|собери|убери|удали|перемести|перенеси|сдвинь|размести|расставь|составь/i.test(
       text,
     ) &&
     (/карт|полигон|расставь|поставь стен|размести|спавн/i.test(text) ||
@@ -41,24 +80,34 @@ export function mapPrompt(ids: string[], plan?: Plan) {
   const available = Object.entries(mapTools).flatMap(([k, v]) => (ids.includes(k) ? v : []))
   return [
     'Составь учебную карту через buildMap за один вызов. Только команды. Если карта уже есть и просят правку, edit=true. loaded=true для полного мешка. more=true только если необходим ещё один шаг. При ошибке исправь и повтори всю пачку.',
+    'goal=pickup для подбора материала без базы, нужен material и пустой мешок. Для объезда стены с подбором добавь wall. goal=wall для объезда без подбора и базы. goal=delivery для возврата, только в этом режиме есть база. При edit=true можно изменить только goal с commands=[].',
     'Доступны ' +
       available.join(' ') +
       '. Центр 0 0, вправо +X, ВНИЗ +Y, целые ±720. База home по умолчанию в центре. До ' +
-      budget(ids).count +
+      labCapacity(ids) +
       ' spawn. Оставь зазоры 80 между базой, стартами, стенами. Руда ore, материал material, текстуры ice sand moss.',
     'Строка KIND X Y [N] [v]. N=1..12 длина ряда горизонтально (v вертикально) или радиус текстуры. Шаг стены 32, ресурсов 16. pair KIND X Y [N] [v] зеркально по X. ring KIND X Y R COUNT по окружности. corridor X Y N GAP [v] две стены. move ID X Y, copy ID X Y, del ID. До 40 объектов. Пример ["pair spawn 240 0","wall 0 160 4","material 0 -160 3"].',
-    plan?.layout ? 'Предыдущая схема, груз ' + plan.loaded + '\n' + compactMap(plan) : '',
+    plan?.layout
+      ? 'Предыдущая схема, цель ' +
+        (plan.goal ?? 'delivery') +
+        ', груз ' +
+        plan.loaded +
+        '\n' +
+        compactMap(plan)
+      : '',
   ].join('\n')
 }
 export function compileMap(
-  input: { commands: string[]; loaded?: boolean; edit?: boolean; more?: boolean },
+  input: { commands: string[]; goal?: MapGoal; loaded?: boolean; edit?: boolean; more?: boolean },
   ids: string[],
   previous?: Plan,
+  text = '',
 ) {
   if (
     !input ||
     !Array.isArray(input.commands) ||
-    !input.commands.length ||
+    (!input.commands.length && !(input.edit && (input.goal || withoutHome(text)))) ||
+    (input.goal !== undefined && !['delivery', 'pickup', 'wall'].includes(input.goal)) ||
     input.commands.length > 40 ||
     ['loaded', 'edit', 'more'].some(
       (k) => k in input && typeof input[k as keyof typeof input] !== 'boolean',
@@ -113,13 +162,17 @@ export function compileMap(
       if (op === 'pair' && x !== 0) add(kind, -x, y, a, vertical)
     }
   }
+  let goal = input.goal ?? (input.edit ? previous?.goal : undefined) ?? 'delivery'
+  if (withoutHome(text) || (goal === 'wall' && items.some((p) => p?.kind === 'material'))) {
+    goal = items.some((p) => p?.kind === 'material') || /материал|подбор/i.test(text) ? 'pickup' : 'wall'
+  }
   const layout = checkLayout(
-    items.filter((p): p is Item => p !== null),
+    items.filter((p): p is Item => p !== null && (goal === 'delivery' || p.kind !== 'home')),
     ids,
   )
   return {
-    goal: 'delivery',
-    loaded: input.loaded ?? (input.edit ? previous?.loaded : false) ?? false,
+    goal,
+    loaded: goal === 'delivery' && (input.loaded ?? (input.edit ? previous?.loaded : false) ?? false),
     distance: input.edit ? (previous?.distance ?? 120) : 120,
     layout,
   }

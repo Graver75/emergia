@@ -74,7 +74,7 @@ export class Recorder {
     }
     step(a)
     for (const t of alive) {
-      if (k % stats(t.l.b.s).period === 0 && t.decisionInput)
+      if (k % stats(t.l.b.s).period === (t.decisionOffset ?? 0) && t.decisionInput)
         frame.commands.push([t.id, t.action, t.decisionInput, t.l.b.lastMemory?.slice()])
       if (t.hp <= 0 && !w.tanks.includes(t)) {
         const actor = c.actors.find((x) => x.body.id === t.id)

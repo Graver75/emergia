@@ -122,3 +122,52 @@ test('model commands cannot override research or exceed shape limits', () => {
   expect(() => compileMap({ commands: ['corridor 0 0 5 200'] }, ['mentorMaps'])).toThrow()
   expect(() => compileMap({ commands: ['spawn 70 70'], edit: true }, ids)).toThrow()
 })
+
+import { simplePickupEdit } from '../../src/assistant/mapCommands'
+
+const followup = 'нет, без базы, чисто урок объезда стены и подбора материала'
+test('a follow-up can remove the base without moving any objects or charging for a new plan', () => {
+  const tech = [...ids, 'pop2']
+  const before = compileMap(
+    {
+      commands: [
+        'home 0 0',
+        ...[-160, -80, 0, 80, 160].map((y) => 'spawn -320 ' + y),
+        'wall 160 0 5 v',
+        'material 320 0 2',
+      ],
+    },
+    tech,
+  )
+  expect(wantsMap(followup, true)).toBe(true)
+  expect(wantsMap('почему без базы?', true)).toBe(false)
+  const edited = simplePickupEdit(followup, before)!
+  expect(edited.layout).toHaveLength(7)
+  expect(before.layout).toHaveLength(8)
+  expect(simplePickupEdit('убери базу и добавь ещё стену', before)).toBeUndefined()
+  expect(compileMap({ edit: true, commands: [] }, tech, before, followup)).toEqual(edited)
+  const w = lab()
+  arrange(w, edited.layout, tech, edited.distance, edited.loaded, edited.goal)
+  expect(w.home).toBeNull()
+  expect(w.marker.active).toBe(false)
+  expect(w.drill).toBeNull()
+  expect(w.tanks.map((t) => t.material)).toEqual([0, 0, 0, 0, 0])
+  expect(w.walls).toHaveLength(5)
+  expect(w.loot).toHaveLength(2)
+  expect(() =>
+    arrange(
+      lab(),
+      edited.layout,
+      tech.filter((t) => t !== 'mentorWalls'),
+      120,
+      false,
+      edited.goal,
+    ),
+  ).toThrow()
+  expect(() => arrange(lab(), edited.layout, tech, 120, true, edited.goal)).toThrow()
+  expect(() => arrange(lab(), before.layout, tech, 120, false, edited.goal)).toThrow()
+  expect(() => arrange(lab(), [{ kind: 'wall', x: 0, y: 0 }], tech, 120, false, 'pickup')).toThrow()
+  const moved = compileMap({ edit: true, commands: ['move 6 0 0'] }, tech, edited)
+  expect(moved.goal).toBe('pickup')
+  expect(() => arrange(lab(), moved.layout, tech, 120, false, moved.goal)).not.toThrow()
+})

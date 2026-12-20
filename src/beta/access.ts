@@ -1,4 +1,5 @@
 import { loading, readyToPlay } from '../ui/boot'
+import { openReport } from './report'
 import { lesson } from './welcome'
 const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement
@@ -183,62 +184,7 @@ export function attach(
       location.reload()
     })
   })
-  handler('report', async () => {
-    const p = await request('me'),
-      events = await request('history')
-    panel('<h2>Экспедиции</h2>')
-    const add = (text: string) => {
-      const line = document.createElement('p')
-      line.textContent = text
-      inside.append(line)
-    }
-    for (const [v, s] of Object.entries<any>(p.stats || {})) {
-      add(
-        'v' +
-          v +
-          ' · ' +
-          p.versions[v] +
-          ' — ' +
-          s.income.toFixed(1) +
-          ' ◆ · ' +
-          s.trips +
-          ' разгрузок · ' +
-          ((s.income * 60) / Math.max(1, s.seconds)).toFixed(2) +
-          ' ◆ на особь в минуту',
-      )
-      add(
-        'Дальность в среднем ' +
-          Math.round(s.sum / Math.max(1, s.seconds)) +
-          ', максимум ' +
-          Math.round(s.max) +
-          ' · без разгрузки ' +
-          (s.idle ?? 0) +
-          ' с · полный груз ' +
-          s.full +
-          ' с · почти без движения ' +
-          s.stuck +
-          ' с · в контакте ' +
-          s.contacts +
-          ' с',
-      )
-    }
-    for (const e of events) {
-      const label = (
-        {
-          deploy: 'Выпуск v' + e.data?.version,
-          recall: 'Отзыв',
-          expired: 'Завершение',
-          marker: e.data
-            ? 'Метка ' + Math.round(e.data.x) + ' × ' + Math.round(e.data.y)
-            : 'Метка снята',
-          model: 'Публикация',
-          delivery: 'Первая доставка',
-          unlock: 'Исследование',
-        } as Record<string, string>
-      )[e.kind]
-      if (label) add(new Date(+e.at).toLocaleTimeString() + ' · ' + label)
-    }
-  })
+  el('report').onclick = () => openReport(request)
   setInterval(() => {
     if (latest?.queue && !document.hidden)
       void request('me')

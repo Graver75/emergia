@@ -2,8 +2,11 @@ import { create, deterministic, zeros, backward, forward, type Spec } from '../b
 import { adam, apply } from '../brain/ppo'
 import courier from '../protocol/courier.json'
 const brain = () => create(structuredClone(courier.spec) as Spec, { seed: 518 }, courier.weights)
+import { appearance } from './appearance'
+import defaults from '../protocol/defaults.json'
 const palette = ['#58e2ca', '#ffd172', '#a9a0ff']
 export function demo(ctx: CanvasRenderingContext2D) {
+  const skin = appearance(courier.spec as Spec)
   const units = palette.map((color, i) => ({
     color,
     b: brain(),
@@ -21,13 +24,45 @@ export function demo(ctx: CanvasRenderingContext2D) {
     if (move) at = now
     ctx.save()
     ctx.resetTransform()
-    ctx.translate(innerWidth * 0.735, innerHeight * 0.52)
-    ctx.scale(1.42, 1.42)
-    for (let r = 40; r < 260; r += 50) {
+    const x = innerWidth * 0.714,
+      y = innerHeight * 0.49,
+      scale = Math.min(innerWidth / 1440, innerHeight / 900)
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, 630 * scale)
+    glow.addColorStop(0, '#12505a')
+    glow.addColorStop(0.42, '#0d2b37')
+    glow.addColorStop(1, '#06131f')
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, innerWidth, innerHeight)
+    ctx.translate(x, y)
+    ctx.scale(scale, scale)
+    const tau = 2 * Math.PI
+    function orbit(radius: number, stroke: string, start = 0, arc = tau, width = 1) {
       ctx.beginPath()
-      ctx.arc(0, 0, r, 0, Math.PI * 2)
-      ctx.strokeStyle = '#224152'
+      ctx.arc(0, 0, radius, start, start + arc)
+      ctx.lineWidth = width
+      ctx.strokeStyle = stroke
       ctx.stroke()
+    }
+    function dial(radius: number, c: string, count: number) {
+      orbit(radius, c + '42')
+      for (let i = 0; i < count; i++) {
+        const a = (tau * i) / count,
+          b = radius - (i % 10 === 0 ? 12 : 5)
+        ctx.beginPath()
+        ctx.moveTo(radius * Math.cos(a), radius * Math.sin(a))
+        ctx.lineTo(b * Math.cos(a), b * Math.sin(a))
+        ctx.strokeStyle = c + (i % 10 === 0 ? 'aa' : '44')
+        ctx.stroke()
+      }
+    }
+    function ship(x: number, y: number, r: number, c: string, angle: number) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(angle)
+      const size = r / skin.kit.radius
+      ctx.scale(size, size)
+      window.tankArt.paint(ctx, { x: 0, y: 0, angle: -Math.PI / 2 }, skin, c, true, defaults.snapshot)
+      ctx.restore()
     }
     function dot(x: number, y: number, r: number, c: string) {
       ctx.fillStyle = c
@@ -35,8 +70,54 @@ export function demo(ctx: CanvasRenderingContext2D) {
       ctx.arc(x, y, r, 0, Math.PI * 2)
       ctx.fill()
     }
-    for (const q of dots) dot(q.x, q.y, 2.4, '#ffcb71')
-    dot(0, 0, 12, '#50dfbe')
+    for (let i = 0; i < 580; i++)
+      dot(((i * 73.9) % 1400) - 870, 480 * Math.sin(i * 3.1), i % 9 === 0 ? 1 : 0.5, '#61aac933')
+    dial(315, '#75d9e8', 160)
+    orbit(255, '#2b8a9644')
+    orbit(195, '#77f9d588')
+    dial(105, '#65ead7', 100)
+    for (let i = 0; i < 4; i++) orbit(112, '#5ceed8ac', (i * Math.PI) / 2 + now * 0.0001, 0.48, 2)
+    for (let i = 0; i < 11; i++) {
+      const angle = i * 2.7 + now * 0.00007
+      dot(195 * Math.cos(angle), 195 * Math.sin(angle), 3, '#66d6bd')
+      dot(315 * Math.cos(angle * 2), 315 * Math.sin(angle * 2), 2, '#ffcb71')
+    }
+    for (const [x, y, c] of [
+      [-220, -120, '#68afff'],
+      [228, 120, '#b495fc'],
+    ] as const) {
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.setLineDash([4, 5])
+      ctx.quadraticCurveTo(x * 0.62, y * 1.35, x, y)
+      ctx.strokeStyle = '#7edff5a6'
+      ctx.stroke()
+      ctx.setLineDash([])
+      ship(x, y, 19, c, now * 0.0002)
+      ctx.save()
+      ctx.translate(x, y)
+      dial(54, c, 60)
+      ctx.restore()
+    }
+    for (const [name, x, y, targetX, targetY, color] of [
+      ['РАЗВЕДЧИК', -350, -186, -220, -120, '#7acaff'],
+      ['Курьер', 265, -135, 0, 0, '#ffd181'],
+      ['СТАРАТЕЛЬ', 270, 234, 228, 120, '#c7abff'],
+    ] as const) {
+      ctx.strokeStyle = '#8bdddca0'
+      ctx.beginPath()
+      ctx.moveTo(targetX, targetY)
+      ctx.lineTo(x < 0 ? -275 : 139, y)
+      ctx.lineTo(x + Math.sign(x) * 25, y)
+      ctx.stroke()
+      ctx.font = name === 'Курьер' ? 'bold 16px Segoe UI' : 'bold 13px Consolas'
+      ctx.fillStyle = color
+      ctx.textAlign = x > 0 ? 'right' : 'left'
+      ctx.fillText(name, x, y - 12)
+    }
+    ship(0, 0, 39, '#ffbd50', now * 0.00012)
+    // Keep the live local courier demonstration around the schematic.
+    for (const q of dots) if (Math.hypot(q.x, q.y) > 124) dot(q.x, q.y, 1.8, '#ffcb7180')
     for (const t of units) {
       const d = Math.hypot(t.x, t.y) || 1
       if (move) {
@@ -64,9 +145,9 @@ export function demo(ctx: CanvasRenderingContext2D) {
         }
         if (t.load && d < 18) t.load = false
       }
-      dot(t.x, t.y, 64, t.color + '12')
-      dot(t.x, t.y, 10, t.load ? '#ffcd76' : '#102636')
-      dot(t.x, t.y, 8, t.color)
+      const angle = Math.atan2(t.y, t.x)
+      const radius = 128 + Math.min(64, d * 0.4)
+      dot(radius * Math.cos(angle), radius * Math.sin(angle), 3, t.load ? '#ffcd76' : t.color)
     }
     ctx.restore()
   }

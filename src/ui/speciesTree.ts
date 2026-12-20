@@ -5,6 +5,7 @@ import { stats } from '../engine/design'
 import { catalogBase, outputs } from '../brain/net'
 import type { Snapshot } from '../protocol/snapshot'
 import defaults from '../protocol/defaults.json'
+import { cosIcon } from './cosmos'
 import './speciesTree.css'
 
 const uuid = () => crypto.randomUUID()
@@ -27,6 +28,19 @@ function btn(text: string, fn: () => any, cls = '') {
   b.className = cls
   b.onclick = safe(fn)
   return b
+}
+function withIcon<T extends HTMLElement>(item: T, icon: string, label?: string) {
+  item.insertAdjacentHTML('afterbegin', cosIcon(icon, 17))
+  if (label) {
+    item.title = label
+    item.setAttribute('aria-label', label)
+  }
+  return item
+}
+const quantity = new Intl.PluralRules('ru')
+const versionCount = (n: number) => {
+  const form = quantity.select(n)
+  return n + (form === 'one' ? ' версия' : form === 'few' ? ' версии' : ' версий')
 }
 export function portrait(s: any, size = 48) {
   const c = document.createElement('canvas')
@@ -79,6 +93,7 @@ export function setupLibrary(
     compare = '',
     search = '',
     archive = false,
+    favourites = false,
     sort = false
   let drafts: Draft[] = [],
     collapsed = new Set<string>(),
@@ -86,17 +101,22 @@ export function setupLibrary(
   const w = window as any,
     root = el('section'),
     status = el('output'),
-    side = el('aside'),
-    details = el('aside'),
+    side = el('aside', '', 'cos-card tree-list'),
+    details = el('aside', '', 'cos-card tree-details'),
     view = el('div', '', 'tree-view'),
     plane = el('div', '', 'tree-plane'),
-    list = el('div'),
+    list = el('div', '', 'tree-families'),
+    heading = el('div', 'Древо видов', 'tree-heading'),
+    count = el('span', '', 'tree-pill'),
+    scale = el('span', '100%', 'tree-scale'),
     tools = el('header')
   root.id = 'tree'
   root.hidden = true
   view.append(plane)
   const field = document.createElement('input')
   field.placeholder = 'Поиск видов и версий'
+  field.setAttribute('aria-label', field.placeholder)
+  field.type = 'search'
   field.oninput = () => {
     search = field.value.trim().toLowerCase()
     renderList()
@@ -104,9 +124,23 @@ export function setupLibrary(
   const close = () => {
     root.hidden = true
   }
-  side.append(field, list)
-  root.append(tools, side, view, details)
+  const title = withIcon(el('div', 'Мои виды', 'cos-title'), 'col'),
+    query = withIcon(el('div', '', 'tree-search'), 'search'),
+    filters = el('div', '', 'tree-filters')
+  title.append(count)
+  query.append(field)
+  side.append(title, query, filters, list)
+  view.append(tools)
+  root.append(side, view, details)
   document.body.append(root)
+  document.querySelector('#hud header')?.addEventListener(
+    'click',
+    (e) => {
+      if (!root.hidden && (e.target as Element).closest('button:not([data-view=catalog], #theme)'))
+        close()
+    },
+    true,
+  )
   let editorCopy: any
   function keepEditor() {
     if (!store || legacy) return
@@ -177,8 +211,7 @@ export function setupLibrary(
     for (const r of lastSnap?.species ?? [])
       if (!r.gone) await local(await rpc('snapshot', { index: r.index }))
   }
-  const occupants = async () =>
-    new Set(((await rpc('occupants')) as string[]).map((id) => find(id)?.id))
+  const occupants = async () => new Set(((await rpc('occupants')) as string[]).map((id) => find(id)?.id))
   const refresh = async () => {
     cat = await store.api()
     indexById.clear()
@@ -355,8 +388,12 @@ export function setupLibrary(
     }
     const matches = (f: Catalog['families'][number], n: Version) =>
       !!n.arch === archive &&
+      (!favourites || f.fav || n.fav) &&
       (!search || [f.name, n.spec.name, n.note, 'v' + n.num].join(' ').toLowerCase().includes(search))
     const visible = cat.families.filter((f) => groups.get(f.id)?.some((n) => matches(f, n)))
+    count.textContent = String(visible.length).padStart(2, '0')
+    archiveBtn.setAttribute('aria-pressed', String(archive))
+    archiveBtn.lastChild!.textContent = archive ? 'К активным видам' : 'Архив'
     const time = (id: string) => Math.max(...groups.get(id)!.map((n) => n.created))
     visible.sort(
       (a, b) =>
@@ -379,20 +416,28 @@ export function setupLibrary(
       button.classList.toggle('chosen', f.id === find(selected)?.family)
       const label = el('div', (f.fav ? '★ ' : '') + f.name)
       label.append(
-        el(
-          'small',
-          group.length +
-            ' верс. · ' +
-            new Date(time(f.id)).toLocaleDateString('ru') +
-            (f.legacy ? ' · Ранее опубликованные' : '') +
-            (group.some(deployed) ? ' · Экспедиция' : '') +
-            (group.some((x) => placed(x).length) ? ' · Учёба' : ''),
-        ),
+        el('small', versionCount(group.length) + ' · ' + new Date(time(f.id)).toLocaleDateString('ru')),
       )
-      button.append(portrait(n.spec), label)
+      if (f.legacy) label.append(el('small', 'Ранее опубликованные'))
+      const badges = [
+        group.some((x) => placed(x).length) && 'На карте',
+        group.some(deployed) && 'В экспедиции',
+      ].filter(Boolean)
+      if (badges.length) label.append(el('small', badges.join(' · '), 'tree-presence'))
+      button.append(portrait(n.spec, 42), label)
       list.append(button)
     }
-    if (!visible.length) list.append(el('p', archive ? 'Архив пуст' : 'Нет сохранённых видов'))
+    if (!visible.length)
+      list.append(
+        el(
+          'p',
+          search || favourites
+            ? 'Нет подходящих видов'
+            : archive
+              ? 'Архив пуст'
+              : 'Нет сохранённых видов',
+        ),
+      )
     list.append(
       btn(
         '+ Создать вид',
@@ -402,7 +447,8 @@ export function setupLibrary(
         },
         'primary',
       ),
-      btn('Черновики · ' + drafts.length, showDrafts),
+      withIcon(btn('Черновики · ' + drafts.length, showDrafts, 'tree-ghost'), 'edit'),
+      archiveBtn,
     )
   }
   function showDrafts() {
@@ -454,6 +500,7 @@ export function setupLibrary(
     camKey = '',
     drag: any
   function transform() {
+    scale.textContent = Math.round(camera.k * 100) + '%'
     plane.style.transform = 'translate(' + camera.x + 'px,' + camera.y + 'px) scale(' + camera.k + ')'
     plane.classList.toggle('far', camera.k < 0.62)
     plane.classList.toggle('near', camera.k > 1.18)
@@ -490,18 +537,31 @@ export function setupLibrary(
         if (e.isIntersecting) {
           const target = e.target as HTMLElement
           lazy.unobserve(target)
-          target.replaceWith(portrait((target as any).design, 62))
+          target.replaceWith(portrait((target as any).design, 70))
         }
     },
     { root: view, rootMargin: '220px' },
   )
   function thumb(spec: Version['spec']) {
     const holder = el('span')
-    holder.style.cssText = 'display:block;width:62px;height:62px'
+    holder.style.cssText = 'display:block;width:70px;height:70px'
     ;(holder as any).design = spec
     lazy.observe(holder)
     return holder
   }
+  // Keep the selected version in view when the side panels turn into bottom sheets.
+  let previousWidth = 0,
+    previousHeight = 0
+  new ResizeObserver(() => {
+    const w = view.clientWidth,
+      h = view.clientHeight
+    if (!w || !h) return
+    const n = find(selected)
+    if (previousWidth && (previousWidth !== w || previousHeight !== h) && n && !root.hidden)
+      graph(n, true)
+    previousWidth = w
+    previousHeight = h
+  }).observe(view)
   function graph(n: Version, center: boolean) {
     lazy.disconnect()
     plane.replaceChildren()
@@ -513,6 +573,11 @@ export function setupLibrary(
       if (!v) center = true
     }
     const members = cat.nodes.filter((x) => x.family === n.family)
+    heading.replaceChildren(
+      el('strong', family(n).name),
+      el('span', ' / '),
+      el('b', versionCount(members.length)),
+    )
     const ancestors = new Set<string>()
     let a: Version | undefined = n
     while (a && !ancestors.has(a.id)) {
@@ -527,21 +592,26 @@ export function setupLibrary(
     }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     plane.append(svg)
-    let lane = 0
+    let lane = 0,
+      right = 0,
+      focusX = 0,
+      focusY = 0
+    const step = 200
+    const depth = members.length <= 8 ? 250 : 208
     const link = (x: number, y: number, dy: number, active: boolean, dotted = false) => {
       const p = document.createElementNS(svg.namespaceURI, 'path')
       p.setAttribute(
         'd',
         'M' +
-          (x - 188) +
+          (x - step) +
           ' ' +
           y +
           ' C' +
-          (x - 82) +
+          (x - step / 2) +
           ' ' +
           y +
           ' ' +
-          (x - 106) +
+          (x - step / 2) +
           ' ' +
           dy +
           ' ' +
@@ -549,26 +619,22 @@ export function setupLibrary(
           ' ' +
           dy,
       )
-      p.setAttribute('stroke', active ? '#51dfcd' : '#385970')
+      p.setAttribute('stroke', active ? '#61ecd7' : '#416881')
+      if (active && members.length <= 100) p.classList.add('tree-path')
       if (dotted) p.setAttribute('stroke-dasharray', '5 6')
       svg.append(p)
     }
     function branch(v: Version, x: number, ghost = false): number | null {
       if (v.arch && !archive && !ghost && v !== n && !children.has(v.id)) return null
-      const ys: number[] = []
+      const ys: { y: number; id: string }[] = []
       if (!ghost && !collapsed.has(v.id))
         for (const child of children.get(v.id) || []) {
-          const cy = branch(child, x + 188)
-          if (cy !== null) ys.push(cy)
+          const cy = branch(child, x + step)
+          if (cy !== null) ys.push({ y: cy, id: child.id })
         }
-      const y = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : lane++ * 154
-      for (const cy of ys)
-        link(
-          x + 188,
-          y,
-          cy,
-          ancestors.has(v.id) && ancestors.has((children.get(v.id) || [])[ys.indexOf(cy)]?.id),
-        )
+      const y = ys.length ? (ys[0].y + ys[ys.length - 1].y) / 2 : lane++ * depth
+      for (const child of ys) link(x + step, y, child.y, ancestors.has(v.id) && ancestors.has(child.id))
+      right = Math.max(right, x)
       const active = placed(v)
       const b = btn('', () => choose(v.id, ghost), 'tree-node')
       b.style.left = x + 'px'
@@ -577,13 +643,18 @@ export function setupLibrary(
       b.classList.toggle('online', !!v.active)
       b.classList.toggle('field', !!deployed(v))
       b.classList.toggle('old', !!v.arch)
-      b.classList.toggle(
-        'training',
-        !!active.length && !lastSnap?.paused && lastSnap?.mode !== 'frozen',
-      )
-      b.title = v.spec.name + ' · ' + (v.note || 'v' + v.num)
-      b.append(
-        thumb(v.spec),
+      b.classList.toggle('training', !!active.length && !lastSnap?.paused && lastSnap?.mode !== 'frozen')
+      b.title =
+        v.spec.name +
+        ' · v' +
+        v.num +
+        (v.note ? ' · ' + v.note : '') +
+        (v.active ? ' · Опубликована' : '') +
+        (deployed(v) ? ' · В экспедиции' : '')
+      b.setAttribute('aria-label', b.title)
+      b.setAttribute('aria-pressed', String(v.id === n.id))
+      const caption = el('span', '', 'tree-caption')
+      caption.append(
         el(
           'b',
           (v.fav ? '★ ' : '') +
@@ -592,18 +663,18 @@ export function setupLibrary(
             v.num +
             (collapsed.has(v.id) ? ' ＋' : ''),
         ),
-        el('small', v.spec.name),
-        el('em', v.note || v.spec.hidden.join(' × ') + ' нейр.'),
+        el('small', v.note || v.spec.name),
       )
+      b.append(thumb(v.spec), caption, el('em', v.spec.hidden.join(' × ') + ' нейр.'))
       plane.append(b)
       if (v.id === n.id && center) {
-        camera.x = view.clientWidth / 2 - x * camera.k
-        camera.y = view.clientHeight / 2 - y * camera.k
+        focusX = x
+        focusY = y
       }
       if (!ghost && active.length) {
         const d = btn('✎ ' + active.length + ' на карте', () => choose(v.id), 'draft-tag')
         d.style.left = x + 'px'
-        d.style.top = y + 75 + 'px'
+        d.style.top = y + 98 + 'px'
         plane.append(d)
       }
       return y
@@ -612,12 +683,23 @@ export function setupLibrary(
       const p = find(v.parents[0])
       if (!p) branch(v, 0)
       else if (p.family !== n.family) {
-        const y = branch(v, 188)
+        const y = branch(v, step)
         if (y !== null) {
           const py = branch(p, 0, true)!
-          link(188, py, y, true, true)
+          link(step, py, y, true, true)
         }
       }
+    }
+    if (center) {
+      // Fit compact families in one view; for long lineages keep the selected node readable.
+      const w = view.clientWidth,
+        h = view.clientHeight,
+        bottom = (lane - 1) * depth
+      const fit = Math.min(1, w / (right + 175), Math.max(h - 128, 1) / (bottom + 183))
+      const whole = fit >= 0.63
+      camera.k = whole ? fit : 1
+      camera.x = w / 2 - (whole ? right / 2 : focusX) * camera.k
+      camera.y = h / 2 - (whole ? bottom / 2 : focusY) * camera.k - 18
     }
     transform()
   }
@@ -628,6 +710,7 @@ export function setupLibrary(
     plane.replaceChildren()
     root.classList.toggle('archive', archive)
     if (!n) {
+      heading.textContent = archive ? 'Архив' : 'Древо видов'
       if (archive) details.replaceChildren(el('p', 'Архив пуст'))
       else showDrafts()
       return
@@ -641,23 +724,37 @@ export function setupLibrary(
       other = find(compare),
       ref = other && other !== n ? other : parent
     details.replaceChildren()
+    details.scrollTop = 0
     const actions = (...items: HTMLElement[]) => details.append(...items)
     const versionLabel = (x: Version) => family(x).name + ' · v' + x.num
+    const meta = (data: any) => update({ action: 'meta', id: n.id, ...data })
+    const change = (data: any) => update({ action: 'family', family: f.id, ...data })
+    const versionTitle = withIcon(el('div', '', 'cos-title'), 'tree')
+    const star = withIcon(
+      btn('', () => meta({ fav: !n.fav }), 'tree-star'),
+      'star',
+      n.fav ? 'Убрать звезду' : 'Отметить версию',
+    )
+    star.setAttribute('aria-pressed', String(!!n.fav))
+    versionTitle.append(el('strong', versionLabel(n)), star)
+    const dial = el('div', '', 'tree-dial')
+    dial.append(portrait(n.spec, 92))
     actions(
+      versionTitle,
+      dial,
       el(
-        'small',
+        'div',
         n.arch
           ? 'Архив'
           : deployed(n)
-            ? 'В экспедиции'
+            ? 'В экспедиции · № ' + n.pub
             : n.active
               ? 'Опубликована · № ' + n.pub
               : uid
                 ? 'Сохранено в колонии'
                 : 'На устройстве',
+        'tree-pill',
       ),
-      el('h2', versionLabel(n)),
-      portrait(n.spec, 100),
       el(
         'small',
         n.origin === 'factory'
@@ -665,53 +762,103 @@ export function setupLibrary(
           : n.origin === 'legacy'
             ? 'Прежняя публикация'
             : new Date(n.created).toLocaleString(),
+        'tree-date',
       ),
     )
-    const meta = (data: any) => update({ action: 'meta', id: n.id, ...data })
-    const change = (data: any) => update({ action: 'family', family: f.id, ...data })
     if (n.training)
       actions(el('p', (n.training.risk ? '⚠ ' : '') + 'Локальная проверка · ' + n.training.summary))
-    if (n.note) actions(el('p', n.note))
-    if (parent) actions(btn('↖ ' + versionLabel(parent), () => choose(parent.id, true)))
+    actions(
+      withIcon(
+        btn(
+          n.note || 'Добавить заметку',
+          () => {
+            const note = prompt('Заметка', n.note || '')
+            if (note !== null) return meta({ note })
+          },
+          'tree-note',
+        ),
+        'edit',
+      ),
+    )
+    if (parent) {
+      const parentLink = btn('', () => choose(parent.id, true), 'tree-parent')
+      parentLink.append(el('span', 'Предок'), el('b', versionLabel(parent) + ' ↗'))
+      actions(parentLink)
+    }
+    const values = metrics(n.spec)
+    const summary = el('div', '', 'tree-metrics')
+    for (const key of ['Обзор', 'Нейроны', 'Масса', 'Скорость'] as const) {
+      const pair = el('div')
+      pair.append(el('small', key), el('b', String(+values[key].toFixed(1))))
+      summary.append(pair)
+    }
+    if (uid) {
+      const repair = el('div', '', 'tree-repair')
+      repair.append(
+        el('span', 'Восстановление'),
+        el('b', values['Восстановление, ◆'] + ' ◆　·　' + values['Бесплатно через, с'] + ' с'),
+      )
+      summary.append(repair)
+    }
+    actions(summary)
+    const compareButton = withIcon(
+      btn(other === n ? 'Отменить сравнение' : other ? 'Сбросить сравнение' : 'Сравнить версии', () => {
+        compare = other ? '' : n.id
+        draw()
+      }),
+      'layer',
+    )
     if (!n.arch) {
       actions(
-        btn('Продолжить развитие', () => place([n]), 'primary'),
-        el(
-          'small',
-          'На учебной карте появится независимая копия. Сохрани изменения, чтобы добавить ветку.',
+        withIcon(
+          btn('Продолжить развитие', () => place([n]), 'primary'),
+          'tree',
         ),
+        el('small', 'В лаборатории появится копия. Эта версия останется в древе.', 'tree-info'),
       )
       if (uid) {
         if (n.active)
           actions(
-            btn('В экспедицию →', () => {
-              close()
-              go(n.pub!)
-            }),
+            withIcon(
+              btn(
+                'В экспедицию →',
+                () => {
+                  close()
+                  go(n.pub!)
+                },
+                'tree-accent',
+              ),
+              'pilot',
+            ),
           )
-        else actions(btn('Опубликовать', () => publish(n.id)))
+        else
+          actions(
+            withIcon(
+              btn('Опубликовать', () => publish(n.id), 'tree-accent'),
+              'pilot',
+            ),
+          )
       }
       actions(
-        btn('Основать новый вид', async () => {
-          const name = prompt('Имя нового вида', f.name + ' II')?.trim()
-          if (!name) return
-          const model = await read(n.id)
-          model.spec.name = name.slice(0, 32)
-          choose(await save({ model, id: n.id, name }, 'copy', name), true)
-        }),
+        compareButton,
+        withIcon(
+          btn(
+            'Основать новый вид',
+            async () => {
+              const name = prompt('Имя нового вида', f.name + ' II')?.trim()
+              if (!name) return
+              const model = await read(n.id)
+              model.spec.name = name.slice(0, 32)
+              choose(await save({ model, id: n.id, name }, 'copy', name), true)
+            },
+            'tree-ghost',
+          ),
+          'plus',
+        ),
       )
-    }
+    } else actions(compareButton)
     for (const r of placed(n))
       actions(btn('Сохранить обучение · ' + r.name, async () => choose(await saveGroup(r.index), true)))
-    actions(
-      btn(
-        other === n ? 'Отменить сравнение' : other ? 'Сбросить сравнение' : 'Сравнить с другой версией',
-        () => {
-          compare = other ? '' : n.id
-          draw()
-        },
-      ),
-    )
     for (const entry of me.episodes ?? []) {
       if (entry.meta.result?.child !== n.id && entry.meta.parent !== n.id) continue
       actions(
@@ -734,10 +881,11 @@ export function setupLibrary(
         )
     }
     const table = el('table')
-    for (const [k, val] of Object.entries(metrics(n.spec))) {
+    const reference = ref && metrics(ref.spec)
+    for (const [k, val] of Object.entries(values)) {
       if ((!uid && k.includes('◆')) || (!uid && k.startsWith('Бесплатно'))) continue
       const row = el('tr'),
-        old = ref ? metrics(ref.spec)[k as keyof ReturnType<typeof metrics>] : null
+        old = reference ? reference[k as keyof typeof values] : null
       row.append(
         el('td', k),
         el('td', old == null ? '' : String(+old.toFixed(2))),
@@ -788,11 +936,9 @@ export function setupLibrary(
     }
     actions(
       el('h3', 'Управление'),
-      btn('Обсудить с наставником',()=>{root.hidden=true;w.openScience?.({type:'version',id:n.id,label:n.spec.name+' · v'+n.num})}),
-      btn(n.fav ? 'Убрать звезду' : '★ Отметить версию', () => meta({ fav: !n.fav })),
-      btn('Заметка', () => {
-        const note = prompt('Заметка', n.note || '')
-        if (note !== null) return meta({ note })
+      btn('Обсудить с ассистентом', () => {
+        root.hidden = true
+        w.openScience?.({ type: 'version', id: n.id, label: n.spec.name + ' · v' + n.num })
       }),
       btn(collapsed.has(n.id) ? 'Раскрыть ветку' : 'Свернуть ветку', () => {
         if (collapsed.has(n.id)) collapsed.delete(n.id)
@@ -905,9 +1051,7 @@ export function setupLibrary(
         row.append(el('td', label))
         for (const runs of data) {
           const avg = runs.reduce((sum: number, r: number[]) => sum + r[i], 0) / 5
-          const sd = Math.sqrt(
-            runs.reduce((sum: number, r: number[]) => sum + (r[i] - avg) ** 2, 0) / 5,
-          )
+          const sd = Math.sqrt(runs.reduce((sum: number, r: number[]) => sum + (r[i] - avg) ** 2, 0) / 5)
           row.append(el('td', avg.toFixed(2) + ' ± ' + sd.toFixed(2)))
         }
         table.append(row)
@@ -923,29 +1067,85 @@ export function setupLibrary(
     goal.onchange = start
     start()
   }
-  tools.append(
-    el('strong', 'Древо видов'),
-    btn('← Популяция', () => {
-      close()
-      w.studio.open('catalog')
-    }),
-    btn('Виды', () => (root.dataset.sheet = 'list')),
-    btn('−', () => zoom(0.8)),
-    btn('⌖', () => draw(true)),
-    btn('+', () => zoom(1.25)),
-    btn('По дате', () => {
-      sort = !sort
-      tools.querySelectorAll('button')[5].textContent = sort ? 'По имени' : 'По дате'
-      renderList()
-    }),
-    btn('Архив', () => {
-      archive = !archive
-      selected = cat.nodes.find((n) => !!n.arch === archive)?.id || ''
-      draw(true)
-      root.dataset.sheet = 'list'
-    }),
-    status,
+  const sortBtn = btn('По дате　↓', () => {
+    sort = !sort
+    sortBtn.textContent = sort ? 'По имени　↓' : 'По дате　↓'
+    renderList()
+  })
+  const favouriteBtn = withIcon(
+    btn(
+      '',
+      () => {
+        favourites = !favourites
+        favouriteBtn.setAttribute('aria-pressed', String(favourites))
+        renderList()
+      },
+      'tree-star',
+    ),
+    'star',
+    'Только избранные виды и версии',
   )
+  favouriteBtn.setAttribute('aria-pressed', 'false')
+  filters.append(sortBtn, favouriteBtn)
+  const archiveBtn = withIcon(
+    btn(
+      'Архив',
+      () => {
+        archive = !archive
+        selected = cat.nodes.find((n) => !!n.arch === archive)?.id || ''
+        draw(true)
+        root.dataset.sheet = 'list'
+      },
+      'tree-ghost',
+    ),
+    'folder',
+  )
+  tools.append(
+    withIcon(
+      btn(
+        'Виды',
+        () => (root.dataset.sheet = root.dataset.sheet === 'list' ? '' : 'list'),
+        'tree-mobile',
+      ),
+      'col',
+    ),
+    heading,
+    status,
+    withIcon(
+      btn('', () => {
+        close()
+        w.studio.open('catalog')
+      }),
+      'cross',
+      'К популяции',
+    ),
+  )
+  const footer = el('div', '', 'tree-footer')
+  const legend = el('div', '', 'tree-legend')
+  legend.innerHTML = '<i>✓</i> Публикация <i></i> В экспедиции'
+  const zooms = el('div', '', 'tree-zooms')
+  zooms.append(
+    btn('−', () => zoom(0.8)),
+    scale,
+    btn('+', () => zoom(1.25)),
+    withIcon(
+      btn('', () => draw(true)),
+      'aim',
+      'В центр',
+    ),
+  )
+  footer.append(
+    legend,
+    btn(
+      'Версия',
+      () => {
+        if (find(selected)) root.dataset.sheet = 'details'
+      },
+      'tree-mobile',
+    ),
+    zooms,
+  )
+  view.append(footer)
   root.addEventListener('keydown', (e) => e.stopPropagation())
   window.addEventListener(
     'keydown',
@@ -997,7 +1197,7 @@ export function setupLibrary(
           editorCopy = { draft, lineage: lastSnap?.species[draft.editing]?.lineage }
           await store.write('editor', editorCopy)
         },
-        science:(data:any)=>rpc('science',data),
+        science: (data: any) => rpc('science', data),
         save: async (index: number) => open(await saveGroup(index)),
         copy: async (index: number) => rpc('add', { items: [await rpc('snapshot', { index })] }),
         restart: async (index: number) => {
@@ -1023,7 +1223,7 @@ export function setupLibrary(
           (...args: any[]) => safe(() => (fn as any)(...args))(),
         ]),
       )
-      w.speciesTree.science=bridge.science
+      w.speciesTree.science = bridge.science
       w.speciesTree.label = (id: string) => {
         const n = find(id)
         return n ? family(n).name + ' · v' + n.num + ' · копия' : 'Черновик на устройстве'
@@ -1034,7 +1234,8 @@ export function setupLibrary(
         (e) => {
           e.preventDefault()
           e.stopImmediatePropagation()
-          safe(() => open())()
+          if(root.hidden) safe(() => open())()
+          else close()
         },
         true,
       )

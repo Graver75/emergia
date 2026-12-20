@@ -226,6 +226,19 @@ window.arena = {
     }
     return {x:goalX,y:goalY,zoom:fov,id:window.followedTankId};
   },
+  brushState() {return {tool,index:toolSpecies}},
+  pickBrush(kind,index) {
+    this.clearBrush();
+    tool = kind;
+    toolSpecies = index;
+  },
+  dropBrush(x,y) {
+    if (tool !== "look" && tool !== "lure" && !overChrome(x,y)) {
+      lastPaint = null;
+      paintAt(tool, toolSpecies, x, y, true);
+      lastPaint = null;
+    }
+  },
   clearBrush() {
     tool = "look";
     painting = false;
@@ -2132,9 +2145,8 @@ function drawChrome(snap) {
       }
       hits.panels.push(worldRect);
   }
-    else if (document.body.classList.contains("brush-mode") || (document.body.classList.contains("compare") && !document.body.classList.contains("sensing"))) {
-      if (document.body.classList.contains("brush-mode")) drawWorldPanel(snap,worldRect);
-      else drawCompareColumn(snap,worldRect);
+    else if (document.body.classList.contains("compare") && !document.body.matches(".sensing,.brush-mode")) {
+      drawCompareColumn(snap,worldRect);
       hits.panels.push(worldRect);
     }
     const dockEl = document.getElementById("dock");

@@ -13,7 +13,7 @@ export const lessons = {
   },
 }
 export type ScienceLesson = {
-  goal: keyof typeof lessons
+  goal: keyof typeof lessons | 'pickup'
   distance: number
   loaded: boolean
   repeats: number

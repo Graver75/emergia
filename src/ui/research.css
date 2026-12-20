@@ -1,109 +1,281 @@
 :is(.gameLab, .gameMap) dialog#labTech[open] {
-  inset: 54px 0 0;
+  --gap: 16px;
+  --outer: 20px;
+  inset: var(--nav-h) 0 0;
   width: 100%;
-  height: calc(100dvh - 54px);
+  height: calc(100dvh - var(--nav-h));
   max-width: none;
   max-height: none !important;
   display: grid;
-  grid-template-columns: 1fr clamp(300px, 23vw, 410px);
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 23vw, 410px);
+  grid-template-rows: var(--cos-tabs) minmax(0, 1fr);
+  gap: var(--gap);
   overflow: hidden;
   box-sizing: border-box;
-  padding: 0;
+  padding: 0 var(--outer) var(--outer);
   border: 0;
   margin: 0;
-  background: #09131f;
-  color: #e3edf8;
-  font: 14px/1.5 system-ui;
+  background: #06111e;
+  color: #e7f2fc;
+  font:
+    14px/1.45 'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0;
 }
 #labTech * {
   box-sizing: border-box;
 }
+#labTech [hidden] {
+  display: none !important;
+}
 #labTech .atlas {
   min-width: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#labTech :is(header, .map-progress) b {
+  color: inherit;
+  cursor: default;
 }
 #labTech header,
-#labTech .stat {
+#labTech .stat,
+#labTech .map-header,
+#labTech .map-footer {
   display: flex;
   align-items: center;
   gap: 12px;
   justify-content: space-between;
 }
 #labTech header {
-  padding: 12px 20px;
-  border-bottom: 1px solid #253744;
+  height: auto;
+  padding: 0 var(--outer);
+  grid-column: 1/-1;
+  background: #0b1825;
+  margin-inline: calc(-1 * var(--outer));
+  border-bottom: 1px solid var(--cos-line);
 }
 #labTech header b {
   font-size: 17px;
 }
-#labTech header span {
+#labTech #treeCount {
   margin-right: auto;
-  color: #7ce6d6;
+  margin-left: 0;
+  color: inherit;
+  white-space: nowrap;
+  font:
+    700 15px Consolas,
+    monospace;
 }
-#labTech button,
-#labTech input,
-#labTech select {
+#labTech header .cos-meter {
+  width: 152px;
+  color: var(--cos-t);
+  margin-inline: 8px;
+  flex-shrink: 1;
+  height: 6px;
+}
+#labTech :is(select, input, button) {
   padding: 8px 12px;
   color: #dce7f1;
   border-radius: 8px;
-  border: 1px solid #304658;
-  background: #152536;
-  font: inherit;
+  border: 1px solid #305267;
+  background: #122b3d;
+  font:
+    600 14px/1.45 'Segoe UI',
+    sans-serif;
   max-width: 100%;
+  width: auto;
+  margin: 0;
 }
 #labTech button {
   cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
-#labTech button:hover,
-#labTech button[aria-pressed='true'] {
-  border-color: #65ddcd;
+#labTech button:hover {
+  border-color: var(--cos-t);
+  background: #193446;
 }
-#labTech aside {
-  padding: 24px;
+#labTech button:focus-visible {
+  outline: 2px solid var(--cos-b);
+  outline-offset: -2px;
+}
+#labTech .techSearch {
+  position: relative;
+  min-width: 0;
+}
+#labTech .techSearch .cos-icon {
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cos-dim);
+}
+#labTech #techSearch {
+  padding-inline-end: 34px;
+  background: #081725;
+  width: 244px;
+}
+#labTech #techSearch::placeholder {
+  color: #c7dce9;
+}
+#labTech #leaveTech {
+  background: none;
+  border-color: transparent;
+  color: var(--cos-dim);
+  padding: 5px;
+}
+#labTech #leaveTech:hover {
+  color: white;
+  border-color: var(--cos-line);
+}
+#labTech #readyOnly {
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 6px 10px;
+  color: var(--cos-t);
+  background: #0d373a;
+  border-color: #20746c;
+}
+#labTech #readyOnly[aria-pressed='true'] {
+  color: #05242a;
+  background: var(--cos-t);
+}
+#labTech aside.cos-card {
+  --cos-accent: var(--tone);
+  inset: auto;
   min-height: 0;
   overflow: auto;
-  background: #101d2b;
-  border-left: 1px solid #293d51;
+  max-height: none;
+  width: auto;
+  scrollbar-color: #2d4d60 transparent;
+  scrollbar-width: thin;
 }
 #labTech h2 {
-  font-size: 26px;
-  margin: 32px 0 6px;
+  margin: 0 0 12px;
+}
+#labTech .techGlyph {
+  color: var(--tone);
+  font:
+    500 1.24em/1 'Segoe UI Symbol',
+    system-ui;
 }
 #labTech h4 {
-  margin: 24px 0 10px;
+  margin: 16px 0 12px;
+  font:
+    600 12px/1.35 Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--cos-dim);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#labTech h4 b {
+  color: var(--cos-t);
+  font-size: 15px;
 }
 #labTech p,
 #labTech small {
-  color: #a7bacd;
+  color: var(--cos-dim);
   display: block;
   margin: 10px 0;
 }
 #labTech .effect {
-  font-size: 16px;
-  margin-bottom: 24px;
-  color: #e6eff9;
+  font-size: 15px;
+  padding-bottom: 16px;
+  line-height: 1.55;
+  border-bottom: 1px solid #27404f;
+  color: #bfd6e7;
 }
 #labTech strong,
 #labTech [role='status'] {
   color: var(--tone);
 }
-#labTech #sector {
-  text-transform: uppercase;
-  letter-spacing: 1.6px;
+#labTech .tech-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #20384b;
+  color: #b8d2e7;
+  border: 1px solid #395668;
+  border-radius: 6px;
   font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+#labTech .tech-state:is(.done, .can) {
+  background: #0d373a;
+  color: var(--cos-t);
+  border-color: #1d625d;
+}
+#labTech .tech-dial {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--tone);
+  font-size: 44px;
+  width: 134px;
+  aspect-ratio: 1;
+  margin: 17px auto 19px;
+  border-radius: 50%;
+  --dust: color-mix(in srgb, var(--tone) 17%, transparent);
+  background:
+    radial-gradient(
+      circle,
+      transparent 34%,
+      var(--dust) 34.5%,
+      transparent 36%,
+      transparent 54%,
+      var(--dust) 55%,
+      transparent 56%
+    ),
+    linear-gradient(to right, transparent 49.5%, var(--dust) 50%, transparent 50.5%),
+    linear-gradient(to top, transparent 49.5%, var(--dust) 50%, transparent 50.5%),
+    radial-gradient(var(--dust), transparent 74%);
+}
+#labTech .tech-dial::before,
+#labTech .tech-dial::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: inherit;
+  border: 1px solid var(--dust);
+  background: repeating-conic-gradient(currentColor 0 0.6deg, transparent 0 6deg);
+  opacity: 0.64;
+  mask: radial-gradient(closest-side, transparent 92%, black 93%);
+}
+#labTech .tech-dial::after {
+  inset: 0;
+  background: repeating-conic-gradient(currentColor 0 30deg, transparent 30deg 90deg);
+  mask: radial-gradient(closest-side, transparent 97%, black 98%);
+  opacity: 0.9;
+  border: none;
 }
 #labTech .actions {
   display: grid;
-  gap: 8px;
-  margin-top: 24px;
+  gap: 12px;
+  border-top: 1px solid #27404f;
+  padding-top: 16px;
+  margin-top: 12px;
 }
 #labTech #unlock,
 #labTech #useTech {
-  background: var(--tone);
+  background: linear-gradient(90deg, #56e4ce, #69efd5);
   color: #08202c;
   font-weight: 700;
+  border-color: #6bf5da;
+}
+#labTech :is(#unlock, #useTech):enabled:hover {
+  filter: brightness(1.09);
+}
+#labTech #pinTech .cos-icon {
+  margin-right: 8px;
 }
 #labTech button:disabled {
   opacity: 0.48;
@@ -116,21 +288,93 @@
 }
 #fieldTech {
   position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
+  border: 1px solid var(--cos-line);
+  border-radius: 14px;
   background:
-    radial-gradient(ellipse at center, #15314388, transparent 68%),
-    radial-gradient(#39506960 1px, transparent 1px);
+    radial-gradient(ellipse at center, #0f384573, transparent 68%),
+    radial-gradient(#294459a6 1px, transparent 1px) #081825;
   background-size:
     auto,
-    23px 23px;
+    18px 18px;
 }
 #netTech {
   width: 100%;
   height: 100%;
-  position: absolute;
+  min-height: 0;
   touch-action: none;
   user-select: none;
   cursor: grab;
+}
+#netTech:active {
+  cursor: grabbing;
+}
+#labTech .map-header {
+  padding: 18px 22px 4px;
+  gap: 8px;
+}
+#labTech .map-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  font:
+    700 15px Consolas,
+    monospace;
+}
+#labTech .map-progress span {
+  color: var(--tone);
+}
+#labTech .map-sections {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+#fieldTech .map-sections button,
+#fieldTech .treeControls button {
+  background: transparent;
+  color: #aec6d6;
+  border-color: transparent;
+  padding: 6px 10px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+#fieldTech .map-sections button:hover,
+#fieldTech .treeControls button:hover {
+  color: white;
+  border-color: var(--cos-line);
+}
+#fieldTech .map-sections button[aria-pressed='true'],
+#fieldTech #centerTech {
+  color: var(--cos-t);
+  background: #0d373a;
+  border-color: #20746c;
+}
+#labTech .map-footer {
+  padding: 4px 22px 9px;
+}
+#fieldTech .treeControls,
+#fieldTech .legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#fieldTech .treeControls {
+  padding: 6px 8px;
+  border: 1px solid #335368;
+  background: #0b1c2b;
+  border-radius: 12px;
+}
+#fieldTech .legend {
+  gap: 20px;
+  color: var(--cos-dim);
+  font-size: 13px;
+}
+#fieldTech .legend span:nth-child(3) {
+  color: var(--cos-b);
 }
 #netTech text {
   text-anchor: middle;
@@ -199,12 +443,6 @@
   stroke-width: 4;
   paint-order: stroke;
 }
-#netTech .done circle:not(.halo) {
-  fill: var(--t);
-}
-#netTech .done .icon {
-  fill: #102132;
-}
 #netTech .can circle {
   stroke-width: 4;
 }
@@ -214,9 +452,6 @@
 #netTech .locked {
   --t: #829bae !important;
 }
-#netTech .dim {
-  opacity: 0.65;
-}
 #netTech .caption,
 #netTech .detail {
   font-size: 13px;
@@ -225,7 +460,7 @@
   paint-order: stroke;
   fill: #dce7f1;
 }
-#netTech.far .caption,
+#netTech.far .syn:not(.hub, .selected) .caption,
 #netTech:not(.close) .detail {
   display: none;
 }
@@ -245,22 +480,6 @@
   overflow: auto;
   border-radius: 10px;
 }
-#fieldTech .treeControls,
-#fieldTech .legend {
-  position: absolute;
-  bottom: 15px;
-  left: 16px;
-  display: flex;
-  gap: 6px;
-}
-#fieldTech .legend {
-  left: auto;
-  right: 16px;
-  color: #9eb8ca;
-  font-size: 12px;
-  background: #09131fcc;
-  padding: 6px;
-}
 @keyframes signal {
   to {
     stroke-dashoffset: -110;
@@ -271,18 +490,88 @@
     animation: none !important;
   }
 }
-@media (max-width: 980px) {
-  #fieldTech .legend,
-  #labTech header b {
-    display: none;
-  }
-  #labTech header {
-    flex-wrap: wrap;
-  }
-}
 #netTech .caption {
-  font-size: 16px;
+  font-size: var(--caption-size);
 }
+#netTech .assistant-node .caption {
+  font-weight: 650;
+}
+#netTech .done .detail {
+  display: none;
+}
+#netTech.far .hub .caption {
+  visibility: visible !important;
+  transform: translateY(25px);
+}
+#netTech.far .sector {
+  font-size: var(--hub-size);
+}
+#netTech.far .core text {
+  font-size: 20px;
+}
+#netTech.far .syn:not(.hub, .selected):is(:focus-visible, :hover) .caption {
+  display: initial;
+}
+#netTech .assistant-node .badge-ring {
+  fill: #0a1c2a;
+  stroke: var(--t);
+  stroke-width: 1;
+  pointer-events: none;
+}
+#netTech .assistant-node.done .badge-ring {
+  fill: #0b302f;
+  stroke: var(--cos-t);
+}
+#netTech .assistant-node:not(.hub) .badge {
+  font: 500 13px 'Segoe UI Symbol';
+  stroke: none;
+}
+#netTech .assistant-node.selected:not(.hub) .caption {
+  transform: translateY(9px);
+}
+#netTech .assistant-node.selected:not(.hub) .detail {
+  transform: translateY(5px);
+}
+#netTech .assistant-node.selected:not(.hub) .badge-ring {
+  transform: translate(9px, -8px);
+}
+#netTech .assistant-node:not(.selected, .hub) .badge-ring {
+  transform: translate(1px, 0);
+}
+#netTech .syn.assistant-node.related:not(:hover, .trace, .selected) .halo {
+  opacity: 0;
+}
+#netTech .syn.assistant-node:is(.hub, .related) circle:not(.halo) {
+  filter: drop-shadow(0 0 8px #2cfbd521);
+}
+#netTech .syn.assistant-node.locked:not(.can) circle:not(.halo) {
+  stroke-dasharray: none;
+  opacity: 0.72;
+}
+#netTech .assistant-node.hub .hubRing {
+  fill: transparent;
+  stroke: none;
+}
+#netTech .assistant-node.hub circle:not(.halo) {
+  stroke-width: 2;
+}
+#netTech .assistant-node.hub .halo {
+  opacity: 0.72;
+  stroke-width: 1;
+  stroke: var(--cos-t);
+  fill: none;
+}
+#netTech .assistant-node circle:not(.halo) {
+  fill: #0f3040;
+}
+#netTech .axon.assistant-path:not(.active) {
+  stroke-width: 1.6;
+  opacity: 0.48;
+}
+#netTech .axon.assistant-path.active:not(.shared) {
+  stroke-width: 2;
+}
+
 #netTech .syn.dim {
   opacity: 0.82;
 }
@@ -360,96 +649,63 @@
   font-size: 12px;
   color: #acc3d6;
 }
-#labTech #readyOnly {
-  white-space: nowrap;
-}
 
-@media (max-width: 800px) {
-  :is(.gameLab, .gameMap) dialog#labTech[open] {
-    grid-template-columns: 100%;
-    grid-template-rows: 52% 48%;
-  }
-  #labTech header {
-    padding: 8px;
-    gap: 6px;
-    flex-wrap: nowrap;
-  }
-  #labTech header b,
-  #labTech .nodeTip {
-    display: none;
-  }
-  #labTech #techSearch {
-    width: 35%;
-    font-size: 16px;
-  }
-  #labTech aside {
-    padding: 12px;
-    border-top: 1px solid #33515c;
-  }
-  #labTech h2 {
-    margin: 8px 0;
-    font-size: 20px;
-  }
-  #labTech #treeResults:not([hidden]) {
-    max-height: 75%;
-    width: 92%;
-    left: 4%;
-  }
-  #labTech aside button {
-    margin: 4px 0;
-  }
-}
-.gameMap #labTech {
-  border-radius: 0;
-}
-.gameMap #labTech aside {
-  position: static;
-  max-height: none;
-  width: auto;
-  border-radius: 0;
-}
-.gameMap #labTech header {
-  height: auto;
-}
-.gameMap #labTech .atlas {
-  margin: 0;
-}
-.gameMap #labTech :is(select, input, button) {
-  width: auto;
-  margin: 0;
-}
-.gameMap #labTech:not([open]) {
-  display: none;
-}
 #labTech #techBack {
-  margin-top: 16px;
+  margin-bottom: 14px;
   color: #8ee9dc;
+  padding: 5px 9px;
 }
 #labTech article button.techLink {
-  column-gap: 12px;
+  column-gap: 10px;
   width: 100%;
-  margin: 5px 0;
+  margin: 4px 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   text-align: left;
-  padding: 7px 12px;
-  border-left: 3px solid var(--branch);
+  padding: 11px;
+  background: #081825;
+  border: 1px solid var(--cos-line);
+  border-radius: 10px;
+  font-weight: 500;
+}
+#labTech article button.gain {
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 0;
+}
+#labTech article button.gain:hover {
+  padding-inline: 6px;
+  background: #0c1a28;
+}
+#labTech .techLink span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#labTech .techLink :is(.cos-icon, .techGlyph) {
+  color: var(--branch);
 }
 #labTech .techLink b {
   grid-area: 1/2/3/3;
+  color: var(--cos-dim);
+}
+#labTech .techLink b.buyNow {
+  font:
+    600 12px/1 'Segoe UI Symbol',
+    sans-serif;
+  color: var(--cos-t);
+  border: 1px solid #1ca48f;
+  padding: 2px;
+  border-radius: 5px;
+  background: #124345;
 }
 #labTech .techLink em {
   grid-column: 1;
   font-size: 12px;
   color: var(--branch);
   font-style: normal;
-}
-#netTech .bridge {
-  font-size: 19px;
-  paint-order: stroke;
-  stroke: #09131f;
-  stroke-width: 4;
+  padding-left: 28px;
 }
 #labTech .tipInfo {
   white-space: pre-line;
@@ -457,44 +713,10 @@
 #labTech #treeResults button {
   text-align: left;
 }
-@media (max-width: 1250px) {
-  #labTech #fieldTech .legend {
-    display: none;
-  }
-}
-@media (max-width: 900px) {
-  #labTech .effect {
-    font-size: 14px;
-    margin-bottom: 12px;
-  }
-  #labTech h4 {
-    margin: 12px 0 6px;
-  }
-  #labTech article button.techLink {
-    margin: 4px 0;
-    padding: 5px 10px;
-  }
-  #labTech article button.techLink em {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  #labTech article button.techLink b {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  #labTech article button.techLink {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  #labTech #fieldTech .legend {
-    display: none;
-  }
-  #labTech .treeControls {
-    bottom: 4px;
-    left: 4px;
-  }
-  #labTech .treeControls button {
-    padding: 4px 8px;
-  }
+#labTech #treeResults {
+  z-index: 5;
+  box-shadow: 0 12px 30px #03070b88;
+  border: 1px solid var(--cos-line);
 }
 #netTech .axon.shared:not(.active) {
   stroke-dasharray: 4 7;
@@ -504,22 +726,9 @@
   fill: #112433;
   stroke-dasharray: 5 4;
 }
-#netTech .hub.done .icon {
-  fill: var(--t);
-  font-size: 30px;
-}
 #netTech .hub .caption {
   fill: var(--t);
-  font-size: 20px;
-}
-#labTech #toMentor {
-  color: #81e8ff;
-}
-#labTech #toCore {
-  color: #74e6d3;
-}
-#labTech #toPilot {
-  color: #ffabc1;
+  font-size: var(--hub-size);
 }
 @media (prefers-reduced-motion: no-preference) {
   #netTech.unfold .sprout {
@@ -530,16 +739,6 @@
       opacity: 0;
       filter: blur(6px);
     }
-  }
-}
-@media (max-width: 1440px) {
-  #labTech #fieldTech .legend {
-    font-size: 10px;
-  }
-}
-@media (max-width: 800px) {
-  #labTech .treeControls {
-    gap: 3px;
   }
 }
 #netTech .underpass {
@@ -575,7 +774,194 @@
 #labTech article button.techLink:hover {
   border-color: var(--branch);
 }
-#labTech .treeControls {
-  max-width: calc(100% - 12px);
-  flex-wrap: wrap;
+#netTech .syn .cos-icon {
+  color: var(--t);
+}
+#netTech .syn.can .cos-icon {
+  color: #78f3b4;
+}
+#netTech .done circle:not(.halo) {
+  fill: color-mix(in srgb, var(--t) 14%, #081925);
+}
+#netTech .done .icon {
+  fill: var(--t);
+}
+#netTech .done .badge {
+  fill: var(--cos-t);
+}
+#netTech .syn.assistant-node:not(.hub) circle:not(.halo) {
+  transform: scale(1.26);
+  stroke-width: 1.35;
+}
+#netTech .syn.assistant-node:not(.hub) .halo {
+  transform: scale(1.37);
+}
+#netTech .syn.assistant-node:not(.hub) .badge {
+  transform: translate(1px, -1px);
+}
+#netTech .syn.selected:not(.hub) circle:not(.halo) {
+  fill: var(--cos-t);
+  stroke: #b7fff5;
+  stroke-dasharray: none;
+}
+#netTech .syn.selected:not(.hub) .halo {
+  stroke: var(--cos-t);
+  filter: drop-shadow(0 0 9px #46f0c967);
+}
+#netTech .syn.selected:not(.hub) :is(.icon, .cos-icon) {
+  color: #071e2c;
+  fill: currentColor;
+}
+#netTech .syn.selected:not(.hub) .cos-icon {
+  fill: none;
+}
+#netTech .syn.selected .caption {
+  fill: var(--cos-t);
+}
+#netTech .syn.assistant-node.selected:not(.hub) circle:not(.halo) {
+  transform: scale(1.78);
+}
+#netTech .syn.assistant-node.selected:not(.hub) .halo {
+  transform: scale(1.65);
+}
+#netTech .syn.assistant-node.selected:not(.hub) .badge {
+  transform: translate(9px, -9px);
+}
+#netTech .axon.active:not(.shared) {
+  animation: none;
+  stroke-dasharray: none;
+  stroke: var(--cos-t);
+  filter: drop-shadow(0 0 5px #46f0c978);
+}
+@media (max-width: 1130px) {
+  #labTech .map-header,
+  #labTech .map-footer {
+    padding-inline: 12px;
+  }
+  #fieldTech .legend {
+    gap: 9px;
+    font-size: 12px;
+  }
+  #labTech .map-sections {
+    gap: 0;
+  }
+}
+@media (max-height: 810px), (max-width: 1100px) {
+  :is(.gameLab, .gameMap) dialog#labTech[open] {
+    --gap: 12px;
+    --outer: 12px;
+  }
+  #labTech .tech-dial {
+    width: 92px;
+    margin: 12px auto;
+    font-size: 31px;
+  }
+  #labTech .tech-dial .cos-icon {
+    width: 38px;
+    height: 38px;
+  }
+  #labTech aside.cos-card {
+    padding: 14px;
+  }
+  #labTech .effect {
+    font-size: 14px;
+    padding-bottom: 12px;
+  }
+  #labTech h4 {
+    margin: 10px 0 6px;
+  }
+  #labTech article button.techLink {
+    padding: 6px;
+  }
+  #labTech article button.gain {
+    padding: 4px 0;
+  }
+  #labTech .map-header {
+    padding-top: 10px;
+  }
+  #labTech .map-footer {
+    padding-bottom: 6px;
+  }
+  #labTech #techSearch {
+    padding-block: 6px;
+  }
+}
+@media (max-width: 990px) {
+  #labTech .map-progress,
+  #labTech .legend,
+  #labTech header .cos-meter {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  :is(.gameLab, .gameMap) dialog#labTech[open] {
+    --gap: 8px;
+    --outer: 7px;
+    grid-template-columns: 100%;
+    grid-template-rows: var(--cos-tabs) minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  #labTech header {
+    gap: 6px;
+  }
+  #labTech header b,
+  #labTech .nodeTip,
+  #labTech .tech-dial {
+    display: none;
+  }
+  #labTech #techSearch {
+    font-size: 16px;
+    width: 100%;
+    padding: 5px 30px 5px 9px;
+  }
+  #labTech #treeCount {
+    font-size: 12px;
+  }
+  #labTech #readyOnly {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #labTech .map-header,
+  #labTech .map-footer {
+    padding: 4px;
+  }
+  #labTech .map-footer {
+    justify-content: center;
+  }
+  #labTech .treeControls {
+    padding: 2px 6px;
+  }
+  #labTech #treeResults:not([hidden]) {
+    max-height: 80%;
+    width: 96%;
+    left: 2%;
+  }
+  #labTech .map-sections {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #fieldTech .map-sections button {
+    padding: 6px 5px;
+    font-size: 12px;
+  }
+  #labTech article button.techLink em {
+    grid-column: 2;
+    grid-row: 1;
+    padding-left: 0;
+  }
+  #labTech article button.techLink b {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  #labTech article button.techLink {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+@media (max-height: 540px) and (min-width: 650px) {
+  :is(.gameLab, .gameMap) dialog#labTech[open] {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-rows: var(--cos-tabs) minmax(0, 1fr);
+  }
+  #labTech .tech-dial {
+    display: none;
+  }
 }

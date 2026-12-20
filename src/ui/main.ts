@@ -1,8 +1,12 @@
+import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
 import { research as techCatalog } from '../beta/tree'
 import '../../web/tank.js'
 import '../../web/client.js'
 import '../../web/studio.js'
 import './panel.css'
+import { cosIcon } from './cosmos'
+import './cosmosMonitor.css'
+import './labSpace.css'
 import { lessons, type AssistantMessage, type Goal, type Preview } from '../assistant/protocol'
 import { eyes } from './eyes'
 import './behavior'
@@ -31,6 +35,9 @@ declare global {
       followTank: (id: number) => void
       showWholeWorld: () => void
       clearBrush: () => void
+      brushState: () => { tool: string; index: number }
+      pickBrush: (kind: string, index: number) => void
+      dropBrush: (x: number, y: number) => void
       series: (index: number, rate: boolean) => number[]
       ingest: (s: Snapshot) => void
       ready: () => void
@@ -41,23 +48,25 @@ declare global {
   }
 }
 window.localArena = true
+window.monitor.icon = cosIcon
 const panel = document.createElement('section')
 panel.id = 'local'
 panel.innerHTML = `
 <div id="bar">
 <button id="toggle" type="button" disabled>Старт</button>
 <div id="presets"><button>1×</button><button>5×</button><button>20×</button></div><output id="metrics">Загрузка мира…</output>
-<button id="options" aria-expanded="false">На устройстве ▾</button>
+<button id="options" aria-expanded="false" aria-controls="settings">${cosIcon('adjust', 16)} Настройки</button>
 </div>
-<div id="settings" hidden>
+<div id="settings" role="region" aria-labelledby="settingsTitle" hidden>
+<div class="cos-title" id="settingsTitle">${cosIcon('adjust', 21)} Настройки лаборатории <button id="closeSettings" aria-label="Закрыть настройки">×</button></div>
+<div class="settings-grid"><div><strong class="cos-label">Симуляция</strong>
 <label>Режим<select id="mode">
 <option value="train">Обучение PPO</option><option value="frozen">Проверка без обучения</option><option value="random">Случайные действия</option><option value="manual">Вручную</option></select></label>
 <p id="hint"></p>
 <label>Скорость <output id="speedLabel"></output><input id="speed" type="range" min="0" max="40" step="1"></label>
 <label>Нагрузка <output id="limitLabel"></output><input id="limit" type="range" min="10" max="95" step="5"></label>
 <label>Без отрисовки<input id="headless" type="checkbox"></label>
-<div class="row"><button id="save">Сохранить</button><button id="stop">Остановить</button></div>
-<div class="row"><button id="restart">Мир заново</button><button id="networks">Сбросить сети</button></div><hr>
+</div><div><strong class="cos-label">Сеть и карты</strong>
 <label>Сеть вида<select id="model"></select></label>
 <details id="assistant"><summary>Помощник уроков</summary>
 <label>Цель<select id="lessonGoal"></select></label>
@@ -77,8 +86,10 @@ panel.innerHTML = `
 <button id="makeMap">Создать с выбранной сетью</button></details>
 <button id="load">Импорт из JSON</button>
 <input id="file" type="file" accept=".json" hidden>
-<p>Миры и обучение хранятся в этом браузере. При скрытии вкладки обучение приостанавливается. Скачайте копию перед очисткой данных сайта.</p>
+</div></div><p class="device-note">Миры и обучение хранятся в этом браузере. При скрытии вкладки обучение приостанавливается. Скачайте копию перед очисткой данных сайта.</p>
 <output id="status" role="status"></output>
+<div class="row settings-actions"><button id="restart">Мир заново</button><button id="networks">Сбросить сети</button>
+<button id="stop">Остановить</button><button id="save">${cosIcon('save', 16)} Сохранить</button></div>
 </div>`
 document.body.append(panel)
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -115,8 +126,8 @@ const shelf = setupLibrary(
     returnToMap()
   },
 )
-import {setupScience} from './science'
-setupScience(()=>Number(model.value||0),colony!==null)
+import { setupScience } from './science'
+setupScience(() => Number(model.value || 0), colony !== null)
 window.arena.send = send
 const goal = el<HTMLSelectElement>('lessonGoal')
 for (const [id, item] of Object.entries(lessons)) goal.add(new Option(item.name, id))
@@ -170,6 +181,10 @@ el('networks').onclick = () => {
       .backup()
       .then(() => send({ op: 'networks' }))
       .catch((e) => alert(String(e)))
+}
+el('closeSettings').onclick = () => {
+  settings(false)
+  el('options').focus()
 }
 el('options').onclick = () => settings(el('settings').hidden)
 el('toggle').onclick = () => send({ op: 'pause' })
@@ -228,6 +243,8 @@ function returnToMap() {
 if (colony != null) {
   const { active } = colonyNav(true)
   el('brand').textContent = 'Лаборатория'
+  const world = document.querySelector<HTMLElement>('[data-view=world]')!
+  world.parentElement!.prepend(world)
   document.body.dataset.version = 'Учебная карта'
   for (const [key, name] of Object.entries({
     catalog: 'Мои виды',
@@ -374,15 +391,27 @@ function render(next: Snapshot, actual: number) {
 
   const toggle = el<HTMLButtonElement>('toggle')
   toggle.disabled = false
-  toggle.textContent = next.paused ? 'Старт' : 'Пауза'
+  toggle.dataset.state = next.paused ? 'paused' : 'active'
+  toggle.textContent = seriesFinished(next.drill) ? 'Ещё 5 попыток' : next.paused ? 'Старт' : 'Пауза'
+  const drill = next.drill
+  const lessonStatus =
+    drill && !drill.flash
+      ? seriesFinished(drill)
+        ? 'Серия завершена'
+        : (drill.series ? 'Попытка ' + (drill.series.length + 1) + '/' + SERIES_LENGTH : 'Без лимита') +
+          ' · ' +
+          Math.max(0, Math.ceil(ATTEMPT_SECONDS - next.time + drill.start)) +
+          ' с'
+      : !drill && next.env.id.startsWith('practice-')
+        ? 'Свободная карта · без лимита'
+        : ''
   el('metrics').textContent =
     (next.paused
       ? 'Пауза'
       : actual.toFixed(1) +
         '× · ' +
         (input('headless').checked ? Math.floor(next.time) + ' с' : fps + ' FPS')) +
-    ' · PPO ' +
-    next.updates
+    (lessonStatus ? ' · ' + lessonStatus : ' · PPO ' + next.updates)
   el('metrics').title = next.ticks + ' шагов · последнее обновление ' + next.updateMs.toFixed(2) + ' мс'
   mode.value = next.mode
   el('hint').textContent =
@@ -523,9 +552,10 @@ worker.onmessage = ({ data }) => {
     if (data.uid) {
       const button = document.getElementById('labEpisodes') ?? document.createElement('button')
       button.id = 'labEpisodes'
-      button.textContent = '◷ Эпизоды'
+      button.title = 'Эпизоды'
+      button.innerHTML = cosIcon('clip', 17) + '<span>Эпизоды</span>'
       button.onclick = async () => (await import('../episodes/archive.js')).archive(data.uid, data.tech)
-      document.querySelector('[data-view=catalog]')?.after(button)
+      document.querySelector('[data-view=edit]')?.after(button)
     }
     labKey =
       (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') +

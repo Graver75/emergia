@@ -1,0 +1,478 @@
+body #monitor {
+  --surface: #071723;
+  --mono: Consolas, ui-monospace, monospace;
+  color: #e7f2fe;
+  font:
+    15px/1.35 'Segoe UI',
+    sans-serif;
+  background:
+    radial-gradient(#29425970 0.65px, transparent 1px) center / 20px 20px,
+    #06111c;
+}
+body #monitor .mon-head {
+  min-height: 62px;
+  padding: 10px 24px;
+  gap: 20px;
+  height: auto;
+  box-sizing: border-box;
+  background: linear-gradient(120deg, #0b1824 48%, #112433);
+  border-bottom: 1px solid var(--cos-line);
+}
+#monitor .mon-title {
+  gap: 16px;
+}
+#monitor .mon-title .chip {
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  position: relative;
+  box-shadow:
+    inset 0 0 0 2px #07172570,
+    inset 0 0 5px #fff,
+    0 0 0 2px #071521,
+    0 0 0 3px #98b4c059;
+  margin: 0 6px;
+}
+#monitor .mon-title .chip::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border: 2px dotted #fffc;
+  background: radial-gradient(#fffe 2px, transparent 3px);
+}
+#monitor .mon-title .mon-name {
+  max-width: 30vw;
+}
+#monitor .mon-head .mon-step-count {
+  padding: 4px 8px;
+  font: 700 13px var(--mono);
+  min-width: 0;
+  background: #202a2d;
+  border: 1px solid #5b523a;
+  border-radius: 6px;
+  color: var(--cos-g);
+}
+#monitor .mon-head .mon-step-count:empty {
+  display: none;
+}
+#monitor .mon-head :is(.mon-step, .mon-x),
+#monitor .mon-body :is(.signal-toolbar, .gauge-tabs) button,
+#monitor .radar-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #d7e9f6;
+  background: #142c3d;
+  border: 1px solid #31546c;
+  border-radius: 8px;
+  min-height: 32px;
+  font:
+    600 13px/1.25 'Segoe UI',
+    sans-serif;
+  cursor: pointer;
+}
+#monitor .mon-head :is(.mon-step, .mon-x) {
+  width: 38px;
+  flex: none;
+}
+#monitor .mon-head .mon-x {
+  font-size: 20px;
+  margin: 0;
+}
+#monitor .mon-head .live {
+  font: 700 12px var(--mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex: none;
+}
+#monitor .mon-head .live:not(.off) {
+  color: var(--cos-t);
+}
+#monitor .mon-head .live:not(.off) i {
+  background: var(--cos-t);
+  box-shadow: 0 0 10px var(--cos-t);
+}
+#monitor .mon-head .seg {
+  border-radius: 8px;
+  background: #071723;
+  flex: none;
+}
+#monitor .mon-head .seg button {
+  font-size: 13px;
+  border-radius: 6px;
+}
+#monitor .mon-head .seg button[aria-pressed='true'] {
+  color: var(--cos-t);
+  background: #123d3b;
+}
+#monitor .mon-head .mon-speed input {
+  width: clamp(74px, 10vw, 148px);
+}
+body #monitor .mon-body {
+  grid-template-columns: clamp(300px, 31.5vw, 490px) minmax(0, 1fr);
+  grid-template-rows: minmax(180px, 0.91fr) minmax(260px, 1.09fr);
+  gap: 14px 16px;
+  padding: 18px 20px 20px;
+}
+body #monitor.wide-net .mon-body {
+  grid-template-columns: 1fr;
+}
+#monitor .mon-body .mon-panel.cos-card,
+#monitor .mon-body .mon-history.cos-card {
+  background:
+    linear-gradient(132deg, color-mix(in srgb, var(--cos-accent) 6%, transparent), transparent 40%),
+    #0e1e2df7;
+  border: 1px solid var(--cos-line);
+  border-radius: 14px;
+  gap: 12px;
+  padding: 18px;
+}
+#monitor .mon-body .radar-panel {
+  --cos-accent: var(--cos-b);
+}
+#monitor .mon-body .mon-history {
+  --cos-accent: var(--cos-v);
+}
+#monitor .mon-panel .cos-title {
+  font:
+    700 17px/1.35 'Segoe UI',
+    sans-serif;
+  letter-spacing: -0.3px;
+  color: #eff8ff;
+}
+#monitor .cos-title :is(.cos-icon, .cos-stripes) {
+  color: var(--cos-accent);
+}
+#monitor .cos-title .cos-icon {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 40%, transparent));
+}
+#monitor .cos-title .radar-expand {
+  background: none;
+  border-color: transparent;
+  margin-left: auto;
+  padding: 2px;
+  min-height: 26px;
+}
+#monitor.radar-large .mon-body .radar-panel {
+  grid-area: 1 / 1 / 3 / -1;
+}
+#monitor.radar-large .mon-body :is(#mon-net, #mon-inputs) {
+  display: none;
+}
+#monitor #mon-arena,
+#monitor #mon-inputs canvas[data-gauge] {
+  border-radius: 10px;
+  background: #071622;
+}
+#monitor #mon-inputs .gauge-values {
+  font-size: 13px;
+  color: var(--cos-dim);
+}
+#monitor .mon-body .signal-toolbar {
+  gap: 10px;
+}
+#monitor .mon-body .signal-toolbar h3 {
+  margin-right: auto;
+}
+#monitor .mon-body .gauge-tabs button {
+  color: #b4cad8;
+  background: none;
+  border-color: transparent;
+}
+#monitor .mon-body :is(.signal-toolbar, .gauge-tabs) button:is([aria-pressed='true'], :hover),
+#monitor .mon-head :is(.mon-step, .mon-x):hover,
+#monitor .radar-expand:hover {
+  color: var(--cos-t);
+  background: #0f3537;
+  border-color: #267266;
+}
+#monitor .mon-body #mon-net .mon-layers {
+  padding: 0 14px;
+  background:
+    radial-gradient(#203c4d 0.85px, transparent 1px) center/18px 18px,
+    var(--surface);
+  scrollbar-color: #2d536a transparent;
+}
+body #monitor .mon-col .neurons {
+  gap: var(--node-gap, 6px);
+}
+#monitor .mon-layers .mon-col .mon-title-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 22px;
+  color: var(--cos-v);
+  font: 700 12px var(--mono);
+}
+#monitor .mon-layers .mon-title-col b {
+  color: inherit;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#monitor .mon-title-col .mon-activation {
+  background: #292943;
+  border: 1px solid #51456d;
+  border-radius: 5px;
+  padding: 4px 7px;
+}
+#monitor .mon-layers .mon-col:first-of-type .mon-title-col {
+  align-self: flex-start;
+  color: var(--cos-b);
+}
+#monitor .mon-layers .mon-col:last-of-type .mon-title-col {
+  align-self: flex-end;
+  color: var(--cos-t);
+}
+#monitor #mon-net .io-ball .neuron {
+  color: rgb(var(--signal));
+  background:
+    radial-gradient(closest-side, #0c202e 81%, transparent 86%),
+    conic-gradient(rgb(var(--signal)) var(--arc), #243c4c 0);
+  font: 700 15px var(--mono);
+  box-shadow:
+    0 0 0 1px rgb(var(--signal) / 0.13),
+    0 0 12px rgb(var(--signal) / calc(var(--power) * 0.15));
+}
+#monitor #mon-net .io-ball .neuron::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: calc(0.45 + var(--power) * 0.55);
+}
+#monitor #mon-net .io-ball .neuron:empty::after {
+  inset: 42%;
+  background: currentColor;
+}
+#monitor #mon-net .io-ball .neuron[data-value='0.00'] {
+  color: #7ac8ec;
+}
+#monitor #mon-net .io-ball .io-val {
+  color: var(--cos-dim);
+  background: var(--surface);
+  font: 600 13px var(--mono);
+  text-align: center;
+  min-width: 40px;
+}
+#monitor #mon-net .io-ball .neuron[data-value^='+'] ~ .io-val {
+  color: var(--cos-t);
+}
+#monitor #mon-net .io-ball .neuron[data-value^='-'] ~ .io-val {
+  color: #ff857c;
+}
+#monitor #mon-net .io-ball[data-kind='hid'] .io-val {
+  font-size: 15px;
+}
+#monitor #mon-net .mon-col .io-ball .io-name {
+  font-weight: 600;
+  line-height: 1.2;
+  color: #edf6ff;
+}
+#monitor .mon-body .mon-summary {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #091825;
+  border: 1px solid var(--cos-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--cos-t);
+}
+#monitor .mon-summary .mon-note {
+  color: #e1edf6;
+  flex: 1;
+  margin: 0;
+  max-height: 62px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#monitor .mon-summary span {
+  white-space: nowrap;
+  font-weight: 650;
+  margin: 0;
+}
+#monitor .gru-state {
+  font: 14px var(--mono);
+  overflow-wrap: anywhere;
+  max-height: 64px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 1170px), (max-height: 810px) {
+  body #monitor .mon-head {
+    padding: 8px 14px;
+    min-height: 54px;
+    gap: 12px;
+  }
+  #monitor .mon-title {
+    gap: 10px;
+  }
+  body #monitor .mon-body {
+    gap: 12px;
+    padding: 12px;
+  }
+  #monitor .mon-body .mon-panel.cos-card {
+    padding: 12px;
+    gap: 9px;
+  }
+  #monitor .mon-body .signal-toolbar {
+    gap: 7px;
+  }
+  #monitor .mon-body .signal-toolbar button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1020px) {
+  body #monitor .mon-body {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
+  #monitor .mon-body .signal-toolbar button .cos-icon {
+    display: none;
+  }
+  #monitor .mon-head .live {
+    font-size: 11px;
+  }
+  #monitor .mon-summary span {
+    display: none;
+  }
+  body:not([data-expedition]) #monitor .mon-head {
+    flex-wrap: wrap;
+  }
+  #monitor .mon-head .lab-origin {
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 760px) {
+  body #monitor:not([hidden]) {
+    display: block;
+    overflow: auto;
+  }
+  body #monitor .mon-head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 6px;
+    padding: 8px;
+  }
+  #monitor .mon-title {
+    gap: 6px;
+    max-width: calc(100% - 44px);
+  }
+  #monitor .mon-title .mon-name {
+    font-size: 14px;
+    max-width: 45vw;
+  }
+  #monitor .mon-title .chip {
+    width: 18px;
+    height: 18px;
+    margin: 0 2px;
+  }
+  #monitor .mon-title .chip::after {
+    inset: 2px;
+  }
+  #monitor .mon-body #mon-net .mon-layers {
+    padding-inline: 7px;
+    gap: 14px;
+  }
+  #monitor .mon-body #mon-net .mon-col .io-ball {
+    gap: 3px;
+  }
+  #monitor #mon-net .mon-col .io-ball .io-name {
+    font-size: 11px;
+  }
+  #monitor #mon-net .mon-col .io-ball .io-val {
+    font-size: 11px;
+    min-width: 34px;
+  }
+  #monitor #mon-net .mon-col .io-ball .neuron {
+    width: min(31px, var(--node));
+    height: min(31px, var(--node));
+    font-size: 12px;
+  }
+  #monitor .mon-body #mon-net .mon-col:first-of-type {
+    min-width: 135px;
+  }
+  #monitor .mon-body #mon-net .mon-col:last-of-type {
+    min-width: 95px;
+  }
+  #monitor .mon-body #mon-net .mon-col {
+    min-width: 70px;
+  }
+  #monitor .mon-body #mon-net .mon-title-col {
+    font-size: 10px;
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    min-height: 32px;
+  }
+  #monitor .mon-title-col .mon-activation {
+    padding: 1px 5px;
+  }
+  #monitor #mon-net .mon-col .io-ball[data-kind='out'] {
+    display: grid;
+    grid-template-areas: 'node label' 'node value';
+    gap: 1px 6px;
+  }
+  #monitor #mon-net .io-ball[data-kind='out'] .neuron {
+    grid-area: node;
+  }
+  #monitor #mon-net .io-ball[data-kind='out'] .io-name {
+    grid-area: label;
+  }
+  #monitor #mon-net .io-ball[data-kind='out'] .io-val {
+    grid-area: value;
+  }
+  #monitor .mon-head :is(.mon-step, .mon-x) {
+    width: 32px;
+  }
+  #monitor .mon-head .mon-x {
+    order: 1;
+    margin-left: auto;
+  }
+  #monitor .mon-head :is(.live, .seg, .mon-speed) {
+    order: 2;
+  }
+  body #monitor .mon-body {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    padding: 8px;
+  }
+  #monitor .mon-body .mon-panel {
+    flex: none;
+  }
+  #monitor #mon-net {
+    order: -1;
+    height: 72dvh;
+    min-height: 460px;
+  }
+  #monitor .mon-body .signal-toolbar button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  #monitor .mon-body .signal-toolbar h3 {
+    width: 100%;
+  }
+  #monitor #mon-inputs {
+    height: 50dvh;
+    min-height: 335px;
+    overflow: auto;
+  }
+  #monitor .mon-body .mon-history,
+  #monitor .radar-panel {
+    height: 320px;
+  }
+  #monitor.radar-large .mon-body .radar-panel {
+    height: 76dvh;
+  }
+}

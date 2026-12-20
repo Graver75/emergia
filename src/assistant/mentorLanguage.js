@@ -18,7 +18,7 @@ export function playerText(text, question = '') {
         : part
             .replace(
               /(?:на\s+\x60?local\x60?\s+)?(?:нажмите|нажми|выберите|выбери)\s+[«"\x60]?Предложить конструкцию[»"\x60]?/gi,
-              'попроси Наставника предложить изменения для копии сети',
+              'попроси Ассистента предложить изменения для копии сети',
             )
             .replace(/без\s+\x60?local\x60?\s+или\s+\x60?blueprint\x60?/gi, 'без копии сети или схемы')
             .replace(/\b(local|blueprint)\b/g, (k, offset, source) =>

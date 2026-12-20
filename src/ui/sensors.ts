@@ -1,3 +1,5 @@
+import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
+import { cosIcon } from './cosmos'
 import { controls, auditCards } from './learning'
 import { research } from '../beta/tree'
 import { attachTankHelp, counterHints } from './tankHelp'
@@ -8,7 +10,10 @@ import './sensors.css'
 declare global {
   interface Window {
     followedTankId?: number | null
-    monitor: { paintGauges: (host: HTMLElement, data: Snapshot['telemetry']) => void }
+    monitor: {
+      icon: typeof cosIcon
+      paintGauges: (host: HTMLElement, data: Snapshot['telemetry']) => void
+    }
   }
 }
 const panel = document.createElement('aside')
@@ -27,28 +32,38 @@ panel.innerHTML = `
 </svg>
 <div><div>Нос <output></output></div><div>Скорость <output></output></div><div>Здоровье <output></output></div><div>Материал <output></output></div></div>
 </div>
-<div id="sense-actions"></div>
+<div id="sceneCard" hidden><strong id="drillProgress"></strong>
+<div><span><b id="homeBearing">↑</b> База</span><span><b id="lootBearing">↑</b> Материал</span></div>
+<small id="recordedTime"></small>
+<div id="trialSeries" hidden>
+  <div class="seriesModes"><button data-limited="yes">5 попыток</button><button data-limited="no">Без лимита</button></div>
+  <div id="seriesTrack"></div><p id="seriesLeft"></p>
+  <progress id="attemptClock" max="${ATTEMPT_SECONDS}"></progress>
+  <small id="seriesHint"></small>
+  <button id="nextSeries">Ещё 5 попыток</button>
+</div></div>
+<section class="instruments">
+<button id="sensorDetails" aria-expanded="false" aria-controls="sense-inputs">${cosIcon('aim', 16)} Сенсоры <span></span><b>Все входы ▾</b></button>
+<div id="sense-inputs"></div></section>
+<div id="sense-actions"></div><small id="drivePower"></small>
 <details id="memoryView" hidden><summary>GRU · память особи</summary>
 <canvas id="statePlot" width="460" height="120" style="width:100%;height:60px"></canvas>
 <small>Сверху — значения ячеек. Бирюзовые выше нуля, сиреневые ниже. Светлые полоски показывают, сколько прежнего состояния сохраняется. Линия — средняя величина сигналов за 48 решений.</small>
 <button id="forget">Обнулить память особи</button><small>Веса и опыт вида сохранятся.</small></details>
 <button id="tankEyes">◉ Глазами танчика</button>
 <div class="sense-controls"><button id="demonstrate"></button><button id="senseExit" title="Вернуться к общему виду">Обзор</button></div>
-<div id="sceneCard" hidden><strong id="drillProgress"></strong>
-<div><span><b id="homeBearing">↑</b> База</span><span><b id="lootBearing">↑</b> Материал</span></div>
-<small id="recordedTime"></small></div>
 <small id="rewardBlind" hidden></small><div id="lessonTools" hidden>
-<div id="methodControls"></div><div id="lessonAudit"></div><div class="teach-title"><b>Обучение вида</b><span id="lessonState"></span></div>
+<div id="lessonAudit"></div><div class="teach-title"><b>Обучение вида</b><span id="lessonState"></span></div>
 <div id="lessonKeys"></div>
 <label><input id="recordLesson" type="checkbox">Учить на моих действиях</label>
 <label><input type="checkbox" id="autoReview">Повторять после показа</label>
 <label><input id="protect" type="checkbox">Бессмертие</label>
 <div id="lessonCount"></div>
-<small id="correctHint">Удерживай C для короткой поправки</small>
+<details id="methodSettings"><summary>Настроить обучение</summary><div id="methodControls"></div></details><small id="correctHint">Удерживай C для короткой поправки</small>
 <div id="replayLive" hidden><span id="replayText"></span><button id="stopReplay">Остановить</button><progress max="2400" id="replayBar"></progress></div>
 <section id="trainingReport" hidden>
 <div class="reportHead"><b id="reportTitle"></b><span id="reportGain"></span></div>
-<div id="reportStages"></div>
+<div id="reportStages"></div><small>Показывает, насколько близко сеть повторила твои команды. Доставки считаются отдельно.</small>
 <div id="reportStats"></div><small id="pairNote" hidden></small><small id="reportWarning" hidden></small>
 <details><summary>Как считали сходство</summary>
 <div id="reportBreakdown"></div>
@@ -83,16 +98,15 @@ panel.innerHTML = `
 <div id="comparePanel"><p>До и после показа · 4 одинаковые карты, по 3 агента, 60 с. Обучение в тесте выключено.</p><select id="testDensity" aria-label="Материал в испытании"><option value="64">64 материала</option><option value="6">6 материалов</option></select>
 <button id="compare">Сравнить доставку</button><small id="comparison"></small></div>
 <details><summary>Новый учебный мир</summary>
-<p>Копия вида без истории уроков. Одна попытка длится до 18 секунд. После сдачи груза старт меняется.</p>
+<p>Копия вида без истории уроков. После 5 попыток карта встанет на паузу. Попытка длится до доставки или 18 секунд. На карте можно снять лимит.</p>
 <label>Старт от базы <input id="distance" type="number" min="60" max="200" value="100"></label>
 <label><input type="checkbox" id="loaded" checked>Старт с грузом</label>
 <label><input type="checkbox" id="harder" checked>Дальше после 4 успехов из 5</label>
 <button id="newDrill">Создать учебный мир</button>
 <button id="flashDrill">Серия показов по 0,5 с</button>
-<small>Серия чередует пустой и загруженный старт. Для каждой сцены отпустите WASD и выберите направление заново. Время ожидания не записывается. 240 сцен дают 2 минуты записи.</small></details>
+<small>Серия чередует пустой и загруженный старт. Для каждой сцены отпустите WASD и выберите направление заново. Время ожидания не записывается. 240 сцен дают 2 минуты записи. У этой серии нет лимита. Нажми «Завершить показ», когда закончишь.</small></details>
 </details>
 </div>
-<div id="sense-inputs"><h3>Входы сети</h3></div>
 </div>`
 document.getElementById('hud')!.append(panel)
 const hideTip = attachTankHelp(panel)
@@ -207,7 +221,83 @@ function drillStart(flash: boolean) {
     })
 }
 const gauges = get('#sense-inputs')
-const labels = panel.querySelectorAll('output')
+const labels = panel.querySelectorAll('.sense-summary output')
+const sensorDetails = get('#sensorDetails')
+sensorDetails.onclick = () => {
+  const full = gauges.classList.toggle('expanded')
+  sensorDetails.setAttribute('aria-expanded', String(full))
+  get('#sensorDetails b').textContent = full ? 'Свернуть ▴' : 'Все входы ▾'
+  if (latest) showSensors(latest)
+}
+for (const option of panel.querySelectorAll<HTMLButtonElement>('[data-limited]')) {
+  option.onclick = () => window.arena.send({ op: 'series', limited: option.dataset.limited === 'yes' })
+}
+get('#nextSeries').onclick = () => window.arena.send({ op: 'start' })
+function showSeries(s: Snapshot) {
+  const d = s.drill
+  get('#trialSeries').hidden = !d || d.flash
+  if (!d || d.flash) return
+  const series = d.series,
+    done = seriesFinished(d)
+  const n = series?.length ?? 0
+  for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-limited]')) {
+    b.setAttribute('aria-pressed', String((b.dataset.limited === 'yes') === !!series))
+  }
+  const track = get('#seriesTrack')
+  track.hidden = !series
+  if (series && track.dataset.key !== series.join('/') + ';' + n) {
+    track.dataset.key = series.join('/') + ';' + n
+    track.replaceChildren(
+      ...Array.from({ length: SERIES_LENGTH }, (_, i) => {
+        const dot = document.createElement('span')
+        const result = series[i]
+        dot.className = i === n ? 'current' : result ? 'win' : result === false ? 'timeout' : ''
+        dot.textContent = result ? '✓' : result === false ? '–' : String(i + 1)
+        dot.title =
+          'Попытка ' + (i + 1) + (result ? ' · доставил' : result === false ? ' · время вышло' : '')
+        return dot
+      }),
+    )
+  }
+  const left = Math.max(0, ATTEMPT_SECONDS - (s.time - d.start))
+  const clock = get('#attemptClock') as HTMLProgressElement
+  clock.value = left
+  clock.hidden = done
+  get('#seriesLeft').textContent = done
+    ? 'Серия завершена · доставлено ' + series!.filter(Boolean).length + ' из ' + SERIES_LENGTH
+    : (series ? 'Попытка ' + (n + 1) + ' из ' + SERIES_LENGTH : 'Без лимита') +
+      ' · осталось ' +
+      Math.ceil(left) +
+      ' с'
+  get('#seriesHint').textContent = done
+    ? s.teacher != null
+      ? 'Карта на паузе. Заверши показ или продолжи его в следующей серии.'
+      : 'Карта на паузе. Можно запустить следующую серию.'
+    : 'Попытка длится до доставки или ' +
+      ATTEMPT_SECONDS +
+      ' с. ' +
+      (series ? 'После пятой карта встанет на паузу.' : 'Останови карту кнопкой «Пауза».')
+  get('#nextSeries').hidden = !done
+}
+function drawActions(actions: NonNullable<Snapshot['telemetry']>['actions']) {
+  const host = get('#sense-actions')
+  if (host.childElementCount !== actions.length) {
+    host.replaceChildren(
+      ...actions.map(() => {
+        const row = document.createElement('div')
+        row.innerHTML = '<span></span><i></i><b></b>'
+        return row
+      }),
+    )
+  }
+  actions.forEach(({ label, value }, i) => {
+    const row = host.children[i] as HTMLElement
+    row.firstElementChild!.textContent = label.replace(/^сила /i, 'Тяга ')
+    row.lastElementChild!.textContent = fmt(value)
+    row.style.setProperty('--extent', Math.min(1, Math.abs(value)) * 50 + '%')
+    row.classList.toggle('negative', value < 0)
+  })
+}
 let previous = '',
   latest: Snapshot | undefined
 function compact(value: boolean) {
@@ -235,8 +325,7 @@ function field(id: string) {
 }
 field('recordLesson').onchange = () =>
   window.arena.send({ op: 'lesson', record: field('recordLesson').checked })
-field('protect').onchange = () =>
-  window.arena.send({ op: 'lesson', immortal: field('protect').checked })
+field('protect').onchange = () => window.arena.send({ op: 'lesson', immortal: field('protect').checked })
 field('interval').onchange = () =>
   window.arena.send({ op: 'lesson', interval: Number(field('interval').value) || 2 })
 field('lessonPenalty').onchange = () =>
@@ -267,7 +356,10 @@ function showResults(report: Report | undefined, teaching: boolean) {
       : null
   get('#reportTitle').textContent = r.shown ? 'Сходство с показом' : 'Сходство с записью'
   const change = get('#reportGain')
-  change.textContent = gain == null ? '' : (gain > 0 ? '+' : '') + gain + ' п. п.'
+  change.textContent =
+    final?.score != null && r.before.score != null
+      ? Math.round(r.before.score * 100) + '% → ' + Math.round(final.score * 100) + '%'
+      : ''
   change.dataset.sign = String(Math.sign(gain ?? 0))
   const stages = get('#reportStages')
   stages.replaceChildren()
@@ -423,7 +515,14 @@ export function showSensors(s: Snapshot) {
   }
   methods.hidden = teaching || !!d.practice.remaining
   const card = d.audit && auditCards.get(d.audit)
-  if (card && audit.firstChild !== card) audit.replaceChildren(card)
+  if (card && audit.firstChild !== card) {
+    audit.replaceChildren(card)
+    if (!teaching && !changed)
+      requestAnimationFrame(() => {
+        if (!audit.hidden && !panel.hidden)
+          panel.scrollTop += audit.getBoundingClientRect().top - panel.getBoundingClientRect().top - 54
+      })
+  }
   audit.hidden = !card || teaching
   get('#comparePanel').hidden = teaching || !d.backup
   get('#compare').textContent = d.comparison === 'Сравнение…' ? 'Остановить тест' : 'Сравнить доставку'
@@ -462,8 +561,7 @@ export function showSensors(s: Snapshot) {
     teaching || (!!window.colonyLimits && !window.colonyLimits.ids.includes('walls'))
   get('#wallTip').hidden = !!d.backup && !teaching
   get('#wallExam').hidden = teaching || !d.backup
-  get('#wallCompare').textContent =
-    d.comparison === 'Сравнение…' ? 'Остановить тест' : 'Проверить обход'
+  get('#wallCompare').textContent = d.comparison === 'Сравнение…' ? 'Остановить тест' : 'Проверить обход'
   get('#wallScore').textContent = d.comparison?.startsWith('Материал') ? '' : (d.comparison ?? '')
   field('autoReview').checked = practice.auto
   field('success').checked = practice.success
@@ -485,6 +583,7 @@ export function showSensors(s: Snapshot) {
     ? 'Осталось обновлений ' + practice.remaining + (s.paused ? ' · на паузе' : '')
     : 'Обновлений по памяти ' + practice.steps
   get('#sceneCard').hidden = !drill
+  showSeries(s)
   if (drill) {
     const direction = (id: string, q?: { x: number; y: number } | null) => {
       const arrow = get(id)
@@ -517,14 +616,13 @@ export function showSensors(s: Snapshot) {
               ? 'Запись…'
               : 'Без записи')
     : drill
-      ? 'Старт ' +
+      ? (drill.loaded ? 'Вернись на базу' : 'Собери и доставь') +
+        ' · ' +
         drill.distance * (1 + drill.level * 0.5) +
-        ' · успехов ' +
-        drill.wins +
-        ' из ' +
-        drill.attempts
+        ' ед.'
       : ''
   get('#lessonTools').hidden = s.mode !== 'train'
+  get('#methodSettings').hidden = methods.hidden
   showResults(d.report, teaching)
   const courier = !!drill || group.body.wires.some((i) => i >= 93 && i <= 96)
   get('#deliveryTrials').hidden = !courier
@@ -540,7 +638,11 @@ export function showSensors(s: Snapshot) {
     : practice.remaining
       ? 'Повторение'
       : k.record
-        ? 'Готово к показу'
+        ? d.report?.state === 'done'
+          ? 'Повтор завершён'
+          : d.report?.state === 'stopped'
+            ? 'Повтор остановлен'
+            : 'Готово к показу'
         : 'Без записи'
   get('#correctHint').textContent = k.record
     ? 'Удерживай C для короткой поправки'
@@ -554,8 +656,7 @@ export function showSensors(s: Snapshot) {
   field('protect').checked = k.immortal
   field('recordLesson').checked = k.record
   if (document.activeElement !== field('interval')) field('interval').value = String(k.interval)
-  if (document.activeElement !== field('lessonPenalty'))
-    field('lessonPenalty').value = String(k.penalty)
+  if (document.activeElement !== field('lessonPenalty')) field('lessonPenalty').value = String(k.penalty)
   if (teaching) {
     const keys: Record<string, string> = {
       fx: 'A / D',
@@ -599,17 +700,28 @@ export function showSensors(s: Snapshot) {
   labels[2].textContent = Math.ceil(tank.hp) + ' / 100'
   labels[3].textContent = fmt(tank.material) + ' / 12'
   const power = data.power
-  get('#sense-actions').textContent =
-    data.actions.map((a) => a.label + ' ' + fmt(a.value)).join('  ·  ') +
-    (power
-      ? ' · ' +
-        fmt(power.draw) +
-        ' эн/с' +
-        (power.charge == null
-          ? ''
-          : ' · ' + Math.round(power.charge * 100) + '%' + (power.cooling ? ' · Подзарядка' : ''))
-      : '')
+  drawActions(data.actions)
+  get('#drivePower').textContent = power
+    ? 'Расход · ' +
+      fmt(power.draw) +
+      ' эн/с' +
+      (power.charge == null
+        ? ''
+        : ' · ' + Math.round(power.charge * 100) + '%' + (power.cooling ? ' · Подзарядка' : ''))
+    : ''
   window.monitor.paintGauges(gauges, data)
+  get('#sensorDetails span').textContent = String(gauges.childElementCount)
+  if (gauges.classList.contains('expanded')) {
+    for (const canvas of gauges.querySelectorAll<HTMLCanvasElement>('canvas[data-gauge]')) {
+      let input = canvas.parentElement!.querySelector('pre')
+      if (!input) {
+        input = document.createElement('pre')
+        canvas.parentElement!.append(input)
+      }
+      const text = canvas.dataset.readings ?? ''
+      if (input.textContent !== text) input.textContent = text
+    }
+  }
 }
 const redraw = () => {
   if (latest) showSensors(latest)

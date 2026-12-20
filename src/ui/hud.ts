@@ -1,3 +1,4 @@
+import { createBrushes } from './brushes'
 import type { Snapshot } from '../protocol/snapshot'
 import './hud.css'
 declare global {
@@ -59,9 +60,12 @@ get('#focus').onclick = () => {
   if (body.classList.contains('brush-mode')) get('#brush').click()
   get('#focus').setAttribute('aria-pressed', String(body.classList.toggle('focus')))
 }
+const brushes = createBrushes(get('#stats'))
 get('#brush').onclick = () => {
   const active = body.classList.toggle('brush-mode')
-  if (!active) window.arena.clearBrush()
+  brushes.toggle(active, current)
+  get('#statHead strong').innerHTML = active ? icon('brush') + ' Кисти' : icon('chart') + ' Рейтинг'
+  get('#brush').innerHTML = active ? icon('chart') + ' Рейтинг' : icon('brush') + ' Кисти'
   get('#brush').setAttribute('aria-pressed', String(active))
 }
 let tab = 0,
@@ -112,6 +116,7 @@ tabs.forEach(
 tabs[0].click()
 export function updateHud(s: Snapshot) {
   current = s
+  brushes.update(s)
   get('#env').textContent = s.env.name + ' · ' + s.arena + ' × ' + s.arena
   get('time').textContent =
     Math.floor(s.time / 60) + ':' + String(Math.floor(s.time % 60)).padStart(2, '0')

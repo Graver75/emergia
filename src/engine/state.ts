@@ -101,6 +101,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     home: null as Point | null,
     delivered: 0,
     drill: null as null | {
+      series?: boolean[]
       flash: boolean
       wait: number
       distance: number
@@ -195,6 +196,7 @@ type TankData = Point & {
   wallTicks?: number
   decisionInput?: Float32Array
   decisionNo?: number
+  decisionOffset?: number
   hullContact?: boolean
   samples?: Partial<Record<import('./design').Channel, number>>
   prev: Float32Array

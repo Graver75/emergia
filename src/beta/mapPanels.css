@@ -1,0 +1,1259 @@
+/* Expedition HUD */
+.gameMap #game :is(button, .file),
+.gameMap #mapTools button,
+#intro .sandbox strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.gameMap #game :is(button, .file) {
+  font:
+    600 14px/1.35 'Segoe UI',
+    sans-serif;
+  min-height: 39px;
+  margin: 0;
+  color: #d5e6f4;
+  border: 1px solid #335368;
+  background: #162d3e;
+  padding: 7px 10px;
+}
+.gameMap #game .primary,
+#intro .primary {
+  color: #08252b;
+  font-weight: 700;
+  background: linear-gradient(110deg, #56e4ce, #72f3da);
+  border-color: #77fde5;
+}
+.gameMap #game :is(button, .file):hover:not(:disabled),
+#intro .primary:hover {
+  border-color: var(--cos-t);
+  filter: brightness(1.13);
+}
+.gameMap #game :is(#home, #researchLink, #hintQuick, .save-clip),
+.piloting #game #marker {
+  color: var(--cos-t);
+  background: #103637;
+  border-color: #20746b;
+}
+.gameMap #game :is(#operator, #recall) {
+  color: var(--cos-r);
+  background: #2c1f2c;
+  border-color: #714050;
+}
+.gameMap #game :is(#operator.paid, button.paid) {
+  color: var(--cos-g);
+  background: #382d1c;
+  border-color: #926831;
+}
+.gameMap #game :is(#deepView, #backStats, #all, #quick, .file),
+.gameMap #mapTools #topContact {
+  background: transparent;
+  border-color: transparent;
+  color: var(--cos-dim);
+}
+.gameMap #game .cos-card {
+  padding: 16px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.gameMap #game .cos-card > * + * {
+  margin-top: 12px;
+}
+#game .cos-title h2 {
+  margin: 0;
+  font: inherit;
+  line-height: 1.28;
+}
+#game .cos-title :is(.cos-label, .map-tag) {
+  margin-left: auto;
+}
+#game .cos-card :is(.line, p) {
+  color: var(--cos-dim);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+#game .cos-card .line strong {
+  color: #eaf5fe;
+  font-weight: 600;
+}
+#game .cos-card .line strong.free {
+  color: var(--cos-t);
+}
+#game .cos-card .line {
+  gap: 8px;
+}
+#game .cos-card .line > button {
+  width: auto;
+}
+#game .cos-card button:focus-visible,
+#game .tank-choice:focus-visible {
+  outline: 2px solid var(--cos-t);
+  outline-offset: 2px;
+}
+#game .cos-card p {
+  line-height: 1.55;
+}
+#game .cos-card :is(.cos-label, small) {
+  letter-spacing: 0.04em;
+}
+#game .cos-card :is(.cos-label, .map-tag) {
+  font-size: 12px;
+}
+.gameMap #mapTools {
+  justify-content: flex-start;
+  padding: 0 20px;
+  gap: 6px;
+  background: #0d1b28f7;
+}
+.gameMap #mapTools > button {
+  height: 100%;
+  position: relative;
+  font-size: 14px;
+  color: #a6bece;
+  border: 0;
+  border-radius: 0;
+  padding: 0 13px;
+}
+.gameMap #mapTools > button[aria-pressed='true'] {
+  background: linear-gradient(transparent, #15404188);
+  color: var(--cos-t);
+}
+.gameMap #mapTools > button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  height: 2px;
+  box-shadow: 0 0 9px var(--cos-t);
+  background: var(--cos-t);
+}
+.gameMap #mapTools .map-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.gameMap #mapTools #topEpisodes {
+  background: #162c3b;
+  border: 1px solid #345265;
+  padding: 5px 10px;
+}
+#mapSector,
+.map-tag {
+  color: var(--cos-t);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #103638;
+  border: 1px solid #1d645c;
+  padding: 4px 8px;
+  border-radius: 6px;
+  letter-spacing: 0;
+  font:
+    600 12px/1.3 'Segoe UI',
+    sans-serif;
+  white-space: nowrap;
+}
+.map-dot {
+  color: var(--cos-t);
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  border-radius: 50%;
+}
+#mapSector {
+  position: absolute;
+  top: calc(var(--cos-offset) + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  gap: 12px;
+  color: #d4e5ef;
+  background: #0c1e2bee;
+  border-color: #315364;
+  border-radius: 20px;
+  pointer-events: none;
+}
+#mapSector span {
+  color: var(--cos-t);
+  font-family: Consolas, monospace;
+}
+.gameMap #game aside {
+  width: 304px;
+  max-height: calc(100dvh - var(--cos-offset) - 30px);
+  top: calc(var(--cos-offset) + 16px);
+  padding: 2px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: none;
+  border-radius: 0;
+  border: none;
+  background: none;
+  overscroll-behavior: contain;
+}
+.gameMap #game #left {
+  left: 14px;
+}
+.gameMap #game #right {
+  right: 14px;
+  width: 314px;
+}
+.gameMap #right:has(#mission[hidden]) #mapLab {
+  display: none;
+}
+#ledger div {
+  flex: 1;
+  color: var(--cos-dim);
+  font-size: 13px;
+  min-width: 0;
+}
+#ledger b {
+  display: block;
+  color: var(--cos-t);
+  cursor: default;
+  font:
+    700 23px/1.3 Consolas,
+    monospace;
+  letter-spacing: -0.7px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+#ledger #total {
+  color: var(--cos-b);
+}
+#clock:not(:empty) {
+  padding-top: 12px;
+  border-top: 1px solid #233b4d;
+  color: var(--cos-dim);
+  margin-bottom: 0;
+}
+#clock::before {
+  content: '◷';
+  margin-right: 8px;
+}
+#clock:empty {
+  display: none;
+}
+#population {
+  display: grid;
+  gap: 8px;
+}
+#population .tank-row {
+  display: flex;
+  align-items: center;
+  background: #091825;
+  border: 1px solid #253e53;
+  border-radius: 10px;
+  padding: 4px 2px 4px 7px;
+  min-height: 56px;
+}
+#population .tank-row.selected {
+  background: #123a3c;
+  border-color: #288782;
+}
+#population .tank-row:has([role='button']):hover {
+  border-color: var(--cos-t);
+}
+.tank-choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tank-choice[role='button'] {
+  cursor: pointer;
+}
+.map-tank {
+  width: 38px;
+  height: 38px;
+  position: static;
+  cursor: inherit;
+  flex: none;
+}
+.tank-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  grid-template-columns: 1fr auto;
+  column-gap: 5px;
+  color: var(--cos-dim);
+  font:
+    12px/1.4 Consolas,
+    monospace;
+}
+.tank-info strong {
+  color: #e7f2fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font:
+    700 14px/1.5 'Segoe UI',
+    sans-serif;
+}
+.tank-info .cos-meter {
+  height: 6px;
+}
+.tank-info :is(.tank-health, .cos-meter) {
+  color: var(--cos-t);
+}
+.tank-info.low :is(.tank-health, .cos-meter) {
+  color: var(--cos-r);
+}
+.tank-health {
+  text-align: right;
+}
+.tank-info:has([hidden]) .tank-health {
+  grid-column: 1/-1;
+  color: var(--cos-g);
+  text-align: left;
+}
+.gameMap #game .tank-clip {
+  color: var(--cos-b);
+  flex-direction: column;
+  gap: 1px;
+  font:
+    11px/1.3 Consolas,
+    monospace !important;
+  background: none;
+  border-color: transparent;
+}
+.gameMap #game :is(.swarm-actions > button, .map-btn-sm, #fleets button) {
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
+  width: auto;
+  gap: 6px;
+}
+#game #fleets:empty,
+#swarm > div:last-child:empty {
+  display: none;
+}
+#game #fleets:not(:empty),
+#accountActions {
+  display: grid;
+  gap: 8px;
+}
+.gameMap #game #accountActions > * {
+  margin-top: 0;
+  width: 100%;
+}
+#game #pilotFee {
+  --cos-accent: var(--cos-r);
+  color: var(--cos-dim);
+  font-size: 13px;
+}
+#usedBudget,
+#mission {
+  --cos-accent: var(--cos-b);
+}
+.map-gauge + .map-gauge {
+  margin-top: 11px;
+}
+.map-gauge .cos-meter {
+  margin-top: 6px;
+  color: var(--cos-g);
+  height: 8px;
+}
+.map-gauge:nth-child(2) .cos-meter {
+  color: var(--cos-b);
+}
+.map-gauge:nth-child(3) .cos-meter {
+  color: var(--cos-v);
+}
+.map-gauge strong {
+  font:
+    13px/1.35 Consolas,
+    monospace;
+}
+#game .over :is(strong, .cos-meter),
+#budgetWarning {
+  color: var(--cos-r);
+}
+#budgetWarning:empty {
+  display: none;
+}
+#game #jump {
+  flex: none;
+}
+#game #toLab {
+  display: none;
+}
+#game :is(#launcher, #monitorView, #deliveryHint) {
+  --cos-accent: var(--cos-g);
+}
+.model-picker,
+#versionCard,
+#labCopy,
+.duration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.map-dial {
+  width: 86px;
+  height: 86px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 50%;
+  color: var(--cos-accent);
+  flex: none;
+  background:
+    radial-gradient(circle, #172e3e77, transparent 70%),
+    linear-gradient(90deg, transparent 49%, #28445399 50%, transparent 51%),
+    linear-gradient(transparent 49%, #28445399 50%, transparent 51%);
+  border: 1px solid #233e4e;
+}
+.map-dial:before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(currentColor 0deg 1deg, transparent 1deg 9deg);
+  mask: radial-gradient(circle closest-side, transparent 90%, #000 92%);
+  opacity: 0.5;
+}
+.map-dial .map-tank {
+  width: 62px;
+  height: 62px;
+}
+.model-picker > div:last-child,
+#telemetry .line > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+#launcher select {
+  background-color: #10202d;
+  border-color: transparent;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--cos-dim);
+  margin: 0;
+  cursor: pointer;
+}
+#launcher #familySelect {
+  font-weight: bold;
+  font-size: 16px;
+  color: #eaf5fe;
+}
+#launcher select:hover {
+  border-color: #335368;
+}
+#versionCard {
+  font-size: 13px;
+  justify-content: space-between;
+}
+#game .launch-count,
+#nextBudget {
+  padding-top: 13px;
+  border-top: 1px solid #233b4d;
+}
+#nextBudget {
+  padding-top: 0;
+  border: none;
+  border-bottom: 1px solid #233b4d;
+  padding-bottom: 13px;
+}
+#game .launch-count label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #eaf5fe;
+}
+#game .launch-count button {
+  width: 32px;
+  min-height: 32px;
+  padding: 3px;
+}
+#game #count {
+  width: 34px;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font:
+    bold 20px/1.3 Consolas,
+    monospace;
+  text-align: center;
+  appearance: textfield;
+}
+#count::-webkit-inner-spin-button,
+#count::-webkit-outer-spin-button {
+  appearance: none;
+}
+#game #repairForecast strong {
+  color: var(--cos-g);
+}
+#game .duration {
+  font-size: 13px;
+  color: var(--cos-dim);
+}
+.duration .cos-icon {
+  color: var(--cos-b);
+}
+
+#game #mission .line {
+  gap: 12px;
+}
+#mission .map-dial .cos-icon {
+  width: 26px;
+  height: 26px;
+}
+#game #mission p {
+  margin: 0;
+  font-size: 14px;
+  color: #c9dfef;
+}
+#stageBar {
+  height: 6px;
+  appearance: none;
+  display: block;
+}
+#stageBar::-webkit-progress-bar {
+  background: #243c4e;
+  border-radius: 4px;
+}
+#stageBar::-webkit-progress-value {
+  background: var(--cos-b);
+  border-radius: 4px;
+}
+#stageValue {
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  color: #c8dfef;
+}
+#game #mapLab {
+  --cos-accent: var(--cos-v);
+}
+#labCopy small {
+  font:
+    12px/1.6 'Segoe UI',
+    sans-serif;
+}
+#game #mapLab .line {
+  gap: 0;
+}
+#game #mapLab .line > * {
+  width: auto;
+  padding-inline: 5px;
+  font-size: 13px;
+}
+#game #guide {
+  margin: 0;
+  font-size: 14px;
+}
+#game #labCopy:not([hidden]) + #guide {
+  margin-top: 8px;
+  font-size: 12px;
+}
+#telemetry > * + *,
+#telemetry .line .line {
+  margin: 10px 0 0;
+}
+#telemetry .cos-label {
+  color: var(--cos-t);
+}
+#telemetry .line .line + .line {
+  border-top: 1px solid #294052;
+  padding-top: 8px;
+}
+#telemetry .line .cos-label,
+#telemetry > .cos-meter,
+.map-contact {
+  color: var(--cos-g);
+}
+#telemetry > .cos-meter {
+  margin-top: 6px;
+}
+#telemetry .neurons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#telemetry .neurons i {
+  width: 9px;
+  height: 9px;
+  margin: 0;
+}
+.map-thrust {
+  display: grid;
+  grid-template-columns: 58px 1fr 44px;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--cos-t);
+}
+.map-thrust.negative {
+  color: var(--cos-r);
+}
+.map-thrust > span:first-child {
+  color: var(--cos-dim);
+}
+.map-thrust > span:last-child {
+  font:
+    bold 13px/1.35 Consolas,
+    monospace;
+  text-align: right;
+}
+.thrust-track {
+  height: 6px;
+  position: relative;
+  background: #264051;
+  border-radius: 4px;
+}
+.thrust-track:before {
+  content: '';
+  position: absolute;
+  inset: -3px auto -3px 50%;
+  background: #a1bbce;
+  width: 1px;
+}
+.thrust-track i {
+  height: 100%;
+  position: absolute;
+  background: currentColor;
+  border-radius: 4px;
+}
+#game .sensor-summary {
+  padding: 10px 12px;
+  border: 1px solid #254052;
+  background: #0a1a28;
+  border-radius: 10px;
+  font-size: 13px;
+}
+#game .sensor-summary .line {
+  margin-top: 7px;
+}
+#game .sensor-summary :is(.cos-label, strong) {
+  color: var(--cos-b);
+}
+#game #allSignals {
+  font-size: 13px;
+}
+#game summary {
+  color: var(--cos-b);
+}
+#signalList {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+#game #backStats {
+  font-size: 13px;
+  min-height: 24px;
+  padding: 2px;
+}
+#game #others {
+  --cos-accent: var(--cos-t);
+}
+#list .row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 6px;
+  padding: 9px 5px;
+  border: 1px solid #273f51;
+  border-radius: 8px;
+  background: #0a1926;
+}
+#list .row strong {
+  line-height: 1.35;
+  color: #eaf5fe;
+}
+#list .row > span:last-child {
+  color: var(--cos-g);
+  font:
+    13px Consolas,
+    monospace;
+}
+#list .row.mine {
+  border-color: #268578;
+  background: #113334;
+}
+#game #biomePanel {
+  --cos-accent: var(--cos-v);
+}
+#biomePanel #relief {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cos-t);
+  margin: 0;
+}
+#legend .line {
+  justify-content: flex-start;
+  padding: 12px 0;
+  border-top: 1px solid #253e53;
+  gap: 14px;
+}
+#legend .line:last-child {
+  padding-bottom: 0;
+}
+#legend p {
+  margin: 3px 0 0;
+}
+#game footer {
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 14px;
+  border-color: #325467;
+  background: #0c1c29f5;
+  bottom: 20px;
+  box-shadow: 0 6px 18px #02071144;
+}
+#game footer button {
+  font-size: 13px;
+  padding: 7px 12px;
+}
+.gameMap:not(.piloting) #mapHelp {
+  display: none;
+}
+#game #deliveryHint {
+  position: absolute;
+  top: calc(var(--cos-offset) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 28px));
+}
+#hintAmount {
+  color: var(--cos-g);
+  margin-left: auto;
+  font:
+    700 14px/1.3 Consolas,
+    monospace;
+}
+#game #dismissHint {
+  width: 24px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+#game #deliveryHint .line button {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+@media (min-width: 801px) and (max-width: 1220px) {
+  .gameMap #game #left,
+  .gameMap #game #right {
+    width: 265px;
+  }
+  .gameMap #game #left {
+    left: 4px;
+  }
+  .gameMap #game #right {
+    right: 4px;
+  }
+  .gameMap #game aside {
+    max-height: calc(100dvh - var(--cos-offset) - 102px);
+  }
+  .gameMap #game .cos-card {
+    padding: 12px;
+  }
+  .gameMap #mapTools {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .gameMap #mapTools > button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .gameMap #mapTools .map-links {
+    gap: 0;
+  }
+  .gameMap #game .line > button {
+    font-size: 12px;
+  }
+  #game #mapLab .line > * {
+    padding-inline: 0;
+  }
+  .map-dial {
+    width: 68px;
+    height: 68px;
+  }
+  #game .cos-title {
+    font-size: 15px;
+  }
+  #ledger b {
+    font-size: 19px;
+  }
+  #game #deliveryHint {
+    max-width: calc(100vw - 540px);
+  }
+}
+@media (max-height: 820px) and (min-width: 801px) {
+  .gameMap #game .cos-card {
+    padding: 12px;
+  }
+  .gameMap #game .cos-card > * + * {
+    margin-top: 8px;
+  }
+  .gameMap #game aside {
+    gap: 9px;
+    top: calc(var(--cos-offset) + 10px);
+  }
+  #population .tank-row {
+    min-height: 47px;
+    padding-block: 0;
+  }
+  #game #pilotFee {
+    order: 1;
+  }
+  #game #accountActions {
+    order: 2;
+  }
+}
+@media (max-width: 800px) {
+  .gameMap #mapTools,
+  .gameMap #mapSector {
+    display: none;
+  }
+  .gameMap #game #left,
+  .gameMap #game #right {
+    display: none;
+    position: fixed;
+    inset: auto 0 calc(64px + env(safe-area-inset-bottom)) 0;
+    max-height: min(65dvh, calc(100dvh - var(--nav-h) - 66px));
+    width: auto;
+    padding: 12px 16px 16px;
+    background: linear-gradient(135deg, #102d3e, #0f1e2c 44%);
+    border: 1px solid #35576b;
+    border-radius: 20px 20px 0 0;
+    gap: 14px;
+  }
+  .gameMap[data-sheet='left'] #game #left,
+  .gameMap[data-sheet='right'] #game #right {
+    display: flex;
+  }
+  #game .cos-title .cos-stripes {
+    margin-right: 3px;
+  }
+  #game aside::before {
+    content: '';
+    align-self: center;
+    flex: none;
+    width: 48px;
+    height: 4px;
+    border-radius: 4px;
+    background: #506779;
+  }
+  .gameMap #game #left > .cos-card,
+  .gameMap #game #right > .cos-card {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .gameMap #game aside > .cos-card::before {
+    display: none;
+  }
+  #game #left > .cos-card:not(.account-panel, #swarm) {
+    border-top: 1px solid var(--cos-line);
+    padding-top: 16px;
+  }
+  #game #left #usedBudget {
+    order: 1;
+  }
+  #game #left #mapLab {
+    order: 2;
+  }
+  #game #left #accountActions {
+    order: 3;
+  }
+  #game #toLab {
+    display: flex;
+    color: var(--cos-t);
+    background: #103638;
+    border-color: #20746b;
+  }
+  #game .account-panel .cos-title {
+    font-size: 20px;
+  }
+  #game .account-panel :is(.cos-label, .cos-icon) {
+    display: none;
+  }
+  #game #clock:not(:empty) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+    padding: 5px 8px;
+    border: 1px solid #345365;
+    color: var(--cos-b);
+    background: #142c3d;
+    border-radius: 7px;
+    max-width: 63%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #game .account-panel:has(#clock:not(:empty)) h2 {
+    max-width: 34%;
+    font-size: 17px;
+  }
+  #game #jump {
+    gap: 10px;
+    order: 0;
+  }
+  #game #jump button {
+    width: 50%;
+    font-size: 13px;
+  }
+  #game #population .tank-row {
+    min-height: 59px;
+    gap: 12px;
+    padding: 6px 9px;
+  }
+  #game #population .tank-clip {
+    flex-direction: row;
+    gap: 8px;
+    padding: 4px 10px !important;
+    background: #152b3c;
+    border: 1px solid #345265;
+    color: #d4e5ef;
+    font-size: 13px !important;
+  }
+  #game #deliveryHint {
+    top: calc(var(--nav-h) + 18px);
+    padding: 14px;
+  }
+  body:is([data-sheet='left'], [data-sheet='right']) #game #deliveryHint {
+    display: none;
+  }
+  #game #mobileDock {
+    background: #0d1b29;
+    border-top-color: #35576b;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+  #game #mobileDock button {
+    height: 64px;
+    color: var(--cos-dim);
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    background: none;
+    border-radius: 0;
+    padding: 6px 0 5px;
+    border: 0;
+    border-top: 2px solid transparent;
+  }
+  body:not([data-sheet='left'], [data-sheet='right']) #game #mobileDock button:first-child,
+  body[data-sheet='left']:not([data-page='menu']) #game #mobileDock button:nth-child(2),
+  body[data-sheet='right'] #game #mobileDock button:nth-child(3),
+  body[data-sheet='left'][data-page='menu'] #game #mobileDock button:last-child {
+    color: var(--cos-t);
+    border-top-color: var(--cos-t);
+    background: linear-gradient(#124241, transparent);
+  }
+  .gameMap #game footer {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    max-width: 96vw;
+    padding: 6px;
+  }
+  .gameMap #game footer button {
+    padding: 6px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .gameMap #game footer #operator {
+    max-width: 36vw;
+    white-space: normal;
+    line-height: 1.2;
+    text-wrap: balance;
+    font-size: 12px;
+  }
+  .gameMap #game footer #operatorText {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .gameMap #game footer #operator.paid {
+    font-size: 11px;
+  }
+  .gameMap #game footer #operator.paid .cos-icon {
+    display: none;
+  }
+  .gameMap #game footer:has(#operator.paid) {
+    width: 96vw;
+  }
+  .gameMap #game footer #operator:not(.paid) .cos-icon {
+    width: 14px;
+  }
+  .gameMap #game footer #operator:not(.paid) {
+    gap: 4px;
+  }
+
+  .gameMap #game #toast {
+    top: calc(var(--nav-h) + 10px);
+  }
+}
+
+/* Entry */
+body:has(#intro[hidden]) #rules,
+body:has(#intro:not([hidden])) #network {
+  display: none;
+}
+body:has(#intro:not([hidden])) #colonyBar {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 5%;
+  top: 20px;
+}
+#colonyBar #rules {
+  font:
+    600 14px/1.3 'Segoe UI',
+    sans-serif;
+  color: var(--cos-dim);
+  padding-right: 18px;
+  border-right: 1px solid var(--cos-line);
+}
+#colonyBar #rules:hover {
+  color: var(--cos-t);
+}
+.gameMap #intro {
+  position: absolute;
+  top: calc(var(--nav-h) + 32px);
+  left: 7.5vw;
+  bottom: 3vh;
+  width: min(460px, 41vw);
+  max-height: none;
+  transform: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: 'Segoe UI', sans-serif;
+}
+#intro > * {
+  flex: none;
+}
+#intro .word {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cos-t);
+  margin-top: auto;
+  padding-top: 12px;
+}
+#intro h1 {
+  font-size: clamp(42px, min(4.5vw, 7.2vh), 64px);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  margin: 26px 0 24px;
+  font-weight: 720;
+}
+#intro em {
+  font-style: normal;
+  color: var(--cos-t);
+}
+#intro p {
+  font-size: clamp(15px, 1.3vw, 18px);
+  line-height: 1.55;
+  margin: 0 0 32px;
+  max-width: 435px;
+}
+#intro #enter,
+#intro details {
+  width: min(400px, 100%);
+}
+#intro label {
+  color: #eaf5fe;
+  font-size: 15px;
+  font-weight: 600;
+}
+#intro input,
+#intro .primary {
+  padding: 13px;
+  font-size: 16px;
+  margin: 12px 0;
+}
+#intro input {
+  background: #091827;
+  color: #eaf5fe;
+  border-color: #385970;
+}
+#intro input::placeholder {
+  color: var(--cos-dim);
+}
+#intro summary {
+  text-align: center;
+  color: var(--cos-dim);
+  font-size: 15px;
+  list-style-type: none;
+  padding-bottom: 6px;
+}
+#intro strong {
+  color: var(--cos-t);
+}
+#intro .sandbox {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: auto 0 18px;
+  padding: 24px 0 0;
+  border: none;
+}
+#intro .sandbox strong {
+  font-size: 15px;
+  color: #e9f4fe;
+}
+#intro .sandbox .cos-icon {
+  color: var(--cos-t);
+}
+#intro .sandbox span {
+  padding-left: 16px;
+  border-left: 1px solid #335264;
+}
+@media (max-height: 820px), (max-width: 800px) {
+  body:has(#intro:not([hidden])) #colonyBar {
+    top: 0;
+  }
+  .gameMap #intro {
+    top: calc(var(--nav-h) + 8px);
+    bottom: 8px;
+  }
+  #intro h1 {
+    margin: 14px 0;
+  }
+  #intro p {
+    margin-bottom: 18px;
+  }
+  #intro input,
+  #intro .primary {
+    padding: 10px;
+    margin: 8px 0;
+  }
+  #intro .sandbox {
+    margin-bottom: 10px;
+  }
+}
+@media (max-width: 800px) {
+  body:has(#intro:not([hidden])) #colonyBar {
+    padding-inline: 14px;
+  }
+  body:has(#intro:not([hidden])) #sky {
+    background: #06131f;
+    opacity: 0.24;
+  }
+  #colonyBar #rules {
+    font-size: 12px;
+    padding-right: 8px;
+  }
+  .gameMap #intro {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(440px, 92vw);
+    padding: 0 6px;
+  }
+  #intro .sandbox {
+    gap: 8px;
+  }
+  #intro .sandbox strong {
+    font-size: 14px;
+  }
+  #intro .sandbox span {
+    font-size: 12px;
+    padding-left: 8px;
+  }
+}
+
+#game #mission .goal-difference {
+  display: block;
+  font:
+    700 22px/1.5 Consolas,
+    monospace;
+}
+#game #mission :is(.goal-difference span, .cos-label) {
+  color: var(--cos-b);
+}
+#game #mission .cos-label {
+  display: block;
+}
+#game #mission .map-tag {
+  align-self: flex-start;
+}
+#game #usedBudget .map-gauge .line strong,
+#game #nextBudget .map-gauge .line strong {
+  font-family: Consolas, monospace;
+}
+#game #mobileTools {
+  display: none;
+}
+#game #mapTools #topContact {
+  white-space: nowrap;
+}
+.gameMap:not(:has(#toast[hidden])) #mapSector {
+  display: none;
+}
+.gameMap:not(:has(#toast[hidden])) #deliveryHint {
+  top: calc(var(--cos-offset) + 108px);
+}
+@media (max-width: 800px) {
+  #game #mobileTools {
+    display: flex;
+  }
+  #game #mobileTools button {
+    flex: 1;
+  }
+  #game #toLaunch > span {
+    display: none;
+  }
+  #game #toLaunch::after {
+    content: 'Выпуск';
+  }
+  #game #jump {
+    margin-bottom: 20px;
+  }
+  .gameMap:not(:has(#toast[hidden])) #deliveryHint {
+    display: none;
+  }
+  .gameMap #toast {
+    width: max-content;
+  }
+}
+@media (min-width: 801px) and (max-width: 950px) {
+  .gameMap #mapTools #topContact {
+    max-width: 180px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}
+
+#game #fleetFit:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cos-dim);
+  font-size: 12px;
+}
+#game #fillFleet {
+  color: var(--cos-t);
+  background: #102f36;
+  border: 1px solid #226361;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  min-height: 32px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+#game #fillFleet:hover {
+  border-color: var(--cos-t);
+  background: #184341;
+}
+#game #population {
+  max-height: min(52dvh, 550px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

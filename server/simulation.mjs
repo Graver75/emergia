@@ -1,3 +1,4 @@
+import { appearance } from '../src/beta/appearance.ts'
 import { Recorder } from './recorder.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
@@ -63,6 +64,31 @@ function snapshot(r) {
   })
   return { people, owners, state: serialize({ w: a.w, map: a.map }), events: r.events.splice(0) }
 }
+// The same projection for live and checkpointed expeditions. Keep models and weights private.
+export function expeditionReport(p) {
+  const versions = {}
+  for (const id of new Set([
+    ...Object.keys(p.stats ?? {}).map(Number),
+    ...(p.lives ?? []).map((l) => l.version),
+    ...p.slots.map((s) => s.version),
+  ])) {
+    const spec = p.models[id]?.spec
+    if (spec) versions[id] = { name: spec.name, look: spec.kit ? appearance(spec) : undefined }
+  }
+  return {
+    versions,
+    stats: p.stats ?? {},
+    total: p.total,
+    lives: p.lives ?? [],
+    active: p.slots.length ? p.expeditionNo : null,
+    startedAt: p.expeditionStartedAt,
+    currentTanks: p.slots
+      .filter((s) => !s.repair)
+      .map((s) => s.lifeTank)
+      .filter(Number.isInteger),
+  }
+}
+
 function request({ op, map, key, data }) {
   if (op === 'open') {
     const a = data.state ? deserialize(data.state) : newArena(data.seed)
@@ -113,9 +139,11 @@ function request({ op, map, key, data }) {
       if (fresh) a.players[slot] = empty()
       throw e
     }
+    if (fresh) p.expeditionStartedAt = Date.now()
     r.events.push([key, 'deploy', { version: data.version, count: data.count }])
   } else if (!p) return null
   else if (op === 'model') return p.models.at(-1)
+  else if (op === 'report') return expeditionReport(p)
   else if (op === 'account') return account(a, p)
   else if (op === 'observe') return read(a, p, data)
   else if (op === 'recover') recover(a, p, data.token, data.price)
@@ -151,6 +179,7 @@ function update(r) {
     r.tape.record(a, step)
     if (r.events.length !== before) send({ map: r.map, checkpoint: true })
     r.acc -= 1000 / 60
+    const bodies = new Map(w.tanks.map((t) => [t.species,t]))
     for (const [i, p] of a.players.entries()) {
       if (prev[i] && !p.slots.length) r.events.push([p.key, 'expired', {}])
       for (const slot of p.slots) {
@@ -177,7 +206,7 @@ function update(r) {
             r.events.push([p.key, 'delivery', {}])
           }
         }
-        const t = w.tanks.find((t) => t.species === slot.id)
+        const t = bodies.get(slot.id)
         if (!t) continue
         const lives = (p.lives ??= [])
         p.expeditionNo ??= 1
@@ -185,6 +214,7 @@ function update(r) {
           slot.lifeTank = t.id
           lives.push({
             expedition: p.expeditionNo,
+            startedAt: p.expeditionStartedAt,
             tank: t.id,
             version: v,
             seconds: 0,
