@@ -788,6 +788,7 @@ export function setupLibrary(
     }
     actions(
       el('h3', 'Управление'),
+      btn('Обсудить с наставником',()=>{root.hidden=true;w.openScience?.({type:'version',id:n.id,label:n.spec.name+' · v'+n.num})}),
       btn(n.fav ? 'Убрать звезду' : '★ Отметить версию', () => meta({ fav: !n.fav })),
       btn('Заметка', () => {
         const note = prompt('Заметка', n.note || '')
@@ -989,6 +990,7 @@ export function setupLibrary(
         open,
         remove,
         design,
+        science:(data:any)=>rpc('science',data),
         save: async (index: number) => open(await saveGroup(index)),
         copy: async (index: number) => rpc('add', { items: [await rpc('snapshot', { index })] }),
         restart: async (index: number) => {
@@ -1014,6 +1016,7 @@ export function setupLibrary(
           (...args: any[]) => safe(() => (fn as any)(...args))(),
         ]),
       )
+      w.speciesTree.science=bridge.science
       w.speciesTree.label = (id: string) => {
         const n = find(id)
         return n ? family(n).name + ' · v' + n.num + ' · копия' : 'Черновик на устройстве'

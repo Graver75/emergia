@@ -291,7 +291,7 @@ export function advanceDrill(w: World, reset = false) {
     angle: initialHeading(t.l.b, random(w.rng) * tau),
     vx: 0,
     vy: 0,
-    material: d.loaded ? 1 : 0,
+    material: d.loaded ? d.scatter ? 12 : 1 : 0,
     hp: 100,
     near: {},
     bearings: {},
@@ -302,6 +302,9 @@ export function advanceDrill(w: World, reset = false) {
   t.last.fill(0)
   t.prev.fill(0)
   w.loot = []
+  if(d.scatter&&d.loaded){
+    for(const offset of [-16,0,16])mote(w,{x:t.x-r*.42*Math.cos(a)-offset*Math.sin(a),y:t.y-r*.42*Math.sin(a)+offset*Math.cos(a)})
+  }
   if (!d.loaded) {
     const bearing = random(w.rng) * 2 * Math.PI
     mote(w, {

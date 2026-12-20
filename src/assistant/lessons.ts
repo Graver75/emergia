@@ -99,6 +99,7 @@ export function lessonPlanner() {
     return JSON.stringify([
       level,
       w.groups[index]?.b.s,
+      w.groups[index]?.b.p,
       w.groups[index]?.overrides,
       w.sheet.rewards,
       w.sheet.penalties,

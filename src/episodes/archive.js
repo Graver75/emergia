@@ -30,12 +30,13 @@ function modal(notice = false) {
   } else d.showModal()
   return d
 }
-export async function capture(tank, uid, tech, guest) {
+export async function capture(tank, uid, tech, guest,discuss=false) {
   const id = crypto.randomUUID()
   const d = modal(true)
   d.textContent = 'Сохраняем последние 30 секунд…'
   try {
     const m = await api('save', id, { tank })
+    if(discuss){d.close();location.assign('./index.html?colony='+m.version+'&discuss='+encodeURIComponent(id));return}
     d.innerHTML =
       '<strong>✓ Эпизод сохранён · ' +
       fmt(m.seconds) +
@@ -418,6 +419,10 @@ export function archive(uid, tech, id, guest) {
         child.onclick = () => goTree(m.result.child)
         $('aside').append(child)
       }
+      const discuss=document.createElement('button')
+      discuss.textContent='✧ Разобрать с наставником'
+      discuss.onclick=()=>{d.close();if(window.openScience)window.openScience({type:'episode',id,label:m.title});else location.assign('./index.html?colony='+m.version+'&discuss='+encodeURIComponent(id))}
+      $('aside').prepend(discuss)
       $('#parent').onclick = () => goTree(m.parent)
       $('#update').onclick = guard(async () => {
         m = await api('edit', id, { title: $('details input').value, note: $('textarea').value })

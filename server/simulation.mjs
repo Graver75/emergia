@@ -177,9 +177,50 @@ function update(r) {
             r.events.push([p.key, 'delivery', {}])
           }
         }
-        if (w.ticks % 60) continue
         const t = w.tanks.find((t) => t.species === slot.id)
         if (!t) continue
+        const lives = (p.lives ??= [])
+        p.expeditionNo ??= 1
+        if (slot.lifeTank !== t.id) {
+          slot.lifeTank = t.id
+          lives.push({
+            expedition: p.expeditionNo,
+            tank: t.id,
+            version: v,
+            seconds: 0,
+            distance: 0,
+            collected: 0,
+            delivered: 0,
+            trips: 0,
+            full: 0,
+            idle: 0,
+            contacts: 0,
+          })
+          if (lives.length > 128)
+            lives.splice(
+              lives.findIndex(
+                (x) => !p.slots.some((s) => s.lifeTank === x.tank && x.expedition === p.expeditionNo),
+              ),
+              1,
+            )
+          slot.cargo = t.material
+          slot.delivered = 0
+          slot.contact = false
+        }
+        const life = lives.findLast((x) => x.expedition === p.expeditionNo && x.tank === t.id)
+        if (life) {
+          life.collected += Math.max(0, t.material - slot.cargo + life.delivered - slot.delivered)
+          slot.cargo = t.material
+          slot.delivered = life.delivered
+          life.seconds += 1 / 60
+          const speed = Math.hypot(t.vx, t.vy)
+          life.distance += speed / 60
+          if (speed < 3) life.idle += 1 / 60
+          if (t.material >= 11.99) life.full += 1 / 60
+          if (t.hullContact && !slot.contact) life.contacts++
+          slot.contact = !!t.hullContact
+        }
+        if (w.ticks % 60) continue
         const dist = geometry(w.side).dist,
           d = dist(t, a.map.bases[i])
         if (stats.sampleAt !== w.ticks) {

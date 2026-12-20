@@ -108,6 +108,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
       attempts: number
       start: number
       loaded: boolean
+      scatter?: boolean
       auto: boolean
       last: number
     },

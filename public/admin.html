@@ -182,6 +182,33 @@
       <summary>Данные API</summary>
       <pre></pre>
     </details>
+    <section>
+      <h2>Научный наставник · закрытый тест</h2>
+      <p>
+        Платежи отключены. В allow укажи ID привязанных колоний. Тариф за миллион токенов. 1000 кредитов
+        за единицу валюты до наценки. cap ограничивает вопрос, daily — сутки.
+      </p>
+      <button id="aiRead">Загрузить настройки</button><button id="aiSave">Применить</button>
+      <textarea
+        id="aiConfig"
+        rows="14"
+        spellcheck="false"
+        style="width: 100%; background: #102334; color: #cff; border: 1px solid #456"
+      ></textarea>
+      <div class="row">
+        <input id="aiModel" placeholder="ID модели" /><button id="aiTest">Проверить через Arion</button>
+      </div>
+      <div class="row">
+        <input id="aiUser" placeholder="ID колонии" /><input
+          id="aiGrant"
+          type="number"
+          min="1"
+          placeholder="Кредиты"
+        /><button id="aiAdd">Начислить</button>
+      </div>
+      <output id="aiMessage"></output>
+      <pre id="aiData"></pre>
+    </section>
   </main>
   <script>
     const el = (s) => document.querySelector(s),
@@ -307,7 +334,10 @@
         const r = await fetch('/api/admin', {
           method: data ? 'POST' : 'GET',
           cache: 'no-store',
-          headers: { Authorization: 'Bearer ' + el('#token').value, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: 'Bearer ' + el('#token').value,
+            'Content-Type': 'application/json',
+          },
           body: data ? JSON.stringify(data) : undefined,
         })
         const p = await r.json()
@@ -344,5 +374,53 @@
     setInterval(() => {
       if (!document.hidden && !el('main').hidden && el('#auto').checked) load()
     }, 15000)
+    async function manage(body) {
+      const out = el('#aiMessage')
+      out.textContent = 'Выполняется…'
+      try {
+        const r = await fetch('/api/mentor-admin', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + el('#token').value,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+        const v = await r.json()
+        if (!r.ok) throw Error(v.error || 'Ошибка')
+        if (v.config) el('#aiConfig').value = JSON.stringify(v.config, null, 2)
+        out.textContent = v.ready === false ? 'Ключ не настроен' : 'Готово'
+        el('#aiData').textContent = JSON.stringify(
+          v.metrics ? { metrics: v.metrics, wallets: v.wallets } : v.usage,
+          null,
+          2,
+        )
+      } catch (e) {
+        out.textContent = e.message
+      }
+    }
+    el('#aiRead').onclick = () => manage({ action: 'status' })
+    el('#aiSave').onclick = () => {
+      try {
+        manage({ ...JSON.parse(el('#aiConfig').value), action: 'configure' })
+      } catch {
+        el('#aiMessage').textContent = 'Ошибка JSON'
+      }
+    }
+    el('#aiTest').onclick = () => {
+      if (confirm('Выполнить два платных запроса на тестовых данных?'))
+        manage({ action: 'probe', model: el('#aiModel').value.trim() })
+    }
+    el('#aiAdd').onclick = async function () {
+      if (!confirm('Подтвердить начисление?')) return
+      this.disabled = true
+      await manage({
+        action: 'grant',
+        uid: el('#aiUser').value.trim(),
+        amount: +el('#aiGrant').value,
+        request: crypto.randomUUID(),
+      })
+      this.disabled = false
+    }
   </script>
 </html>

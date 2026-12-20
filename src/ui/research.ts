@@ -76,6 +76,7 @@ const icons = [
   '❄',
   '▤',
   '◉',
+  '⊘',
   '✓',
   '⇄',
   '⚑',
@@ -228,7 +229,7 @@ export function setupResearch(
     [1180, 230],
     [1360, 285],
     [1540, 315],
-    [1730, 315],
+    [1730, 315], [980,335],
   ]
   const operatorNodes: Record<string, number[]> = {
     operator: [-1080, 0],
@@ -1006,6 +1007,13 @@ export function setupResearch(
         location.pathname + location.search + (history.state?.fromLab ?? ''),
       )
   }
+  window.addEventListener('science-tech',(event)=>{
+    const id=(event as CustomEvent<string>).detail
+    if(!byId.has(id))return
+    if(location.hash!=='#research')history.pushState({fromLab:location.hash},'','#research')
+    display()
+    if(p)select(id,true)
+  })
   launch.onclick = () => {
     if (location.hash !== '#research') history.pushState({ fromLab: location.hash }, '', '#research')
     if (!panel.open) transition(display)

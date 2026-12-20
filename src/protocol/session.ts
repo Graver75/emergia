@@ -30,7 +30,7 @@ export type Command =
   | { op: 'publish'; index: number }
   | { op: 'generate'; index: number; side: number; recipe: MapRecipe }
   | { op: 'compare'; index: number; materials: number; wall?: boolean; longWall?: boolean }
-  | { op: 'wallLab'; index: number }
+  | { op: 'wallLab'; index: number; prepareOnly?: boolean }
   | { op: 'copyLessons'; index: number; from: number; species: number }
   | {
       op: 'practice'
@@ -260,7 +260,7 @@ export function command(s: Session, m: Command) {
       s.active = s.runs.push(lab) - 1
       s.watch = null
       s.paused = true
-      command(s, { op: 'teach', id: lab.tanks[0].id, on: true })
+      if(!m.prepareOnly) command(s, { op: 'teach', id: lab.tanks[0].id, on: true })
       break
     }
     case 'drill': {

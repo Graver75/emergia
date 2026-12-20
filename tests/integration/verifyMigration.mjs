@@ -2,6 +2,7 @@ import { deserialize } from 'node:v8'
 import { step, frame, account } from '../../src/beta/arena.ts'
 import { release } from '../../src/beta/operator.ts'
 import { connect } from '../../server/store.mjs'
+import { mentor } from '../../server/mentor.mjs'
 import { episodes } from '../../server/episodes.mjs'
 import { library } from '../../server/library.mjs'
 import assert from 'node:assert/strict'
@@ -11,7 +12,7 @@ if (
   throw Error('Requires isolated database')
 const db = await connect()
 try {
-  const before = async () => {
+  await mentor(db,f=>f());await mentor(db,f=>f());const before = async () => {
     const rows = []
     for (const table of [
       'accounts',

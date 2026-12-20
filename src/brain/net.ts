@@ -204,10 +204,10 @@ function derivative(a: string, x: number, y: number) {
       return 1
   }
 }
-export function forward(b: Net, obs: ArrayLike<number>, state = b.memory) {
+export function forward(b: Net, obs: ArrayLike<number>, state = b.memory, mask?: {layer:number;index:number}) {
   // A full sensor vector may use every channel in a different order.
   const compact = obs.length < 87 && obs.length === b.s.wires.length
-  return forwardInput(b, compact ? obs : b.s.wires.map((i) => obs[i]), state)
+  return passFromInputs(b, compact ? obs : b.s.wires.map((i) => obs[i]), state,undefined,mask)
 }
 // Rollout observations are already gathered in the network's input order.
 export function forwardInput(b: Net, ordered: ArrayLike<number>, state = b.memory) {
@@ -219,7 +219,7 @@ export function forwardInput(b: Net, ordered: ArrayLike<number>, state = b.memor
 export function inspectRecorded(b: Net, ordered: ArrayLike<number>, recorded: number[][]) {
   return passFromInputs(b,ordered,undefined,recorded)
 }
-function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array, recorded?: number[][]) {
+function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array, recorded?: number[][], mask?: {layer:number;index:number}) {
   const input = Float32Array.from(ordered)
   function linear(k: string, x: Float32Array) {
     const w = b.p[k + '.weight'],
@@ -252,11 +252,13 @@ function passFromInputs(b: Net, ordered: ArrayLike<number>, state?: Float32Array
       const rec = linear('hidden.memory', gated)
       const candidate = z.map((v, j) => Math.tanh(v + rec[j]))
       h = candidate.map((v, j) => v * (1 - keep[j]) + prev[j] * keep[j])
+      if(mask?.layer===i)h[mask.index]=0
       return { k, x, z, y: h, a, cell: { both, prev, keep, reset, gated, candidate } }
     }
     const threshold = b.s.thresholds?.[i] ?? 0
     if (threshold) for (let j = 0; j < z.length; j++) z[j] -= threshold
     h = z.map((v) => activate(a, v))
+    if(mask?.layer===i)h[mask.index]=0
     return { k, x, z, y: h, a }
   })
   return {

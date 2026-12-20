@@ -115,6 +115,8 @@ const shelf = setupLibrary(
     returnToMap()
   },
 )
+import {setupScience} from './science'
+setupScience(()=>Number(model.value||0),colony!==null)
 window.arena.send = send
 const goal = el<HTMLSelectElement>('lessonGoal')
 for (const [id, item] of Object.entries(lessons)) goal.add(new Option(item.name, id))

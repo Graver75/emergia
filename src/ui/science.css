@@ -1,0 +1,167 @@
+#science {
+  margin: 0 0 0 auto;
+  inset: 0;
+  width: min(510px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 0;
+  background: #0c1723;
+  color: #def2ff;
+  border: 0;
+  border-left: 1px solid #284353;
+  box-shadow: -20px 0 80px #02091490;
+  font: 14px/1.5 system-ui;
+  color-scheme: dark;
+}
+#science[open] {
+  display: flex;
+  flex-direction: column;
+}
+#science::backdrop {
+  background: #010a1438;
+}
+#science :is(header, section, #sRefs) {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#science header {
+  justify-content: space-between;
+  padding: 15px 18px;
+  background: radial-gradient(ellipse at top left, #18514e8c, transparent 85%);
+}
+#science h2,
+#science h3 {
+  margin: 0;
+  letter-spacing: -0.03em;
+}
+#science small {
+  display: block;
+  color: #9eb8ce;
+  font-size: 12px;
+}
+#science header small,
+#science output,
+#science b {
+  color: #5ce5cf;
+}
+#science main {
+  flex: 1;
+  overflow: auto;
+  min-height: 110px;
+  padding: 18px;
+  border-block: 1px solid #233d50;
+  background: radial-gradient(#20324780 0.7px, transparent 1px) 0 0 / 19px 19px;
+}
+#science :is(p, pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+#science .card,
+#science .question {
+  margin: 10px 0;
+  border-radius: 12px;
+  padding: 12px;
+  background: #142738;
+  border: 1px solid #254158;
+}
+#science .question {
+  margin-left: 36px;
+  background: #113935;
+}
+#science :is(button, input, select, textarea) {
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+  color: inherit;
+  background: #152838;
+  border: 1px solid #315065;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+#science button,
+#science summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+#science button:hover,
+#science summary {
+  color: #60efda;
+  border-color: #60efda;
+}
+#science .primary {
+  flex: 1;
+  background: #5ae1c9;
+  color: #09282a;
+}
+#science button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+#science :is(select, #sSearch) {
+  flex: 1;
+}
+#science #sManual select {
+  min-width: 122px;
+}
+#science textarea {
+  width: 100%;
+  margin-top: 7px;
+  resize: vertical;
+  min-height: 60px;
+}
+#science input[type='number'] {
+  width: 70px;
+}
+#science footer,
+#science header + section {
+  padding: 0 15px 12px;
+}
+#science footer {
+  overflow: auto;
+  max-height: 58dvh;
+  padding-top: 8px;
+}
+#science footer section,
+#science details {
+  margin: 6px 0;
+}
+#science #sList {
+  max-height: 145px;
+  overflow: auto;
+}
+#science #sList button {
+  width: 100%;
+  text-align: left;
+}
+#science [hidden] {
+  display: none;
+}
+#science #sClose {
+  font-size: 21px;
+  padding: 2px 11px;
+}
+#labScience {
+  color: #67e7d1;
+}
+@media (max-width: 600px) {
+  #science header {
+    padding: 8px 12px;
+  }
+  #science h2 {
+    font-size: 18px;
+  }
+  #science footer {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  #science input,
+  #science textarea {
+    font-size: 16px;
+  }
+}

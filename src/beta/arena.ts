@@ -37,6 +37,21 @@ export type Player = {
   earned?: number
   personal?: number
   deliveries?: number[]
+  expeditionNo?: number
+  lives?: {
+    expedition: number
+    tank: number
+    version: number
+    seconds: number
+    distance: number
+    collected: number
+    delivered: number
+    trips: number
+    full: number
+    idle: number
+    contacts: number
+    lost?: number
+  }[]
   custom?: boolean[]
   models: (typeof starter)[]
   operatorHp?: number
@@ -96,7 +111,7 @@ export function migrate(p: Player) {
   }
 }
 export function account(a: Arena, p: Player) {
-  const { key, models, ...profile } = p
+  const { key, models, lives: _lives, ...profile } = p
   const i = a.players.indexOf(p)
   const used = { mass: 0, energy: 0, compute: 0 }
   for (const s of p.slots) {
@@ -224,6 +239,7 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     costs.reduce((s, v) => s + v.load, 0) > lim.compute
   )
     throw Error('Бюджет колонии исчерпан. Уменьши численность или отзови экспедицию.')
+  if (!p.slots.length) p.expeditionNo = (p.expeditionNo ?? 0) + 1
   for (let j = 0; j < count; j++) {
     let id = w.groups.findIndex((g) => g.b.s.removed)
     if (id < 0) id = w.groups.length
@@ -303,6 +319,8 @@ export function step(
     const token = (owner.repairSeq = (owner.repairSeq ?? 0) + 1)
     slot.repair = { price, due: w.time + seconds, token }
     const cargo = drop(w, t)
+    const life = owner.lives?.find((x) => x.expedition === owner.expeditionNo && x.tank === t.id)
+    if (life) life.lost = cargo
     a.events.push([
       owner.key,
       'tank_death',
@@ -321,6 +339,14 @@ export function step(
       const value = w.deposits![slot.id] ?? 0
       if (value > 0) {
         onDelivery?.(slot.id, value)
+        const actor = w.tanks.find((t) => t.species === slot.id)
+        const life = player.lives?.find(
+          (x) => x.expedition === player.expeditionNo && x.tank === actor?.id,
+        )
+        if (life) {
+          life.delivered += value
+          life.trips++
+        }
         player.earned = (player.earned ?? 0) + value
         const versions = (player.custom ??= [])
         if ((versions[slot.version] ??= isPersonal(player.models[slot.version])))

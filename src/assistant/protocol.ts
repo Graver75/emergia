@@ -12,6 +12,13 @@ export const lessons = {
     hint: 'На карте 1024 × 1024 только рудные биомы, без россыпи материала. Покажи реакцию на руду. Следи за входами сети и результатом действий.',
   },
 }
+export type ScienceLesson = {
+  goal: keyof typeof lessons
+  distance: number
+  loaded: boolean
+  repeats: number
+  seed: number
+}
 export type Goal = keyof typeof lessons
 export type Proposal = { version: 1; tool: 'lesson'; goal: Goal }
 export type AssistantMessage =

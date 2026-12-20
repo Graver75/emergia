@@ -13,10 +13,19 @@ await build({
       name: 'fixture',
       setup(b) {
         b.onLoad({ filter: /server[\\/](public|simulation)\.mjs$/ }, async ({ path }) => ({
-          contents: (await readFile(path, 'utf8')).replace(
-            'db.save(guest(uid, name))',
-            "db.save({...guest(uid,name),bank:500,tech:['learning','correct','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
-          ),
+          contents: (await readFile(path, 'utf8'))
+            .replace(
+              /mentor\(db,\s*serial\)/,
+              `mentor(db,serial,async p=>{
+          const role='assistant'
+          const message=p.messages.at(-1).role==='tool'?{role,content:'Зелёный тест'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
+          return {choices:[{message}],usage:{prompt_tokens:120,completion_tokens:10,total_tokens:130}}
+          })`,
+            )
+            .replace(
+              'db.save(guest(uid, name))',
+              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
+            ),
         }))
       },
     },
@@ -80,6 +89,31 @@ try {
   await p.goto(url + '/#invite=test')
   await p.fill('#name', 'Traveller')
   await p.click('#enter button')
+  await p.locator('#deploy').waitFor()
+  const post = async (path, data, admin = false) => {
+    const r = await p.request.post(url + '/api/' + path, {
+      data,
+      headers: { Origin: url, ...(admin ? { Authorization: 'Bearer test-only' } : {}) },
+    })
+    assert(r.ok(), await r.text())
+    return r.json()
+  }
+  const user = await post('bind', { login: 'mentor', password: 'only-test-password' })
+  const { config } = await post('mentor-admin', { action: 'status' }, true)
+  const model = config.models[0]
+  await post('mentor-admin', { action: 'probe', model: model.id }, true)
+  await post(
+    'mentor-admin',
+    {
+      ...config,
+      enabled: true,
+      allow: [user.uid],
+      models: [{ ...model, enabled: true }],
+      action: 'configure',
+    },
+    true,
+  )
+  await p.reload()
   await p.click('#deploy')
   await p.waitForTimeout(3800)
   await p.locator('#population button').first().click()
@@ -123,7 +157,32 @@ try {
   await root.locator('.card .primary').click()
   await root.locator('#again').waitFor()
   await root.getByText('Повторять урок №1').waitFor()
-  await root.locator('#close').click()
+  await root.getByText('Разобрать с наставником', { exact: false }).click()
+  const chat = p.locator('#science')
+  await chat.getByText('События', { exact: true }).click()
+  await chat.getByText('замеров', { exact: false }).waitFor()
+  await chat.getByText('Измерить', { exact: true }).click()
+  await chat.getByText('Совпало', { exact: false }).waitFor()
+  assert.match(await p.locator('#sResults').innerText(), /Совпало [1-9]/)
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await p.setViewportSize({ width, height })
+    assert(await chat.evaluate((x) => x.scrollWidth <= x.clientWidth + 1))
+    await p.screenshot({ path: '.tools/science' + width + '.png' })
+  }
+  await p.click('#sLocal')
+  await chat.locator('input[type=checkbox]').check()
+  await chat.getByText('Проверка навыков', { exact: true }).click()
+  await chat.getByText('Возврат', { exact: false }).first().waitFor()
+  await chat.getByText('План урока', { exact: true }).click()
+
+  await chat.getByText('Подготовить копию карты').waitFor()
+  await chat.getByText('Подготовить копию карты').click()
+  await chat.getByText('Открыть на паузе').click()
+  await chat.waitFor({ state: 'hidden' })
   await p.evaluate(() => {
     const ingest = window.arena.ingest
     window.arena.ingest = (s) => {
@@ -133,6 +192,7 @@ try {
     window.arena.send({ op: 'budget', speed: 2 })
   })
   await p.waitForFunction(() => window.snap?.tanks.length)
+  assert(await p.evaluate(() => window.snap.paused && window.snap.teacher == null))
   await p.evaluate(() => {
     const id = window.snap.tanks[0].id
     window.arena.followTank(id)
@@ -147,6 +207,15 @@ try {
   await p.waitForFunction(() => !!window.snap.species[0].demo.audit)
   await p.locator('#lessonAudit').getByText('Выбрать 50%').waitFor({ timeout: 30000 })
   await p.screenshot({ path: '.tools/learning-lab.png' })
+  await p.click('#labScience')
+  await p.click('#sNew')
+  await p.waitForTimeout(300)
+  await p.fill('#sSearch', 'Курьер')
+  await p.locator('#sList button').first().click()
+  await p.fill('#science textarea', 'Объясни сеть')
+  await p.click('#sSend')
+  await chat.getByText('Зелёный тест', { exact: true }).waitFor()
+  await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '98 кр.')
   assert.deepEqual(errors, [])
   console.log('OK episode capture, lesson, comparison, branch, phone and lab')
 } finally {

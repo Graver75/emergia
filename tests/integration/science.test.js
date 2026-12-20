@@ -1,0 +1,64 @@
+import { test, expect } from 'vitest'
+import { starter } from '../../src/beta/policy'
+import { create, deterministic } from '../../src/brain/net'
+import { analyze, design, route } from '../../src/assistant/science'
+import { world, spawn } from '../../src/engine/state'
+import { advanceDrill } from '../../src/engine/loop'
+const rights = ['diagnose', 'intervention']
+for (const activation of ['gru', 'tanh']) {
+  test(activation + ' recorded interventions preserve source and previous memory', () => {
+    const spec = structuredClone(starter.spec)
+    spec.activations = [activation]
+    const b = create(spec, { seed: 123 })
+    const clip = {
+      tank: 56,
+      actors: { 56: { version: 0 } },
+      models: [{ spec, weights: b.p }],
+      start: 0,
+      end: 60,
+      frames: [],
+    }
+    for (let k = 0; k <= 60; k += 6) {
+      const obs = new Float32Array(107)
+      obs[55] = obs[63] = obs[67] = 1
+      obs[66] = k / 120
+      const action = deterministic(b, obs)
+      clip.frames.push({
+        k,
+        poses: [[56, 0, 0, 0, 12, 100, 2]],
+        commands: [[56, action, obs, b.lastMemory]],
+      })
+    }
+    const before = JSON.stringify(clip)
+    for (const kind of ['input', 'neuron', 'link', 'material']) {
+      const probe = { kind, index: 0 }
+      const report = analyze(clip, rights, probe)
+      expect(report.fullFrame.hp).toBe(100)
+      expect(report.matched).toBe(11)
+      expect(report.example).toBeTruthy()
+      expect(JSON.stringify(clip)).toBe(before)
+      expect(() => analyze(clip, [], probe)).toThrow()
+    }
+    clip.frames[0].commands[0][1][0] += 1
+    expect(analyze(clip, rights, { kind: 'link', index: 0 }).matched).toBe(10)
+  })
+}
+test('construction and research limits', () => {
+  expect(() => design(starter.spec, { weights: [] }, [])).toThrow()
+  expect(() => design(starter.spec, { ring: 120 }, [])).toThrow()
+  expect(design(starter.spec, { ring: 120 }, ['r1']).reset).toBe(false)
+  expect(design(starter.spec, { hidden: [4] }, []).reset).toBe(true)
+  expect(route('intervention', ['diagnose']).total).toBe(950)
+})
+test('full bag with distractions on each reset', () => {
+  const b = create(starter.spec, { seed: 1 }, starter.weights),
+    w = world(1, 'lesson', 'lesson', [b])
+  w.home = { x: 800, y: 800 }
+  spawn(w, 0, w.home)
+  w.drill = { distance: 120, loaded: true, scatter: true, level: 0 }
+  for (let i = 0; i < 5; i++) {
+    advanceDrill(w, true)
+    expect(w.tanks[0].material).toBe(12)
+    expect(w.loot.length).toBe(3)
+  }
+})

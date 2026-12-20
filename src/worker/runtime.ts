@@ -1,12 +1,13 @@
+import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
-import type { AssistantMessage } from '../assistant/protocol'
+import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
 import { create } from '../brain/net'
 import { begin } from '../training/method'
 import { research } from '../beta/tree'
 import { replace, command, session, release, type Command } from '../protocol/session'
 import { compareDelivery, compareWalls } from '../training/compare'
 import { comparisons, snapshot } from '../protocol/snapshot'
-import { tick, flush } from '../engine/loop'
+import { tick, flush, advanceDrill } from '../engine/loop'
 import { openDB, load, save } from '../storage/db'
 import { importFile, exportModel, checkpoint } from '../storage/codec'
 import { unpack, validateSpecies, budget } from '../beta/policy'
@@ -202,9 +203,148 @@ function fromGroup(g: any) {
     quota: g.quota,
   }
 }
+const sources = new Map<string, string>()
+const approvals = new Map<string, { key: string; stamp: string; change: string }>()
+function approve(key: string, stamp: string, value: unknown, token?: string, consume = true) {
+  const change = JSON.stringify(value)
+  if (!token) {
+    const id = crypto.randomUUID()
+    if (approvals.size >= 16) approvals.delete(approvals.keys().next().value!)
+    approvals.set(id, { key, stamp, change })
+    return id
+  }
+  const ticket = approvals.get(token)
+  if (consume) approvals.delete(token)
+  if (!ticket || ticket.key !== key || ticket.stamp !== stamp || ticket.change !== change)
+    throw Error('Предпросмотр устарел')
+  return token
+}
 function shelf(data: any) {
   const w = s.runs[s.active],
     g = w.groups[data.index]
+  if (data.action === 'science' || data.message?.science) {
+    if (!g || g.b.s.removed || w.teacher !== null || w.piloting)
+      throw Error('Выбери вид и заверши управление')
+    const source = fromGroup(g)
+    const stamp = JSON.stringify([
+      libraryName,
+      tech,
+      w.id,
+      w.seed,
+      w.side,
+      w.walls,
+      w.home,
+      w.sheet,
+      s.runs.length,
+      source.model,
+      data.index,
+      source.id,
+      g.overrides,
+    ])
+    if (data.action === 'science' && !data.ticket) {
+      const ticket = crypto.randomUUID()
+      if (sources.size >= 16) sources.delete(sources.keys().next().value!)
+      sources.set(ticket, stamp)
+      return {
+        ticket,
+        model: source.model,
+        world: { side: w.side, tanks: w.tanks.length },
+        tech: accessIds(),
+      }
+    }
+    const key = data.ticket ?? data.message.science
+    if (sources.get(key) !== stamp)
+      throw Error('Копия изменилась или открыта на другом устройстве. Прикрепи её заново.')
+    if (data.action === 'science' && data.spec) {
+      if (lab) validateSpecies(data.spec, tech)
+      return approve(key, stamp, [data.task, data.spec])
+    }
+    if (data.action === 'science') {
+      const {
+        goal,
+        distance = 90,
+        loaded = false,
+        repeats = 1,
+        seed = 731,
+      } = data.plan as ScienceLesson
+      const ids = accessIds()
+      if (
+        !['delivery', 'wall', 'ore'].includes(goal) ||
+        typeof loaded !== 'boolean' ||
+        !Number.isInteger(distance) ||
+        distance < 60 ||
+        distance > 200 ||
+        !Number.isInteger(repeats) ||
+        repeats < 1 ||
+        repeats > 20 ||
+        !Number.isInteger(seed) ||
+        seed < 0 ||
+        seed > 1e6 ||
+        (seed !== 731 && !ids.includes('procedural')) ||
+        (repeats !== 1 && !ids.includes('repeat')) ||
+        (goal === 'wall' && !ids.includes('walls')) ||
+        (goal === 'ore' &&
+          !['procedural', 'walls', 'density', 'geometry'].every((k) => ids.includes(k))) ||
+        !['fx', 'fy'].every((k) => g.b.s.outputs.includes(k))
+      )
+        throw Error('Проверь исследования и параметры урока')
+      const draft = { ...s, runs: s.runs.slice() }
+      draft.runs[s.active] = structuredClone(w)
+      command(
+        draft,
+        goal === 'delivery'
+          ? { op: 'drill', index: data.index, distance, loaded, auto: true }
+          : goal === 'wall'
+            ? { op: 'wallLab', index: data.index, prepareOnly: true }
+            : {
+                op: 'generate',
+                index: data.index,
+                side: 1024,
+                recipe: { ...scienceMap(seed), types: [1], resources: 0 },
+              },
+      )
+      const next = draft.runs[draft.active]
+      if (draft.active !== s.runs.length || !next.tanks.length)
+        throw Error('Не удалось подготовить карту')
+      if (next.teacher !== null) command(draft, { op: 'teach', on: false, id: next.teacher })
+      if (next.drill && loaded) {
+        next.drill.scatter = true
+        advanceDrill(next, true)
+      }
+      next.mode = 'train'
+      next.groups[0].demo.trained = true
+      next.groups[0].demo.options = { ...g.demo.options, ...(repeats > 1 ? { steps: repeats } : {}) }
+      const point = ({ x, y }: { x: number; y: number }) => [Math.round(x), Math.round(y)]
+      if (data.preview)
+        return {
+          approval: approve(key, stamp, [data.task, data.plan]),
+          side: next.side,
+          start: point(next.tanks[0]),
+          loot: next.loot.slice(0, 60).map(point),
+          target: next.marker.active ? point(next.marker) : next.home ? point(next.home) : null,
+          walls: next.walls.slice(0, 1500),
+          seed: next.seed,
+          cargo: next.tanks[0].material,
+        }
+      if (!data.approval) throw Error('Сначала проверь карту')
+      approve(key, stamp, [data.task, data.plan], data.approval)
+      sources.delete(key)
+      s.active = s.runs.push(next) - 1
+      s.paused = true
+      s.watch = null
+      dirty = true
+      queueSave()
+      return true
+    }
+    const consume =
+      data.accept ||
+      ['wires', 'outputs', 'hidden', 'activations'].every(
+        (k) => JSON.stringify((g.b.s as any)[k]) === JSON.stringify(data.message.spec[k]),
+      )
+    if (!data.message.approval) throw Error('Сначала проверь конструкцию')
+    approve(key, stamp, [data.message.task, data.message.spec], data.message.approval, consume)
+    if (consume) sources.delete(key)
+  }
   if (data.action === 'occupants')
     return s.runs.flatMap((w) => w.groups.filter((g) => !g.b.s.removed).map((g) => g.lineage))
   if (data.action === 'snapshot') {
@@ -294,6 +434,14 @@ function shelf(data: any) {
 import courierModel from '../protocol/courier.json'
 function receive(m: Request) {
   if (m.op === 'library') {
+    if (m.data.action === 'science' && m.data.plan && !m.data.preview && !m.data.saved) {
+      void persist().then((ok) =>
+        ok
+          ? receive({ ...m, data: { ...m.data, saved: true } })
+          : postMessage({ type: 'library', key: m.key, error: 'Не удалось сохранить исходный мир' }),
+      )
+      return
+    }
     try {
       const value = shelf(m.data)
       const reply = () => postMessage({ type: 'library', key: m.key, value })

@@ -1,3 +1,4 @@
+import { mentor } from './mentor.mjs'
 import { episodes } from './episodes.mjs'
 import { library } from './library.mjs'
 import { createServer } from 'node:http'
@@ -38,6 +39,7 @@ async function serve() {
   const pool = await rooms(db, settings, serial)
   const lib = await library(db, pool)
   const archive = await episodes(db, pool, lib)
+  const ai=await mentor(db,serial)
   const rates = new Map()
   function rate(id, max) {
     const v = (rates.get(id) || 0) + 1
@@ -137,7 +139,7 @@ async function serve() {
       let size = 0
       for await (const buf of req) {
         size += buf.length
-        if (size > (op === 'model' || op === 'library' ? 131072 : 4096)) return send({}, 413)
+        if (size > (op === 'model' || op === 'library' || op.startsWith('mentor') ? 131072 : 4096)) return send({}, 413)
         chunks.push(buf)
       }
       const body = size ? JSON.parse(Buffer.concat(chunks).toString()) : {}
@@ -151,6 +153,13 @@ async function serve() {
             (v ? 2592000 : 0) +
             (env.PUBLIC_ORIGIN ? '; Secure' : ''),
         )
+      if(post&&op==='mentor-admin'&&admin(req))return send(await ai.admin(body))
+      if(post&&op==='mentor'){
+        const user=await serial(()=>auth(sid))
+        if(!user)return send({},401)
+        rate(user.id+(body.action==='manual'?'manual':'mentor'),body.action==='manual'?24:90)
+        return send(await ai.handle(user,body))
+      }
       let proof
       if (op === 'trial' && post) {
         const a = await serial(() => auth(sid))

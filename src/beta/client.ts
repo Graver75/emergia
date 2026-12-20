@@ -538,6 +538,15 @@ const netClip = captureButton(() => observed, true)
 netClip.style.cssText +=
   ';position:absolute;right:14px;bottom:8px;z-index:5;color:#57e4ce;background:#173333;border:1px solid #33766a;border-radius:8px;cursor:pointer'
 el('liveNet').append(netClip)
+const discuss=netClip.cloneNode() as HTMLButtonElement
+discuss.style.right='100px'
+discuss.textContent='✧ Сохранить и обсудить'
+discuss.onclick=async()=>{
+ if(!observed)return
+ const {capture}=await import('../episodes/archive.js')
+ await capture(observed,(me as any).uid,me.tech,!(me as any).login,true)
+}
+el('liveNet').append(discuss)
 el('showNet').onclick = net.show
 const eyeNet = document.createElement('button')
 eyeNet.textContent = 'Монитор сети'
