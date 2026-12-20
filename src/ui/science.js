@@ -1,8 +1,18 @@
 import './science.css'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
-import { panel, metrics, gauge, line, architecture, reply, resizePanel, command } from './mentorPanel'
+import {
+  signalBoard,
+  panel,
+  metrics,
+  gauge,
+  line,
+  architecture,
+  reply,
+  resizePanel,
+  command,
+} from './mentorPanel'
 import { research } from '../beta/tree'
-import { returnPatch, design, route, inspectDesign, signalNames } from '../assistant/science'
+import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
 const node = (tag, text = '', cls = '') => {
@@ -204,6 +214,10 @@ export function setupScience(index, colony) {
         changes.append(node('summary', 'Изменения конструкции'))
         changes.open = r.type === 'blueprint'
         for (const [key, value] of Object.entries(v.patch)) {
+          if (key === 'wires') {
+            changes.append(signalBoard(r.spec.wires, value))
+            continue
+          }
           const label = {
             source: 'Цель',
             hull: 'Корпус',
@@ -215,18 +229,15 @@ export function setupScience(index, colony) {
             hidden: 'Нейроны',
             activations: 'Активации',
             outputs: 'Команды',
-            wires: 'Сигналы',
           }[key]
           changes.append(
             line(
               label ?? key,
               key === 'source'
                 ? 'Своя база'
-                : key === 'wires'
-                  ? signalNames({ wires: value }).join(', ')
-                  : key === 'outputs'
-                    ? value.map(command).join(', ')
-                    : String(value),
+                : key === 'outputs'
+                  ? value.map(command).join(', ')
+                  : String(value),
             ),
           )
         }
@@ -499,6 +510,7 @@ export function setupScience(index, colony) {
             return
           }
           const { before, after, reset } = design(editor.spec, patch, tech())
+          answer.querySelector('.proposeDesign')?.remove()
           preview(answer, 'proposeDesign', { before, after, reset, patch }, editor)
         }),
       )
@@ -767,7 +779,8 @@ export function setupScience(index, colony) {
             .join(' · '),
         ),
       )
-      for (const x of t.reports) preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
+      for (const x of uniqueDesignReports(t.reports, t.refs))
+        preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
       if (t.answer) {
         const card = reply(playerText(t.answer, t.text), t.model.name)
         const checks = returnChecks(t.text, t.refs)

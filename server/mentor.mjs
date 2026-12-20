@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import {
+  uniqueDesignReports,
   returnPatch,
   signalNames,
   analyze,
@@ -746,6 +747,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 t.reports.find((r) => r.name === name && json(r.args) === json(args))?.report ??
                 (await tool(uid, t, name, args, await current(uid)))
               t.reports.push({ version: 1, name, args, report })
+              if (name === 'proposeDesign') t.reports = uniqueDesignReports(t.reports, t.refs)
             } catch {
               report = { error: 'Недоступно. Проверь вложение, параметры и исследования.' }
             }

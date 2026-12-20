@@ -403,3 +403,135 @@
     padding: 5px 8px;
   }
 }
+
+#science .signalBoard {
+  container-type: inline-size;
+  border: 1px solid #264a60;
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at top left, #12364388, transparent 72%),
+    radial-gradient(#29485866 0.7px, transparent 0.85px) 0 0/14px 14px,
+    #091927;
+  padding: 12px 14px;
+  margin: 10px 0 14px;
+  --cyan: #9ad5ff;
+  --mint: #69f4d0;
+  --pink: #ff9ea9;
+}
+#science .wireTitle,
+#science .wireLegend,
+#science .wireInputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#science .wireTitle {
+  gap: 12px;
+}
+#science .wireTitle b {
+  font: 600 12px system-ui;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+  color: #dcf4ff;
+}
+#science .wireTitle:after {
+  content: '';
+  flex: 1;
+  order: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #30657a, #23547744);
+}
+#science .wireTotal {
+  order: 2;
+  font:
+    600 15px Consolas,
+    monospace;
+  color: #b9ebff;
+}
+#science .wireLegend {
+  gap: 5px 15px;
+  font-size: 12px;
+  margin: 5px 0 10px;
+}
+#science .signalBoard .added {
+  color: var(--mint);
+}
+#science .signalBoard .kept {
+  color: var(--cyan);
+}
+#science .signalBoard .removed {
+  color: var(--pink);
+}
+#science .wireLane {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid #233d5066;
+}
+#science .wireLane:last-child {
+  padding-bottom: 1px;
+}
+#science .wireLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c1d9e7;
+  font: 600 11px system-ui;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+#science .wireLabel:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: 1px solid #77caff;
+  transform: rotate(45deg);
+  background: #143859;
+  box-shadow: 0 0 7px #3abfff6b;
+}
+#science .wireLabel:after {
+  content: '';
+  height: 1px;
+  background: #325467;
+  flex: 1;
+}
+#science .wireChip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  border: 1px solid #294c69;
+  background: #10293e;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+#science .wireChip.added {
+  background: #0b3534;
+  border-color: #22836f;
+  box-shadow: inset 0 0 9px #26deab0d;
+}
+#science .wireChip.removed {
+  background: #351f2e;
+  border-color: #784051;
+}
+#science .wireChip i {
+  font:
+    600 15px/1 Consolas,
+    monospace;
+  text-shadow: 0 0 8px currentColor;
+}
+@container (max-width:365px) {
+  #science .wireLane {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #science .wireChip {
+    font-size: 12px;
+    padding: 3px 7px;
+  }
+}

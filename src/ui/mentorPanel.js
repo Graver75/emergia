@@ -292,3 +292,50 @@ export function resizePanel(dialog) {
   window.addEventListener('resize', adapt)
   adapt()
 }
+
+export function signalBoard(before, after) {
+  const board = el('div', 'signalBoard')
+  const header = el('div', 'wireTitle')
+  const prev = new Set(before),
+    next = new Set(after)
+  const ids = [...new Set([...before, ...after])].sort((a, b) => a - b)
+  const groups = new Map()
+  const counts = { added: 0, kept: 0, removed: 0 }
+  for (const id of ids) {
+    const wire = catalogBase.wires[id]
+    if (!wire) continue
+    const prefix = wire.label.match(/^(круг|купол|было|касание) (\d+) /)
+    const group = prefix ? prefix[1] + ' ' + prefix[2] : wire.group
+    const caption = prefix
+      ? prefix[1].replace('было', 'память') + ' ' + prefix[2]
+      : ({ body: 'Корпус', point: 'Точка', marker: 'Маркер', lidar: 'Лидар' }[group] ?? group)
+    if (!groups.has(group)) {
+      const lane = el('div', 'wireLane')
+      const title = el('span', 'wireLabel', caption)
+      const inputs = el('div', 'wireInputs')
+      lane.append(title, inputs)
+      groups.set(group, { lane, inputs })
+    }
+    const state = !next.has(id) ? 'removed' : prev.has(id) ? 'kept' : 'added'
+    counts[state]++
+    const short = wire.label.replace(prefix?.[0] ?? /^маркер |^точка /, '')
+    const chip = el('span', 'wireChip ' + state)
+    const symbol = { added: '+', kept: '•', removed: '−' }[state]
+    const description = { added: 'Подключится', kept: 'Останется', removed: 'Отключится' }[state]
+    chip.append(el('i', '', symbol), short)
+    chip.title = description + ' · ' + wire.label
+    chip.setAttribute('aria-label', chip.title)
+    groups.get(group).inputs.append(chip)
+  }
+  header.append(el('b', '', 'Сигналы'), el('span', 'wireTotal', before.length + ' → ' + after.length))
+  const legend = el('div', 'wireLegend')
+  for (const [key, text] of [
+    ['added', '+ Новые'],
+    ['kept', '• Без изменений'],
+    ['removed', '− Снятые'],
+  ]) {
+    if (counts[key]) legend.append(el('span', key, text + ' ' + counts[key]))
+  }
+  board.append(header, legend, ...Array.from(groups.values(), (g) => g.lane))
+  return board
+}

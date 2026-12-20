@@ -1,7 +1,14 @@
 import { test, expect } from 'vitest'
 import { starter } from '../../src/beta/policy'
 import { create, deterministic } from '../../src/brain/net'
-import { returnPatch, analyze, design, route, inspectDesign } from '../../src/assistant/science'
+import {
+  uniqueDesignReports,
+  returnPatch,
+  analyze,
+  design,
+  route,
+  inspectDesign,
+} from '../../src/assistant/science'
 import { world, spawn } from '../../src/engine/state'
 import { advanceDrill } from '../../src/engine/loop'
 test('mentor design reports follow research without changing the blueprint', () => {
@@ -26,6 +33,21 @@ test('home proposal extends the draft without changing its original or bypassing
   expect(spec.wires).toHaveLength(4)
   expect(returnPatch(next.spec)).toEqual({})
   expect(() => design(spec, { ...patch, ring: 320 }, [])).toThrow()
+})
+test('merge duplicate designs per attachment but preserve alternatives and measurements', () => {
+  const refs = [{ spec: starter.spec }, { spec: starter.spec }]
+  const proposal = (ref, patch) => ({ name: 'proposeDesign', args: { ref }, report: { patch } })
+  const a = proposal(0, { wires: [55, 63] })
+  const same = proposal(0, { source: 'home', wires: [55, 63], outputs: ['fx', 'fy'] })
+  const other = proposal(1, { wires: [55, 63] })
+  const reordered = proposal(0, { wires: [63, 55] })
+  const measure = { name: 'measureSignal' }
+  expect(uniqueDesignReports([a, measure, same, other, reordered], refs)).toEqual([
+    a,
+    measure,
+    other,
+    reordered,
+  ])
 })
 const rights = ['diagnose', 'intervention']
 for (const activation of ['gru', 'tanh']) {

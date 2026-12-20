@@ -19,6 +19,9 @@ await build({
               `mentor(db,serial,async p=>{
           const role='assistant'
           const message=p.messages.at(-1).role==='tool'?{role,content:'**Зелёный тест**\\nС источником home\\n- Проверка сигнала\\n> Совет <img src=x>'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
+          if(message.tool_calls&&p.messages[0].content.includes('Подготовлена настройка возврата')){
+            message.tool_calls.push({type:'function',id:'second',function:{name:'proposeDesign',arguments:JSON.stringify({ref:0,patch:{wires:[55,63,66,67,68,95,96]}})}})
+          }
           return {choices:[{message}],usage:{prompt_tokens:120,completion_tokens:10,total_tokens:130}}
           })`,
             )
@@ -287,6 +290,12 @@ try {
   await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '94 кр.', null, {
     timeout: 6000,
   })
+  const proposal = p.locator('#sLog .proposeDesign')
+  await proposal.first().waitFor()
+  assert.equal(await proposal.count(), 1)
+  assert.equal(await proposal.locator('.wireChip.added').count(), 3)
+  assert.equal(await proposal.locator('.wireChip.kept').count(), 4)
+  await proposal.screenshot({ path: '.tools/mentor-signals.png' })
   await p.locator('#sLog').getByText('Применить к черновику').click()
   await chat.waitFor({ state: 'hidden' })
   await p.click('#editorScience')

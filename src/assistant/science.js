@@ -268,3 +268,19 @@ export function analyze(c, tech, probe) {
       'Реконструкция одного решения с исходной памятью. Путь не пересчитан. Несовпавшие кадры исключены.',
   }
 }
+
+// Preserve input order: network weights correspond to specific input positions.
+export function uniqueDesignReports(reports, refs) {
+  const seen = new Set()
+  return reports.filter(({ name, args, report }) => {
+    if (name !== 'proposeDesign') return true
+    const base = refs[args.ref]?.spec
+    const changes = Object.entries(report.patch)
+      .filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(base?.[k] ?? base?.kit?.[k]))
+      .sort(([a], [b]) => a.localeCompare(b))
+    const key = JSON.stringify([args.ref, changes])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
