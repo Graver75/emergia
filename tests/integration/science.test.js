@@ -1,9 +1,17 @@
 import { test, expect } from 'vitest'
 import { starter } from '../../src/beta/policy'
 import { create, deterministic } from '../../src/brain/net'
-import { analyze, design, route } from '../../src/assistant/science'
+import { analyze, design, route, inspectDesign } from '../../src/assistant/science'
 import { world, spawn } from '../../src/engine/state'
 import { advanceDrill } from '../../src/engine/loop'
+test('mentor design reports follow research without changing the blueprint', () => {
+  const spec = structuredClone(starter.spec)
+  expect(inspectDesign(spec, [])).toEqual({})
+  const report = inspectDesign(spec, ['mentorKit', 'mentorFleet'])
+  expect(report.audit.map((a) => a.missing.length)).toEqual([0, 0, 3])
+  expect(report.fleet.count).toBe(3)
+  expect(spec).toEqual(starter.spec)
+})
 const rights = ['diagnose', 'intervention']
 for (const activation of ['gru', 'tanh']) {
   test(activation + ' recorded interventions preserve source and previous memory', () => {

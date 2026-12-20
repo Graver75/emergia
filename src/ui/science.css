@@ -165,3 +165,38 @@
     font-size: 16px;
   }
 }
+#editor #editorScience {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 17px;
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #296365;
+  border-radius: 12px;
+  color: #71eedb;
+  background: linear-gradient(110deg, #133332, #112332 70%);
+  cursor: pointer;
+  box-shadow: 0 6px 16px #04101955;
+  font: inherit;
+}
+#editor #editorScience span {
+  color: #b4cad7;
+  font-size: 13px;
+}
+#editor #editorScience b {
+  margin-left: auto;
+  font-size: 18px;
+}
+#editor #editorScience:is(:hover, :focus-visible) {
+  border-color: #54deca;
+  background: #193e42;
+}
+@media (max-width: 550px) {
+  #editor #editorScience span {
+    display: none;
+  }
+}

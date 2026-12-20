@@ -1,6 +1,6 @@
 import './science.css'
 import { research } from '../beta/tree'
-import { design, route } from '../assistant/science'
+import { design, route, inspectDesign } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
 const node = (tag, text = '', cls = '') => {
@@ -388,6 +388,23 @@ export function setupScience(index, colony) {
             v.spec.outputs.join(', '),
         ),
       )
+    if (v.audit)
+      row.append(
+        node('strong', 'Аудит схемы · рекомендуемые сигналы'),
+        ...v.audit.map((a) =>
+          node(
+            'p',
+            a.task + ' · ' + (a.missing.length ? 'добавить ' + a.missing.join(', ') : '✓ комплект есть'),
+          ),
+        ),
+      )
+    if (v.fleet)
+      row.append(
+        node(
+          'strong',
+          'Рой с нуля · до ' + v.fleet.count + ' шт. · ограничение — ' + v.fleet.limits.join(', '),
+        ),
+      )
     const details = node('details')
     details.append(node('summary', 'Данные проверки'), node('pre', JSON.stringify(v, null, 2)))
     row.append(details)
@@ -397,7 +414,8 @@ export function setupScience(index, colony) {
   const manual = async (r, name, args = {}) => {
     let v
     if (r.type === 'tech') v = route(r.id, tech())
-    else if (r.type === 'local' && name === 'inspectSpecies') v = { spec: r.spec, world: r.world }
+    else if (['blueprint', 'local'].includes(r.type) && name === 'inspectSpecies')
+      v = { spec: r.spec, world: r.world, ...inspectDesign(r.spec, tech()) }
     else if (['version', 'local'].includes(r.type) && name === 'compareFrozen') {
       const data =
         r.type === 'version'
@@ -466,6 +484,16 @@ export function setupScience(index, colony) {
         add('inspectSpecies')
         add('expeditionStats')
         if (tech().includes('skills')) add('compareFrozen')
+      }
+      if (r.type === 'blueprint') {
+        add('inspectSpecies')
+        const next = ['mentorKit', 'mentorFleet'].find((id) => !tech().includes(id))
+        if (next)
+          line.append(
+            button(next === 'mentorKit' ? 'Изучить аудит схемы' : 'Изучить расчёт роя', () =>
+              manual({ type: 'tech', id: next }, 'researchPath'),
+            ),
+          )
       }
       if (r.type === 'local') {
         add('inspectSpecies')
@@ -776,6 +804,7 @@ export function setupScience(index, colony) {
     }
   })
   async function show(ref) {
+    refs = refs.filter((r) => r.type !== 'blueprint')
     if (!dialog.open) dialog.showModal()
     out.textContent = ''
     items = research.map((t) => ({ type: 'tech', id: t.id, label: 'Наука · ' + t.name }))
@@ -804,6 +833,7 @@ export function setupScience(index, colony) {
     }
     render()
     if (ref) await attach(items.find((x) => x.id === ref.id) ?? ref)
+    if (ref?.type === 'blueprint') await manual(ref, 'inspectSpecies')
   }
   window.openScience = (r) => guard(() => show(r))()
   const clip = new URLSearchParams(location.search).get('discuss')

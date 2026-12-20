@@ -501,16 +501,19 @@
   opacity: 0.38;
 }
 #netTech .hub.done .hubRing {
-  fill: #381f35;
+  fill: #112433;
   stroke-dasharray: 5 4;
 }
 #netTech .hub.done .icon {
-  fill: #ffabc1;
+  fill: var(--t);
   font-size: 30px;
 }
 #netTech .hub .caption {
-  fill: #ffabc1;
+  fill: var(--t);
   font-size: 20px;
+}
+#labTech #toMentor {
+  color: #81e8ff;
 }
 #labTech #toCore {
   color: #74e6d3;
@@ -571,4 +574,8 @@
 }
 #labTech article button.techLink:hover {
   border-color: var(--branch);
+}
+#labTech .treeControls {
+  max-width: calc(100% - 12px);
+  flex-wrap: wrap;
 }

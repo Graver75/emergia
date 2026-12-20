@@ -1,8 +1,42 @@
 import { create, forward, slots, validate, catalogBase } from '../brain/net'
 import { stats } from '../engine/design'
-import { validateSpecies } from '../beta/policy'
+import { budget, validateSpecies } from '../beta/policy'
 import { research, tests } from '../beta/tree'
 const round = (n) => Math.round(n * 10000) / 10000
+export function inspectDesign(spec, tech) {
+  const report = {}
+  if (tech.includes('mentorKit')) {
+    const checklist = [
+      ['Сбор рядом', [63, 66, 67, 68]],
+      ['Возврат с грузом', [55, 95, 96]],
+      ['К метке', [87, 89, 90]],
+    ]
+    report.audit = checklist.map(([task, ids]) => ({
+      task,
+      missing: [
+        ...ids
+          .filter((id) => !spec.wires.includes(id))
+          .map((id) => catalogBase.wires[id].label ?? String(id)),
+        ...['fx', 'fy']
+          .filter((key) => !spec.outputs.includes(key))
+          .map((key) => (key === 'fx' ? 'Тяга X' : 'Тяга Y')),
+      ],
+    }))
+  }
+  if (tech.includes('mentorFleet') && spec.outputs.length && spec.wires.length) {
+    const b = budget(tech),
+      s = stats(spec)
+    const caps = {
+      места: b.count,
+      масса: Math.floor(b.mass / s.mass),
+      энергия: Math.floor(b.energy / s.energy),
+      вычисления: Math.floor(b.compute / s.load),
+    }
+    const count = Math.min(...Object.values(caps))
+    report.fleet = { count, limits: Object.keys(caps).filter((k) => caps[k] === count) }
+  }
+  return report
+}
 export function route(id, tech) {
   const paths = new Map()
   function add(key) {

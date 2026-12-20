@@ -24,7 +24,7 @@ await build({
             )
             .replace(
               'db.save(guest(uid, name))',
-              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
+              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','mentorKit','mentorFleet','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
             ),
         }))
       },
@@ -216,6 +216,20 @@ try {
   await p.click('#sSend')
   await chat.getByText('Зелёный тест', { exact: true }).waitFor()
   await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '98 кр.')
+  await p.click('#sClose')
+  await p.evaluate(() => window.studio.open('create'))
+  await p.screenshot({ path: '.tools/mentor-editor.png' })
+  await p.click('#editorScience', { timeout: 5000 })
+  await p.getByText('Рой с нуля', { exact: false }).first().waitFor({ timeout: 5000 })
+  await p.fill('#science textarea', 'Объясни текущую конструкцию')
+  await p.click('#sSend')
+  await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '96 кр.', null, {
+    timeout: 6000,
+  })
+  await p.click('#sClose')
+  await p.evaluate(() => document.querySelector('#openTech').click())
+  await p.click('#toMentor', { timeout: 5000 })
+  await p.screenshot({ path: '.tools/mentor-tree.png' })
   assert.deepEqual(errors, [])
   console.log('OK episode capture, lesson, comparison, branch, phone and lab')
 } finally {

@@ -2399,6 +2399,19 @@
     settings.className = 'species-settings';
     settings.append(name, colorField, people);
     main.append(settings, card, error);
+    if (window.openScience) {
+      const mentor = document.createElement('button');
+      mentor.type = 'button';
+      mentor.id = 'editorScience';
+      mentor.innerHTML = '<strong>✦　Наставник</strong><span>Обсудить текущую схему</span><b>→</b>';
+      mentor.onclick = () => {
+        const {kit, hidden, activations, outputs} = draftRecipe();
+        const name = draft.name.trim() || 'Новый вид';
+        window.openScience({type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
+          spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
+      };
+      main.append(mentor);
+    }
     const body = document.createElement("div");
     body.className = "editor-body";
     body.append(stage, main);
