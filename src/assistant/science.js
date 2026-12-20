@@ -52,10 +52,20 @@ export function route(id, tech) {
   add(id)
   return { steps: [...paths.values()], total: [...paths.values()].reduce((s, t) => s + t.cost, 0) }
 }
+export function returnPatch(spec) {
+  const patch = {}
+  const wires = [...new Set([...spec.wires, 55, 95, 96])].sort((a, b) => a - b)
+  if (wires.length !== spec.wires.length) patch.wires = wires
+  const outputs = [...new Set(['fx', 'fy', ...spec.outputs])]
+  if (outputs.length !== spec.outputs.length) patch.outputs = outputs
+  if (spec.kit.source !== 'home') patch.source = 'home'
+  return patch
+}
 export function design(spec, patch, tech) {
   const next = structuredClone(spec)
   for (const [k, v] of Object.entries(patch)) {
-    if (['hull', 'radius', 'thrust', 'core', 'hz', 'ring'].includes(k) && Number.isFinite(v))
+    if (k === 'source' && v === 'home') next.kit.source = v
+    else if (['hull', 'radius', 'thrust', 'core', 'hz', 'ring'].includes(k) && Number.isFinite(v))
       next.kit[k] = v
     else if (
       ['wires', 'hidden', 'outputs', 'activations'].includes(k) &&

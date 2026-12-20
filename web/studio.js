@@ -2407,7 +2407,19 @@
       mentor.onclick = () => {
         const {kit, hidden, activations, outputs} = draftRecipe();
         const name = draft.name.trim() || 'Новый вид';
-        window.openScience({editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
+        const stamp=JSON.stringify(draft);
+        const applyDesign=(next,reset)=>{
+          if(view!=="edit"||JSON.stringify(draft)!==stamp)throw Error('Схема изменилась. Открой Наставника из конструктора ещё раз.');
+          draft.kit=structuredClone(next.kit);
+          draft.hidden=next.hidden.slice();
+          draft.activations=next.activations.slice();
+          draft.wires=Object.fromEntries(allWires().map(w=>[w.index,next.wires.includes(w.index)]));
+          draft.outputs=Object.fromEntries(catalog().outputs.map(o=>[o.key,next.outputs.includes(o.key)]));
+          syncInputsFromWires();
+          if(reset)draft.wantWeights=false;
+          renderEdit();
+        };
+        window.openScience({applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
           spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
       };
       main.append(mentor);

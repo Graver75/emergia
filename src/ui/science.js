@@ -2,7 +2,7 @@ import './science.css'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import { panel, metrics, gauge, line, architecture, reply, resizePanel, command } from './mentorPanel'
 import { research } from '../beta/tree'
-import { design, route, inspectDesign, signalNames } from '../assistant/science'
+import { returnPatch, design, route, inspectDesign, signalNames } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
 const node = (tag, text = '', cls = '') => {
@@ -202,8 +202,10 @@ export function setupScience(index, colony) {
       } else {
         const changes = node('details')
         changes.append(node('summary', 'Изменения конструкции'))
+        changes.open = r.type === 'blueprint'
         for (const [key, value] of Object.entries(v.patch)) {
           const label = {
+            source: 'Цель',
             hull: 'Корпус',
             radius: 'Радиус',
             thrust: 'Тяга',
@@ -218,11 +220,13 @@ export function setupScience(index, colony) {
           changes.append(
             line(
               label ?? key,
-              key === 'wires'
-                ? signalNames({ wires: value }).join(', ')
-                : key === 'outputs'
-                  ? value.map(command).join(', ')
-                  : String(value),
+              key === 'source'
+                ? 'Своя база'
+                : key === 'wires'
+                  ? signalNames({ wires: value }).join(', ')
+                  : key === 'outputs'
+                    ? value.map(command).join(', ')
+                    : String(value),
             ),
           )
         }
@@ -259,7 +263,30 @@ export function setupScience(index, colony) {
             'В пустую экспедицию поместится ' + v.capacity + ' из ' + v.swarm.count + ' особей.',
           ),
         )
-      if (!data)
+      if (r.type === 'blueprint' && name === 'proposeDesign') {
+        if (editor?.id === r.id) {
+          row.append(
+            node(
+              'small',
+              'Изменится только черновик. Для уверенного возвращения нужен показ или обучение.',
+            ),
+          )
+          row.append(
+            button('Применить к черновику', () => {
+              if (editor?.id !== r.id) throw Error('Открой текущую схему заново')
+              const { spec, reset } = design(editor.spec, v.patch, tech())
+              editor.applyDesign(spec, reset)
+              dialog.close()
+            }),
+          )
+        } else
+          row.append(
+            node(
+              'small',
+              'Это предложение для предыдущего снимка. Открой актуальную схему в конструкторе.',
+            ),
+          )
+      } else if (!data)
         row.append(
           node('small', 'Исходная копия осталась в другой сессии. Прикрепи текущую сеть заново.'),
         )
@@ -462,6 +489,20 @@ export function setupScience(index, colony) {
     const line = $('#sQuick')
     line.replaceChildren()
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
+    if (editor && refs.some((r) => r.id === editor.id)) {
+      line.append(
+        button('Настроить возврат', () => {
+          const patch = returnPatch(editor.spec)
+          if (!Object.keys(patch).length) {
+            out.textContent =
+              'Мешок, направление на базу и обе команды тяги уже подключены. Теперь можно учить танчик возвращаться.'
+            return
+          }
+          const { before, after, reset } = design(editor.spec, patch, tech())
+          preview(answer, 'proposeDesign', { before, after, reset, patch }, editor)
+        }),
+      )
+    }
     const sources = new Set(
       refs
         .filter((r) => r.type === 'episode')
@@ -937,7 +978,7 @@ export function setupScience(index, colony) {
     }
     render()
     if (editor) {
-      const { editorIndex, ...snapshot } = editor
+      const { editorIndex, applyDesign, ...snapshot } = editor
       await attach(snapshot)
       if (editorIndex != null) {
         try {

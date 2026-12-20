@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest'
 import { starter } from '../../src/beta/policy'
 import { create, deterministic } from '../../src/brain/net'
-import { analyze, design, route, inspectDesign } from '../../src/assistant/science'
+import { returnPatch, analyze, design, route, inspectDesign } from '../../src/assistant/science'
 import { world, spawn } from '../../src/engine/state'
 import { advanceDrill } from '../../src/engine/loop'
 test('mentor design reports follow research without changing the blueprint', () => {
@@ -11,6 +11,21 @@ test('mentor design reports follow research without changing the blueprint', () 
   expect(report.audit.map((a) => a.missing.length)).toEqual([0, 0, 3])
   expect(report.fleet.count).toBe(3)
   expect(spec).toEqual(starter.spec)
+})
+test('home proposal extends the draft without changing its original or bypassing research', () => {
+  const spec = structuredClone(starter.spec)
+  spec.wires = [63, 66, 67, 68]
+  spec.outputs = ['fx']
+  spec.kit.source = 'marker'
+  const patch = returnPatch(spec)
+  const next = design(spec, patch, [])
+  expect(next.reset).toBe(true)
+  expect(next.spec.kit.source).toBe('home')
+  expect(next.spec.wires).toEqual([55, 63, 66, 67, 68, 95, 96])
+  expect(next.spec.outputs).toEqual(['fx', 'fy'])
+  expect(spec.wires).toHaveLength(4)
+  expect(returnPatch(next.spec)).toEqual({})
+  expect(() => design(spec, { ...patch, ring: 320 }, [])).toThrow()
 })
 const rights = ['diagnose', 'intervention']
 for (const activation of ['gru', 'tanh']) {
