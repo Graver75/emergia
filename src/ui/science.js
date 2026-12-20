@@ -1,4 +1,5 @@
 import './science.css'
+import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import { panel, metrics, gauge, line, architecture, reply, resizePanel, command } from './mentorPanel'
 import { research } from '../beta/tree'
 import { design, route, inspectDesign, signalNames } from '../assistant/science'
@@ -129,7 +130,7 @@ export function setupScience(index, colony) {
             'small',
             'На ' +
               v.fullFrame.seconds +
-              ' с · 100 HP и груз 12. Обычный материал не подбирается. Проверь направление на базу.',
+              ' с мешок полон (12 из 12), здоровье полное. Ещё одну частицу в этот момент подобрать нельзя.',
           ),
         )
       if (!v.samples) row.append(node('small', 'На этом отрезке нет отсчётов положения.'))
@@ -461,6 +462,26 @@ export function setupScience(index, colony) {
     const line = $('#sQuick')
     line.replaceChildren()
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
+    const sources = new Set(
+      refs
+        .filter((r) => r.type === 'episode')
+        .map((r) => r.parent)
+        .filter(Boolean),
+    )
+    for (const source of sources) {
+      const version = items.find((r) => r.type === 'version' && r.id === source)
+      if (!version || refs.some((r) => r.id === source)) continue
+      line.append(
+        button(
+          'Прикрепить версию из эпизода' + (sources.size > 1 ? ' · ' + version.label : ''),
+          async () => {
+            await attach(version)
+            $('#sLab').open = false
+            await manual(version, 'inspectSpecies')
+          },
+        ),
+      )
+    }
     const net = refs.find((r) => r.type === 'local') ?? refs.find((r) => r.type === 'version')
     if (net && tech().includes('skills'))
       line.append(
@@ -477,9 +498,11 @@ export function setupScience(index, colony) {
           'small',
           editor.editorIndex == null
             ? 'Новая схема без обученной сети.'
-            : net
-              ? 'Проверки относятся к сети до правок. В чат попадают результаты без весов.'
-              : 'Сеть до правок не прикреплена.',
+            : !refs.some((r) => r.type === 'local') && refs.some((r) => r.type === 'episode')
+              ? 'Запись показывает поведение танчика в экспедиции.'
+              : net
+                ? 'Проверки относятся к сети до правок. В чат попадают результаты без весов.'
+                : 'Сеть до правок не прикреплена.',
         ),
       )
   }
@@ -704,7 +727,21 @@ export function setupScience(index, colony) {
         ),
       )
       for (const x of t.reports) preview(log, x.name, x.report, t.refs[x.args.ref], t.id)
-      if (t.answer) log.append(reply(t.answer, t.model.name))
+      if (t.answer) {
+        const card = reply(playerText(t.answer, t.text), t.model.name)
+        const checks = returnChecks(t.text, t.refs)
+        if (checks.length) {
+          card.append(
+            node('h4', 'Возврат · проверка в лаборатории'),
+            node(
+              'small',
+              'Старт в 180 единицах от базы с полным мешком. Цель — доставить материал за 7 секунд.',
+            ),
+          )
+          for (const c of checks) card.append(gauge(c.label, c.score, c.n, ' доставок'))
+        }
+        log.append(card)
+      }
       log.append(
         node(
           'small',
@@ -768,7 +805,7 @@ export function setupScience(index, colony) {
         if (current !== id || token !== epoch) break
         if (!t.step) {
           text.value = ''
-          if (!editor) refs = []
+          if (!editor && !refs.some((r) => r.type === 'episode')) refs = []
           answer.replaceChildren()
           render()
           $('#sLab').open = false

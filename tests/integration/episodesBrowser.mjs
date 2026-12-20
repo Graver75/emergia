@@ -18,7 +18,7 @@ await build({
               /mentor\(db,\s*serial\)/,
               `mentor(db,serial,async p=>{
           const role='assistant'
-          const message=p.messages.at(-1).role==='tool'?{role,content:'**Зелёный тест**\\n- Проверка сигнала\\n> Совет <img src=x>'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
+          const message=p.messages.at(-1).role==='tool'?{role,content:'**Зелёный тест**\\nС источником home\\n- Проверка сигнала\\n> Совет <img src=x>'}:{role,tool_calls:[{type:'function',id:'call',function:{name:'inspectSpecies',arguments:'{"ref":0}'}}]}
           return {choices:[{message}],usage:{prompt_tokens:120,completion_tokens:10,total_tokens:130}}
           })`,
             )
@@ -177,6 +177,9 @@ try {
     await p.screenshot({ path: '.tools/science' + width + '.png' })
     await p.click('#sRead')
   }
+  await chat.getByText('Прикрепить версию из эпизода').click()
+  await p.locator('#sRefs').getByText('публикация 0').waitFor()
+  await p.locator('#sRefs').getByText('публикация 0').click()
   await p.click('#sLocal')
   await chat.locator('input[type=checkbox]').check()
   await chat.getByText('Проверка навыков', { exact: true }).click()
@@ -220,6 +223,7 @@ try {
   await p.click('#sSend')
   await chat.getByText('Зелёный тест', { exact: true }).waitFor()
   await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '98 кр.')
+  assert.match(await chat.locator('.reply').innerText(), /своя база/)
   assert.equal(await chat.locator('.reply li').count(), 1)
   assert.equal(await chat.locator('.reply img').count(), 0)
   const grip = chat.locator('.mentorGrip')
@@ -261,11 +265,12 @@ try {
   await p.locator('#sList button').first().click({ timeout: 5000 })
   await p.locator('#sResults').getByText('замеров', { exact: false }).first().waitFor({ timeout: 5000 })
   await p.screenshot({ path: '.tools/mentor-source.png' })
-  await p.fill('#science textarea', 'Проверь этот эпизод')
+  await p.fill('#science textarea', 'Почему не едет домой?')
   await p.click('#sSend')
   await p.waitForFunction(() => document.querySelector('#sBalance').textContent === '96 кр.', null, {
     timeout: 15000,
   })
+  await chat.locator('.reply').getByText('Возврат · проверка в лаборатории').waitFor()
   await p.click('#sClose')
   await p.evaluate(() => window.studio.open('create'))
   await p.screenshot({ path: '.tools/mentor-editor.png' })
