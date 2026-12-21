@@ -23,7 +23,15 @@ window.addEventListener('keydown', (e) => {
     w.leave?.()
   }
 })
-type Telemetry = { tick?: number; decision?: number; speed: number; contact?: boolean }
+type Telemetry = {
+  tick?: number
+  decision?: number
+  speed: number
+  contact?: boolean
+  systems?: [string, string][]
+}
+const systems = document.createElement('div')
+systems.className = 'radar-systems'
 const status = document.createElement('span')
 status.className = 'decision-status'
 let lastTick: number | undefined
@@ -50,6 +58,10 @@ w.display = (snap: any, id: number, tech: string[], data?: Telemetry) => {
   }
   w.monitor.sync(snap, watch)
   if (!data) return
+  if (!systems.isConnected) document.querySelector('.radar-panel')?.append(systems)
+  systems.hidden = !data.systems?.length
+  const summary = data.systems?.map(([key, text]) => key + ' ' + text).join('　') ?? ''
+  if (systems.textContent !== summary) systems.textContent = summary
   if (!status.isConnected) document.querySelector('.mon-head .live')?.before(status)
   if (data.tick === undefined || lastTick !== data.tick) {
     lastTick = data.tick

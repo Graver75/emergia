@@ -1,5 +1,6 @@
 import type { Spec } from '../brain/net'
 import { cosIcon } from '../ui/cosmos'
+import { systemsReadout } from '../ui/livingView'
 import { appearance, type Appearance } from './appearance'
 import type { account, frame } from './arena'
 import defaults from '../protocol/defaults.json'
@@ -78,7 +79,7 @@ export function paintModel(spec: Spec, income: number | undefined, openTree: () 
     span(info.hz + ' Гц'),
     link,
   )
-  el('repairForecast').querySelector('strong')!.textContent = repairQuote(info).price + ' ◆ за особь'
+  el('repairForecast').querySelector('strong')!.textContent = repairQuote(info).price + ' ◆ за юнита'
   const copy = element('div', '')
   copy.append(
     element('strong', '', spec.name),
@@ -128,9 +129,9 @@ export function forecast(p: Profile, spec?: Spec) {
   count.disabled = free === 0
   let warning =
     !free && seats && fit
-      ? 'Не помещается даже одна особь. Ограничение — ' + fit.limits.join(', ') + '.'
+      ? 'Не помещается даже одна юнита. Ограничение — ' + fit.limits.join(', ') + '.'
       : free && !valid
-        ? 'Выбери от 1 до ' + free + ' особей.'
+        ? 'Допустимое количество юнитов — от 1 до ' + free + '.'
         : ''
   if (spec && valid) {
     const n = count.valueAsNumber,
@@ -153,7 +154,7 @@ export function profilePanels(p: Profile) {
   el('lessonHeading').textContent = active || p.total > 0 ? 'Лаборатория' : 'Первая экспедиция'
   el('guide').textContent = active
     ? 'Груз поступает на базу при возвращении. При отзыве груз останется на карте.'
-    : 'Отправь рой и выбери танчика на карте, чтобы увидеть его решения и записать эпизод.'
+    : 'Отправь рой и выбери юнита на карте, чтобы увидеть его решения и записать эпизод.'
   el('topContact').hidden = el('identity').hidden && el('share').hidden
   el('topContact').replaceChildren(
     icon('user'),
@@ -249,6 +250,13 @@ type Report = {
   contact?: boolean
   speed: number
   material: number
+  spores?: number
+  drillHeat?: number
+  gunHeat?: number
+  drillLocked?: boolean
+  gunLocked?: boolean
+  healed?: number
+  contactDecision?: { tick: number; take: boolean; spore: boolean }
   hp: number
   recovery?: { price: number; seconds: number }
   layers: number[][]
@@ -276,10 +284,19 @@ export function telemetry(d: Report, name: string, spec?: Spec, look?: Appearanc
   first.append(dial, info)
   view.replaceChildren(
     first,
-    line('Груз', d.material.toFixed(1) + ' / 12 ◆'),
-    meter(d.material / 12),
+    line('Груз', d.material.toFixed(1) + ' ◆' + (d.spores ? ' + ' + d.spores + ' ✺' : '') + ' / 12'),
+    meter((d.material + (d.spores ?? 0)) / 12),
     line('Ремонт', d.recovery ? d.recovery.price + ' ◆ · ' + d.recovery.seconds + ' с' : '—'),
   )
+  for (const [label, value] of systemsReadout(d, d.sensors.actions)) view.append(line(label, value))
+  if (d.contactDecision)
+    view.append(
+      line(
+        'Последнее касание',
+        (d.contactDecision.spore ? 'Спора' : 'Материал') +
+          (d.contactDecision.take ? ' · взять' : ' · пропустить'),
+      ),
+    )
   const status = element('div', 'line')
   status.append(span('Решение ' + (d.decision != null ? '№ ' + d.decision : ''), 'cos-label'))
   if (d.contact) status.append(span('Контакт', 'map-contact'))

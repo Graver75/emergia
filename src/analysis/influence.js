@@ -35,8 +35,8 @@ export function explainCommand(effect, goal) {
     }
   }
   return link
-    ? 'Когда отключаем эту связь на копии сети, танчик меняет команды.'
-    : 'Когда отключаем этот нейрон на копии сети, танчик меняет команды.'
+    ? 'Когда отключаем эту связь на копии сети, юнит меняет команды.'
+    : 'Когда отключаем этот нейрон на копии сети, юнит меняет команды.'
 }
 
 // Show just one concrete decision, separate from the average used for the bars.

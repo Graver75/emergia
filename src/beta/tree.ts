@@ -8,6 +8,7 @@ export const branches = [
   'Оператор',
   'Обучение',
   'Ассистент',
+  'Броня',
 ]
 export const hues = [
   '#65caff',
@@ -18,6 +19,7 @@ export const hues = [
   '#ff90ac',
   '#ffe6a1',
   '#81e8ff',
+  '#fca486',
 ]
 export const tests = {
   cargo: 'Доставить 2 единицы за три минуты',
@@ -36,13 +38,14 @@ export type Tech = {
   tier: number
   slot: number
   cost: number
+  currency?: 'material' | 'spores'
   needs: string[]
   trials: Trial[]
 }
 export const research: Tech[] = []
 const basic: Trial[] = ['cargo', 'trips', 'beacon'],
   precision: Trial[] = ['sparse', 'lean', 'light', 'beacon']
-function sector(branch: number) {
+function sector(branch: number, currency?: Tech['currency']) {
   return (
     id: string,
     name: string,
@@ -55,6 +58,7 @@ function sector(branch: number) {
   ) => {
     research.push({
       branch,
+      ...(currency ? { currency } : {}),
       id,
       name,
       info,
@@ -140,9 +144,9 @@ l(
   'gru',
   precision,
 )
-c('pop1', 'Расширение I', '4 особи и увеличенный бюджет', 180, 1, 0)
-c('pop2', 'Расширение II', '5 особей и увеличенный бюджет', 1800, 2, 0, 'pop1', basic)
-c('pop3', 'Расширение III', '8 особей и увеличенный бюджет', 5800, 3, 0, 'pop2', precision)
+c('pop1', 'Расширение I', '4 юнита и увеличенный бюджет', 180, 1, 0)
+c('pop2', 'Расширение II', '5 юнитов и увеличенный бюджет', 1800, 2, 0, 'pop1', basic)
+c('pop3', 'Расширение III', '8 юнитов и увеличенный бюджет', 5800, 3, 0, 'pop2', precision)
 c(
   'marker',
   'Маяк',
@@ -215,12 +219,12 @@ learn(
   'freeze repeat',
   precision,
 )
-const mentor = sector(7)
+const mentor = sector(7, 'spores')
 mentor(
   'diagnose',
   'Ассистент',
   'Открывает чат с ИИ в лаборатории для привязанного аккаунта. Сравнивай решения с сигналом и без него. Ручные проверки бесплатны, ответы моделей расходуют ИИ-кредиты.',
-  250,
+  3,
   1,
   9,
   'learning orient',
@@ -229,17 +233,17 @@ mentor(
   'intervention',
   'Влияние нейронов',
   'Отключай нейрон или связь на копии решения из эпизода',
-  950,
+  6,
   2,
   14,
   'diagnose',
 )
-mentor('skills', 'Контроль навыков', 'Подробные результаты проверок поведения', 700, 2, 10, 'diagnose')
+mentor('skills', 'Контроль навыков', 'Подробные результаты проверок поведения', 5, 2, 10, 'diagnose')
 mentor(
   'transfer',
   'Перенос опыта',
   'Дополнительные карты с разной плотностью ресурсов',
-  1800,
+  9,
   2,
   11,
   'skills geometry',
@@ -248,7 +252,7 @@ mentor(
   'exams',
   'Личные экзамены',
   'До восьми обязательных проверок из эпизодов на вид',
-  4000,
+  12,
   2,
   12,
   'transfer',
@@ -257,7 +261,7 @@ mentor(
   'tuneLesson',
   'Подбор интенсивности',
   'Сравнение 25, 50, 75 и 100% обновления весов',
-  9500,
+  24,
   3,
   13,
   'exams stability plastic',
@@ -267,7 +271,7 @@ mentor(
   'mentorKit',
   'Аудит схемы',
   'Проверка входов и команд для сбора, возврата и движения к метке в конструкторе',
-  300,
+  4,
   1,
   15,
   'diagnose',
@@ -276,16 +280,56 @@ mentor(
   'mentorFleet',
   'Расчёт роя',
   'Сколько корпусов поместится в экспедицию и какой ресурс ограничивает численность',
-  600,
+  6,
   2,
   16,
   'mentorKit pop1',
 )
-mentor('mentorMaps', 'Учебные карты', 'Подготовка урока на копии сети. Проверь схему перед открытием карты на паузе.', 350, 1, 17, 'diagnose')
-mentor('mentorStarts', 'Точки старта', 'Выбери положение базы и расставь до восьми танчиков одной версии.', 450, 2, 18, 'mentorMaps')
-mentor('mentorResources', 'Россыпи и руда', 'Расставляй материал и руду по одному или рядами на схеме урока.', 550, 2, 19, 'mentorMaps density')
-mentor('mentorWalls', 'Стены полигона', 'Прокладывай стены и проходы на схеме урока.', 750, 2, 20, 'mentorMaps walls')
-mentor('mentorSurface', 'Текстуры карты', 'Обозначай участки льда, песка и мха. Цвет поверхности не меняет физику.', 900, 3, 21, 'mentorWalls procedural')
+mentor(
+  'mentorMaps',
+  'Учебные карты',
+  'Подготовка урока на копии сети. Проверь схему перед открытием карты на паузе.',
+  4,
+  1,
+  17,
+  'diagnose',
+)
+mentor(
+  'mentorStarts',
+  'Точки старта',
+  'Выбери положение базы и расставь до восьми юнитов одной версии.',
+  5,
+  2,
+  18,
+  'mentorMaps',
+)
+mentor(
+  'mentorResources',
+  'Россыпи и руда',
+  'Расставляй материал и руду по одному или рядами на схеме урока.',
+  6,
+  2,
+  19,
+  'mentorMaps density',
+)
+mentor(
+  'mentorWalls',
+  'Стены полигона',
+  'Прокладывай стены и проходы на схеме урока.',
+  8,
+  2,
+  20,
+  'mentorMaps walls',
+)
+mentor(
+  'mentorSurface',
+  'Текстуры карты',
+  'Обозначай участки льда, песка и мха. Цвет поверхности не меняет физику.',
+  12,
+  3,
+  21,
+  'mentorWalls procedural',
+)
 // Append to preserve the established order of research and icon indexes.
 for (const [i, t] of expansions.entries()) {
   c(
@@ -293,7 +337,7 @@ for (const [i, t] of expansions.entries()) {
     'Расширение ' + t.level,
     'До ' +
       t.count +
-      ' особей. Базовые лимиты — масса ' +
+      ' юнитов. Базовые лимиты — масса ' +
       t.mass +
       ', энергия ' +
       t.energy +
@@ -316,8 +360,8 @@ if (
   mentor(
     'neuroMap',
     'Карта влияния',
-    'Экспресс-анализ в Мониторе покажет, как каждый нейрон меняет команды танчика. В разделе «Функции» можно посмотреть примеры решений.',
-    1200,
+    'Экспресс-анализ в Мониторе покажет, как каждый нейрон меняет команды юнита. В разделе «Функции» можно посмотреть примеры решений.',
+    9,
     3,
     22,
     'intervention',
@@ -326,7 +370,7 @@ if (
     'neuroTrial',
     'Поведенческий анализ',
     'Стандартный режим в Мониторе сравнит заезды с нейроном и без него. Проверь, как изменятся подбор, возврат на базу и другие навыки.',
-    2500,
+    16,
     4,
     23,
     'neuroMap skills',
@@ -335,11 +379,139 @@ if (
     'neuroDeep',
     'Взаимодействие нейронов',
     'Глубокий анализ в Мониторе проверяет связи и пары нейронов. Выбери объём проверок и сравни совместное отключение с одиночными.',
-    8000,
+    30,
     5,
     24,
     'neuroTrial',
   )
+}
+// Equipment is optional. No material-funded capability depends on alien research.
+v(
+  'filters',
+  'Фильтры круга',
+  'Выбор типа цели для каждого объекта ближнего круга. Заряд и здоровье первой цели.',
+  360,
+  3,
+  0,
+  'r1',
+)
+v(
+  'risk',
+  'Метеорадар',
+  'Время до удара, дальность и направление к месту падения метеорита.',
+  280,
+  3,
+  2,
+  'orient',
+)
+b(
+  'drill',
+  'Бур',
+  'Бур работает при контакте с жилой с любой стороны корпуса. При перегреве останавливается. Выстрелы руду не разрушают.',
+  200,
+  1,
+  0,
+)
+b(
+  'drillPower',
+  'Мощность бура',
+  'Отдельная команда плавно меняет мощность включённого бура.',
+  800,
+  2,
+  0,
+  'drill',
+)
+b(
+  'pickup',
+  'Управляемый подбор',
+  'Касания, состав мешка и команда «Подбор». Без команды сбор при касании остаётся автоматическим.',
+  200,
+  1,
+  0,
+)
+b(
+  'heal',
+  'Лечение',
+  'Расход материала из мешка по команде сети. Без команды лечение автоматическое. Споры сохраняются.',
+  480,
+  2,
+  0,
+  'pickup',
+)
+b(
+  'gun',
+  'Курсовая пушка',
+  'Команда «Огонь», нагрев, блокировка и перезарядка. Ствол направлен вдоль корпуса.',
+  420,
+  2,
+  0,
+  'turn',
+)
+const armor = sector(8)
+armor(
+  'armor',
+  'Броня',
+  'Открывает две линии защиты от таранов и выстрелов. Выбери один комплект в Конструкторе.',
+  220,
+  1,
+  0,
+)
+armor(
+  'roundArmor',
+  'Круговая броня',
+  'Поглощает 25% урона со всех сторон. Масса +6.',
+  360,
+  2,
+  -1,
+  'armor',
+)
+armor(
+  'frontArmor',
+  'Лобовая броня',
+  'Поглощает 50% урона в секторе 120° перед носом. Масса +6.',
+  360,
+  2,
+  1,
+  'armor',
+)
+armor(
+  'heavyArmor',
+  'Тяжёлая броня',
+  'Поглощает 50% урона со всех сторон. Масса +14.',
+  1200,
+  3,
+  -1,
+  'roundArmor',
+)
+
+const senses = sector(0, 'spores')
+senses('r4', 'Круг IV', 'Радиус ближнего круга до 400 вместо 320.', 12, 4, -2, 'r3')
+senses('far', 'Дальний лидар', 'Дальность лучей до 512 вместо 384.', 18, 4, 1, 'scan')
+senses(
+  'swift',
+  'Быстрый обзор',
+  'Частота сенсоров до 30 Гц вместо 20. Частота решений настраивается отдельно.',
+  15,
+  4,
+  2,
+  'scan',
+)
+sector(1, 'spores')(
+  'hz2',
+  'Частота решений II',
+  'До 30 Гц вместо 20 в пределах мощности ядра. При сканировании в 10 Гц свежий замер будет раз в три решения.',
+  18,
+  4,
+  1,
+  'hz',
+)
+sector(2, 'spores')('bio', 'Биокомпозит', 'Минимальная масса корпуса 5 вместо 6.', 15, 3, 0, 'mass2')
+
+export function researchBalance(t: Tech, p: { bank: number; spores?: number }) {
+  return t.currency === 'spores' ? (p.spores ?? 0) : p.bank
+}
+export function researchPrice(t: Tech, amount = t.cost) {
+  return amount.toLocaleString('ru-RU') + (t.currency === 'spores' ? ' ✺' : ' ◆')
 }
 export const byId = new Map(research.map((t) => [t.id, t]))
 export function ancestors(id: string, path = new Set<string>()): Set<string> {
@@ -386,6 +558,9 @@ export function researchGoal(ids: string[], passed: string[], pin?: string) {
   if (preferred && !ids.includes(preferred.id)) return preferred
   const options = research.filter((t) => !ids.includes(t.id) && t.needs.every((id) => ids.includes(id)))
   return options.sort(
-    (a, b) => Number(ready(b, ids, passed)) - Number(ready(a, ids, passed)) || a.cost - b.cost,
+    (a, b) =>
+      Number(ready(b, ids, passed)) - Number(ready(a, ids, passed)) ||
+      Number(a.currency === 'spores') - Number(b.currency === 'spores') ||
+      a.cost - b.cost,
   )[0]
 }

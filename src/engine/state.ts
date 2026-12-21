@@ -18,7 +18,8 @@ export const angle = (x: number) => ((((x + Math.PI) % tau) + tau) % tau) - Math
 export const clamp = (n: number, min = -1, max = 1) => Math.max(min, Math.min(n, max))
 export type Point = { x: number; y: number }
 export type Mote = Point & {
- amount?:number
+  spores?: number
+  amount?: number
   id: number
   vx: number
   vy: number
@@ -30,6 +31,8 @@ export type Mote = Point & {
   kind: string
 }
 export type Projectile = Point & {
+  migo?: boolean
+  damage?: number
   id: number
   vx: number
   vy: number
@@ -55,6 +58,9 @@ export type Control = {
   mount4?: boolean
   aim?: Point
   fire?: boolean
+  drill?: boolean
+  drillPower?: number
+  pickup?: boolean
   bolt?: boolean
   heal?: boolean
   divide?: boolean
@@ -65,10 +71,15 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
   const sheet = structuredClone(defaults.snapshot.sheet)
   const groups = (nets ?? defaults.starter.map((s) => create(structuredClone(s), rng))).map(group)
   const w = {
-    terrain:undefined as import('./terrain').Terrain|undefined,
+    worldId: undefined as import('../beta/worlds').WorldId | undefined,
+    living: undefined as import('./living').LivingState | undefined,
+    sporeDeposits: undefined as number[] | undefined,
+    deliveredSpores: 0,
+    livingEvents: [] as import('./cargo').LivingEvent[],
+    terrain: undefined as import('./terrain').Terrain | undefined,
     mapRecipe: undefined as import('./maps').MapRecipe | undefined,
     walls: [] as number[],
-    ground: [] as (Point & {kind:'sand'|'moss'|'ice'; r:number})[],
+    ground: [] as (Point & { kind: 'sand' | 'moss' | 'ice'; r: number })[],
     side,
     id,
     name,
@@ -182,6 +193,20 @@ type TankData = Point & {
   cooling?: boolean
   fuel: number
   material: number
+  spores?: number
+  drillHeat?: number
+  recordedPickup?: boolean
+  recordedContacts?: { spore: boolean; take: boolean }[]
+  replayLesson?: Lesson
+  drillLocked?: boolean
+  gunHeat?: number
+  gunLocked?: boolean
+  deathCause?: string
+  contactReady?: number
+  colony?: number
+  pickupContacts?: Record<number, { tick: number; take: boolean; live?: boolean }>
+  contactDecision?: { tick: number; spore: boolean; take: boolean }
+  healed?: number
   age: number
   hunger: number
   action: Float32Array

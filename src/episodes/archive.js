@@ -1,5 +1,6 @@
 import { controls, runAudit } from '../ui/learning'
 import { plan } from '../training/method'
+import { symmetry, symmetryHint } from '../training/symmetry'
 import { cosIcon } from '../ui/cosmos'
 import common from '../ui/cosmos.css?inline'
 import { appearance } from '../beta/appearance'
@@ -46,11 +47,11 @@ function message(goal, a, b, short) {
   const diff = fmt(amount).replace('.', ',')
   const description = {
     escape: `Наибольшее расстояние от старта ${better ? 'выросло' : 'сократилось'} на ${diff} ед.`,
-    home: `Доставлено на ${diff} ◆ ${better ? 'больше' : 'меньше'}.`,
-    collect: `Собрано на ${diff} ◆ ${better ? 'больше' : 'меньше'}.`,
+    home: `Доставлено на ${diff} ед. груза ${better ? 'больше' : 'меньше'}.`,
+    collect: `Собрано на ${diff} ед. груза ${better ? 'больше' : 'меньше'}.`,
     marker: `Минимальное расстояние до метки ${better ? 'сократилось' : 'выросло'} на ${diff} ед.`,
-    detour: `В конце проверки танчик на ${diff} ед. ${better ? 'ближе к базе' : 'дальше от базы'}.`,
-    survive: `В конце проверки у танчика на ${diff} HP ${better ? 'больше' : 'меньше'}.`,
+    detour: `В конце проверки юнит на ${diff} ед. ${better ? 'ближе к базе' : 'дальше от базы'}.`,
+    survive: `В конце проверки у юнита на ${diff} HP ${better ? 'больше' : 'меньше'}.`,
   }
   return outcome + ' ' + description[goal]
 }
@@ -114,7 +115,7 @@ export async function capture(tank, uid, tech, guest, discuss = false) {
 const goals = {
   escape: 'Выйти из затора',
   home: 'Доставить груз на базу',
-  collect: 'Собрать материал',
+  collect: 'Собрать ресурсы',
   find: 'Подобрать за пределами обзора',
   marker: 'Достичь метки',
   detour: 'Обойти препятствие к базе',
@@ -333,7 +334,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         section.innerHTML = rows.length
           ? '<div class="empty"><h2>Нет совпадений</h2><p>Попробуй изменить фильтры или запрос.</p></div>'
           : `<div class="empty"><div class="dial">${cosIcon('history', 54)}</div><h2>Сохрани первый эпизод</h2>
-             <p>Выбери своего танчика на карте экспедиции и нажми <strong>«Сохранить последние 30 с»</strong>. Запись появится здесь.</p>
+             <p>Выбери своего юнита на карте экспедиции и нажми <strong>«Сохранить последние 30 с»</strong>. Запись появится здесь.</p>
              <button class="primary">${cosIcon('map', 17)} К экспедиции ${cosIcon('next', 16)}</button></div>`
         if (!rows.length) $('.empty button').onclick = toMap
       }
@@ -372,12 +373,18 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
     let command,
       prev,
       marker,
+      ores = c.world.ores,
+      living = c.world.living,
+      shots = [],
       idle = 0
     for (const f of c.frames) {
       if (f.ids) loot.clear()
-      for (const [id, x, y] of f.loot ?? [])
+      for (const [id, x, y, spores] of f.loot ?? [])
         if (x == null) loot.delete(id)
-        else loot.set(id, [x, y])
+        else loot.set(id, [x, y, spores])
+      ores = f.oreUpdate ?? ores
+      living = f.living ?? living
+      shots = f.shots ?? shots
       const row = f.commands.find((v) => v[0] === c.tank)
       if (row) command = row
       if (f.k < c.start) {
@@ -386,12 +393,35 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       }
       if (row) decisions.push(f.k)
       const pose = f.poses.find((x) => x[0] === c.tank)
-      if (!pose && f.k !== c.start && !row) continue
+      let marked = false
+      for (const e of f.events ?? []) {
+        const unit = e.unit ?? e.tank
+        if (unit !== undefined && unit !== c.tank && e.type !== 'drill') continue
+        const label = {
+          drill: 'Бурение',
+          collision: 'Столкновение −' + e.loss + ' HP',
+          'meteor-hit': e.damage ? 'Метеорит −' + e.damage + ' HP' : 'Ударная волна · 0 HP',
+          'meteor-warning': 'Метеорит на подходе',
+          'meteor-impact': 'Падение метеорита',
+          'migo-sever': 'Отсечена нить',
+          'migo-death': 'Гибель Ми-Го',
+          sporePickup: 'Подбор ✺',
+          sporeDelivery: 'Доставка ✺',
+          shotHit: 'Выстрел −' + e.loss + ' HP',
+          pickupDecision: !e.take ? (e.spore ? 'Пропущена спора' : 'Пропущен материал') : '',
+        }[e.type]
+        if (!label || e.operator) continue
+        if (e.type === 'pickupDecision' && marks.some(([k, v]) => v === label && f.k - k < 60)) continue
+        marks.push([f.k, label])
+        marked = true
+      }
+      if (!pose && f.k !== c.start && !row && !marked) continue
       const t = pose ?? prev
       if (!t) continue
       const mark = f.marks[actor.owner]
       if (pose) {
-        if (prev && prev[4] !== t[4]) marks.push([f.k, t[4] > prev[4] ? 'Подбор' : 'Разгрузка'])
+        if (prev && prev[4] !== t[4] && (t[4] > prev[4] || !t[4]))
+          marks.push([f.k, t[4] > prev[4] ? 'Подбор' : 'Разгрузка'])
         if ((t[7] && !prev?.[7]) || (prev && prev[5] - t[5] >= 1)) marks.push([f.k, 'Контакт'])
         if (t[6] < 3) {
           if (++idle === 30) marks.push([f.k - 174, 'Остановка'])
@@ -404,6 +434,9 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       if (prev)
         scenes.push({
           k: f.k,
+          ores,
+          living,
+          shots,
           poses: pose ? f.poses : (scenes.at(-1)?.poses ?? [prev]),
           pilots: f.pilots,
           marker: mark,
@@ -539,7 +572,9 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           raf = requestAnimationFrame(frame)
         }
       }
-      pausePlayback = () => { if (running) toggle() }
+      pausePlayback = () => {
+        if (running) toggle()
+      }
       slider.oninput = () => {
         if (running) toggle()
         seek(+slider.value)
@@ -599,8 +634,14 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           const currentPage = epoch
           const { inspectNetwork } = await import('../analysis/monitor')
           if (!d.open || currentPage !== epoch || !functions.isConnected) return
-          await inspectNetwork({ uid, tech, online:true, node:m.parent, clip:c, episode:id },
-            { start:settings.start, end:settings.end, goal:settings.goal === 'free' ? 'home' : settings.goal })
+          await inspectNetwork(
+            { uid, tech, online: true, node: m.parent, clip: c, episode: id },
+            {
+              start: settings.start,
+              end: settings.end,
+              goal: settings.goal === 'free' ? 'home' : settings.goal,
+            },
+          )
         })
         $('#network').after(functions)
       }
@@ -627,8 +668,9 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         field($('canvas'), c, s, path, '#84bcff')
         const [, a, obs, mem] = s.command ?? []
         $('#velocity').textContent = fmt(s.t[6]) + ' ед/с'
-        for (const [i, v] of [s.t[5], s.t[4]].entries()) {
-          vitals[i].querySelector('b').textContent = fmt(v) + (i ? ' / 12 ◆' : ' HP')
+        for (const [i, v] of [s.t[5], s.t[4] + (s.t[8] ?? 0)].entries()) {
+          vitals[i].querySelector('b').textContent =
+            i && s.t[8] ? fmt(s.t[4]) + ' ◆ + ' + s.t[8] + ' ✺ / 12' : fmt(v) + (i ? ' / 12 ◆' : ' HP')
           vitals[i].querySelector('i').style.width =
             Math.min(100, Math.max(0, (100 * v) / (i ? 12 : 100))) + '%'
           const x = a?.[i] ?? 0
@@ -719,7 +761,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           .filter(([g]) => g !== 'marker' || (spec.wires.includes(87) && scenes.some((s) => s.marker)))
           .map(([g, label]) => '<option value="' + g + '">' + label + '</option>')
           .join('') +
-        '</select><div id="interval"></div><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих танчиков этой версии.</small><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label><p>В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p></details><div id="methods"></div><button class="primary" id="show">' +
+        '</select><div id="interval"></div><details><summary>Настроить урок</summary><label id="threshold">Цель, ед. <input type="number" min="1" max="4096"></label><label><input id="only" type="checkbox"> Только выбранному</label><small>По умолчанию новая сеть у всех твоих юнитов этой версии.</small><label><input id="mirror" type="checkbox"> Отражения</label><label><input id="rotate" type="checkbox"> Повороты</label><p>В уроке другие игроки повторяют команды, столкновения могут изменить траектории.</p></details><div id="methods"></div><button class="primary" id="show">' +
         cosIcon('play', 16) +
         ' Показать решение →</button>'
       $('.bar').innerHTML =
@@ -742,9 +784,12 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       function explain() {
         hint.textContent = {
           escape: 'Отъедь на ' + settings.target + ' ед. и двигайся непрерывно 2 с.',
-          home: 'Разгрузи танчик на своей базе.',
-          collect: 'Подбери ' + settings.target + ' ◆ за этот отрезок.',
-          find: 'Подбери материал дальше начального радиуса обзора.',
+          home: 'Разгрузи юнит на своей базе.',
+          collect:
+            'Подбери ' +
+            settings.target +
+            ' ед. груза за этот отрезок. Материал и споры учитываются вместе.',
+          find: 'Подбери материал или спору дальше начального радиуса обзора.',
           marker: 'Приблизься к метке на ' + settings.target + ' ед.',
           detour: 'Стань ближе к базе на ' + settings.target + ' ед. без остановки на последние 3 с.',
           survive: 'Сохрани хотя бы 1 HP до конца отрезка.',
@@ -769,6 +814,15 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         settings.target = Math.max(1, Math.min(4096, +e.target.value))
         interval()
       }
+      const rules = symmetry(spec)
+      const rotationNote = document.createElement('small')
+      $('#rotate').closest('label').after(rotationNote)
+      function showTransforms() {
+        const o = plan(settings.options, tech)
+        $('#rotate').checked = !rules.rotationBlock && o.rotate
+        $('#mirror').checked = !rules.mirrorBlock && o.mirror
+        rotationNote.textContent = symmetryHint(rules, o.rotate, o.mirror)
+      }
       controls(
         $('#methods'),
         tech,
@@ -776,7 +830,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         settings.options,
         (o) => {
           settings.options = o
-          for (const k of ['rotate', 'mirror']) $('#' + k).checked = plan(o, tech)[k]
+          showTransforms()
         },
         Object.fromEntries((draft?.history ?? []).map((h) => [h.id, h.items.length])),
       )
@@ -801,13 +855,17 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       }
       for (const k of ['only', 'mirror', 'rotate']) {
         const el = $('#' + k)
-        el.disabled = k !== 'only' && !tech.includes(k)
-        el.checked = k === 'only' ? settings.only : plan(settings.options, tech)[k]
+        el.disabled =
+          k !== 'only' &&
+          (!tech.includes(k) || !!(k === 'mirror' ? rules.mirrorBlock : rules.rotationBlock))
+        if (k === 'only') el.checked = settings.only
         el.onchange = () => {
           if (k === 'only') settings.only = el.checked
           else settings.options[k] = el.checked
+          showTransforms()
         }
       }
+      showTransforms()
       interval()
       $('#show').onclick = () => lesson(false)
       if (draft) {
@@ -833,7 +891,11 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         compare ? 3 : 2,
         '<strong>' +
           goals[settings.goal] +
-          '</strong><h2 id="message">Готовим копию…</h2><p>WASD или стрелки — тяга. Q и E — поворот, если он доступен. Пробел — старт и пауза.</p><label><input id="ghost" type="checkbox" checked> Путь из экспедиции</label><button id="restart">Начать заново</button><button id="back">← К записи</button>',
+          '</strong><h2 id="message">Готовим копию…</h2><p>WASD или стрелки — тяга. Q и E — поворот. Пробел — старт и пауза.</p>' +
+          (c.world.worldId
+            ? '<p>Если команды подключены, удерживай B для бурения, Shift+B для половины мощности, G для подбора, F для лечения и X для выстрела.</p>'
+            : '') +
+          '<label><input id="ghost" type="checkbox" checked> Путь из экспедиции</label><button id="restart">Начать заново</button><button id="back">← К записи</button>',
       )
       const token = epoch
       $('#back').onclick = situation
@@ -880,6 +942,11 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
                 'KeyW',
                 'KeyQ',
                 'KeyE',
+                'KeyB',
+                'KeyG',
+                'KeyF',
+                'KeyX',
+                'ShiftLeft',
                 'ArrowLeft',
                 'ArrowUp',
                 'ArrowDown',
@@ -898,6 +965,11 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
                 fx: down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
                 fy: down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
                 turn: down('KeyE') - down('KeyQ'),
+                drill: !!keys.KeyB,
+                pickup: !!keys.KeyG,
+                heal: !!keys.KeyF,
+                fire: !!keys.KeyX,
+                drillPower: keys.ShiftLeft ? 0 : 1,
               },
             })
           }
@@ -966,8 +1038,8 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       const stats = {
         far: 'От старта, макс.',
         idle: 'Простой, с',
-        picked: 'Собрано, ◆',
-        delivered: 'Доставлено, ◆',
+        picked: 'Собрано, ед. груза',
+        delivered: 'Доставлено, ед. груза',
         hp: 'Здоровье, HP',
       }
       const mainMetric = {

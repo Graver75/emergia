@@ -10,12 +10,13 @@ import { checkpoint, importFile } from '../../src/storage/codec'
 const full = research.map((t) => t.id)
 test('all nodes reachable and alternatives work independently', () => {
   const extra = byId.has('neuroMap') ? 3 : 0
-  expect(byId.size).toBe(82 + extra)
-  expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
-    10, 10, 10, 12, 12, 6, 9, 13 + extra,
+  expect(byId.size).toBe(98 + extra)
+  expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
+    15, 11, 16, 12, 12, 6, 9, 13 + extra, 4,
   ])
   const p = join(newArena(), 'A', 'A')
   p.bank = 1e6
+  p.spores = 1000
   for (const t of research) {
     expect(ancestors(t.id).has(t.id)).toBe(true)
     for (const k of t.needs)
@@ -40,13 +41,14 @@ test('all nodes reachable and alternatives work independently', () => {
         p.proofs = [{ version: 1, scenario: 1, passed: [node.trials[0]], summary: '' }]
       }
       const rev = p.revision,
-        bank = p.bank
+        bank = p.bank, spores = p.spores
       unlock(p, id, rev)
       expect(() => unlock(p, id, rev)).toThrow()
-      expect(p.bank).toBe(bank - node.cost)
+      expect(p.bank).toBe(bank - (node.currency === 'spores' ? 0 : node.cost))
+      expect(p.spores).toBe(spores - (node.currency === 'spores' ? node.cost : 0))
     }
   }
-  expect(p.tech.length).toBe(82 + extra)
+  expect(p.tech.length).toBe(98 + extra)
 })
 test('neuron analysis is purchased in stages, never granted by migration', () => {
   const env = (globalThis as { process?: { env: Record<string, string> } }).process?.env
@@ -55,12 +57,12 @@ test('neuron analysis is purchased in stages, never granted by migration', () =>
     env?.VITE_NEURO_ANALYSIS !== 'off' &&
     env?.NEURO_ANALYSIS !== 'off'
   for (const [id, cost, needs] of [
-    ['neuroMap', 1200, ['intervention']],
-    ['neuroTrial', 2500, ['neuroMap', 'skills']],
-    ['neuroDeep', 8000, ['neuroTrial']],
+    ['neuroMap', 9, ['intervention']],
+    ['neuroTrial', 16, ['neuroMap', 'skills']],
+    ['neuroDeep', 30, ['neuroTrial']],
   ] as const) {
     expect(legacy(7)).not.toContain(id)
-    if (enabled) expect(byId.get(id)).toMatchObject({ branch: 7, cost, needs })
+    if (enabled) expect(byId.get(id)).toMatchObject({ branch: 7, currency: 'spores', cost, needs })
     else expect(byId.has(id)).toBe(false)
   }
 })

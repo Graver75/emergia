@@ -26,7 +26,16 @@ try {
   await p.click('#wallLab')
   await p.waitForFunction(() => window.snap.walls.length === 5 && window.snap.teacher != null)
   await p.click('#lessonSettings summary')
-  assert.equal(await p.isChecked('#mirror'), true)
+  // The wall lesson is a correction on a trained copy. Verify that both
+  // transforms start off and are usable, even with a fixed, eight-ray lidar.
+  assert.equal(await p.evaluate(() => window.snap.species[0].demo.method.mode), 'correct')
+  assert.equal(await p.isChecked('#mirror'), false)
+  assert.equal(await p.isChecked('#augment'), false)
+  await p.check('#augment')
+  await p.waitForFunction(() => window.snap.species[0].demo.practice.augment)
+  await p.waitForSelector('#rotationNote:has-text("90°")')
+  await p.check('#mirror')
+  await p.waitForFunction(() => window.snap.species[0].demo.practice.mirror)
   await p.uncheck('#mirror')
   await p.waitForFunction(() => !window.snap.species[0].demo.practice.mirror)
   await p.click('#toggle')

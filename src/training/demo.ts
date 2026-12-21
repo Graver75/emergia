@@ -1,12 +1,15 @@
 import { addExample, finishReport, closeReport } from './results'
 import { geometry } from '../engine/geometry'
+import { pickupInput } from '../engine/cargo'
 import { type World, type Tank, angle, turn, clamp } from '../engine/state'
 import { type Group, type Lesson, kl } from './population'
 import {
   actionWidth,
+  isContinuous,
   random,
   forward,
   backward,
+  backwardContact,
   zeros,
   sigmoid,
   type Net,
@@ -14,6 +17,7 @@ import {
 } from '../brain/net'
 import { mix, bound, frozen } from './method'
 import { apply } from '../brain/ppo'
+import { symmetry, worldPairs, coneAngles, ringPairs } from './symmetry'
 
 export function playerAction(w: World, t: Tank, remaining = 6) {
   const { delta } = geometry(w.side)
@@ -33,9 +37,27 @@ export function playerAction(w: World, t: Tank, remaining = 6) {
     +!!c.divide,
     +!!c.bolt,
     ...(actionWidth(t.l.b) > 6 ? [+!!c.mount1, +!!c.mount2, +!!c.mount3, +!!c.mount4] : []),
+    ...(actionWidth(t.l.b) > 10 ? [+!!c.drill, clamp(c.drillPower ?? 1), +!!c.pickup, +!!c.heal] : []),
   ]
   const b = t.l.b
   return a.map((v, i) => (b.cont.includes(i) || b.bin.includes(i) ? v : 0))
+}
+// A policy period may contain many physical frames. Store a single movement
+// target, plus the actual pickup choices recorded separately by accepts().
+export function updateHeld(
+  t: Tank,
+  current: number[],
+  lesson: Lesson | undefined,
+  n: number,
+  start = 0,
+) {
+  for (let i = start; i < current.length; i++) {
+    if (i >= 3 && i < 10) continue
+    t.action[i] = current[i]
+    if (!lesson) continue
+    if (isContinuous(i)) lesson.force[i] += (current[i] - lesson.force[i]) / n
+    else if (i !== 12 || !lesson.pickups?.length) lesson.force[i] = Math.max(current[i], lesson.force[i])
+  }
 }
 export function complete(w: World, t: Tank) {
   if (!t.lesson) return
@@ -53,6 +75,8 @@ function imitate(g: Group, batch: Lesson[], replay = false) {
   const b = g.b,
     grad = zeros(b.p)
   const counts = b.bin.map((i) => batch.reduce((n, x) => n + Number(x.force[i] > 0), 0))
+  const pickup = b.bin.indexOf(12)
+  const contacts = pickup < 0 ? 0 : batch.reduce((n, x) => n + (x.pickups?.length ?? 0), 0)
   if (!b.cont.includes(2)) batch = batch.map(alignNorth)
   const recurrent = b.s.activations[0] === 'gru'
   const trace: (() => void)[] = []
@@ -75,18 +99,30 @@ function imitate(g: Group, batch: Lesson[], replay = false) {
       return (scale * 2 * (y - x.force[b.cont[i]]) * (1 - y * y)) / b.cont.length
     })
     const db = f.logits.map((m, i) => {
+      if (i === pickup && x.pickups) return 0
       const y = x.force[b.bin[i]],
         pos = counts[i]
       const balance = y ? Math.min(16, (batch.length - pos) / Math.max(1, pos)) : 1
       return (scale * (sigmoid(m) - y) * Math.max(1, balance)) / b.bin.length
     })
+    // At a touch the engine reads just the pickup head, using the memory
+    // *after* the normal decision. Its gradient branches back to that state
+    // without advancing the sequence or adding targets for other outputs.
+    const back = () => {
+      if (contacts && x.pickups)
+        for (const contact of x.pickups) {
+          const c = forward(b, pickupInput(b, x.obs, contact), recurrent ? f.layers[0].y : undefined)
+          const gradient =
+            ((x.weight ?? 1) * (sigmoid(c.logits[pickup]) - +contact.take)) / (contacts * b.bin.length)
+          future = backwardContact(b, grad, c, pickup, gradient, future)
+        }
+      future = backward(b, grad, f, dm, db, 0, future)
+      if (boundary) future = undefined
+    }
     if (recurrent) {
       state = f.layers[0].y
-      trace.push(() => {
-        future = backward(b, grad, f, dm, db, 0, future)
-        if (boundary) future = undefined
-      })
-    } else backward(b, grad, f, dm, db, 0)
+      trace.push(back)
+    } else back()
   }
   for (const back of trace.reverse()) back()
   if (method && (method.mode !== 'retrain' || method.frozen.length || method.rate !== 0.003)) {
@@ -234,7 +270,7 @@ export function transform(x: Lesson, angle: number, mirror: boolean): Lesson {
     a[i] = c * u - s * v
     a[i + 1] = s * u + c * v
   }
-  for (const i of [56, 58, 89, 91, 95]) pair(obs, i)
+  for (const i of worldPairs) pair(obs, i)
   pair(force, 0)
   if (mirror) {
     if (obs.length >= 106)
@@ -243,7 +279,8 @@ export function transform(x: Lesson, angle: number, mirror: boolean): Lesson {
           b = 105 - i
         ;[obs[a], obs[b]] = [obs[b], obs[a]]
       }
-    for (const i of [6, 13, 20, 27, 34, 41, 67, 76, 85]) obs[i] *= -1
+    for (const i of coneAngles) obs[i] *= -1
+    for (const i of ringPairs) obs[i] *= -1
     force[2] *= -1
   }
   return { ...x, obs, force }
@@ -268,11 +305,18 @@ export function transformFixed(x: Lesson, rotation: number, mirror: boolean): Le
   o[57] = -1
   const c = Math.cos(rotation),
     s = Math.sin(rotation)
-  for (const i of [67, 76, 85]) {
+  for (const i of ringPairs) {
     const right = o[i],
       forward = o[i + 1]
     o[i] = c * right + s * forward
     o[i + 1] = c * forward - s * right
+  }
+  if (o.length >= 105 && rotation) {
+    const quarters = Math.round(rotation / (Math.PI / 2))
+    if (Math.abs(rotation - (quarters * Math.PI) / 2) < 1e-8) {
+      const rays = o.slice(97, 105)
+      for (let i = 0; i < 8; i++) o[97 + ((i + 2 * quarters) & 7)] = rays[i]
+    }
   }
   return result
 }
@@ -294,23 +338,16 @@ export function review(w: World, g: Group, batches = 2) {
     k.remaining = 0
     return
   }
-  const { wires, outputs, kit } = g.b.s
-  const fixed = !outputs.includes('turn')
-  // An arbitrary rotation cannot reconstruct a cropped cone or discrete lidar rays.
-  const canRotateScene =
-    !kit?.mounts?.some(Boolean) &&
-    outputs.every((key) => key === 'fx' || key === 'fy') &&
-    wires.every((i) => i >= 54 && i < 97) &&
-    [67, 76, 85].every((i) => wires.includes(i) === wires.includes(i + 1))
-  const rotate =
-    k.augment &&
-    (!fixed || canRotateScene) &&
-    outputs.includes('fx') === outputs.includes('fy') &&
-    [56, 58, 89, 91, 95].every((i) => wires.includes(i) === wires.includes(i + 1))
-  const reflect =
-    k.mirror &&
-    !kit?.mounts?.some(Boolean) &&
-    [1, 2, 3].every((i) => wires.includes(97 + i) === wires.includes(105 - i))
+  const { fixed, rotation, mirrorBlock } = symmetry(g.b.s)
+  const rotate = k.augment && rotation !== 'none'
+  const reflect = k.mirror && !mirrorBlock
+  const nextAngle = () => {
+    if (!rotate) return 0
+    const r = random(k)
+    if (rotation === 'quarter') return (Math.floor(r * 4) * Math.PI) / 2
+    if (rotation === 'half') return r < 0.5 ? 0 : Math.PI
+    return r * Math.PI * 2
+  }
   const started = performance.now(),
     original = structuredClone(g.b)
   let batch: Lesson[] = []
@@ -319,7 +356,7 @@ export function review(w: World, g: Group, batches = 2) {
       batch = []
       for (let j = 0; j < 4; j++) {
         const start = Math.floor(random(k) * Math.max(1, pool.length - 7))
-        const angle = rotate ? random(k) * Math.PI * 2 : 0,
+        const angle = nextAngle(),
           mirror = reflect && random(k) < 0.5
         for (const x of pool.slice(start, start + 8))
           batch.push((fixed ? transformFixed : transform)(x, angle, mirror))
@@ -329,7 +366,7 @@ export function review(w: World, g: Group, batches = 2) {
         const x = pool[Math.floor(random(k) * pool.length)]
         if (!rotate && !reflect) return x
         const augment = fixed ? transformFixed : transform
-        return augment(x, rotate ? random(k) * Math.PI * 2 : 0, reflect && random(k) < 0.5)
+        return augment(x, nextAngle(), reflect && random(k) < 0.5)
       })
     imitate(g, batch, true)
     k.remaining--

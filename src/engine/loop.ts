@@ -1,10 +1,12 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH } from './drills'
 import { replenish } from './terrain'
+import { drill, stepLiving } from './living'
+import { spawnSpore } from './cargo'
 import { sensingIndex } from './spatial'
 import { geometry } from './geometry'
-import { actionWidth, deterministic, forward, advanceMemory } from '../brain/net'
+import { actionWidth, isContinuous, deterministic, forward, advanceMemory } from '../brain/net'
 import { stats } from './design'
-import { finishShowing, complete, processLessons, playerAction, review } from '../training/demo'
+import { finishShowing, complete, processLessons, playerAction, review, updateHeld } from '../training/demo'
 import { protectedTank, value } from './rules'
 import { type World, type Tank, rates, dt, spawn, angle, reward, tau, initialHeading } from './state'
 import { fields } from './ore'
@@ -34,7 +36,11 @@ export function kill(w: World, t: Tank) {
   const p = rates(w),
     g = w.groups[t.species]
   reward(w, t, -value(w, t, p, 'death'), 'смерть')
-  for (let j = 0; !w.deposits && j < p.deathDrop; j++) {
+  if (!w.deposits && w.worldId) {
+    for (let j = 0; j < (t.spores ?? 0); j++) spawnSpore(w, t)
+    if (t.material > 0) mote(w, t, false, false, 0, 0, t.species, t.material)
+  }
+  for (let j = 0; !w.worldId && !w.deposits && j < p.deathDrop; j++) {
     const a = (tau * j) / p.deathDrop + uniform(w.stream) * 0.4 - 0.2
     launch(w, t, a, 24, t.species)
   }
@@ -63,15 +69,21 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
   move(w, p, drivers)
-  if (impacts) {
-    impacts()
+  if (w.worldId) stepLiving(w, drivers)
+  if (impacts || w.worldId) {
+    impacts?.()
     for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
+  }
+  for (const t of w.tanks) {
+    if (!t.l.b.bin.includes(10)) continue
+    const power = t.l.b.cont.includes(11) ? (1 + t.action[11]) / 2 : 1
+    drill(w, t, t.hp > 0 && t.action[10] >= 0.5 ? power : 0)
   }
   if (!w.deposits || w.rewardsEnabled || p.cruise) {
     const index = sensingIndex(w)
     for (const t of w.tanks) steering(w, t, p, index)
   }
-  objects(w, p)
+  objects(w, p, drivers)
   if (w.terrain) replenish(w, w.terrain)
   w.groups.forEach((g, i) => {
     if (g.respawn && g.respawn <= w.time) populate(w, i)
@@ -156,7 +168,7 @@ export function tick(
           return [
             t,
             Float32Array.from({ length: actionWidth(t.l.b) }, (_, i) =>
-              i < 3 ? 2 * random(w.rng) - 1 : +(random(w.rng) < 0.5),
+              isContinuous(i) ? 2 * random(w.rng) - 1 : +(random(w.rng) < 0.5),
             ),
           ] as const
         g.obs.push(obs)
@@ -165,7 +177,10 @@ export function tick(
           if (t.l.b.s.activations[0] === 'gru') advanceMemory(t.l.b, forward(t.l.b, obs))
           const force = playerAction(w, t, period)
           w.pressed = {}
-          if (w.lessonSettings.record) t.lesson = { obs, force, reward: 0, time: w.time }
+          if (w.lessonSettings.record) {
+            t.lesson = { obs, force, reward: 0, time: w.time }
+            if (t.l.b.bin.includes(12)) t.lesson.pickups = []
+          }
           return [t, force] as const
         }
         if (w.mode === 'frozen')
@@ -176,6 +191,7 @@ export function tick(
           trail.push({
             obs,
             force: Array.from(result),
+            ...(t.l.b.bin.includes(12) && { pickups: [] }),
             time: w.time,
             weight: 0.35,
             reward: 0,
@@ -191,11 +207,11 @@ export function tick(
     if (t && w.ticks % period !== 0) {
       // Pilot at physics rate. Keep a single averaged example per policy decision.
       const current = playerAction(w, t, period - (w.ticks % period))
-      const n = (w.ticks % period) + 1
-      for (let i = 0; i < 3; i++) {
-        t.action[i] = current[i]
-        if (t.lesson) t.lesson.force[i] += (current[i] - t.lesson.force[i]) / n
-      }
+      // Teaching can start half-way through an existing decision. Keep its
+      // observation for contacts before the next scan, without advancing GRU.
+      if (!t.lesson && w.lessonSettings.record && t.l.b.bin.includes(12) && t.decisionInput)
+        t.lesson = { obs: t.decisionInput, force: current.slice(), pickups: [], reward: 0, time: w.time }
+      updateHeld(t, current, t.lesson, (w.ticks % period) + 1)
     }
   }
   if (w.teacher !== null) {
@@ -298,7 +314,7 @@ export function advanceDrill(w: World, reset = false) {
     angle: initialHeading(t.l.b, random(w.rng) * tau),
     vx: 0,
     vy: 0,
-    material: d.loaded ? d.scatter ? 12 : 1 : 0,
+    material: d.loaded ? (d.scatter ? 12 : 1) : 0,
     hp: 100,
     near: {},
     bearings: {},
@@ -309,8 +325,12 @@ export function advanceDrill(w: World, reset = false) {
   t.last.fill(0)
   t.prev.fill(0)
   w.loot = []
-  if(d.scatter&&d.loaded){
-    for(const offset of [-16,0,16])mote(w,{x:t.x-r*.42*Math.cos(a)-offset*Math.sin(a),y:t.y-r*.42*Math.sin(a)+offset*Math.cos(a)})
+  if (d.scatter && d.loaded) {
+    for (const offset of [-16, 0, 16])
+      mote(w, {
+        x: t.x - r * 0.42 * Math.cos(a) - offset * Math.sin(a),
+        y: t.y - r * 0.42 * Math.sin(a) + offset * Math.cos(a),
+      })
   }
   if (!d.loaded) {
     const bearing = random(w.rng) * 2 * Math.PI

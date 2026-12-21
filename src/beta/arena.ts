@@ -4,6 +4,7 @@ import {
   position,
   release,
   resolveImpacts,
+  settlePilot,
   repairSeconds,
   pilotRadius,
 } from './operator'
@@ -22,14 +23,21 @@ import { stats, extent } from '../engine/design'
 import { generate, recipe } from '../engine/maps'
 import { byId, legacy, ready, type Trial } from './tree'
 import { budget, unpack, starter } from './policy'
+import { worldRules, type WorldId } from './worlds'
+import { initLiving } from '../engine/living'
+import { spawnSpore, recordLiving } from '../engine/cargo'
 
-export function newArena(seed = 71831) {
+export function newArena(seed = 71831, worldId?: WorldId) {
   const w = world(seed, 'shared', 'Месторождение', [], 4096)
+  w.worldId = worldId
   w.mode = 'frozen'
   w.rewardsEnabled = false
   w.bases = []
   w.deposits = []
-  const map = generate(w, recipe(seed))
+  const config = recipe(seed)
+  if (worldId) config.resources = worldRules(worldId).resources
+  const map = generate(w, config)
+  if (worldId) initLiving(w)
   for (const f of w.sheet.factors) f.on = false
   return { w, map, players: [] as Player[], events: [] as [string, string, Record<string, unknown>][] }
 }
@@ -43,6 +51,9 @@ export type Player = {
   proofs: Proof[]
   pin?: string
   bank: number
+  spores?: number
+  worlds?: WorldId[]
+  lastArena?: string
   total: number
   earned?: number
   personal?: number
@@ -91,6 +102,7 @@ export function join(a: Arena, key: string, name: string) {
     revision: 0,
     proofs: [],
     bank: 0,
+    spores: 0,
     total: 0,
     models: [structuredClone(starter)],
     marker: null,
@@ -101,6 +113,7 @@ export function join(a: Arena, key: string, name: string) {
 }
 export type Proof = { version: number; scenario: number; passed: Trial[]; summary: string }
 export function migrate(p: Player) {
+  p.spores ??= 0
   if (!p.tech) {
     p.tech = [
       ...new Set([
@@ -187,8 +200,13 @@ export function unlock(p: Player, id: string, revision: number) {
     )
   )
     throw Error('Нужны зависимости или испытание')
-  if (p.bank < item.cost) throw Error('Недостаточно груза')
-  p.bank -= item.cost
+  if (item.currency === 'spores') {
+    if ((p.spores ?? 0) < item.cost) throw Error('Недостаточно спор Ми-Го')
+    p.spores = (p.spores ?? 0) - item.cost
+  } else {
+    if (p.bank < item.cost) throw Error('Недостаточно груза')
+    p.bank -= item.cost
+  }
   p.tech.push(id)
   if (p.pin === id) delete p.pin
   p.revision++
@@ -230,6 +248,9 @@ function respawn(a: Arena, id: number) {
 }
 function drop(w: Arena['w'], t: Arena['w']['tanks'][number]) {
   const cargo = t.material
+  for (let j = 0; j < (t.spores ?? 0); j++) spawnSpore(w, t)
+  if (t.spores) recordLiving(w, { type: 'sporeDrop', unit: t.id, amount: t.spores })
+  t.spores = 0
   for (let j = 0; j < cargo; j++) mote(w, t, false, false, 0, 0, undefined, Math.min(1, cargo - j))
   t.material = 0
   return cargo
@@ -274,6 +295,7 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     w.groups[id] = g
     w.bases![id] = a.map.bases[a.players.indexOf(p)]
     w.deposits![id] = 0
+    if (w.sporeDeposits) w.sporeDeposits[id] = 0
     const slot: Player['slots'][number] = { id, version, until: w.time + 7200 }
     p.slots.push(slot)
     const delay = Math.floor(j / 8) * 0.5
@@ -334,6 +356,7 @@ export function step(
     }
   }
   const alive = w.tanks.slice()
+  if (w.worldId) for (const t of alive) t.colony = a.players.indexOf(owners[t.species])
   for (const t of alive) {
     const owner = owners[t.species]
     const mark = owner.marker
@@ -351,6 +374,8 @@ export function step(
     }
   }
   physics(w, p, drivers, drivers.length ? () => resolveImpacts(a) : undefined)
+  if (drivers.length && w.worldId === 'frontier')
+    for (const player of a.players) settlePilot(a, player, 'migo')
   const present = new Set(w.tanks)
   for (const t of alive) {
     if (present.has(t)) continue
@@ -359,6 +384,7 @@ export function step(
     const { price, seconds } = repairQuote(stats(t.l.b.s))
     const token = (owner.repairSeq = (owner.repairSeq ?? 0) + 1)
     slot.repair = { price, due: w.time + seconds, token }
+    const spores = t.spores ?? 0
     const cargo = drop(w, t)
     const life = owner.lives?.find((x) => x.expedition === owner.expeditionNo && x.tank === t.id)
     if (life) life.lost = cargo
@@ -367,7 +393,8 @@ export function step(
       'tank_death',
       {
         version: slot.version,
-        cause: drivers.some((d) => d.contacts.has(t)) ? 'contact' : 'hp',
+        cause: t.deathCause ?? (drivers.some((d) => d.contacts.has(t)) ? 'contact' : 'hp'),
+        spores,
         cargo,
         price,
         seconds,
@@ -378,6 +405,12 @@ export function step(
   for (const player of a.players)
     for (const slot of player.slots) {
       const value = w.deposits![slot.id] ?? 0
+      const spores = w.sporeDeposits?.[slot.id] ?? 0
+      if (spores) {
+        player.spores = (player.spores ?? 0) + spores
+        w.sporeDeposits![slot.id] = 0
+        a.events.push([player.key, 'spore_delivery', { version: slot.version, spores }])
+      }
       if (value > 0) {
         onDelivery?.(slot.id, value)
         const actor = w.tanks.find((t) => t.species === slot.id)
@@ -435,9 +468,23 @@ export function frame(a: Arena) {
   })
   return {
     time: Math.floor(w.time),
+    worldId: w.worldId,
+    tick: w.ticks,
+    living: w.living && {
+      ...w.living,
+      spent: undefined,
+      patrols: undefined,
+      mobs: w.living.mobs.map(({ motor, ...body }) => body),
+      meteors: w.living.meteors.map((m) => ({ ...m, chunks: [] })),
+    },
+    shots: w.shots.map((b) => [b.x, b.y, b.vx, b.vy, Number(!!b.migo)]),
+    sporeLoot: w.loot
+      .filter((m) => m.spores)
+      .map((m) => (m.vx || m.vy ? [m.x, m.y, Math.round(m.vx), Math.round(m.vy)] : [m.x, m.y])),
     players: a.players.map((p) => ({
       name: p.name,
       bank: p.bank,
+      spores: p.spores ?? 0,
       total: p.total,
       pilot: position(p),
       repair: repairSeconds(p),
@@ -472,7 +519,14 @@ export function frame(a: Arena) {
       t.angle,
       t.species,
       Math.ceil(t.hp),
+      t.spores ?? 0,
+      Math.round(t.drillHeat ?? 0),
+      Math.round(t.gunHeat ?? 0),
+      Number(t.drillLocked ?? false),
+      Number(t.gunLocked ?? false),
+      t.action[10] >= 0.5 ? 1 : 0,
+      t.healed ?? 0,
     ]),
-    loot: w.loot.map((m) => [Math.round(m.x), Math.round(m.y)]),
+    loot: w.loot.filter((m) => !m.spores).map((m) => [Math.round(m.x), Math.round(m.y)]),
   }
 }

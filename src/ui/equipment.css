@@ -57,6 +57,27 @@
 #equipment small.warn {
   color: #fac069;
 }
+#equipment .armorSector {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  margin: 8px auto;
+  background: radial-gradient(circle, #102634 53%, transparent 55%), #66e4d7;
+  text-align: center;
+  color: #92fdee;
+  font-size: 24px;
+  line-height: 52px;
+}
+#equipment .armorSector::before {
+  content: '↑';
+}
+#equipment .armorSector[data-type='front'] {
+  background: radial-gradient(circle, #102634 53%, transparent 55%),
+    conic-gradient(from -60deg, #66e4d7 120deg, #304556 120deg);
+}
+#equipment .armorSector[data-type='heavy'] {
+  box-shadow: 0 0 0 2px #102634, 0 0 0 4px #66e4d7;
+}
 .device-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

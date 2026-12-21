@@ -15,6 +15,7 @@
     "test:practice": "node tests/integration/practice.mjs && node tests/integration/monitor.mjs",
     "test:live": "node tests/integration/liveLesson.mjs",
     "train:courier": "esbuild tools/courier.ts --bundle --platform=node --outfile=.tools/courier.cjs && node .tools/courier.cjs",
+    "train:migo": "esbuild tools/trainMigo.ts --bundle --platform=node --outfile=.tools/trainMigo.cjs && node .tools/trainMigo.cjs",
     "bench:demo": "node tests/performance/demoBrowser.mjs",
     "test:demo-soak": "esbuild tests/performance/demoSoak.ts --bundle --platform=node --outfile=.tools/demoSoak.cjs && node .tools/demoSoak.cjs",
     "bench:browser": "node tests/performance/browser.mjs",

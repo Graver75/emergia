@@ -1,5 +1,8 @@
+import { ringFilters, type RingFilter } from '../engine/design'
+
 export interface Reading {
   index: number
+  filter?: RingFilter
   group: string
   name: string
   value: number
@@ -13,13 +16,18 @@ export const instruments: Record<string, string> = {
   point: 'Точка',
   marker: 'Маркер',
   body: 'Тело',
+  field: 'Среда и системы',
 }
 export const axis = (key: string) =>
-  ['body', 'point', 'marker'].includes(key) ? 'по карте' : key === 'touch' ? '' : 'нос ↑'
+  ['body', 'point', 'marker'].includes(key)
+    ? 'по карте'
+    : key === 'touch' || key === 'field'
+      ? ''
+      : 'нос ↑'
 const tau = 2 * Math.PI
 const fmt = (n: number) => String(+n.toFixed(3))
 const colors = ['#ffc761', '#61e4cf', '#ff7a91', '#bf9cff']
-const kinds = ['руда', 'свой', 'чужой', 'материал', 'пуля', 'танк']
+const kinds = ['руда', 'свой', 'чужой', 'материал', 'пуля', 'юнит']
 export function project(key: string, items: Reading[], arc = 67) {
   const v = new Map(items.map((i) => [i.index, i.value]))
   const ring = key === 'ring',
@@ -56,13 +64,32 @@ export function project(key: string, items: Reading[], arc = 67) {
       dirs.push(a)
       if (Math.abs(y) < 1) dirs.push(Math.PI - a)
     }
-    const name = hit == null ? 'объект' : beacon ? 'активна' : !ring && hit === 4 ? 'танк' : kinds[hit]
+    const filter = ring
+      ? items.find((item) => item.index >= start && item.index < start + stride)?.filter
+      : undefined
+    const name =
+      filter && filter !== 'any'
+        ? ringFilters[filter]
+        : hit == null
+          ? 'объект'
+          : beacon
+            ? 'активна'
+            : !ring && hit === 4
+              ? 'юнит'
+              : kinds[hit]
     results.push({
       slot: i,
       d,
       dirs,
       name,
-      color: hit === 3 ? '#ffc761' : hit === 0 ? '#bf9cff' : colors[(i + 1) % 4],
+      color:
+        filter === 'spore'
+          ? '#d3acff'
+          : hit === 3
+            ? '#ffc761'
+            : hit === 0
+              ? '#bf9cff'
+              : colors[(i + 1) % 4],
     })
   }
   return results
@@ -77,9 +104,15 @@ export function paintSensor(
   const w = canvas.clientWidth || 120,
     h = canvas.clientHeight || 120
   const ratio = Math.min(2, window.devicePixelRatio || 1)
-  const signature = [key, arc, lidar, w, h, ratio, ...items.map((x) => x.index + '=' + x.value)].join(
-    '/',
-  )
+  const signature = [
+    key,
+    arc,
+    lidar,
+    w,
+    h,
+    ratio,
+    ...items.map((x) => x.index + '=' + x.value + (x.filter ?? '')),
+  ].join('/')
   if (canvas.dataset.signal === signature) return canvas.dataset.caption!
   canvas.dataset.signal = signature
   if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
@@ -127,7 +160,26 @@ export function paintSensor(
   const parts: string[] = []
 
   const values = new Map(items.map((i) => [i.index, i.value]))
-  if (key === 'touch') {
+  if (key === 'field') {
+    const row = Math.min(35, h / (items.length + 1))
+    c.font = Math.max(8, Math.min(13, row * 0.62, w / 20)) + 'px system-ui'
+    c.textBaseline = 'middle'
+    items.forEach((v, i) => {
+      const y = (i - (items.length - 1) / 2) * row
+      const color = v.index === 108 || v.index === 110 ? '#d3acff' : v.value < 0 ? amber : mint
+      c.fillStyle = '#d9ecf8'
+      c.textAlign = 'left'
+      c.fillText(v.name, -w * 0.46, y, w * 0.51)
+      line(w * 0.3, y, stroke, 3, w * 0.08, y)
+      if (v.value) {
+        line(w * (0.08 + 0.22 * Math.min(1, Math.abs(v.value))), y, color, 3, w * 0.08, y)
+        parts.push(v.name + ' ' + fmt(v.value))
+      }
+      c.fillStyle = color
+      c.textAlign = 'right'
+      c.fillText(fmt(v.value), w * 0.47, y, w * 0.15)
+    })
+  } else if (key === 'touch') {
     const cols = items.length > 4 ? 4 : Math.min(items.length, 3),
       rows = Math.ceil(items.length / cols)
     items.forEach((v, i) => {

@@ -328,7 +328,7 @@ function measure(w, goal, focus, member, target) {
       picked: all.reduce((n, r) => n + r.picked, 0),
     }
     const r = rows.get(focus)
-    if (!r) return invalid('Выбранный танчик недоступен')
+    if (!r) return invalid('Выбранный юнит недоступен')
     return {
       ok: r.ok,
       score: r.score,
@@ -448,7 +448,7 @@ function samplesFromTape(c, start, end, b) {
         memory: recordedVector(row[3]),
         action: recordedVector(row[1]),
         angle: pose?.[3],
-        cargo: pose?.[4],
+        cargo: pose ? pose[4] + (pose[8] ?? 0) : undefined,
         hp: pose?.[5],
         contact: pose?.[7] == null ? undefined : !!pose[7],
       })
@@ -494,6 +494,7 @@ function checkPose(t, pose, dist) {
     dist(t, { x, y }) <= 0.001 &&
     Math.abs(Math.sin((t.angle - angle) / 2)) <= 1e-5 &&
     Math.abs(cargo - t.material) <= 1e-5 &&
+    (pose[8] == null || pose[8] === (t.spores ?? 0)) &&
     Math.abs(hp - t.hp) <= 1e-5 &&
     (speed == null || Math.abs(speed - Math.hypot(t.vx, t.vy)) <= 0.001) &&
     (contact == null || !!contact === !!t.hullContact)
@@ -511,7 +512,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
   const only = scenario.only !== false
   const actor = c.actors?.[c.tank]
   if (c.format !== 1 || actor?.version == null || !actor.body || !c.world || !c.frames?.length)
-    return invalid('Нужна запись своего танчика с исходным миром')
+    return invalid('Нужна запись своего юнита с исходным миром')
   if (!sameModel(model, c.models?.[actor.version]))
     return invalid('Запись относится к другой версии сети')
   if (
@@ -598,7 +599,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
         if (t === focus && decisions?.has(f.k) && !reason) {
           const sample = decisions.get(f.k)
           sample.angle ??= t.angle
-          sample.cargo ??= t.material
+          sample.cargo ??= t.material + (t.spores ?? 0)
           sample.hp ??= t.hp
         }
       }
@@ -645,7 +646,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
       const before = !disabled && w.tanks.map((t) => t.id)
       const state = sim.next()
       if (!state) {
-        fail('Танчик исчез из записи', f.k)
+        fail('Юнит исчез из записи', f.k)
         break
       }
       if (before)

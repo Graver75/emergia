@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import { randomUUID, randomInt } from 'node:crypto'
+import { worldCatalog } from './worldCatalog.mjs'
 import { operatorSocket } from './operator.mjs'
 import { account, newArena, join } from '../src/beta/arena.ts'
 import { change } from './simulation.mjs'
@@ -13,12 +13,20 @@ export async function rooms(db, settings, serial) {
   const maps = new Map(),
     active = new Map(),
     workers = [],
-    waiting = new Map(),
     clients = new Set()
+  const catalog = await worldCatalog(db, maps, settings)
+  const { waiting, offer } = catalog
   let seq = 0,
     stopping = false
   function broadcast(r, m) {
     r.frame = m
+    const prev = r.loot
+    if (m.diff.length || m.gone.length) {
+      r.loot = new Map(prev)
+      for (const id of m.gone) r.loot.delete(id)
+      for (const row of m.diff) r.loot.set(row[0], row)
+    }
+    if (m.looks) r.looks = m.looks
     for (const c of clients) {
       if (active.get(c.uid) !== r || c.readyState !== 1 || !c.ready || c.hidden) continue
       if (c.bufferedAmount > 131072) {
@@ -26,13 +34,12 @@ export async function rooms(db, settings, serial) {
         continue
       }
       if (m.slow && c.skip++ % 2) continue
-      const next = new Map(m.loot.map(([id, x, y]) => [id, [x, y]]))
-      const diff = m.loot.filter(([id, x, y]) => {
-        const p = c.last?.get(id)
-        return !p || p[0] !== x || p[1] !== y
-      })
-      const gone = c.last ? [...c.last.keys()].filter((k) => !next.has(k)) : []
-      const looks = JSON.stringify(m.looks)
+      // Slow/hidden clients can skip ticks. Compute their delta from the immutable
+      // map they actually received, never from another connection's sequence.
+      const diff =
+        c.last === prev ? m.diff : [...r.loot.values()].filter((row) => row !== c.last?.get(row[0]))
+      const gone =
+        c.last === prev ? m.gone : c.last ? [...c.last.keys()].filter((k) => !r.loot.has(k)) : []
       c.send(
         JSON.stringify({
           ...m.state,
@@ -41,11 +48,11 @@ export async function rooms(db, settings, serial) {
           reset: !c.last,
           diff,
           gone,
-          costumes: c.looks !== looks ? m.looks : undefined,
+          costumes: c.looks !== r.looks ? r.looks : undefined,
         }),
       )
-      c.last = next
-      c.looks = looks
+      c.last = r.loot
+      c.looks = r.looks
       if (c.ore !== m.ore) {
         c.ore = m.ore
         void r.call('scene').then((x) => {
@@ -73,8 +80,13 @@ export async function rooms(db, settings, serial) {
       const r = maps.get(m.map)
       if (!r) return
       if (m.checkpoint) {
+        // A single serialized save includes every event queued before that
+        // request reaches the worker, even during a simultaneous swarm loss.
+        if (r.checkpointQueued) return
+        r.checkpointQueued = true
         void serial(async () => {
-          if (maps.has(r.id)) await store(r, await r.call('save'))
+          r.checkpointQueued = false
+          if (maps.get(r.id) === r) await store(r, await r.call('save'))
         }).catch(fail)
         return
       }
@@ -88,17 +100,33 @@ export async function rooms(db, settings, serial) {
         w.postMessage({ id, map, op, key, data })
       })
   }
-  async function open(id = randomUUID(), state = null, owners = []) {
+  async function open(id, owners = []) {
+    const meta = catalog.get(id)
+    const [row] = await db.q('select state from arenas where id=$1', id)
+    if (!row && (owners.some(Boolean) || meta.asleep)) throw Error('Не удалось загрузить карту')
     if (workers.length < Math.min(3, maps.size + 1)) workers.push(thread())
     const run = workers[maps.size % workers.length]
-    const r = { id, owners, call: (...args) => run(id, ...args), idle: Date.now() }
+    const r = { id, owners, loot: new Map(), call: (...args) => run(id, ...args) }
     const players = await Promise.all(owners.map((k) => (k ? db.load(k) : null)))
-    await r.call('open', null, { state, players, seed: maps.size ? randomInt(1, 2 ** 30) : 71831 })
+    for (const p of players) if (p) p.lastArena = id
+    const opened = await r.call('open', null, {
+      state: row?.state,
+      players,
+      seed: meta.seed,
+      worldId: meta.world,
+      asleep: Number(meta.asleep),
+    })
+    r.legacy = opened.legacy
     maps.set(id, r)
     for (const key of owners) if (key) active.set(key, r)
     return r
   }
-  for (const row of await db.q('select * from arenas')) await open(row.id, row.state, row.owners)
+  for (const row of catalog.active) await open(row.id, row.owners)
+  await offer()
+  async function unload(r) {
+    maps.delete(r.id)
+    await r.call('close')
+  }
   function watch() {
     for (const r of maps.values())
       void r.call(
@@ -115,8 +143,8 @@ export async function rooms(db, settings, serial) {
     const data = r
       ? await r.call('scene')
       : { map: lobby.map, walls: lobby.w.walls, ores: lobby.w.ores, side: lobby.w.side, protocol: 2 }
-    if (c.readyState !== 1) return
-    c.send(JSON.stringify(data))
+    if (c.readyState !== 1 || r !== active.get(c.uid)) return
+    c.send(JSON.stringify({ ...data, arena: r?.id }))
     c.ready = true
     c.ore = 0
     watch()
@@ -177,6 +205,12 @@ export async function rooms(db, settings, serial) {
           JSON.stringify(snap.owners),
           Buffer.from(snap.state),
         )
+        await db.q(
+          'update world_maps set asleep=$2,next_event=$3 where id=$1',
+          r.id,
+          snap.asleep,
+          snap.nextEvent,
+        )
         for (const p of snap.people) await db.save(p, r.id)
         for (const row of snap.events) await db.event(...row)
         await extra?.()
@@ -188,30 +222,9 @@ export async function rooms(db, settings, serial) {
     r.owners = snap.owners
     for (const k of before) if (k && !r.owners.includes(k)) active.delete(k)
     for (const k of r.owners) if (k) active.set(k, r)
-    if (r.owners.some(Boolean) || before.some(Boolean)) r.idle = Date.now()
+    catalog.get(r.id).asleep = snap.asleep
     for (const c of clients) if (before.includes(c.uid) !== r.owners.includes(c.uid)) void refresh(c)
-  }
-  function space(r) {
-    const reserved = [...waiting.values()].filter((x) => x.offer === r.id).length
-    return (
-      r.owners.filter(Boolean).length + reserved < 4 &&
-      !(r.metrics?.p95 >= 12 || r.metrics?.p99 >= 16.67)
-    )
-  }
-  async function offer() {
-    const now = Date.now()
-    for (const [key, w] of waiting) {
-      if (w.seen + 120000 < now || w.deadline < now) {
-        waiting.delete(key)
-        continue
-      }
-      if (w.offer) continue
-      const r = w.target ? maps.get(w.target) : [...maps.values()].find(space)
-      if (r && space(r)) {
-        w.offer = r.id
-        w.deadline = now + 60000
-      }
-    }
+    if (!r.owners.some(Boolean)) await unload(r)
   }
   async function info(key) {
     const r = active.get(key)
@@ -220,21 +233,19 @@ export async function rooms(db, settings, serial) {
       const p = await db.load(key)
       profile = account({ ...lobby, players: [p] }, p)
     }
-    const w = waiting.get(key)
-    if (w) w.seen = Date.now()
     return {
       ...profile,
       uid: key,
       arena: r?.id,
-      queue: w
-        ? { position: [...waiting.keys()].indexOf(key) + 1, until: w.deadline, target: !!w.target }
-        : null,
+      location: catalog.destination(r?.id ?? profile.lastArena),
+      queue: await catalog.queue(key),
     }
   }
   async function command(key, path, body, id, after) {
     let r = active.get(key)
     const extra = async () => {
       if (id) await db.q('insert into operations values($1,$2)', key, id)
+      if (path === 'deploy') await catalog.cancel(key)
       if (path === 'model') {
         const p = await r.call('account', key)
         const model = await r.call('model', key)
@@ -246,37 +257,36 @@ export async function rooms(db, settings, serial) {
         )
       }
       await after?.()
-      if (!['deploy', 'recall', 'tank-repair'].includes(path))
+      if (path === 'world') await db.event(key, path, { worldId: body.worldId, price: body.price })
+      else if (!['deploy', 'recall', 'tank-repair'].includes(path))
         await db.event(key, path, path === 'unlock' ? { id: body.id } : {})
     }
     if (id && (await db.q('select 1 from operations where uid=$1 and id=$2', key, id)).length) return
+    if (path === 'world' && !id) throw Error('Нужен идентификатор покупки')
+    if (path === 'world') catalog.requireLaunch(body.worldId)
     if (path === 'deploy') {
-      if (!r) {
-        const w = waiting.get(key)
-        await offer()
-        const target = body.target && maps.has(body.target) ? body.target : null
-        if (w?.offer && w.deadline >= Date.now()) r = maps.get(w.offer)
-        else if (target) r = space(maps.get(target)) ? maps.get(target) : null
-        else r = [...maps.values()].find(space)
+      const player = await db.load(key)
+      if (r) {
+        const entry = catalog.check(player, r.id)
+        if (r.legacy)
+          throw Error('Карта обновится после возвращения всех экспедиций. Новый выпуск пока закрыт')
         if (
-          !r &&
-          !target &&
-          maps.size < settings.limit &&
-          ![...maps.values()].some((m) => m.metrics?.p95 >= 12)
+          (body.target != null && body.target !== r.id) ||
+          (body.worldId != null && body.worldId !== entry.world)
         )
-          r = await open()
-        if (!r) {
-          if (!waiting.has(key) || w?.target !== target) waiting.set(key, { target, seen: Date.now() })
-          return
-        }
+          throw Error('Рой ещё на другой карте. Дождись возвращения или отзови его вручную')
+      } else {
+        const entry = await catalog.choose(player, body)
+        if (!entry) return
+        r = maps.get(entry.id) ?? (await open(entry.id))
       }
-      const snap = await r.call('deploy', key, {
-        player: await db.load(key),
-        version: body.version,
-        count: body.count,
-      })
-      waiting.delete(key)
-      await store(r, snap, extra)
+      try {
+        const snap = await r.call('deploy', key, { player, version: body.version, count: body.count })
+        await store(r, snap, extra)
+      } catch (e) {
+        if (!r.owners.some(Boolean) && maps.has(r.id)) await unload(r)
+        throw e
+      }
     } else if (path === 'tank-repair') {
       if (!r || !id) throw Error('Нет активного ремонта')
       const snap = await r.call('recover', key, body)
@@ -284,7 +294,7 @@ export async function rooms(db, settings, serial) {
       await store(r, snap, extra)
     } else if (path === 'recall') {
       if (r) await store(r, await r.call('recall', key, body), extra)
-      else waiting.delete(key)
+      else await catalog.cancel(key)
     } else if (r) await store(r, await r.call('change', key, { path, body }), extra)
     else {
       const p = await db.load(key)
@@ -292,7 +302,8 @@ export async function rooms(db, settings, serial) {
       await db.tx(async () => {
         await db.save(p)
         await after?.()
-        if (path === 'model') await db.event(key, path)
+        if (path === 'world') await db.event(key, path, { worldId: body.worldId, price: body.price })
+        else if (path === 'model') await db.event(key, path)
         else await db.event(key, path, path === 'unlock' ? { id: body.id } : {})
         if (id) await db.q('insert into operations values($1,$2)', key, id)
       })
@@ -311,15 +322,6 @@ export async function rooms(db, settings, serial) {
             await store(r, await r.call('save'))
             r.frame = null
           }
-          if (
-            !r.owners.some(Boolean) &&
-            Date.now() - r.idle > 300000 &&
-            ![...waiting.values()].some((w) => w.offer === r.id)
-          ) {
-            await r.call('close')
-            maps.delete(r.id)
-            await db.q('delete from arenas where id=$1', r.id)
-          }
         }
         tick++
         await offer()
@@ -328,6 +330,7 @@ export async function rooms(db, settings, serial) {
   )
   return {
     maps,
+    catalog,
     active,
     waiting,
     clients,

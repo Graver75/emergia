@@ -1,5 +1,6 @@
 import type { Player, newArena } from './arena'
 import { accelerate, type DriverBody } from '../engine/physics'
+import { contactHit } from '../engine/combat'
 import { geometry } from '../engine/geometry'
 import { operatorPrice, secondsLeft } from './economy'
 import type { Point, Tank } from '../engine/state'
@@ -257,6 +258,17 @@ export function repairSeconds(p: Player) {
   return p.pilotReadyAt ? Math.max(0, Math.ceil((p.pilotReadyAt - Date.now()) / 1000)) : 0
 }
 
+export function settlePilot(a: Arena, p: Player, cause: 'meteor' | 'contact' | 'migo') {
+  const op = pilots.get(p)
+  if (!op) return
+  p.operatorHp = Math.max(0, op.hp)
+  if (p.operatorHp) return
+  const fine = Math.min(operatorPrice(p.tech) * 2, Math.max(0, p.bank - 30))
+  p.bank -= fine
+  p.pilotReadyAt = Date.now() + 30000
+  a.events.push([p.key, 'operator_death', { fine, cause }])
+  release(p)
+}
 // A body can take at most one hit per second, even in a pile-up.
 const nextHit = new WeakMap<object, number>()
 export function resolveImpacts(a: Arena) {
@@ -268,12 +280,16 @@ export function resolveImpacts(a: Arena) {
   }
   const { dist } = geometry(a.w.side)
   const safe = (q: Point, b: Point) => dist(q, b) <= 64
-  const hits = new Set<Tank | Control>()
+  const hits = new Map<Tank | Control, Point>()
   for (const [driver, p] of owners) {
     const op = driver as Control
+    if (op.hp <= 0) {
+      hits.set(op, op)
+      continue
+    }
+    p.operatorHp = op.hp
     const base = a.map.bases[a.players.indexOf(p)]
-    for (const [target, history] of op.pressure)
-      if (tick - history.last > 13) op.pressure.delete(target)
+    for (const [target, history] of op.pressure) if (tick - history.last > 13) op.pressure.delete(target)
     for (const [target, speed] of op.contacts) {
       const b =
         'species' in target
@@ -287,22 +303,20 @@ export function resolveImpacts(a: Arena) {
       history.last = tick
       op.pressure.set(target, history)
       if (speed < 80 && tick - history.start + 1 < 42) continue
-      hits.add(op)
-      hits.add(target as Tank | Control)
+      hits.set(op, target)
+      hits.set(target as Tank | Control, op)
     }
   }
-  for (const body of hits) {
-    if ((nextHit.get(body) ?? 0) > tick) continue
+  for (const [body, source] of hits) {
+    if ('species' in body && a.w.worldId) {
+      contactHit(a.w, body, source)
+      continue
+    }
+    const meteor = body.hp <= 0
+    if (!meteor && (nextHit.get(body) ?? 0) > tick) continue
     nextHit.set(body, tick + 60)
     body.hp = Math.max(0, body.hp - 20)
     if ('species' in body) continue
-    const p = owners.get(body)!
-    p.operatorHp = body.hp
-    if (body.hp) continue
-    const fine = Math.min(operatorPrice(p.tech) * 2, Math.max(0, p.bank - 30))
-    p.bank -= fine
-    p.pilotReadyAt = Date.now() + 30000
-    a.events.push([p.key, 'operator_death', { fine, cause: 'contact' }])
-    release(p)
+    settlePilot(a, owners.get(body)!, meteor ? 'meteor' : 'contact')
   }
 }

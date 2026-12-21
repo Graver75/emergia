@@ -156,7 +156,7 @@ export function lesson(root: HTMLElement, done: () => void) {
   const b = brain(),
     opt = adam(b)
   root.innerHTML =
-    '<h2>Покажи направление</h2><p>Коснись круга или потяни от центра туда, куда должен ехать танчик. Попробуй научить его объезжать жёлтую точку справа.</p><canvas width="300" height="300"></canvas><p id="meter">Жёлтая точка — материал. Серая стрелка — исходное решение.</p><button id="again">Начать заново</button><small>Пробная копия Курьера · изменения не публикуются</small>'
+    '<h2>Покажи направление</h2><p>Коснись круга или потяни от центра туда, куда должен ехать юнит. Попробуй научить его объезжать жёлтую точку справа.</p><canvas width="300" height="300"></canvas><p id="meter">Жёлтая точка — материал. Серая стрелка — исходное решение.</p><button id="again">Начать заново</button><small>Пробная копия Курьера · изменения не публикуются</small>'
   const canvas = root.querySelector('canvas')!,
     c = canvas.getContext('2d')!
   let n = 0

@@ -96,9 +96,12 @@ export function finish(g: Group, l: Life, origin: string, score: number, last: b
   h.push(score)
   if (h.length > 32) h.shift()
 }
+export type PickupLabel = { material: number; spores: number; spore: boolean; take: boolean }
 export type Lesson = {
   obs: Float32Array
   force: number[]
+  // Contact decisions branch off a policy step. They never add a time step.
+  pickups?: PickupLabel[]
   reward: number
   time?: number
   weight?: number
@@ -115,7 +118,7 @@ export function demoState() {
     training: undefined as { risk: boolean; summary: string } | undefined,
     anchors: undefined as Lesson[] | undefined,
     recording: undefined as ReturnType<typeof recording> | undefined,
-    probe: undefined as Pick<Lesson, 'obs' | 'force'>[] | undefined,
+    probe: undefined as Pick<Lesson, 'obs' | 'force' | 'pickups'>[] | undefined,
     report: undefined as Report | undefined,
     pending: [] as Lesson[],
     replay: [] as Lesson[],

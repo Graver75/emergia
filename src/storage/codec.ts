@@ -7,7 +7,7 @@ import { type Session, release } from '../protocol/session'
 import { snapshot } from '../protocol/snapshot'
 import { capacity, standard, widthOf } from '../engine/design'
 import { adam } from '../brain/ppo'
-import { demoState, counters } from '../training/population'
+import { demoState, counters, type PickupLabel } from '../training/population'
 import { type Adam } from '../brain/ppo'
 import { type World, world, north } from '../engine/state'
 import { tick } from '../engine/loop'
@@ -21,6 +21,17 @@ function check(ok: unknown): asserts ok {
 }
 function floats(a: unknown, n: number) {
   check(a instanceof Float32Array && a.length === n && a.every(Number.isFinite))
+}
+function pickupLabels(labels: PickupLabel[] | undefined, b: Net) {
+  if (labels === undefined) return
+  check(b.bin.includes(12) && Array.isArray(labels) && labels.length <= 60)
+  for (const x of labels)
+    check(
+      typeof x.spore === 'boolean' && typeof x.take === 'boolean' &&
+      Number.isFinite(x.material) && x.material >= 0 &&
+      Number.isInteger(x.spores) && x.spores >= 0 &&
+      x.material + x.spores <= 12 + 1e-8,
+    )
 }
 function checkNet(b: Net, opt?: Adam, base?: Params) {
   const ref = create(b.s, { seed: 1 }, b.p)
@@ -173,6 +184,7 @@ export function verify(s: Session) {
       )
       check(g.demo.replay.length <= k.limit && g.demo.pending.length <= 800)
       for (const x of [...g.demo.replay, ...g.demo.pending]) {
+        pickupLabels(x.pickups, g.b)
         floats(x.obs, width)
         check(
           x.force.length === actionWidth(g.b) &&
@@ -186,6 +198,7 @@ export function verify(s: Session) {
         if (set === undefined) continue
         check(Array.isArray(set) && set.length <= sampleLimit)
         for (const x of set) {
+          pickupLabels(x.pickups, g.b)
           floats(x.obs, width)
           check(
             Array.isArray(x.force) &&
@@ -224,7 +237,7 @@ export function verify(s: Session) {
           check(
             Array.isArray(stage.parts) &&
               stage.parts.length === report.before.parts.length &&
-              stage.parts.length <= 3,
+              stage.parts.length <= 3 + +g.b.cont.includes(11) + +g.b.bin.includes(12),
           )
           check(
             stage.score === null ||
@@ -245,13 +258,20 @@ export function verify(s: Session) {
     for (const l of [...w.groups.flatMap((g) => g.held.map((x) => x.l)), ...w.tanks.map((t) => t.l)]) {
       checkNet(l.b, l.opt, l.base)
       for (const x of l.rows) {
+        if (x.pickups !== undefined) {
+          check(l.b.bin.includes(12) && Array.isArray(x.pickups) && x.pickups.length <= 60)
+          for (const item of x.pickups) {
+            floats(item.input, l.b.s.wires.length)
+            check(typeof item.take === 'boolean')
+          }
+        }
         if (x.memory !== undefined) floats(x.memory, l.b.s.hidden[0])
         floats(x.obs, l.b.s.wires.length)
         floats(x.pre, l.b.cont.length)
         floats(x.binary, l.b.bin.length)
         check(
           x.duration === undefined ||
-            (Number.isFinite(x.duration) && x.duration >= 0.05 && x.duration <= 0.5),
+            (Number.isFinite(x.duration) && x.duration >= 1/30 && x.duration <= 0.5),
         )
         check(Number.isFinite(x.reward + x.logp + x.value + x.time))
       }
@@ -277,6 +297,7 @@ export function verify(s: Session) {
       if (t.trail) {
         check(t.trail.length <= 60)
         for (const example of t.trail) {
+          pickupLabels(example.pickups, t.l.b)
           floats(example.obs, widthOf(t.l.b.s.wires))
           check(
             example.force.length === actionWidth(t.l.b) &&
@@ -286,6 +307,7 @@ export function verify(s: Session) {
         }
       }
       if (t.lesson) {
+        pickupLabels(t.lesson.pickups, t.l.b)
         floats(t.lesson.obs, widthOf(t.l.b.s.wires))
         check(t.lesson.force.length === actionWidth(t.l.b) && t.lesson.force.every(Number.isFinite))
       }

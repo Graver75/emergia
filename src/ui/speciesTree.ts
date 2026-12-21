@@ -389,7 +389,9 @@ export function setupLibrary(
       d = await rpc('design', { index, message, accept: true })
     } else if (
       index != null &&
-      !confirm('Совместимые веса сохранятся. Создать версию без замены популяции?')
+      !confirm((d.extended
+        ? 'Сохраним веса прежних входов и команд. Новые входы пока не влияют на решения, новые команды выключены. '
+        : 'Совместимые веса сохранятся. ') + 'Создать версию без замены популяции?')
     )
       return
     const id = await save({ ...d, name: d.model.spec.name }, 'manual')
@@ -952,7 +954,7 @@ export function setupLibrary(
                 st.trips +
                 ' доставок · ' +
                 ((st.income * 60) / Math.max(1, st.seconds)).toFixed(2) +
-                ' ◆/мин на особь'
+                ' ◆/мин на юнита'
             : 'Нет данных',
         ),
       )
@@ -1237,7 +1239,7 @@ export function setupLibrary(
         },
         train: (index: number) => {
           const tank = lastSnap?.tanks.find((t) => t.species === index)
-          if (!tank) throw Error('Увеличь число особей')
+          if (!tank) throw Error('Увеличь число юнитов')
           w.arena.followTank(tank.id)
           worker.postMessage({ op: 'teach', id: tank.id, on: true })
         },

@@ -258,10 +258,10 @@ export function setupScience(index, colony) {
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
         metrics([
-          ['Танк', '№ ' + v.tank],
+          ['Юнит', '№ ' + v.tank],
           ['Время', v.seconds + ' с'],
           ['Решения', v.decisions],
-          ['Груз', v.cargo ?? '—'],
+          ['Груз', v.spores ? v.material + ' ◆ + ' + v.spores + ' ✺' : v.cargo ?? '—'],
         ]),
         gauge('Полный мешок', v.full, v.samples, ' замеров'),
         gauge('Скорость ниже 3', v.slow, v.samples, ' замеров'),
@@ -332,10 +332,10 @@ export function setupScience(index, colony) {
       }
     } else if (name === 'researchPath') {
       for (const [i, x] of v.steps.entries()) {
-        row.append(line(String(i + 1).padStart(2, '0') + '　' + x.name, x.cost + ' ◆'))
+        row.append(line(String(i + 1).padStart(2, '0') + '　' + x.name, x.cost + (x.currency === 'spores' ? ' ✺' : ' ◆')))
         if (x.oneOf.length) row.append(node('small', 'Одно из испытаний — ' + x.oneOf.join(' / ')))
       }
-      row.append(line(v.steps.length ? 'Всего' : 'Уже изучено', v.total + ' ◆', 'ok'))
+      row.append(line(v.steps.length ? 'Всего' : 'Уже изучено', v.total + ' ◆' + (v.spores ? ' + ' + v.spores + ' ✺' : ''), 'ok'))
       if (colony)
         row.append(
           button('Показать в исследованиях', () => {
@@ -439,7 +439,7 @@ export function setupScience(index, colony) {
         row.append(
           node(
             'small',
-            'В пустую экспедицию поместится ' + v.capacity + ' из ' + v.swarm.count + ' особей.',
+            'В пустую экспедицию поместится ' + v.capacity + ' из ' + v.swarm.count + ' юнитов.',
           ),
         )
       if (r.type === 'blueprint' && name === 'proposeDesign') {
@@ -671,7 +671,7 @@ export function setupScience(index, colony) {
       row.append(
         metrics([
           ['Сторона карты', v.side],
-          ['Танки', v.tanks],
+          ['Юниты', v.tanks],
         ]),
       )
     const details = node('details')
@@ -688,6 +688,10 @@ export function setupScience(index, colony) {
   }
   const manual = async (r, name, args = {}) => {
     let v
+    if (colony && !tech().includes('diagnose') && name !== 'researchPath') {
+      out.textContent = 'Для проверок открой «Ассистент» за споры Ми-Го.'
+      return
+    }
     if (r.type === 'tech') v = route(r.id, tech())
     else if (['blueprint', 'local'].includes(r.type) && name === 'inspectSpecies')
       v = { spec: r.spec, world: r.world, ...inspectDesign(r.spec, tech()) }
@@ -747,7 +751,7 @@ export function setupScience(index, colony) {
     const matches = origin ? episodes.filter((e) => e.parent === origin.id) : episodes
     if (!matches.length)
       list.append(
-        node('p', 'Записей пока нет. В экспедиции выбери танчик и нажми «Сохранить последние 30 с».'),
+        node('p', 'Записей пока нет. В экспедиции выбери юнита и нажми «Сохранить последние 30 с».'),
       )
     for (const e of matches) {
       list.append(
@@ -777,7 +781,7 @@ export function setupScience(index, colony) {
           const question = text.value.trim().replace(/^На отметке [\d.,]+ с записи\s*/, '')
           replay.selected = replay.offset()
           replay.prefix = 'На отметке ' + (replay.selected / 60).toFixed(1) + ' с записи '
-          text.value = (replay.prefix + (question || 'почему танчик так поступил?')).slice(
+          text.value = (replay.prefix + (question || 'почему юнит так поступил?')).slice(
             0,
             text.maxLength,
           )
@@ -786,8 +790,10 @@ export function setupScience(index, colony) {
         }),
       )
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
-    if (colony && !tech().includes('diagnose'))
+    if (colony && !tech().includes('diagnose')) {
       line.append(button('Как открыть Ассистента',()=>manual({type:'tech',id:'diagnose'},'researchPath')))
+      return
+    }
     if (editor && refs.some((r) => r.id === editor.id)) {
       line.append(
         !tech().includes('mentorMaps')
@@ -805,7 +811,7 @@ export function setupScience(index, colony) {
           const patch = returnPatch(editor.spec)
           if (!Object.keys(patch).length) {
             out.textContent =
-              'Мешок, направление на базу и обе команды тяги уже подключены. Теперь можно учить танчик возвращаться.'
+              'Мешок, направление на базу и обе команды тяги уже подключены. Теперь можно учить юнит возвращаться.'
             return
           }
           const { before, after, reset } = design(editor.spec, patch, tech())
@@ -851,7 +857,7 @@ export function setupScience(index, colony) {
           editor.editorIndex == null
             ? 'Новая схема без обученной сети.'
             : !refs.some((r) => r.type === 'local') && refs.some((r) => r.type === 'episode')
-              ? 'Запись показывает поведение танчика в экспедиции.'
+              ? 'Запись показывает поведение юнита в экспедиции.'
               : net
                 ? 'Проверки относятся к сети до правок. В чат попадают результаты без весов.'
                 : 'Сеть до правок не прикреплена.',
@@ -864,6 +870,10 @@ export function setupScience(index, colony) {
       panel = $('#sManual')
     chips.replaceChildren()
     panel.replaceChildren()
+    if (colony && !tech().includes('diagnose')) {
+      panel.append(node('small','Доставь на базу споры Ми-Го из мира «Чужие земли» и изучи «Ассистент». После этого проверки в лаборатории доступны без ИИ-кредитов.'))
+      return
+    }
     if (!refs.length) panel.append(node('small', 'Прикрепи объект через @ или выбери текущую сеть.'))
     for (const r of refs) {
       chips.append(
@@ -959,9 +969,9 @@ export function setupScience(index, colony) {
           continue
         }
         const kind = node('select'),
-          i = number(107),
+          i = number(124),
           l = number(5),
-          f = number(107)
+          f = number(124)
         kind.add(new Option('Вход', 'input'))
         kind.add(new Option('Материал · группа', 'material'))
         if (tech().includes('intervention')) {
@@ -1079,7 +1089,7 @@ export function setupScience(index, colony) {
     models.dataset.reason = !data.login
       ? 'Привяжи аккаунт для чата с моделью.'
       : data.needsResearch
-        ? 'Открой узел «Ассистент» в исследованиях колонии.'
+        ? 'Открой узел «Ассистент» за споры Ми-Го в исследованиях колонии.'
         : 'Сейчас нет доступных моделей.'
     if (!tariffs.length) models.add(new Option(!data.login ? 'Привяжи аккаунт' : data.needsResearch ? 'Изучи «Ассистент»' : 'Модели недоступны', ''))
     $('#sBalance').textContent = data.balance + ' кр.'
@@ -1100,12 +1110,12 @@ export function setupScience(index, colony) {
         [
           '⌬',
           'Конструкция',
-          'Какие сигналы нужны танчику, чтобы собирать материал и возвращаться на базу?',
+          'Какие сигналы нужны юниту, чтобы собирать материал и возвращаться на базу?',
         ],
         [
           '◷',
           'Разбор эпизода',
-          'Почему танчик застрял в этом эпизоде? Какие сигналы повлияли на его решение?',
+          'Почему юнит застрял в этом эпизоде? Какие сигналы повлияли на его решение?',
         ],
         ['✧', 'Исследования', 'Какие исследования помогут моему виду лучше обходить препятствия?'],
       ]) {

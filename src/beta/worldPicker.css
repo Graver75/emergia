@@ -1,0 +1,273 @@
+#mapSector.choose-world {
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#game #openWorlds {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  color: #66e6d3;
+  background: linear-gradient(110deg, #113334, #102436);
+  border: 1px solid #296464;
+  border-radius: 9px;
+}
+#game #openWorlds[hidden] {
+  display: none;
+}
+#openWorlds strong {
+  color: #d3eaf9;
+  font-size: 12px;
+  white-space: normal;
+  text-align: right;
+  margin-left: auto;
+}
+#worldPicker {
+  color: #d3eaf9;
+  background: radial-gradient(ellipse at 40% -50%, #154052, #0b1a28 75%);
+  border: 1px solid #29566a;
+  border-radius: 16px;
+  padding: 0;
+  width: min(690px, 94vw);
+  max-width: 94vw;
+  max-height: 92dvh;
+  box-shadow: 0 25px 100px #02070f99;
+  font:
+    14px/1.5 'Segoe UI',
+    sans-serif;
+}
+#worldPicker::backdrop {
+  backdrop-filter: blur(4px);
+  background: #020b15b0;
+}
+#worldPicker header,
+#worldPicker .world-line,
+#worldPicker .world-map,
+#worldPicker .world-purchase {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#worldPicker header {
+  height: auto;
+  padding: 16px 22px;
+  border-bottom: 1px solid #254659;
+}
+#worldPicker h2,
+#worldPicker h3,
+#worldPicker p {
+  margin: 0;
+}
+#worldPicker small,
+#worldPicker .balance {
+  color: #62e7d0;
+  letter-spacing: 0.05em;
+  font:
+    700 11px/1.45 Consolas,
+    monospace;
+}
+#worldPicker :is(.balance, .reload, .world-map button:last-child) {
+  margin-left: auto;
+}
+#worldPicker .balance {
+  font-size: 15px;
+  white-space: nowrap;
+}
+#worldPicker .world-body {
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+#worldPicker .world-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+#worldPicker button {
+  width: auto;
+  margin: 0;
+  flex-shrink: 0;
+  background: #132d40;
+  color: #cbe8f9;
+  border: 1px solid #31546c;
+  padding: 7px 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  font:
+    600 13px/1.4 'Segoe UI',
+    sans-serif;
+}
+#worldPicker button.primary {
+  background: #65e9ce;
+  color: #062024;
+  border-color: #6cf8df;
+}
+#worldPicker button:disabled {
+  opacity: 0.6;
+}
+#worldPicker .world-cards button {
+  --planet: #50edcf;
+  padding: 12px 14px;
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  text-align: left;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 30% 0, #17415155, #0a1623),
+    radial-gradient(#426a85 1px, transparent 1px) 0 0/19px 19px;
+}
+#worldPicker button[data-world='belt'] {
+  --planet: #fbbd73;
+}
+#worldPicker button[data-world='frontier'] {
+  --planet: #c0a3ff;
+}
+#worldPicker .world-cards small {
+  color: var(--planet);
+}
+#worldPicker .world-cards b {
+  color: #d3eaf9;
+  font-size: 15px;
+}
+#worldPicker .world-cards i {
+  display: block;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  margin: 3px 0 12px 12px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 20%, #fff8, transparent 40%),
+    radial-gradient(circle at 25% 35%, var(--planet), #0c2434 75%);
+  box-shadow:
+    inset 0 0 2px var(--planet),
+    0 0 25px -8px var(--planet);
+}
+#worldPicker .world-cards i::after {
+  content: '';
+  position: absolute;
+  inset: 9px -12px;
+  border: 1px solid var(--planet);
+  border-top-color: transparent;
+  transform: rotate(-24deg);
+  border-radius: 100%;
+}
+#worldPicker [data-world='belt'] i::after {
+  border-width: 3px;
+  border-style: dotted;
+}
+#worldPicker [data-world='frontier'] i::after {
+  transform: rotate(45deg);
+  inset: 6px -9px;
+}
+#worldPicker .world-cards button[aria-pressed='true'] {
+  border-color: var(--planet);
+  box-shadow: inset 0 -18px 22px -26px var(--planet);
+}
+#worldPicker button:enabled:hover,
+#game #openWorlds:hover {
+  border-color: #61dfcc;
+  cursor: pointer;
+}
+#worldPicker .world-intel p,
+#worldPicker .world-note,
+#worldPicker .world-map span,
+#worldPicker .world-purchase {
+  color: #a4c4d6;
+  font-size: 13px;
+}
+#worldPicker .world-note {
+  font-size: 12px;
+}
+#worldPicker .world-warning,
+#worldPicker .world-message,
+#worldPicker .world-map .wait {
+  color: #ffd289;
+}
+#worldPicker :is(.world-warning, .world-message, .world-purchase, .world-list):empty {
+  display: none;
+}
+#worldPicker .world-list {
+  border-radius: 10px;
+  background: #0c2031;
+  border: 1px solid #234457;
+  overflow: hidden;
+}
+#worldPicker .world-map {
+  padding: 11px 14px;
+}
+#worldPicker .world-map.selected {
+  background: #123036;
+}
+#worldPicker .world-map + .world-map {
+  border-top: 1px solid #234457;
+}
+#worldPicker .world-map span {
+  display: block;
+}
+#worldPicker .star {
+  padding: 0;
+  min-width: 34px;
+  font-size: 23px;
+  color: #83b1c6;
+  background: none;
+  border-color: transparent;
+}
+#worldPicker .star[aria-pressed='true'] {
+  color: #ffd17a;
+}
+#worldPicker[aria-busy] .world-body {
+  pointer-events: none;
+  opacity: 0.8;
+}
+@media (max-width: 560px) {
+  #worldPicker header,
+  #worldPicker .world-body {
+    padding: 12px;
+    gap: 9px;
+  }
+  #worldPicker h2 {
+    font-size: 17px;
+  }
+  #worldPicker header small {
+    font-size: 9px;
+  }
+  #worldPicker .balance {
+    font-size: 12px;
+  }
+  #worldPicker .world-cards {
+    gap: 6px;
+  }
+  #worldPicker .world-cards button {
+    padding: 9px 5px;
+    align-content: start;
+    white-space: normal;
+  }
+  #worldPicker .world-cards b {
+    font-size: 12px;
+  }
+  #worldPicker .world-cards small {
+    font-size: 10px;
+    white-space: normal;
+  }
+  #worldPicker .world-purchase {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #worldPicker .world-map {
+    padding: 10px 6px;
+    gap: 5px;
+  }
+  #worldPicker .world-map span {
+    font-size: 11px;
+  }
+  #worldPicker button {
+    padding-inline: 8px;
+  }
+}

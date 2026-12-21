@@ -1,4 +1,5 @@
 import { cosIcon } from '../ui/cosmos'
+import { unitCount } from '../ui/units'
 import { element, meter, thumbnail } from './mapPanels'
 import type { Appearance } from './appearance'
 import type { Player } from './arena'
@@ -28,6 +29,8 @@ type Entry = {
     price?: number
     fine?: number
     cargo?: number
+    spores?: number
+    cause?: string
     id?: string
   }
 }
@@ -127,7 +130,7 @@ function metrics(item: Summary) {
     'rh-metrics',
     metric('Доставлено', money(item.income), 'box'),
     metric('Разгрузки', num(item.trips), 'flag'),
-    metric('На танк в минуту', item.seconds ? money(rate(item)) : '—', 'pulse'),
+    metric('На юнит в минуту', item.seconds ? money(rate(item)) : '—', 'pulse'),
   )
 }
 function empty(message: string) {
@@ -153,7 +156,7 @@ function missionPanel(data: Report, run: Mission) {
   roster.append(
     div(
       'rh-grid rh-labels',
-      text('Танк и версия'),
+      text('Юнит и версия'),
       text('Время'),
       text('Рейсы'),
       text('Доставлено'),
@@ -174,7 +177,7 @@ function missionPanel(data: Report, run: Mission) {
     line('Пройдено', num(t.distance) + ' ед.')
     line('С полным грузом', duration(t.full))
     line('Почти без движения', duration(t.idle))
-    line('Контакты с танками', num(t.contacts))
+    line('Контакты с юнитами', num(t.contacts))
     if (t.lost != null) line('Выпало при гибели', money(t.lost))
     row.append(summary, facts)
     roster.append(row)
@@ -184,14 +187,14 @@ function missionPanel(data: Report, run: Mission) {
     div(
       'rh-hint',
       icon('down', 14),
-      'Нажми на танк, чтобы увидеть пройденный путь, сбор и время простоя.',
+      'Нажми на юнит, чтобы увидеть пройденный путь, сбор и время простоя.',
     ),
   )
   if (data.lives.length >= 128 && run.id === data.lives[0].expedition)
     panel.append(
       div(
         'rh-hint warn',
-        'Сохранены последние 128 записей о танках. Итог этой экспедиции может быть неполным.',
+        'Сохранены последние 128 записей о юнитах. Итог этой экспедиции может быть неполным.',
       ),
     )
   return panel
@@ -228,13 +231,13 @@ function versionPanel(data: Report, item: Summary) {
   )
   panel.append(
     distance,
-    div('rh-head', element('h4', '', 'Время всех танков'), text(duration(stat.seconds))),
+    div('rh-head', element('h4', '', 'Время всех юнитов'), text(duration(stat.seconds))),
   )
   const activity = div('rh-activity')
   for (const [label, seconds] of [
     ['С полным грузом', stat.full],
     ['Почти без движения', stat.stuck],
-    ['В контакте с танками', stat.contacts],
+    ['В контакте с юнитами', stat.contacts],
   ] as const) {
     const share = stat.seconds ? seconds / stat.seconds : 0
     activity.append(
@@ -255,7 +258,7 @@ function versionPanel(data: Report, item: Summary) {
     div(
       'rh-hint',
       icon('clock', 15),
-      'Время суммируется по всем танкам версии. Например, простой с полным мешком входит в обе шкалы.',
+      'Время суммируется по всем юнитам версии. Например, простой с полным мешком входит в обе шкалы.',
     ),
   )
   return panel
@@ -274,7 +277,7 @@ function journal(data: Report) {
       case 'deploy':
         glyph = 'pilot'
         title = 'Выпуск роя'
-        note = [v, d?.count && '× ' + d.count].filter(Boolean).join(' ')
+        note = [v, d?.count && unitCount(d.count)].filter(Boolean).join(' · ')
         break
       case 'recall':
         glyph = 'back'
@@ -306,11 +309,27 @@ function journal(data: Report) {
         title = 'Исследование завершено'
         note = byId.get(d?.id ?? '')?.name ?? ''
         break
+      case 'spore_delivery':
+        glyph = 'tech'
+        tone = 'violet'
+        title = 'Доставлены споры Ми-Го'
+        note = v + ' · +' + (d?.spores ?? 0) + ' ✺'
+        break
       case 'tank_death':
         glyph = 'cross'
         tone = 'red'
-        title = 'Танк погиб'
-        note = v + (d?.cargo != null ? ' · выпало ' + money(d.cargo) : '')
+        title = 'Юнит уничтожен'
+        note =
+          v +
+          (d?.cause === 'migo'
+            ? ' · Ми-Го'
+            : d?.cause === 'meteor'
+              ? ' · метеорит'
+              : d?.cause === 'contact'
+                ? ' · столкновение'
+                : '') +
+          (d?.cargo != null ? ' · выпало ' + money(d.cargo) : '') +
+          (d?.spores ? ' + ' + d.spores + ' ✺' : '')
         break
       case 'tank_recovery':
         glyph = 'pulse'
@@ -470,7 +489,7 @@ export function openReport(request: (path: string) => Promise<Report>) {
       }
       btn.title =
         sort === 'rate'
-          ? 'Темп одного танка в минуту относительно лучшего результата'
+          ? 'Темп одного юнита в минуту относительно лучшего результата'
           : 'Доставка относительно максимума в списке'
       const main = div('rh-opt-main', identity, stat, meter(peak ? value(row) / peak : 0, false))
       if (!runs) btn.append(thumbnail(data.versions[row.id]?.look))

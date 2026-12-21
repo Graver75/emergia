@@ -1,5 +1,8 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
 import { cosIcon } from './cosmos'
+import { systemsReadout } from './livingView'
+import { symmetry, symmetryHint } from '../training/symmetry'
+import { plan } from '../training/method'
 import { controls, auditCards } from './learning'
 import { research } from '../beta/tree'
 import { attachTankHelp, counterHints } from './tankHelp'
@@ -30,7 +33,7 @@ panel.innerHTML = `
 <path id="motionArrow" stroke="#55dfc8" stroke-linecap="round" stroke-width="3"/>
 <circle r="3" fill="#55dfc8"/>
 </svg>
-<div><div>Нос <output></output></div><div>Скорость <output></output></div><div>Здоровье <output></output></div><div>Материал <output></output></div></div>
+<div><div>Нос <output></output></div><div>Скорость <output></output></div><div>Здоровье <output></output></div><div>Груз <output></output></div></div>
 </div>
 <div id="sceneCard" hidden><strong id="drillProgress"></strong>
 <div><span><b id="homeBearing">↑</b> База</span><span><b id="lootBearing">↑</b> Материал</span></div>
@@ -46,11 +49,11 @@ panel.innerHTML = `
 <button id="sensorDetails" aria-expanded="false" aria-controls="sense-inputs">${cosIcon('aim', 16)} Сенсоры <span></span><b>Все входы ▾</b></button>
 <div id="sense-inputs"></div></section>
 <div id="sense-actions"></div><small id="drivePower"></small>
-<details id="memoryView" hidden><summary>GRU · память особи</summary>
+<details id="memoryView" hidden><summary>GRU · память юнита</summary>
 <canvas id="statePlot" width="460" height="120" style="width:100%;height:60px"></canvas>
 <small>Сверху — значения ячеек. Бирюзовые выше нуля, сиреневые ниже. Светлые полоски показывают, сколько прежнего состояния сохраняется. Линия — средняя величина сигналов за 48 решений.</small>
-<button id="forget">Обнулить память особи</button><small>Веса и опыт вида сохранятся.</small></details>
-<button id="tankEyes">◉ Глазами танчика</button>
+<button id="forget">Обнулить память юнита</button><small>Веса и опыт вида сохранятся.</small></details>
+<button id="tankEyes">◉ Глазами юнита</button>
 <div class="sense-controls"><button id="demonstrate"></button><button id="senseExit" title="Вернуться к общему виду">Обзор</button></div>
 <small id="rewardBlind" hidden></small><div id="lessonTools" hidden>
 <div id="lessonAudit"></div><div class="teach-title"><b>Обучение вида</b><span id="lessonState"></span></div>
@@ -83,7 +86,7 @@ panel.innerHTML = `
 <label>Штраф за смерть<input id="lessonPenalty" type="number" step=".5" min="0" max="20"></label>
 <label><input type="checkbox" id="augment">Повороты при повторе</label>
 <label><input type="checkbox" id="mirror">Зеркальные отражения</label>
-<small id="rotationNote" hidden>Для неподвижного корпуса с лидаром произвольный поворот меняет направления лучей. Повороты пропускаются.</small>
+<small id="rotationNote"></small>
 <label>Память, примеров <select id="memoryLimit"><option>1024</option><option>4096</option><option>16384</option></select></label>
 <small>Вид получает опыт во время игры. После показа сеть может сама повторить записи в выбранном режиме.</small>
 </details>
@@ -528,12 +531,15 @@ export function showSensors(s: Snapshot) {
   get('#compare').textContent = d.comparison === 'Сравнение…' ? 'Остановить тест' : 'Сравнить доставку'
   get('#comparison').textContent = d.comparison?.startsWith('До →') ? '' : (d.comparison ?? '')
   const warning = get('#rewardBlind')
-  warning.hidden = !group.demo.blindRewards.length
-  warning.textContent = warning.hidden
-    ? ''
-    : 'Награды за ' +
-      group.demo.blindRewards.join(' и ') +
-      ' включены, но сеть не видит этот ресурс. Проверь настройки мира.'
+  const chase = s.living?.chase
+  warning.hidden = chase ? !!group.body.kit?.filters?.includes('spore') : !group.demo.blindRewards.length
+  warning.textContent = chase
+    ? 'Чтобы искать споры, выбери фильтр «Споры» для ближнего круга и подключи направление и дальность.'
+    : warning.hidden
+      ? ''
+      : 'Награды за ' +
+        group.demo.blindRewards.join(' и ') +
+        ' включены, но сеть не видит этот ресурс. Проверь настройки мира.'
   const signature = lessonSignature(group.body)
   const sources = s.lessonSources.filter(
     (x) => x.signature === signature && (!x.current || x.species !== group.index),
@@ -550,12 +556,17 @@ export function showSensors(s: Snapshot) {
   get('#correctHint').hidden = teaching || s.mode !== 'train'
   get('#practice').hidden = s.mode !== 'train'
   const lidar = group.body.wires.some((i) => i >= 97 && i <= 106)
-  const fixedLidar = lidar && !group.body.outputs.includes('turn')
-  field('augment').disabled =
-    fixedLidar || (!!window.colonyLimits && !window.colonyLimits.ids.includes('rotate'))
-  field('augment').checked = !fixedLidar && practice.augment
-  get('#rotationNote').hidden = !fixedLidar
-  field('mirror').checked = practice.mirror
+  const rules = symmetry(group.body)
+  const options =
+    practice.remaining || teaching
+      ? { rotate: practice.augment, mirror: practice.mirror }
+      : plan(d.options ?? {}, ids, d.trained)
+  field('augment').disabled = !!rules.rotationBlock || !ids.includes('rotate')
+  field('mirror').disabled = !!rules.mirrorBlock || !ids.includes('mirror')
+  field('augment').checked = !rules.rotationBlock && options.rotate
+  field('mirror').checked = !rules.mirrorBlock && options.mirror
+  const note = symmetryHint(rules, options.rotate, options.mirror)
+  if (get('#rotationNote').textContent !== note) get('#rotationNote').textContent = note
   get('#wallTrials').hidden = !lidar || !group.body.wires.some((i) => i >= 87 && i <= 92)
   get('#wallLab').hidden =
     teaching || (!!window.colonyLimits && !window.colonyLimits.ids.includes('walls'))
@@ -663,6 +674,10 @@ export function showSensors(s: Snapshot) {
       fy: 'W / S',
       turn: 'Мышь',
       fire: 'ЛКМ',
+      drill: 'B — бур',
+      drillPower: 'Shift+B — полмощности',
+      pickup: 'G — подбор',
+      heal: 'F — лечение',
       bolt: 'E',
       mount1: '1',
       mount2: '2',
@@ -698,8 +713,22 @@ export function showSensors(s: Snapshot) {
   labels[0].textContent = (Math.round(angle) % 360) + '°'
   labels[1].textContent = Math.round(Math.hypot(tank.vx, tank.vy)) + ' ед/с'
   labels[2].textContent = Math.ceil(tank.hp) + ' / 100'
-  labels[3].textContent = fmt(tank.material) + ' / 12'
+  labels[3].textContent =
+    fmt(tank.material) + (tank.spores ? ' ◆ + ' + tank.spores + ' ✺' : '') + ' / 12'
   const power = data.power
+  let tools = document.getElementById('livingTools')
+  if (!tools) {
+    tools = document.createElement('div')
+    tools.id = 'livingTools'
+    tools.style.cssText =
+      'font-size:12px;line-height:1.55;color:var(--cos-t);font-variant-numeric:tabular-nums'
+    get('#drivePower').before(tools)
+  }
+  const readings = systemsReadout(tank, data.actions).map((row) => row.join(' '))
+  if (s.deliveredSpores) readings.push('Доставлено ' + s.deliveredSpores + ' ✺')
+  tools.hidden = !readings.length
+  tools.textContent = readings.join(' · ')
+  tools.style.color = tank.drillLocked || tank.gunLocked ? '#ffb071' : 'var(--cos-t)'
   drawActions(data.actions)
   get('#drivePower').textContent = power
     ? 'Расход · ' +

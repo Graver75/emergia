@@ -5,11 +5,14 @@ import { newArena, join, account, unlock } from '../../src/beta/arena.ts'
 import { research, ready } from '../../src/beta/tree.ts'
 const a = newArena(),
   player = join(a, 'fixture', 'Preview')
-const balance = research.reduce((n, t) => n + t.cost, 0)
+const total = (spores) =>
+  research.reduce((n, t) => n + ((t.currency === 'spores') === spores ? t.cost : 0), 0)
+const balance = total(false)
+player.spores = total(true)
 const passed = ['cargo', 'lean']
 player.bank = balance
 player.proofs = [{ version: 1, scenario: 1, passed, summary: 'Fixture' }]
-const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined})
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = []
@@ -47,6 +50,28 @@ try {
       .locator('[data-tech=' + target.id + '] circle:not(.halo)')
       .first()
       .click()
+    if (target.id === 'drill') {
+      // The old curve cut across both unrelated laboratory nodes.
+      const clearance = await p.locator('#netTech [data-to=drill] .axon').evaluate((edge) => {
+        const nodes = [...document.querySelectorAll('#netTech .syn:not([data-tech=drill])')].map(
+          (node) => node.transform.baseVal.getItem(0).matrix,
+        )
+        let closest = Infinity
+        for (let i = 0; i <= edge.getTotalLength(); i += 4) {
+          const point = edge.getPointAtLength(i)
+          for (const { e, f } of nodes)
+            closest = Math.min(closest, Math.hypot(point.x - e, point.y - f))
+        }
+        return closest
+      })
+      assert.ok(clearance > 35)
+      assert.equal(await p.locator('#netTech [data-from=drill][data-to=drillPower]').count(), 1)
+    }
+    if (target.currency === 'spores') {
+      assert.match(await p.locator('#unlock').innerText(), /✺/)
+      assert.match(await p.locator('#costLabel').innerText(), /✺/)
+      assert.equal(await p.locator('.selected .sporeMark').count(), 1)
+    }
     await p.click('#unlock')
     await p.waitForSelector('[data-tech=' + target.id + '].done')
     if (target.id === 'operator') {
@@ -74,9 +99,16 @@ try {
     assert.equal(await p.locator('.syn.done').count(), i + 1)
   }
   assert.equal(player.bank, 0)
+  assert.equal(player.spores, 0)
   assert.equal(await p.locator('.syn.can').count(), 0)
   assert.deepEqual(errors, [])
-  console.log(research.length + ' technologies, total cost', balance)
+  console.log(
+    research.length + ' technologies, total cost',
+    balance,
+    'material +',
+    total(true),
+    'spores',
+  )
 } finally {
   await browser.close()
 }

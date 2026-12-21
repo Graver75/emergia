@@ -181,7 +181,7 @@ export function analysisPanel({ dialog, button, source, tech, discuss }) {
               '',
               job.status === 'paused'
                 ? 'Пауза · проверено ' + job.done + ' из ' + job.total
-                : 'На копии одного танчика. Запуск подтвердит этот объём.',
+                : 'На копии одного юнита. Запуск подтвердит этот объём.',
             ),
           )
         }
@@ -522,7 +522,7 @@ export function signalBoard(before, after) {
     const group = prefix ? prefix[1] + ' ' + prefix[2] : wire.group
     const caption = prefix
       ? prefix[1].replace('было', 'память') + ' ' + prefix[2]
-      : ({ body: 'Корпус', point: 'Точка', marker: 'Маркер', lidar: 'Лидар' }[group] ?? group)
+      : ({ body: 'Корпус', point: 'Точка', marker: 'Маркер', lidar: 'Лидар', field: 'Среда и системы' }[group] ?? group)
     if (!groups.has(group)) {
       const lane = el('div', 'wireLane')
       const title = el('span', 'wireLabel', caption)

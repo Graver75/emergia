@@ -69,7 +69,7 @@ try {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(300)
     // The operator and learning branches expand after their hubs are purchased.
-    assert.equal(await p.locator('[data-tech]').count(), 69 + analysisNodes)
+    assert.equal(await p.locator('[data-tech]').count(), 85 + analysisNodes)
     assert.equal(await p.locator('[data-tech^="neuro"]').count(), analysisNodes)
     await p.screenshot({ path: '.tools/tree' + width + '.png' })
     await p.fill('#techSearch', 'Память GRU')

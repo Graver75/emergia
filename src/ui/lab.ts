@@ -215,8 +215,10 @@ function radar(s: Snapshot) {
     ctx.fill()
   }
   for (const t of s.tanks) dot(t.x, t.y, s.colors[t.species], 3.2)
-  for (const m of s.loot) dot(m.x, m.y, '#ffcb65', 1.8)
-  for (const m of s.ores) dot(m.x, m.y, '#9b93ff', 3)
+  for (const m of s.loot) dot(m.x, m.y, m.spores ? '#ed96ff' : '#ffcb65', m.spores ? 3 : 1.8)
+  for (const m of s.ores) for (const [x, y] of m.chunks) dot(x, y, '#eda05e', 1.8)
+  for (const m of s.living?.mobs ?? []) if (m.hp > 0) dot(m.x, m.y, '#ff577b', 3.2)
+  for (const m of s.living?.meteors ?? []) dot(m.x, m.y, '#ffb766', 6, true)
   if (s.marker.active) dot(s.marker.x, s.marker.y, '#55dfc8', 5, true)
   dot(o.x, o.y, 'white', 4)
 }

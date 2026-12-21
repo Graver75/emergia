@@ -121,8 +121,8 @@ function describe(s, i) {
 }
 const vector = (a) => a.slice(0, 2).map(signed).join(' / ')
 const measureNames = {
-  home: 'Доставка, ◆',
-  collect: 'Собрано, ◆',
+  home: 'Доставка, ед. груза',
+  collect: 'Собрано, ед. груза',
   escape: 'Дальность',
   marker: 'Приближение к метке',
   detour: 'Приближение к цели',
@@ -182,8 +182,8 @@ function detailsForSkill(s) {
     else more.append(small('Медиана парных разниц на доступных стартах. Плюс в пользу исходной сети.'))
   }
   const columns = [
-    [5, 'Доставлено, ◆'],
-    [6, 'Собрано, ◆'],
+    [5, 'Доставлено, ед. груза'],
+    [6, 'Собрано, ед. груза'],
     [7, 'Простой, с'],
     [9, 'Контакты'],
     [12, 'До успеха, с'],
@@ -604,7 +604,7 @@ export async function show(input, initial, options = {}) {
   const scope = picker(
     'Кому отключать нейроны',
     [
-      ['one', 'Выбранный танчик'],
+      ['one', 'Выбранный юнит'],
       ['all', 'Вся группа этой версии'],
     ],
     only ? 'one' : 'all',

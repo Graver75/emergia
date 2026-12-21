@@ -17,7 +17,7 @@ interface Controls {
 export function eyes(controls?: Controls) {
   const root = document.createElement('dialog')
   root.id = 'eyes'
-  root.setAttribute('aria-label', 'Глазами танчика')
+  root.setAttribute('aria-label', 'Глазами юнита')
   root.innerHTML = `<div class="eye-bar"><button id="leaveEyes">← Вернуться</button><strong></strong>
  <nav><button id="perceive" aria-pressed="true">Восприятие</button><button id="diagnose" aria-pressed="false">Диагностика</button></nav>
  <div><button id="eyeTeach" hidden></button><button id="eyePause" aria-keyshortcuts="Space" title="Старт / пауза · Пробел" hidden></button></div></div>
@@ -84,7 +84,8 @@ export function eyes(controls?: Controls) {
         e.preventDefault()
         e.stopImmediatePropagation()
         close()
-      } else if (!pilot || !/^Key[WASDFRE]$|^Digit[1-4]$/.test(e.code)) e.stopImmediatePropagation()
+      } else if (!pilot || !/^(Key[WASDFREBG]|Digit[1-4]|ShiftLeft|ShiftRight)$/.test(e.code))
+        e.stopImmediatePropagation()
     },
     true,
   )
@@ -205,6 +206,16 @@ export function eyes(controls?: Controls) {
             .join(' · ')
             .replace(/ /g, '\u00a0')
             .replaceAll('\u00a0·\u00a0', ' · ')
+        } else if (key === 'field') {
+          // Keep the overview short. Exact normalized input values are in the expanded table.
+          const parts = items.flatMap(({ index, value, name }) => {
+            if (index === 107) return [Number((value * 12).toFixed(2)) + ' ◆']
+            if (index === 108) return [Math.round(value * 12) + ' ✺']
+            if (index === 111 || index === 114) return [name + ' ' + Math.round(value * 100) + '%']
+            if (value && [109, 110, 112, 113, 115, 117].includes(index)) return [name]
+            return []
+          })
+          summary = parts.join(' · ') || caption
         } else if (key === 'marker') summary = caption.replaceAll('маркер скорость ', 'V')
         else if (key === 'touch' && items.some((i) => i.value))
           summary = 'Касания · ' + items.filter((i) => i.value).length

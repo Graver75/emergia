@@ -66,10 +66,11 @@ export function references(net: Net, history: Lesson[]) {
   }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 8; j++) {
-      const o = new Float32Array(107),
+      const o = new Float32Array(124),
         angle = ((i % 8) * Math.PI) / 4 + j * 0.015
       o[54] = 1
       o[55] = [0, 1, 0.08, 0.5][i >> 3]
+      o[107] = o[55]
       o[57] = -1
       o[93] = 1
       o[94] = 0.1

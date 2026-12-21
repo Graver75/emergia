@@ -27,7 +27,7 @@ test('home proposal extends the draft without changing its original or bypassing
   spec.kit.source = 'marker'
   const patch = returnPatch(spec)
   const next = design(spec, patch, [])
-  expect(next.reset).toBe(true)
+  expect(next.reset).toBe(false)
   expect(next.spec.kit.source).toBe('home')
   expect(next.spec.wires).toEqual([55, 63, 66, 67, 68, 95, 96])
   expect(next.spec.outputs).toEqual(['fx', 'fy'])
@@ -129,7 +129,7 @@ test('construction and research limits', () => {
   expect(() => design(starter.spec, { ring: 120 }, [])).toThrow()
   expect(design(starter.spec, { ring: 120 }, ['r1']).reset).toBe(false)
   expect(design(starter.spec, { hidden: [4] }, []).reset).toBe(true)
-  expect(route('intervention', ['diagnose']).total).toBe(950)
+  expect(route('intervention', ['diagnose'])).toMatchObject({ total: 0, spores: 6 })
 })
 test('full bag with distractions on each reset', () => {
   const b = create(starter.spec, { seed: 1 }, starter.weights),

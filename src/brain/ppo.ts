@@ -6,6 +6,8 @@ import {
   forward,
   forwardInput,
   backward,
+  backwardContact,
+  binaryLogp,
   evaluate,
   sigmoid,
   zeros,
@@ -134,7 +136,15 @@ export function update(
         if (boundary) state = rows[i].memory ?? new Float32Array(b.s.hidden[0])
         const s = rows[i],
           f = forwardInput(b, s.obs, state),
-          { logp, entropy } = evaluate(b, f, s.pre, s.binary)
+          pickup = s.pickups ? b.bin.indexOf(12) : -1
+        let { logp, entropy } = evaluate(b, f, s.pre, s.binary, pickup)
+        const touches = s.pickups?.map(({ input, take }) => {
+          const pass = forwardInput(b, input, recurrent ? f.layers[0].y : undefined)
+          const likelihood = binaryLogp(pass.logits[pickup], take)
+          logp += likelihood.logp
+          entropy += likelihood.entropy
+          return { pass, take }
+        })
         const ratio = Math.exp(logp - s.logp),
           clipped = Math.max(0.85, Math.min(1.15, ratio)),
           diff = f.value - target[i]
@@ -148,17 +158,24 @@ export function update(
           g.log_std[j] += d * (err * err * inv - 1) - 0.005 / n
           return d * err * inv
         })
-        const db = f.logits.map((x, j) => {
+        const binaryGrad = (x: number, pressed: number) => {
           const p = sigmoid(x)
-          return d * (s.binary[j] - p) + (0.005 * x * p * (1 - p)) / n
-        })
+          return d * (pressed - p) + (0.005 * x * p * (1 - p)) / n
+        }
+        const db = f.logits.map((x, j) => (j === pickup ? 0 : binaryGrad(x, s.binary[j])))
+        const back = () => {
+          if (touches)
+            for (const { pass, take } of touches) {
+              const gradient = binaryGrad(pass.logits[pickup], +take)
+              future = backwardContact(b, g, pass, pickup, gradient, future)
+            }
+          future = backward(b, g, f, dm, db, (0.5 * diff) / n, future)
+          if (boundary) future = undefined
+        }
         if (recurrent) {
           state = f.layers[0].y
-          trace.push(() => {
-            future = backward(b, g, f, dm, db, (0.5 * diff) / n, future)
-            if (boundary) future = undefined
-          })
-        } else backward(b, g, f, dm, db, (0.5 * diff) / n)
+          trace.push(back)
+        } else back()
       }
       for (const back of trace.reverse()) back()
       apply(b, g, a)

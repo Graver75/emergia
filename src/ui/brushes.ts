@@ -46,7 +46,7 @@ export function createBrushes(host: HTMLElement) {
     }
     help.textContent =
       tool === 'lure'
-        ? 'Веди курсор по карте. Танчики увидят приманку как частицу материала. Esc выключит её.'
+        ? 'Веди курсор по карте. Юниты увидят приманку как частицу материала. Esc выключит её.'
         : 'Перетащи объект на карту или выбери инструмент и нажми на поле. Для наблюдения выбери «Осмотр».'
   }
   function toolButton(kind: string, title: string, icon: string, color: string, index = 0) {

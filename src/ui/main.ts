@@ -1,5 +1,6 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
 import { research as techCatalog } from '../beta/tree'
+import { livingView, sporeBalance } from './livingView'
 import '../../web/tank.js'
 import '../../web/client.js'
 import '../../web/studio.js'
@@ -68,6 +69,17 @@ panel.innerHTML = `
 <label>Без отрисовки<input id="headless" type="checkbox"></label>
 </div><div><strong class="cos-label">Сеть и карты</strong>
 <label>Сеть вида<select id="model"></select></label>
+<details id="livingPractice"><summary>Живые миры · практика</summary>
+<label>Сценарий<select id="livingScenario">
+<option value="cradle">Колыбель · бурение</option>
+<option value="belt">Пояс астероидов · уклонение</option>
+<option value="frontier">Чужие земли · Ми-Го</option>
+<option value="chase">Погоня за спорами</option>
+</select></label>
+<p id="livingTask"></p>
+<button id="openLiving">Открыть на копии вида</button>
+<p>Свободная тренировка без лимита времени. Добыча останется в лаборатории.</p>
+</details>
 <details id="assistant"><summary>Помощник уроков</summary>
 <label>Цель<select id="lessonGoal"></select></label>
 <button id="previewLesson">Проверить вид</button>
@@ -191,6 +203,42 @@ el('toggle').onclick = () => send({ op: 'pause' })
 el('save').onclick = () => send({ op: 'save' })
 el('stop').onclick = () => send({ op: 'stop' })
 import { biomes, templates, recipe } from '../engine/maps'
+import type { WorldId } from '../beta/worlds'
+const scenario = el<HTMLSelectElement>('livingScenario')
+function describeScenario() {
+  const outputs = model.selectedIndex < 0 ? undefined : snap?.species[Number(model.value)]?.body.outputs
+  const tasks: Record<WorldId | 'chase', string> = {
+    chase:
+      'Поймай три розовые споры и отвези их на базу внизу. Они убегают со скоростью до 12 ед/с. ' +
+      (outputs?.includes('pickup')
+        ? 'Удерживай G при касании.'
+        : 'Для подбора достаточно коснуться споры.') +
+      ' Здесь нет врагов и метеоритов.',
+    cradle: outputs?.includes('drill')
+      ? 'Коснись жилы над юнитом любой стороной и удерживай B. Отвези материал на базу внизу.'
+      : 'У этого вида нет команды «Бур». Добавь её в Конструкторе или собери россыпь слева и доставь на базу внизу.',
+    belt: 'До падения 3 секунды. Выйди за внешнее кольцо. В центре удар снимет 40 HP, кольцо только отбросит юнита.',
+    frontier: outputs?.includes('fire')
+      ? 'Турель сверху, гнездо справа. Направь корпус на ядро, стреляй левой кнопкой мыши и доставь споры на базу.'
+      : 'Дождись поворота турели и доберись до россыпи слева. Для боя добавь команду «Огонь» в Конструкторе.',
+  }
+  el('livingTask').textContent = outputs
+    ? tasks[scenario.value as keyof typeof tasks]
+    : 'Сначала выпусти вид в лаборатории.'
+  el<HTMLButtonElement>('openLiving').disabled = !outputs
+}
+scenario.onchange = describeScenario
+model.addEventListener('change', describeScenario)
+el('openLiving').onclick = () => {
+  const chase = scenario.value === 'chase'
+  send({
+    op: 'livingLab',
+    index: model.selectedIndex < 0 ? -1 : Number(model.value),
+    worldId: chase ? 'frontier' : (scenario.value as WorldId),
+    chase,
+  })
+  settings(false)
+}
 el<HTMLSelectElement>('template').replaceChildren(...templates.map((t) => new Option(t, t)))
 el('biomeList').innerHTML = biomes
   .map((b, i) => '<label>' + b + '<input type="checkbox" checked value="' + i + '"></label>')
@@ -263,7 +311,7 @@ if (colony != null) {
       document.querySelectorAll<HTMLDetailsElement>('#sensors details').forEach((d) => {
         if (d.querySelector('#mirror,#interval,#repeatCount')) d.open = true
       })
-    } else status('Выбери вид и выпусти особь для показа', true)
+    } else status('Выбери вид и выпусти юнита для показа', true)
   })
   const cacheResearch = setupResearch(() => send({ op: 'syncAccess' }), active)
   el('openMap').onclick = returnToMap
@@ -275,6 +323,7 @@ if (colony != null) {
       const p = await r.json()
       cacheResearch(p)
       el('balance').textContent = p.bank.toFixed(2)
+      sporeBalance(p.spores)
       el('network').textContent = '● На связи'
       if (window.colonyLimits && window.colonyLimits.ids.join() !== p.tech?.join())
         send({ op: 'syncAccess' })
@@ -359,6 +408,7 @@ function frame(now: number) {
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
+Object.assign(window, { livingView })
 function render(next: Snapshot, actual: number) {
   window.arena.ready()
   if (!input('headless').checked) window.arena.ingest(next)
@@ -373,7 +423,11 @@ function render(next: Snapshot, actual: number) {
     cursor = null
   }
   if (snap?.env.id !== next.env.id) resetPreview()
-  if ((next.drill || next.teacher != null) && snap?.env.id !== next.env.id && next.tanks[0])
+  if (
+    (next.drill || next.teacher != null || next.env.id.startsWith('living-')) &&
+    snap?.env.id !== next.env.id &&
+    next.tanks[0]
+  )
     window.arena.followTank(next.tanks[0].id)
   snap = next
   if (cursor && next.teacher != null && !next.paused) {
@@ -402,7 +456,7 @@ function render(next: Snapshot, actual: number) {
           ' · ' +
           Math.max(0, Math.ceil(ATTEMPT_SECONDS - next.time + drill.start)) +
           ' с'
-      : !drill && next.env.id.startsWith('practice-')
+      : !drill && (next.env.id.startsWith('practice-') || next.env.id.startsWith('living-'))
         ? 'Свободная карта · без лимита'
         : ''
   el('metrics').textContent =
@@ -418,7 +472,7 @@ function render(next: Snapshot, actual: number) {
     next.mode === 'manual'
       ? 'Первый агент мира. WASD — движение, мышь — направление, ЛКМ — действие, F — лечение, R — деление.'
       : next.mode === 'train'
-        ? 'Выберите танк на поле и нажмите «Взять управление». Во время показа и управления Оператором скорость ограничена до 1×.'
+        ? 'Выберите юнита на поле и нажмите «Взять управление». Во время показа и управления Оператором скорость ограничена до 1×.'
         : next.mode === 'frozen'
           ? 'Веса заморожены. Сеть выбирает действия без случайного шума. Мир продолжает меняться.'
           : 'Случайные решения без обновления весов.'
@@ -432,7 +486,7 @@ function render(next: Snapshot, actual: number) {
   el('speedLabel').textContent = (interactive ? 1 : next.speed) + '×'
   input('limit').value = String(next.budget)
   el('limitLabel').textContent = next.budget + '%'
-  const sig = JSON.stringify(next.species.map((x) => [x.name, x.gone]))
+  const sig = JSON.stringify(next.species.map((x) => [x.name, x.gone, x.body.outputs]))
   if (sig !== signature) {
     signature = sig
     resetPreview()
@@ -440,6 +494,7 @@ function render(next: Snapshot, actual: number) {
       ...next.species.filter((x) => !x.gone).map((x) => new Option(x.name, String(x.index))),
     )
     el<HTMLButtonElement>('export').disabled = !model.options.length
+    describeScenario()
   }
   if (stepButton) {
     const trained = next.species.find(
@@ -639,6 +694,9 @@ function manual() {
       fy: +keys.has('KeyS') - +keys.has('KeyW'),
       fire,
       heal: keys.has('KeyF'),
+      drill: keys.has('KeyB'),
+      drillPower: keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0 : 1,
+      pickup: keys.has('KeyG'),
       bolt: keys.has('KeyE'),
       divide: keys.has('KeyR'),
       mount1: keys.has('Digit1'),
@@ -662,7 +720,7 @@ window.addEventListener('keydown', (e) => {
   if (
     !snap ||
     (snap.mode !== 'manual' && snap.teacher == null && !snap.piloting) ||
-    !/^(Key[WASDFRE]|Digit[1-4])$/.test(e.code) ||
+    !/^(Key[WASDFREBG]|Digit[1-4]|ShiftLeft|ShiftRight)$/.test(e.code) ||
     (e.target as Element)?.matches('input:not([type=checkbox]):not([type=range]),select,textarea')
   )
     return

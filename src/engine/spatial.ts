@@ -1,5 +1,68 @@
 import type { World, Point, Ore } from './state'
 
+// Live broad phase. Neighbours are visited in the same order as an exhaustive
+// pair loop. An impulse can push either body over a cell edge, including a seam.
+export function contactPairs<T extends Point>(
+  bodies: T[],
+  side: number,
+  radius: number,
+  resolve: (a: T, b: T) => boolean,
+) {
+  const n = Math.max(1, Math.min(32, Math.floor(side / (2 * radius))))
+  const width = side / n
+  const words = Math.ceil(bodies.length / 32)
+  const cells = new Uint32Array(n * n * words)
+  const index = (b: T) => (Math.floor(b.y / width) * n + Math.floor(b.x / width)) * words
+  for (let i = 0; i < bodies.length; i++) cells[index(bodies[i]) + (i >>> 5)] |= 1 << (i & 31)
+  for (let i = 0; i < bodies.length - 1; i++) {
+    const a = bodies[i]
+    let start = i + 1
+    // Earlier bodies are never candidates for a later row.
+    cells[index(a) + (i >>> 5)] &= ~(1 << (i & 31))
+    scan: while (start < bodies.length) {
+      const x = Math.floor(a.x / width),
+        y = Math.floor(a.y / width)
+      const left = ((x + n - 1) % n) * words,
+        mid = x * words,
+        right = ((x + 1) % n) * words
+      const top = ((y + n - 1) % n) * n * words,
+        center = y * n * words,
+        bottom = ((y + 1) % n) * n * words
+      for (let k = start >>> 5; k < words; k++) {
+        let bits =
+          cells[top + left + k] |
+          cells[top + mid + k] |
+          cells[top + right + k] |
+          cells[center + left + k] |
+          cells[center + mid + k] |
+          cells[center + right + k] |
+          cells[bottom + left + k] |
+          cells[bottom + mid + k] |
+          cells[bottom + right + k]
+        if (k === start >>> 5) bits &= -1 << (start & 31)
+        while (bits) {
+          const bit = bits & -bits
+          bits &= bits - 1
+          const j = k * 32 + 31 - Math.clz32(bit)
+          const b = bodies[j],
+            old = index(b)
+          if (!resolve(a, b)) continue
+          const next = index(b)
+          if (old !== next) {
+            cells[old + k] &= ~bit
+            cells[next + k] |= bit
+          }
+          if (index(a) !== center + mid) {
+            start = j + 1
+            continue scan
+          }
+        }
+      }
+      break
+    }
+  }
+}
+
 // Immutable during a single sensing phase. Cell links use source indices so
 // equal distances keep the original simulation order, including across seams.
 export class Grid<T extends Point> {

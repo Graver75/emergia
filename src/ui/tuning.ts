@@ -10,7 +10,7 @@ export function setupTuning(worker: Worker) {
  <div class="tPair"><section><label>Вход<select id="tInput"></select></label><div id="gain"></div><div id="signal"></div><output></output></section>
  <section><label>Скрытый слой<select id="tLayer"></select></label><div id="threshold"></div><canvas width="300" height="132"></canvas></section></div>
  <p id="tWarn"></p><b>Решение сети · до → после</b><p id="tDecision"></p>
- <small>Пробный сигнал заменяет один вход. Остальные входы берём у первой особи или заполняем нулями. Копия сохраняет веса и начинает новую историю обучения.</small>
+ <small>Пробный сигнал заменяет один вход. Остальные входы берём у первого юнита или заполняем нулями. Копия сохраняет веса и начинает новую историю обучения.</small>
  <footer><button id="tReset">Сбросить настройки</button><button id="tCopy">Создать экспериментальную копию</button></footer><p role="status"></p>`
   const get = <T extends HTMLElement = HTMLElement>(s: string) => box.querySelector<T>(s)!
   const source = get<HTMLSelectElement>('#tSource'),

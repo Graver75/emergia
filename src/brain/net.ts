@@ -38,22 +38,52 @@ const directions = [
   'Касание стены',
   'Застревание',
 ]
+const fieldSignals = [
+  'Мешок · материал',
+  'Мешок · споры',
+  'Касание материала',
+  'Касание спор',
+  'Нагрев бура',
+  'Бур заблокирован',
+  'Руда под буром',
+  'Нагрев пушки',
+  'Пушка заблокирована',
+  'Перезарядка',
+  'Метеорит · угроза',
+  'Метеорит · даль',
+  'Метеорит · X',
+  'Метеорит · Y',
+  'До удара',
+  'Круг 1 · заряд',
+  'Круг 1 · здоровье',
+]
 export const catalogBase = {
   ...defaults.snapshot.catalog,
   activations: [...defaults.snapshot.catalog.activations, { key: 'gru', label: 'GRU · память' }],
-  inputs: [...defaults.snapshot.catalog.inputs, { key: 'lidar', label: 'Лидар', count: 10, start: 97 }],
+  inputs: [
+    ...defaults.snapshot.catalog.inputs,
+    { key: 'lidar', label: 'Лидар', count: 10, start: 97 },
+    { key: 'field', label: 'Среда и системы', count: fieldSignals.length, start: 107 },
+  ],
   wires: [
-    ...defaults.snapshot.catalog.wires,
+    ...defaults.snapshot.catalog.wires.map((w) => ({ ...w, label: w.label.replace(/танк$/, 'юнит') })),
     ...directions.map((label, i) => ({ index: 97 + i, group: 'lidar', label })),
+    ...fieldSignals.map((label, i) => ({ index: 107 + i, group: 'field', label })),
   ],
 }
 export const outputs = [
   ...defaults.snapshot.catalog.outputs,
   ...switches.map((key, i) => ({ key, label: 'Модуль ' + (i + 1), kind: 'binary' })),
+  { key: 'drill', label: 'Бур', kind: 'binary' },
+  { key: 'drillPower', label: 'Мощность бура', kind: 'continuous' },
+  { key: 'pickup', label: 'Подбор', kind: 'binary' },
+  { key: 'heal', label: 'Лечение', kind: 'binary' },
 ]
 export const slots = outputs.map((x) => x.key)
+export const isContinuous = (index: number) => outputs[index]?.kind === 'continuous'
 export function actionWidth(b: Net) {
-  return b.bin.some((i) => i >= 6) ? slots.length : 6
+  if (b.bin.some((i) => i >= 10) || b.cont.some((i) => i >= 10)) return slots.length
+  return b.bin.some((i) => i >= 6) ? 10 : 6
 }
 export function validateTuning(s: Spec) {
   const valid = (a: number[] | undefined, length: number, min: number, max: number) =>
@@ -152,8 +182,9 @@ export function create(s: Spec, r: RNG, source?: Record<string, ArrayLike<number
     }
     n = m
   })
-  const cont = s.outputs.map((x) => slots.indexOf(x)).filter((x) => x < 3),
-    bin = s.outputs.map((x) => slots.indexOf(x)).filter((x) => x >= 3)
+  const indices = s.outputs.map((x) => slots.indexOf(x))
+  const cont = indices.filter(isContinuous),
+    bin = indices.filter((i) => !isContinuous(i))
   layer('policy_mean', n, cont.length, 0.01)
   layer('policy_binary', n, bin.length, 0.01)
   layer('value_head', n, 1, 1)
@@ -374,8 +405,25 @@ export function backward(
     d = dx
   }
 }
+// A contact reads a single binary output from the current recurrent state.
+// Accumulate the gradient into that state without stepping the recurrent clock.
+export function backwardContact(
+  b: Net,
+  g: Params,
+  f: Pass,
+  index: number,
+  gradient: number,
+  future?: Float32Array,
+) {
+  const db = new Float32Array(b.bin.length)
+  db[index] = gradient
+  const d = backward(b, g, f, new Float32Array(b.cont.length), db, 0)
+  if (d && future) for (let j = 0; j < d.length; j++) d[j] += future[j]
+  return d
+}
 export type Step = {
   memory?: Float32Array
+  pickups?: { input: Float32Array; take: boolean }[]
   obs: ArrayLike<number>
   pre: ArrayLike<number>
   binary: ArrayLike<number>
@@ -386,7 +434,17 @@ export type Step = {
   done: boolean
   time: number
 }
-export function evaluate(b: Net, f: Pass, pre: ArrayLike<number>, binary: ArrayLike<number>) {
+export function binaryLogp(logit: number, pressed: boolean) {
+  const z = Math.max(logit, 0) + Math.log1p(Math.exp(-Math.abs(logit)))
+  return { logp: +pressed * logit - z, entropy: z - logit * sigmoid(logit) }
+}
+export function evaluate(
+  b: Net,
+  f: Pass,
+  pre: ArrayLike<number>,
+  binary: ArrayLike<number>,
+  deferred = -1,
+) {
   let logp = 0,
     entropy = 0
   f.mean.forEach((m, i) => {
@@ -400,6 +458,7 @@ export function evaluate(b: Net, f: Pass, pre: ArrayLike<number>, binary: ArrayL
     entropy += s + 0.5 * Math.log(2 * Math.PI * Math.E)
   })
   f.logits.forEach((v, i) => {
+    if (i === deferred) return
     const z = Math.max(v, 0) + Math.log1p(Math.exp(-Math.abs(v)))
     logp += binary[i] * v - z
     entropy += z - v * sigmoid(v)
@@ -440,10 +499,11 @@ export function act(
   time: number,
   fixed?: { noise: number[]; samples: number[] },
 ) {
+  const pickup = b.bin.indexOf(12)
   const f = forward(b, obs),
     pre = f.mean.map((m, i) => m + (fixed?.noise[i] ?? normal(r)) * Math.exp(b.p.log_std[i])), // The Python batched path thresholds logits for a binary-only recipe.
     binary = f.logits.map((v, i) =>
-      b.cont.length ? +((fixed?.samples[i] ?? random(r)) < sigmoid(v)) : +(v >= 0),
+      i === pickup ? 0 : b.cont.length ? +((fixed?.samples[i] ?? random(r)) < sigmoid(v)) : +(v >= 0),
     )
   const action = new Float32Array(actionWidth(b))
   b.cont.forEach((j, i) => (action[j] = Math.tanh(pre[i])))
@@ -453,12 +513,13 @@ export function act(
     obs: f.input,
     pre,
     binary,
-    logp: evaluate(b, f, pre, binary).logp,
+    logp: evaluate(b, f, pre, binary, pickup).logp,
     value: f.value,
     reward: 0,
     time,
     done: false,
   }
+  if (pickup >= 0) step.pickups = []
   advanceMemory(b, f)
   return { step, action }
 }

@@ -443,6 +443,30 @@
   stroke-width: 4;
   paint-order: stroke;
 }
+#netTech .sporeMark {
+  pointer-events: none;
+}
+#netTech .sporeMark text {
+  fill: #e5ccff;
+  text-anchor: middle;
+  font: bold 17px 'Segoe UI Symbol', sans-serif;
+}
+#labTech .sporeLabel,
+#labTech .sporesInfo b {
+  color: #d7b4ff;
+}
+#labTech .sporesInfo {
+  border: 1px solid #9955db80;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #59398429;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#labTech .sporesInfo b {
+  display: block;
+  margin-bottom: 4px;
+}
 #netTech .can circle {
   stroke-width: 4;
 }
@@ -826,6 +850,9 @@
 }
 #netTech .syn.assistant-node.selected:not(.hub) .badge {
   transform: translate(9px, -9px);
+}
+#netTech .axon.active:not(.shared) + .direction {
+  fill: var(--cos-t);
 }
 #netTech .axon.active:not(.shared) {
   animation: none;

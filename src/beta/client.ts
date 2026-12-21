@@ -21,6 +21,7 @@ import { shade, paintPilot } from './fog'
 import './mobile.css'
 import './mapPanels.css'
 import { attach, expedition, track } from './access'
+import { worldPicker } from './worldPicker'
 import { demo } from './welcome'
 import '../../web/tank.js'
 import defaults from '../protocol/defaults.json'
@@ -48,7 +49,9 @@ import { colonyNav } from '../ui/colonyNav'
 import { setupResearch } from '../ui/research'
 const { active } = colonyNav(false)
 
-import { byId, ready, researchGoal, research } from './tree'
+import { byId, ready, researchGoal, research, researchPrice } from './tree'
+import { spore, sporeBalance, shots, fittings } from '../ui/livingView'
+import { drawLiving, drawVein } from '../engine/livingRender'
 import { type Region } from '../engine/maps'
 import type { account, frame } from './arena'
 import type { Point } from '../engine/state'
@@ -99,7 +102,9 @@ function rememberMap() {
       'map:' +
       me.owner +
       ':' +
-      me.name,
+      me.name +
+      ':' +
+      ((me as any).arena ?? ''),
     JSON.stringify({
       cx,
       cy,
@@ -185,7 +190,7 @@ function mapGoal(me: ReturnType<typeof account>) {
     ? 'Улучшений на выбор за ' +
       next.cost +
       ' ◆ — ' +
-      research.filter((t) => ready(t, [], []) && t.cost === next.cost).length
+      research.filter((t) => t.currency !== 'spores' && ready(t, [], []) && t.cost === next.cost).length
     : (next?.info ?? 'Сравни свои версии на карте.')
   if (!choice && next) {
     const match = next.info.match(/^(.+?)\s+([0-9.,]+)\s*→\s*([0-9.,]+)$/)
@@ -201,6 +206,7 @@ function mapGoal(me: ReturnType<typeof account>) {
 let goal: ReturnType<typeof mapGoal>
 function goalProgress(bank: number) {
   const { next, available, missing } = goal
+  if (next?.currency === 'spores') bank = me.spores ?? 0
   const bar = el<HTMLProgressElement>('stageBar')
   bar.hidden = !next
   bar.value = next ? Math.min(1, bank / next.cost) : 1
@@ -209,8 +215,8 @@ function goalProgress(bank: number) {
   el('goalState').textContent = available && enough ? 'Доступно' : me.pin ? 'Закреплено' : 'Цель'
   el('stageValue').textContent = next
     ? (enough
-        ? 'Стоимость ' + next.cost + ' ◆'
-        : 'На базе ' + Math.floor(bank) + ' / ' + next.cost + ' ◆') +
+        ? 'Стоимость ' + researchPrice(next)
+        : 'На базе ' + Math.floor(bank) + ' / ' + researchPrice(next)) +
       (missing?.length ? ' · Сначала ' + missing.join(', ') : !available ? ' · Нужно испытание' : '')
     : ''
   el('researchLink').dataset.goal = next?.id ?? ''
@@ -219,10 +225,18 @@ function profile(p: typeof me) {
   archiveButton.hidden = el('topEpisodes').hidden = !(p as any).uid
   const started = !!me?.slots.length !== !!p.slots.length
   const selected = version.selectedIndex
-  const changed = me && me.owner !== p.owner
+  const changed = me && (me.owner !== p.owner || (me as any).arena !== (p as any).arena)
   me = p
+  sporeBalance(me.spores)
   updateAccess(p)
-  if (changed) home()
+  if (changed) {
+    observed = 0
+    placing = false
+    eye.close()
+    net.update(null)
+    if (!monitor.hidden) tab('expedition')
+    home()
+  }
   el('bank').textContent = p.bank.toFixed(2)
   el('total').textContent = p.total.toFixed(2)
   if (!p.slots.length) el('clock').textContent = ''
@@ -232,6 +246,7 @@ function profile(p: typeof me) {
   el('mapSector').querySelector('span')!.textContent = arena
     ? String(arena).slice(0, 4).toUpperCase()
     : '01'
+  picker.update(p)
   if ((p as any).login || me.total === 0) el('deliveryHint').hidden = true
   if (!p.slots.length) {
     el('list').textContent = 'Отправь рой, чтобы увидеть рейтинг карты.'
@@ -303,7 +318,9 @@ function profile(p: typeof me) {
           'map:' +
           me.owner +
           ':' +
-          me.name,
+          me.name +
+          ':' +
+          ((me as any).arena ?? ''),
       ) ?? 'null',
     )
     if (previous) {
@@ -361,7 +378,10 @@ function renderPopulation(p: typeof me, state?: Frame) {
     if (rows.length) el('recall').before(archiveButton)
     else el('accountActions').prepend(archiveButton)
     el('swarmCount').textContent =
-      rows.filter((r) => r.tank).length + ' / ' + p.budget.count + ' на карте' +
+      rows.filter((r) => r.tank).length +
+      ' / ' +
+      p.budget.count +
+      ' на карте' +
       (own?.launching ? ' · стартуют ' + own.launching : '')
     list.replaceChildren()
     for (const { slot, tank, repair } of rows) {
@@ -370,7 +390,7 @@ function renderPopulation(p: typeof me, state?: Frame) {
       if (tank) {
         choose.setAttribute('role', 'button')
         choose.tabIndex = 0
-        choose.title = 'Наблюдать за особью'
+        choose.title = 'Наблюдать за юнитом'
         choose.onclick = () => showMonitor(tank[0])
         choose.onkeydown = (e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -479,7 +499,10 @@ el('copy').onclick = async () => {
   }
 }
 for (const op of ['recall', 'logout']) el(op).onclick = () => void action(op)
-el('deploy').onclick = () => void action('deploy', expedition())
+el('deploy').onclick = () => {
+  const dest = picker.destination()
+  if (dest) void action('deploy', { ...expedition(), ...dest })
+}
 input('file').onchange = async () => {
   try {
     const f = input('file').files?.[0]
@@ -522,7 +545,7 @@ const net = liveNet(
   (v) => request('model/' + v),
   () => {
     const species: unknown[] = []
-    const tanks = (live?.tanks ?? []).map(([id, x, y, owner, material, r, angle, key]) => {
+    const tanks = (live?.tanks ?? []).map(([id, x, y, owner, material, r, angle, key, hp, spores]) => {
       const index = key ?? id
       species[index] = {
         index,
@@ -530,7 +553,7 @@ const net = liveNet(
         color: costumes[index]?.color ?? colors[owner],
         body: costumes[index],
       }
-      return { id, x, y, species: index, selectable: owner === me.owner, r, angle, material }
+      return { id, x, y, species: index, selectable: owner === me.owner, r, angle, material, hp, spores }
     })
     return {
       uid: (me as any).uid,
@@ -540,7 +563,12 @@ const net = liveNet(
       marker: me.marker && { ...me.marker, active: true },
       walls: scene?.walls,
       ores: scene?.ores.map((o) => ({ chunks: o.chunks.map((p) => [p.x, p.y]) })),
-      loot: live?.loot.map(([x, y]) => ({ x, y, kind: 'material' })),
+      loot: live && [
+        ...live.loot.map(([x, y]) => ({ x, y, kind: 'material' })),
+        ...(live.sporeLoot ?? []).map(([x, y]) => ({ x, y, kind: 'spore' })),
+      ],
+      living: live?.living,
+      tick: live?.tick,
       tanks,
       species,
       ring: 64,
@@ -686,7 +714,7 @@ function resolveLegacy(tanks: number[][]) {
     legacy.set(id, entry)
     void request('observe/' + id)
       .then(async (d) => {
-        if (d.id !== id) throw Error('Нет особи')
+        if (d.id !== id) throw Error('Нет юнита')
         entry.look = appearance(await modelSpec(d.version))
       })
       .catch(() => {
@@ -727,11 +755,12 @@ async function observe() {
   if (monitor.hidden || document.hidden || polling) return
   polling = true
   const id = observed,
+    arena = (me as any).arena,
     view = el('telemetry')
   try {
     const d = await request('observe/' + id)
     if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
-    if (observed !== id || monitor.hidden) return
+    if (observed !== id || monitor.hidden || arena !== (me as any).arena) return
     el('feedState').hidden = el('allSignals').hidden = !!d.empty
     net.update(d.empty ? null : d)
     saveClip.hidden = !!d.empty || !(me as any).uid
@@ -740,8 +769,8 @@ async function observe() {
     eye.update(d.sensors ?? null, 'Карта · v' + d.version)
     el('deepView').hidden = !!d.empty
     if (d.empty) {
-      el('focusTitle').textContent = 'Нет особи'
-      view.textContent = 'Выбери другую особь или отправь экспедицию.'
+      el('focusTitle').textContent = 'Нет юнита'
+      view.textContent = 'Выбери другого юнита или отправь экспедицию.'
       observed = 0
       return
     }
@@ -755,7 +784,7 @@ async function observe() {
       tank ? costumes[tank[7]] : legacy.get(d.id)?.look,
     )
   } catch {
-    if (observed !== id || monitor.hidden) return
+    if (observed !== id || monitor.hidden || arena !== (me as any).arena) return
     if (!net.open()) net.update(null)
     el('showNet').hidden = true
     eye.close()
@@ -912,6 +941,11 @@ function connect() {
     }
     const wasAffordable = me.bank >= operatorPrice(me.tech)
     me.bank = own.bank
+    if (me.spores !== own.spores) {
+      me.spores = own.spores
+      sporeBalance(me.spores)
+      goalProgress(own.bank)
+    }
     renderPopulation(me, m)
     if (
       me.repair !== own.repair ||
@@ -964,7 +998,11 @@ function connect() {
     if (own.count !== me.slots.length || own.revision !== me.revision) void refreshProfile()
     const until = me.slots.length ? Math.min(...me.slots.map((s) => s.until)) : 0
     el('clock').textContent = until
-      ? 'На карте ' + (own.count - (own.launching ?? 0) - (own.recoveries?.length ?? 0)) + ' · до возврата ' + Math.ceil((until - m.time) / 60) + ' мин'
+      ? 'На карте ' +
+        (own.count - (own.launching ?? 0) - (own.recoveries?.length ?? 0)) +
+        ' · до возврата ' +
+        Math.ceil((until - m.time) / 60) +
+        ' мин'
       : ''
     if (m.time !== lastTime) {
       lastTime = m.time
@@ -1028,7 +1066,7 @@ function pilotUI() {
     : pilot
       ? pilot.phase === 'exit'
         ? 'Прервать эвакуацию'
-        : 'Эвакуация займёт 5 секунд. Во время неё танк неподвижен и уязвим.'
+        : 'Эвакуация займёт 5 секунд. Во время неё Оператор неподвижен и уязвим.'
       : me.slots.length
         ? 'Таран или давление от 0,7 с · −20 HP обоим. Ремонт 30 с. Штраф до ' + 2 * fee + ' ◆.'
         : 'Сначала отправь рой на карту'
@@ -1096,7 +1134,7 @@ function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | nu
     keys.clear()
     steer = undefined
     placing = false
-    note('Эвакуация · танк уязвим. Нажми «Отменить», чтобы уехать.')
+    note('Эвакуация · Оператор уязвим. Нажми «Отменить», чтобы уехать.')
   }
   pilot = ack.pilot
   me.marker = ack.marker
@@ -1337,7 +1375,14 @@ function draw() {
     ctx.translate(tile.x, tile.y)
     const visible = (x: number, y: number) =>
       Math.abs(x + tile.x - cx) <= halfWidth + margin && Math.abs(y + tile.y - cy) <= halfHeight + margin
-    veinArt(ctx, scene.ores, zoom, visible)
+    if (live?.worldId) {
+      for (const ore of scene.ores)
+        if (ore.chunks.some((c) => visible(c.x, c.y))) drawVein(ctx, ore.chunks, zoom)
+      drawLiving(ctx, live.living, live.tick, zoom)
+      shots(ctx, live.shots, zoom)
+      for (const [x, y, vx, vy] of live.sporeLoot ?? [])
+        if (visible(x, y)) spore(ctx, x, y, zoom, vx, vy)
+    } else veinArt(ctx, scene.ores, zoom, visible)
     for (const [x, y] of live?.loot ?? []) {
       if (!visible(x, y)) continue
       if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
@@ -1377,6 +1422,15 @@ function draw() {
       ctx.save()
       if (r * zoom >= 5) window.tankArt.glow(ctx, tank, style.color, r * 2.8)
       window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
+      fittings(
+        ctx,
+        tank,
+        r,
+        zoom,
+        'armor' in style.kit ? style.kit.armor : undefined,
+        !!t[14] && !t[12],
+        !!t[15],
+      )
       ctx.restore()
       const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
       if (t[8] < 100) {
@@ -1387,6 +1441,7 @@ function draw() {
         ctx.fillRect(x - width / 2, y - rim - 8 / zoom, (width * t[8]) / 100, 3 / zoom)
       }
       if (load > 0) disk(x, y, rim, '#ffcb5b', true)
+      if (t[9]) disk(x, y, rim + 1 / zoom, '#ed92ff', true)
       if (t === selected) disk(x, y, rim + 3 / zoom, '#ffffff', true)
       // Ownership follows the base colour, independent of the species paint.
       ctx.save()
@@ -1496,6 +1551,7 @@ for (const [title, fn] of Object.entries({
 el('game').append(dock)
 window.onresize = resize
 resize()
+const picker = worldPicker(request, profile, note, () => live?.time ?? me.time)
 const updateAccess = attach(request, profile, note)
 function animate() {
   if (!document.hidden && (!scene || performance.now() - received < 75)) draw()

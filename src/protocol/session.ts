@@ -1,4 +1,5 @@
 import { seriesFinished } from '../engine/drills'
+import { inherit } from '../brain/inherit'
 import { wallScene } from '../engine/wallScene'
 import { recording, closeReport, manualReport } from '../training/results'
 import { addWall, tileAt, contact } from '../engine/walls'
@@ -25,11 +26,14 @@ import { init, populate, kill, advanceDrill } from '../engine/loop'
 import { paint } from '../engine/ore'
 import { fill, mote } from '../engine/physics'
 import { generate, type MapRecipe } from '../engine/maps'
+import { livingLesson } from '../engine/living'
+import { worlds, type WorldId } from '../beta/worlds'
 export type Command =
   | { op: 'syncAccess' | 'leaveLab' }
   | { op: 'forget'; id: number }
   | { op: 'publish'; index: number }
   | { op: 'generate'; index: number; side: number; recipe: MapRecipe }
+  | { op: 'livingLab'; index: number; worldId: WorldId; chase?: boolean }
   | { op: 'compare'; index: number; materials: number; wall?: boolean; longWall?: boolean }
   | { op: 'wallLab'; index: number; prepareOnly?: boolean }
   | { op: 'copyLessons'; index: number; from: number; species: number }
@@ -223,27 +227,41 @@ export function command(s: Session, m: Command) {
       if (!k.remaining) closeReport(w, g, true)
       break
     }
+    case 'livingLab':
     case 'generate': {
       const g = w.groups[m.index]
       if (!g || g.b.s.removed || w.teacher != null) throw Error('Выберите вид и завершите показ')
-      geometry(m.side)
+      const living = m.op === 'livingLab'
+      const scene = living ? worlds.find((x) => x.id === m.worldId) : undefined
+      if (living && !scene) throw Error('Выберите учебный мир')
+      if (!living) geometry(m.side)
       const b = structuredClone(g.b)
       b.s.seeded = b.s.population = 1
       const next = world(
-        m.recipe.seed,
-        'generated-' + s.runs.length,
-        m.recipe.template + ' · ' + m.recipe.seed,
+        living ? 731 : m.recipe.seed,
+        (living ? 'living-' : 'generated-') + s.runs.length,
+        living
+          ? 'Практика · ' + (m.chase ? 'Погоня за спорами' : scene!.title)
+          : m.recipe.template + ' · ' + m.recipe.seed,
         [b],
-        m.side,
+        living ? 1600 : m.side,
       )
       for (const row of next.sheet.factors) row.on = false
-      const map = generate(next, m.recipe)
-      next.home = map.bases[0]
+      let start
+      if (living) {
+        next.worldId = m.worldId
+        start = livingLesson(next, m.chase)
+        next.groups[0].demo.trained = true
+      } else {
+        next.home = generate(next, m.recipe).bases[0]
+        start = next.home
+      }
+      next.groups[0].demo.options = structuredClone(g.demo.options)
       next.groups[0].overrides = { ...g.overrides }
       next.groups[0].lineage = g.lineage
       next.sheet.rewards = structuredClone(w.sheet.rewards)
       next.sheet.penalties = structuredClone(w.sheet.penalties)
-      spawn(next, 0, next.home)
+      spawn(next, 0, start)
       if (!next.tanks.length) throw Error('Старт занят')
       s.active = s.runs.push(next) - 1
       s.paused = true
@@ -262,7 +280,7 @@ export function command(s: Session, m: Command) {
       s.active = s.runs.push(lab) - 1
       s.watch = null
       s.paused = true
-      if(!m.prepareOnly) command(s, { op: 'teach', id: lab.tanks[0].id, on: true })
+      if (!m.prepareOnly) command(s, { op: 'teach', id: lab.tanks[0].id, on: true })
       break
     }
     case 'drill': {
@@ -333,6 +351,8 @@ export function command(s: Session, m: Command) {
     }
     case 'control':
       if (w.teacher !== null && !s.paused)
+        // Only one-shot controls wait for the next policy tick. Held tools can
+        // be released again before that tick, even at 2 Hz.
         for (const key of ['fire', 'divide', 'bolt', ...switches] as const)
           if (m.control[key] && !w.control[key]) w.pressed[key] = true
       if (w.teacher !== null || w.piloting) w.control = m.control
@@ -490,7 +510,16 @@ export function command(s: Session, m: Command) {
       next.groups = w.groups
       next.walls = w.walls.slice()
       next.home = w.home
-      if (w.drill) next.drill = { ...w.drill, series: w.drill.series ? [] : undefined, attempts: 0, wins: 0, start: 0, last: 0, level: 0 }
+      if (w.drill)
+        next.drill = {
+          ...w.drill,
+          series: w.drill.series ? [] : undefined,
+          attempts: 0,
+          wins: 0,
+          start: 0,
+          last: 0,
+          level: 0,
+        }
       next.mode = w.mode
       next.enabled = w.enabled
       next.sheet = w.sheet
@@ -502,7 +531,14 @@ export function command(s: Session, m: Command) {
         g.held = []
         Object.assign(g, counters())
       }
-      if (w.mapRecipe) {
+      if (w.worldId && w.id.startsWith('living-')) {
+        next.worldId = w.worldId
+        next.walls = []
+        const start = livingLesson(next, w.living?.chase)
+        const i = next.groups.findIndex((g) => g.quota > 0 && !g.b.s.removed)
+        if (i >= 0) spawn(next, i, start)
+        s.paused = true
+      } else if (w.mapRecipe) {
         const map = generate(next, w.mapRecipe)
         next.home = map.bases[0]
         const i = next.groups.findIndex((g) => g.quota > 0 && !g.b.s.removed)
@@ -732,15 +768,13 @@ export function command(s: Session, m: Command) {
     }
     case 'release': {
       if (m.weights === 'courier') {
-        compatible(m.spec, courier.spec as Spec)
-        release(w, create(m.spec, w.rng, courier.weights))
+        release(w, inherit(create(courier.spec as Spec, { seed: 1 }, courier.weights), m.spec))
         if (!w.home) w.home = { x: w.side / 2, y: w.side / 2 }
         for (const [key, value] of Object.entries(m.overrides ?? {}))
           command(s, { op: 'rules', index: w.groups.length - 1, key, value })
         break
       }
-      if (m.weights && s.reference) compatible(m.spec, s.reference.s)
-      release(w, create(m.spec, w.rng, m.weights ? s.reference?.p : undefined))
+      release(w, m.weights && s.reference ? inherit(s.reference, m.spec) : create(m.spec, w.rng))
       for (const [key, value] of Object.entries(m.overrides ?? {}))
         command(s, { op: 'rules', index: w.groups.length - 1, key, value })
       break

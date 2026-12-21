@@ -61,15 +61,15 @@ export async function episodes({ q }, pool, lib) {
       for (const [i, t] of path.entries()) {
         idle = t[6] < 3 ? idle + 1 : 0
         if (idle === 30) stuck = i - 29
-        if (prev && prev[4] > t[4]) delivery = i
+        if (prev && (prev[4] || prev[8]) && !(t[4] || t[8]) && t[5] > 0) delivery = i
         if (prev && prev[5] - t[5] >= 1) hit = i
         prev = t
       }
       const at = dead ? path.length : (stuck ?? hit ?? delivery)
       const title = dead
-        ? 'Гибель танчика'
+        ? 'Гибель юнита'
         : stuck != null
-          ? path[stuck][4]
+          ? path[stuck][4] || path[stuck][8]
             ? 'Остановка с грузом'
             : 'Возможное застревание'
           : hit != null

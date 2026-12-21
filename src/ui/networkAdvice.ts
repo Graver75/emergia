@@ -108,7 +108,7 @@ export function showAdvice(
     (editing
       ? ' · Для смены схемы выпустите новый вид.'
       : !same
-        ? ' · Новая схема потребует обучения с нуля.'
+        ? ' · Изменение скрытых слоёв сбрасывает веса.'
         : '')
   const position = Math.max(2, Math.min(98, 50 + Math.log2(Math.max(0.01, ratio)) * 40))
   scale.style.setProperty('--pos', position + '%')

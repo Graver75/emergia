@@ -13,6 +13,7 @@ import { expeditionReport, simulation } from './simulation.mjs'
 import { rooms, guest } from './rooms.mjs'
 import { connect, token, hash, password } from './store.mjs'
 import { candidate } from '../src/beta/arena.ts'
+import { canVisit, worlds } from '../src/beta/worlds.ts'
 if (!isMainThread) simulation()
 else await serve()
 
@@ -36,7 +37,8 @@ async function serve() {
   }
   const settings = (await q('select data from settings where id=1'))[0]?.data || {
     mode: 'closed',
-    limit: 1,
+    // Explicit, admin-managed capacity still starts with one active arena.
+    limit: env.MAX_ARENAS ? 1 : worlds.length,
   }
   const pool = await rooms(db, settings, serial)
   const lib = await library(db, pool)
@@ -180,6 +182,15 @@ async function serve() {
           if (post && body.action === 'grantAnalysis')
             return send({ analysisAccess: await analysisAccess(q, pool, body) })
           if (post) {
+            if (body.action === 'worldAccess') {
+              const id = body.worldId
+              if (!worlds.some((w) => w.id === id) || typeof body.enabled !== 'boolean')
+                throw Error('Проверь мир и состояние выпуска')
+              const disabled = new Set(settings.disabledWorlds)
+              if (body.enabled) disabled.delete(id)
+              else disabled.add(id)
+              settings.disabledWorlds = [...disabled]
+            }
             if (['closed', 'paused', 'open'].includes(body.mode)) {
               if (body.mode === 'open' && env.ALLOW_PUBLIC !== 'yes')
                 throw Error('Сначала пройди приёмку')
@@ -188,9 +199,11 @@ async function serve() {
             if (
               Number.isInteger(body.limit) &&
               body.limit >= 1 &&
-              body.limit <= Number(env.MAX_ARENAS || 1)
-            )
+              body.limit <= Number(env.MAX_ARENAS || worlds.length)
+            ) {
               settings.limit = body.limit
+              await pool.catalog.expand()
+            }
             if (body.block) {
               await q('update accounts set blocked=$1 where id=$2', now + 3600000, body.block)
               await checkSockets()
@@ -204,6 +217,7 @@ async function serve() {
               'insert into settings values(1,$1) on conflict(id) do update set data=excluded.data',
               JSON.stringify(settings),
             )
+            if (body.action === 'worldAccess') await pool.catalog.offer()
           }
           const disk = await statfs('.')
           const cohorts = await q(
@@ -276,6 +290,7 @@ from firsts group by mobile`,
           target
         if (!post) {
           if (!uid) return send({ error: 'Войди в колонию' }, 401)
+          if (op === 'worlds') return send(await pool.catalog.list(uid))
           if (op === 'sessions')
             return send(
               await q(
@@ -292,7 +307,7 @@ from firsts group by mobile`,
             const events = await q(
               `select at,kind,data from events where uid=$1 and kind in
               ('deploy','recall','expired','marker','model','delivery','unlock','tank_death',
-               'tank_recovery','operator_launch','operator_death') order by at desc limit 60`,
+               'tank_recovery','operator_launch','operator_death','spore_delivery') order by at desc limit 60`,
               uid,
             )
             return send({ ...report, events })
@@ -322,13 +337,12 @@ from firsts group by mobile`,
               hash(invite),
               now,
             )
-            if (
-              settings.mode === 'closed' &&
-              !ticket &&
-              (!env.INVITE || hash(invite) !== hash(env.INVITE))
-            )
-              throw Error('Нужно действующее приглашение')
+            if (!ticket && (!env.INVITE || hash(invite) !== hash(env.INVITE))) {
+              if (settings.mode === 'closed') throw Error('Нужно действующее приглашение')
+              if (invite) throw Error('Приглашение уже использовано или истекло. Открой игру без ссылки')
+            }
             target = ticket?.arena
+            if (target) pool.catalog.get(target)
             await q('insert into accounts(id,created) values($1,$2)', uid, now)
             await db.save(guest(uid, name))
             await event(uid, 'join', { mobile: !!body.mobile })
@@ -422,17 +436,28 @@ from firsts group by mobile`,
             await q('insert into invites values($1,$2,$3)', hash(ticket), arena.id, now + 3600000)
             return send({ link: origin + '/#invite=' + ticket })
           }
-          if (op === 'accept' || (op === 'join' && body.invite)) {
+          if (op === 'favorite') {
+            rate(uid + 'writes', 80)
+            return send(await pool.catalog.favorite(uid, body))
+          }
+          if (op === 'cancel-queue') {
+            rate(uid + 'writes', 80)
+            if (pool.active.has(uid)) throw Error('Рой уже отправлен. Обнови данные')
+            await pool.catalog.cancel(uid)
+            await pool.catalog.offer()
+          } else if (op === 'accept' || (op === 'join' && body.invite)) {
             const [ticket] = await q(
               'delete from invites where code=$1 and expires>$2 returning arena',
               hash(String(body.invite)),
               now,
             )
+            if (!ticket && (!env.INVITE || hash(String(body.invite)) !== hash(env.INVITE)))
+              throw Error('Приглашение уже использовано или истекло')
             target = ticket?.arena
           } else if (op !== 'join' && (op !== 'trial' || proof)) {
             rate(uid + 'writes', 80)
             if (op === 'model') rate(uid + 'models', 12)
-            if (!['deploy', 'recall', 'tank-repair', 'trial', 'model', 'pin', 'unlock'].includes(op))
+            if (!['deploy', 'recall', 'tank-repair', 'trial', 'model', 'pin', 'unlock', 'world'].includes(op))
               return send({}, 404)
             const id = req.headers['idempotency-key']
             if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')
@@ -450,7 +475,10 @@ from firsts group by mobile`,
               )
           }
         }
-        send({ ...(await pool.info(uid)), login, code, target })
+        const profile = await pool.info(uid)
+        const invitation = pool.catalog.destination(target)
+        if (invitation) invitation.locked = !canVisit(profile, invitation.worldId)
+        send({ ...profile, login, code, target, invitation })
       })
     } catch (e) {
       if (!res.headersSent)

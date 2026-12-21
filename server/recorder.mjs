@@ -14,7 +14,7 @@ export class Recorder {
     let c = this.chunks.at(-1)
     if (!c || k % 120 === 0 || this.roster !== roster) {
       this.roster = roster
-      const { groups, tanks, ...scene } = w
+      const { groups, tanks, livingEvents, ...scene } = w
       const actors = tanks.map(({ l, lesson, trail, ...body }) => {
         const owner = players.findIndex((p) => p.slots.some((s) => s.id === body.species))
         const p = players[owner],
@@ -32,7 +32,7 @@ export class Recorder {
         k,
         actors,
         contacts: contactSnapshot(a),
-        world: structuredClone(scene),
+        world: structuredClone({ ...scene, livingEvents: [] }),
         bases: a.map.bases,
         frames: [],
       }
@@ -52,12 +52,21 @@ export class Recorder {
       for (const m of w.loot) {
         const x = Math.round(m.x),
           y = Math.round(m.y)
-        if (!c.frames.length || this.loot.get(m.id) !== x * 65536 + y) diff.push([m.id, x, y])
+        if (!c.frames.length || this.loot.get(m.id) !== x * 65536 + y)
+          diff.push(m.spores ? [m.id, x, y, m.spores] : [m.id, x, y])
         positions.set(m.id, x * 65536 + y)
       }
       for (const id of this.loot.keys()) if (!positions.has(id)) diff.push([id])
       this.loot = positions
       frame.loot = diff
+      if (w.living) {
+        frame.living = structuredClone({
+          mobs: w.living.mobs.map(({ motor, ...body }) => body),
+          nests: w.living.nests,
+          meteors: w.living.meteors.map(({ chunks, ...m }) => m),
+        })
+        frame.shots = w.shots.map((b) => [b.x, b.y, b.vx, b.vy, +!!b.migo])
+      }
     }
     for (const t of alive) {
       if (k % 6 === 0 || !c.frames.length)
@@ -70,9 +79,23 @@ export class Recorder {
           t.hp,
           Math.hypot(t.vx, t.vy),
           +!!t.hullContact,
+          ...(w.worldId
+            ? [t.spores ?? 0, t.drillHeat ?? 0, t.gunHeat ?? 0, +!!t.drillLocked, +!!t.gunLocked]
+            : []),
         ])
     }
+    const revision = w.terrain?.revision
+    const lastEvent = w.livingEvents?.at(-1)?.eventId ?? 0
     step(a)
+    if (w.livingEvents?.at(-1)?.eventId > lastEvent) {
+      frame.events = w.livingEvents.slice(
+        w.livingEvents.findLastIndex((e) => e.eventId <= lastEvent) + 1,
+      )
+    }
+    if (w.worldId && revision !== w.terrain?.revision) {
+      frame.oreUpdate = structuredClone(w.ores)
+      frame.revision = w.terrain.revision
+    }
     for (const t of alive) {
       if (k % stats(t.l.b.s).period === (t.decisionOffset ?? 0) && t.decisionInput)
         frame.commands.push([t.id, t.action, t.decisionInput, t.l.b.lastMemory?.slice()])
@@ -106,7 +129,7 @@ export class Recorder {
     const has = (c) => c.actors.some((x) => x.key === key && x.body.id === tank)
     const last = this.chunks.findLast((c) => c.k <= end)
     if (!last || !has(last) || (!death && this.deaths.some((d) => d.id === tank && d.key === key)))
-      throw Error('Запись пока недоступна. Выбери своего танчика на карте.')
+      throw Error('Запись пока недоступна. Выбери своего юнита на карте.')
     const start = Math.max(end - 1799, this.chunks.find(has).k)
     const chunks = this.chunks.filter((c) => c.k <= end && c.frames.at(-1).k >= start)
     const models = {},

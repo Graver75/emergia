@@ -1,4 +1,5 @@
 import { repairQuote } from '../beta/economy'
+import { capacity as fleetSize, emptyUsage, swarmBudget } from '../beta/swarm'
 import {
   modules,
   capacity,
@@ -11,9 +12,13 @@ import {
   describe,
   bounds,
   frequencies,
+  armorTypes,
+  ringFilters,
+  type RingFilter,
   type Kit,
   type Channel,
 } from '../engine/design'
+import { canInherit } from '../brain/inherit'
 import type { Spec } from '../brain/net'
 import type { Snapshot } from '../protocol/snapshot'
 import './equipment.css'
@@ -33,6 +38,7 @@ const labels: Record<Channel, string> = {
   point: 'Точка',
   lidar: 'Лидар',
   body: 'Тело',
+  field: 'Среда и системы',
 }
 const fmt = (n: number) => String(+n.toFixed(2))
 function equipment(
@@ -105,6 +111,7 @@ function equipment(
       ['Решения', hz + ' Гц'],
       ...(access
         ? [
+            ['В пустом рое', fleetSize(swarmBudget(access.ids), emptyUsage, 0, d).count + ' шт.'],
             ['Восстановление', repair.price + ' ◆'],
             ['Бесплатно', repair.seconds + ' с'],
             ['Корпус и модули', fmt(repair.hull) + ' ◆'],
@@ -176,14 +183,18 @@ function equipment(
     const line = element('label', label)
     const input = !scan && key in bounds ? element('input') : element('select')
     const reading = element('output')
-    const n = scan ? kit.scans[key as Channel] : kit[key as keyof typeof bounds | 'hz']
+    const n = scan ? (kit.scans[key as Channel] ?? 10) : kit[key as keyof typeof bounds | 'hz']
     if (input instanceof HTMLInputElement) {
       const [min, max] = access?.ranges[key] ?? bounds[key as keyof typeof bounds]
       input.type = 'range'
       input.min = String(min)
       input.max = String(max)
       input.step = key === 'core' ? '100' : '1'
-    } else for (const v of frequencies) input.add(new Option(v + ' Гц', String(v)))
+    } else
+      for (const v of frequencies) {
+        if (v > 20 && access && !access.ids.includes(scan ? 'swift' : 'hz2')) continue
+        input.add(new Option(v + ' Гц', String(v)))
+      }
     input.value = String(n)
     input.dataset.parameter = scan ? 'scan-' + key : key
     input.setAttribute('aria-label', label)
@@ -296,6 +307,50 @@ function equipment(
   row(main, 'Тяга', 'thrust')
   row(main, 'Ядро, ед/с', 'core')
   row(main, 'Решения', 'hz')
+  if (!access || access.ids.includes('armor')) {
+    const box = section('Броня')
+    const select = element('select')
+    const info = element('small')
+    const sector = element('div')
+    sector.className = 'armorSector'
+    sector.setAttribute('aria-hidden', 'true')
+    select.setAttribute('aria-label', 'Комплект брони')
+    for (const [id, armor] of Object.entries(armorTypes))
+      if (id === 'none' || !access || access.ids.includes(id + 'Armor'))
+        select.add(new Option(armor.label, id))
+    select.value = kit.armor ?? 'none'
+    function preview() {
+      const type = kit.armor ?? 'none'
+      const fixed = !spec.outputs.includes('turn')
+      sector.hidden = type === 'none'
+      sector.dataset.type = type
+      const front = type === 'front'
+      info.classList.toggle('warn', front && fixed)
+      info.textContent =
+        type === 'none'
+          ? select.options.length > 1
+            ? 'Полный урон от таранов и выстрелов.'
+            : 'Исследуй круговую или лобовую броню.'
+          : 'Масса +' +
+            armorTypes[type].mass +
+            ' · ' +
+            (front
+              ? fixed
+                ? 'Броня защищает только сверху карты. Чтобы разворачивать её к угрозе, добавь команду «Поворот».'
+                : 'Половина урона от таранов и выстрелов в секторе перед носом. Сбоку и сзади защиты нет.'
+              : 'Защита от таранов и выстрелов со всех сторон.')
+    }
+    select.onchange = () => {
+      if (select.value === 'none') delete kit.armor
+      else kit.armor = select.value as Kit['armor']
+      delete kit.classic
+      draft.kit = kit
+      preview()
+      update()
+    }
+    preview()
+    box.append(select, sector, info)
+  }
   if (!access && spec.wires.some((i) => [0, 7, 14, 60, 69, 78].includes(i))) {
     const line = element('label', 'Сообщать о руде')
     const toggle = element('input')
@@ -354,6 +409,32 @@ function equipment(
       box.append(line)
     }
     if (key === 'ring') row(box, 'Радиус круга', 'ring')
+    if (key === 'ring' && (!access || access.ids.includes('filters'))) {
+      for (let i = 0; i < 3; i++) {
+        if (i && access && !access.ids.includes('slot' + (i + 1))) break
+        const line = element('label', 'Объект ' + (i + 1))
+        const filter = element('select')
+        filter.setAttribute('aria-label', 'Фильтр круга ' + (i + 1))
+        for (const [id, name] of Object.entries(ringFilters)) filter.add(new Option(name, id))
+        filter.value = kit.filters?.[i] ?? 'any'
+        filter.onchange = () => {
+          const filters = [...(kit.filters ?? [])]
+          while (filters.length <= i) filters.push('any')
+          filters[i] = filter.value as RingFilter
+          while (filters.at(-1) === 'any') filters.pop()
+          if (filters.length) kit.filters = filters
+          else delete kit.filters
+          delete kit.classic
+          draft.kit = kit
+          update()
+        }
+        line.append(filter)
+        box.append(line)
+      }
+      box.append(
+        element('small', 'Дальность и направление относятся к выбранной цели в пределах обзора.'),
+      )
+    }
     if (key === 'dome' || (key === 'memory' && !spec.wires.some((i) => i < 21))) {
       row(box, 'Дальность', 'dome')
       row(box, 'Угол, °', 'arc')
@@ -366,4 +447,4 @@ function equipment(
   }
   update()
 }
-Object.assign(window, { equipment, hullPods: pods, hullModules: modules })
+Object.assign(window, { canInherit, equipment, hullPods: pods, hullModules: modules })

@@ -3,7 +3,8 @@ import { arrange } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
-import { create } from '../brain/net'
+import { create, type Spec } from '../brain/net'
+import { inherit, canInherit } from '../brain/inherit'
 import { begin } from '../training/method'
 import { research } from '../beta/tree'
 import { replace, command, session, release, type Command } from '../protocol/session'
@@ -227,6 +228,10 @@ function approve(key: string, stamp: string, value: unknown, token?: string, con
     throw Error('Предпросмотр устарел')
   return token
 }
+function reference(weights?: string) {
+  if (weights === 'courier') return create(courierModel.spec as Spec, { seed: 1 }, courierModel.weights)
+  return weights ? s.reference : undefined
+}
 function shelf(data: any) {
   const active = s.runs[s.active]
   let w = active
@@ -238,25 +243,12 @@ function shelf(data: any) {
     const { spec, index, weights } = blueprint
     const base = index == null ? undefined : active.groups[index]
     if (index != null && (!base || base.b.s.removed)) throw Error('Открой исходный вид заново')
-    const compatible =
-      base &&
-      ['wires', 'outputs', 'hidden', 'activations'].every(
-        (k) => JSON.stringify((base.b.s as any)[k]) === JSON.stringify(spec[k]),
-      )
-    if (compatible) {
-      spec.gains = base.b.s.gains
-      spec.thresholds = base.b.s.thresholds
-    }
-    if (lab) validateSpecies(spec, tech)
-    const params = compatible
-      ? base!.b.p
-      : weights === 'courier'
-        ? courierModel.weights
-        : weights
-          ? s.reference?.p
-          : undefined
-    fresh = !params
-    const net = create(spec, { seed: active.seed + 65537 * s.runs.length }, params)
+    const source = base && canInherit(base.b.s, spec) ? base.b : reference(weights)
+    fresh = !source
+    const net = source
+      ? inherit(source, spec)
+      : create(spec, { seed: active.seed + 65537 * s.runs.length })
+    if (lab) validateSpecies(net.s, tech)
     w = world(active.seed, active.id, active.name, [net])
     w.sheet = structuredClone(active.sheet)
     if (base) w.groups[0].lineage = base.lineage
@@ -385,11 +377,7 @@ function shelf(data: any) {
       queueSave()
       return true
     }
-    const consume =
-      data.accept ||
-      ['wires', 'outputs', 'hidden', 'activations'].every(
-        (k) => JSON.stringify((g.b.s as any)[k]) === JSON.stringify(data.message.spec[k]),
-      )
+    const consume = data.accept || canInherit(g.b.s, data.message.spec)
     if (!data.message.approval) throw Error('Сначала проверь конструкцию')
     approve(key, stamp, [data.message.task, data.message.spec], data.message.approval, consume)
     if (consume) sources.delete(key)
@@ -434,7 +422,7 @@ function shelf(data: any) {
         item.count != null &&
         (!Number.isInteger(item.count) || item.count < 0 || item.count > (lab ? labCapacity(tech) : 24))
       )
-        throw Error('Превышен лимит особей для вида')
+        throw Error('Превышен лимит юнитов для вида')
       spec.population = spec.seeded = 1
       delete spec.removed
       return lab ? unpack({ ...item.model, spec }, tech) : create(spec, w.rng, item.model.weights)
@@ -451,26 +439,15 @@ function shelf(data: any) {
   } else if (data.action === 'design') {
     const m = data.message
     const base = g?.b
-    if (lab) validateSpecies(m.spec, tech)
-    const same =
-      base &&
-      ['wires', 'outputs', 'hidden', 'activations'].every(
-        (k) => JSON.stringify((base.s as any)[k]) === JSON.stringify(m.spec[k]),
-      )
-    if (same) {
-      m.spec.gains = base.s.gains
-      m.spec.thresholds = base.s.thresholds
-    }
-    if (base && !same && !data.accept) return { reset: true }
-    const weights = same
-      ? base.p
-      : m.weights === 'courier'
-        ? courierModel.weights
-        : m.weights
-          ? s.reference?.p
-          : undefined
-    const b = create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] }, weights)
-    return { model: JSON.parse(exportModel(b)), id: g?.lineage, fresh: !weights }
+    const source = base ?? reference(m.weights)
+    const transfer = source && canInherit(source.s, m.spec)
+    if (source && !transfer && !data.accept) return { reset: true }
+    const b = transfer
+      ? inherit(source, m.spec)
+      : create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] })
+    if (lab) validateSpecies(b.s, tech)
+    const extended = transfer && (source.s.wires.length !== b.s.wires.length || source.s.outputs.length !== b.s.outputs.length)
+    return { model: JSON.parse(exportModel(b)), id: g?.lineage, fresh: !transfer, extended }
   } else if (data.action === 'recover') {
     return w.groups.filter((g) => g.b.s.removed).map(fromGroup)
   }
@@ -595,7 +572,7 @@ function receive(m: Request) {
         ((m.op === 'quota' || m.op === 'cap') && m.value > labCapacity(tech)) ||
         (m.op === 'release' && m.spec.population > labCapacity(tech))
       )
-        throw Error('Превышен лимит особей для вида')
+        throw Error('Превышен лимит юнитов для вида')
       if (m.op === 'release') validateSpecies(m.spec, tech)
       if (m.op === 'equipment')
         validateSpecies({ ...s.runs[s.active].groups[m.index].b.s, kit: m.kit }, tech)

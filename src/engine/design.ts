@@ -1,7 +1,35 @@
 import type { Spec } from '../brain/net'
-export const frequencies = [2, 3, 4, 5, 6, 10, 12, 15, 20] as const
-export const channels = ['dome', 'ring', 'memory', 'touch', 'body', 'marker', 'point', 'lidar'] as const
+export const frequencies = [2, 3, 4, 5, 6, 10, 12, 15, 20, 30] as const
+export const channels = [
+  'dome',
+  'ring',
+  'memory',
+  'touch',
+  'body',
+  'marker',
+  'point',
+  'lidar',
+  'field',
+] as const
 export type Channel = (typeof channels)[number]
+export const ringFilters = {
+  any: 'Без фильтра',
+  material: 'Материал',
+  spore: 'Споры',
+  ore: 'Руда',
+  ally: 'Свои юниты',
+  other: 'Чужие юниты',
+  shot: 'Снаряды',
+  migo: 'Ми-Го',
+  tentacle: 'Щупальца',
+}
+export type RingFilter = keyof typeof ringFilters
+export const armorTypes = {
+  none: { label: 'Без брони', mass: 0 },
+  round: { label: 'Круговая · 25%', mass: 6 },
+  front: { label: 'Лобовая · 50% в секторе 120°', mass: 6 },
+  heavy: { label: 'Тяжёлая круговая · 50%', mass: 14 },
+}
 export const modules = {
   drive: { label: 'Ускоритель', mass: 2, power: 1.5, effect: '+120 тяги', color: '#61ddcf' },
   compute: { label: 'Сопроцессор', mass: 3, power: 2, effect: '+2 000 ед/с', color: '#a9a2ff' },
@@ -13,18 +41,29 @@ export const switches = ['mount1', 'mount2', 'mount3', 'mount4'] as const
 export const recharge = 2,
   capacity = 10
 export function compatible(outputs: string[], kit?: Kit) {
-  return switches.every(
-    (key, i) =>
-      !outputs.includes(key) || kit?.mounts?.[i] === 'collector' || kit?.mounts?.[i] === 'drive',
+  return (
+    (!outputs.includes('drillPower') || outputs.includes('drill')) &&
+    switches.every(
+      (key, i) =>
+        !outputs.includes(key) || kit?.mounts?.[i] === 'collector' || kit?.mounts?.[i] === 'drive',
+    )
   )
 }
 export function commandTypes(outputs: string[], kit?: Kit) {
   return switches.map((key, i) => (outputs.includes(key) ? kit?.mounts?.[i] : null))
 }
 export function lessonSignature(s: Pick<Spec, 'outputs' | 'wires' | 'kit'>) {
-  return JSON.stringify([s.wires, s.outputs, commandTypes(s.outputs, s.kit)])
+  const filters = s.kit?.filters
+  return JSON.stringify([
+    s.wires,
+    s.outputs,
+    commandTypes(s.outputs, s.kit),
+    ...(filters?.some((f) => f !== 'any') ? [filters] : []),
+  ])
 }
 export type Kit = {
+  armor?: keyof typeof armorTypes
+  filters?: RingFilter[]
   battery?: boolean
   mounts?: (ModuleKey | null)[]
   classic?: boolean
@@ -39,7 +78,7 @@ export type Kit = {
   lidar?: number
   dome: number
   arc: number
-  scans: Record<Channel, number>
+  scans: Record<Exclude<Channel, 'field'>, number> & { field?: number }
 }
 export function standard(scale = 1): Kit {
   return {
@@ -68,9 +107,16 @@ export const bounds = {
   arc: [15, 180],
 } as const
 export function validateKit(k: Kit) {
-  const freq = (v: number) => frequencies.some((f) => f === v)
+  const freq = (v?: number) => frequencies.some((f) => f === v)
   if (
     !k ||
+    (k.armor !== undefined &&
+      (k.classic || typeof k.armor !== 'string' || !Object.hasOwn(armorTypes, k.armor))) ||
+    (k.filters !== undefined &&
+      (k.classic ||
+        !Array.isArray(k.filters) ||
+        k.filters.length > 3 ||
+        Array.from(k.filters).some((f) => typeof f !== 'string' || !Object.hasOwn(ringFilters, f)))) ||
     (k.battery !== undefined && typeof k.battery !== 'boolean') ||
     (k.mounts !== undefined &&
       (!Array.isArray(k.mounts) ||
@@ -82,7 +128,9 @@ export function validateKit(k: Kit) {
     !['home', 'scout', 'marker'].includes(k.source) ||
     typeof k.broadcast !== 'boolean' ||
     !freq(k.hz) ||
-    channels.some((x) => !(x === 'lidar' && k.scans?.lidar === undefined) && !freq(k.scans?.[x])) ||
+    channels.some(
+      (x) => !((x === 'lidar' || x === 'field') && k.scans?.[x] === undefined) && !freq(k.scans?.[x]),
+    ) ||
     Object.entries(bounds).some(([key, [lo, hi]]) => {
       if (key === 'lidar' && k.lidar === undefined) return false
       const n = k[key as keyof typeof bounds]
@@ -100,6 +148,7 @@ export const spans: Record<Channel, [number, number]> = {
   marker: [87, 93],
   point: [93, 97],
   lidar: [97, 107],
+  field: [107, 124],
 }
 export function describe(
   s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit'>,
@@ -128,7 +177,7 @@ export function describe(
   const scanCost = sensors.reduce((n, x) => n + x.cost * (kit.scans[x.key] ?? 10), 0)
   let core = kit.core,
     thrust = kit.thrust,
-    massAdded = 0,
+    massAdded = armorTypes[kit.armor ?? 'none'].mass,
     powerAdded = 0
   for (const id of kit.mounts ?? [])
     if (id) {
@@ -194,6 +243,7 @@ export function invalidate(s: Spec) {
   cache.delete(s)
 }
 export function widthOf(wires: number[]) {
+  if (wires.some((i) => i >= 107)) return spans.field[1]
   return wires.some((i) => i >= 97)
     ? 107
     : wires.some((i) => i >= 93)

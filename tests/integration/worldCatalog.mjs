@@ -1,0 +1,330 @@
+import { build } from 'esbuild'
+import { chromium } from 'playwright'
+import { PGlite } from '@electric-sql/pglite'
+import { WebSocket } from 'ws'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { mkdtemp, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { serialize, deserialize } from 'node:v8'
+import assert from 'node:assert/strict'
+
+// Run with WORLD_UI=1 and a built BETA_DIST to include desktop and phone checks.
+const dir = await mkdtemp(join(tmpdir(), 'emergia-worlds-'))
+const bundle = '.tools/worlds-' + crypto.randomUUID() + '.mjs'
+await build({
+  entryPoints: ['server/public.mjs'],
+  bundle: true,
+  outfile: bundle,
+  platform: 'node',
+  format: 'esm',
+  packages: 'external',
+})
+const listener = createServer().listen(0, '127.0.0.1')
+await once(listener, 'listening')
+const port = listener.address().port
+listener.close()
+await once(listener, 'close')
+const url = 'http://127.0.0.1:' + port
+const clients = []
+let server, browser
+async function start() {
+  server = spawn(process.execPath, [bundle], {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DATABASE_URL: '',
+      PUBLIC_ORIGIN: '',
+      EMERGIA_TEST_DB: dir,
+      ARION_API_KEY: '',
+      INVITE: 'test',
+      ADMIN_TOKEN: 'test-only',
+      MAX_ARENAS: '3',
+    },
+  })
+  server.stderr.pipe(process.stderr)
+  await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => {
+      throw Error('Server quit')
+    }),
+  ])
+}
+async function stop(signal) {
+  if (server?.exitCode === null) {
+    server.kill(signal)
+    await once(server, 'exit')
+    server = undefined
+  }
+}
+async function api(i, path, body, status = 200, op = crypto.randomUUID()) {
+  const res = await fetch(url + '/api/' + path, {
+    method: body ? 'POST' : 'GET',
+    body: JSON.stringify(body),
+    headers: {
+      cookie: clients[i] ?? '',
+      origin: url,
+      'content-type': 'application/json',
+      ...(op ? { 'idempotency-key': op } : {}),
+      ...(path === 'admin' ? { authorization: 'Bearer test-only' } : {}),
+    },
+  })
+  if (res.headers.has('set-cookie')) clients[i] = res.headers.get('set-cookie').split(';')[0]
+  const result = await res.json()
+  assert.equal(res.status, status, path + ' ' + JSON.stringify(result).slice(0, 100))
+  return result
+}
+const deploy = (i, map, status = 200) =>
+  api(i, 'deploy', { count: 1, version: 0, target: map.arenaId, worldId: map.worldId }, status)
+async function ui() {
+  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
+  const errors = []
+  for (const width of [1366, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 } })
+    await context.addCookies([{ name: 'emergia', value: clients[0].split('=')[1], url }])
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.setDefaultTimeout(10000)
+    await page.goto(url)
+    const button = page.locator('#openWorlds')
+    await button.waitFor({ state: 'attached' })
+    if (width < 800) await page.locator('#mobileDock').getByText('Рой').click()
+    await button.click()
+    const picker = page.locator('#worldPicker')
+    await picker.locator('[data-world=cradle]').click()
+    await picker.locator('.world-map .star[aria-pressed=true]').first().waitFor()
+    if (process.env.WORLD_SHOTS) await page.screenshot({ path: '.tools/worlds-' + width + '.png' })
+    assert.ok(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    assert.ok(await picker.locator('header').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+    assert.ok(
+      await picker
+        .locator('button.star')
+        .first()
+        .evaluate((el) => el.clientWidth <= 44),
+    )
+    await picker.locator('[data-world=belt]').click()
+    await picker.getByRole('button', { name: 'Выбрать', exact: true }).first().click()
+    await button.getByText('Пояс астероидов', { exact: false }).waitFor()
+    await page.locator('#deploy').click()
+    await page.locator('#clock:has-text("На карте")').waitFor({ state: 'attached' })
+    if (width < 800) await page.locator('#mobileDock').getByText('Рой').click()
+    assert.equal((await api(0, 'me')).location.worldId, 'belt')
+    await button.click()
+    await picker.locator('[data-world=frontier]').click()
+    await picker.locator('.world-warning:has-text("Отозвать всех")').waitFor()
+    assert.equal(await picker.locator('.world-map button:last-child:enabled').count(), 0)
+    await page.keyboard.press('Escape')
+    await page.locator('#recall').click()
+    await page.locator('#recall').waitFor({ state: 'hidden' })
+    await context.close()
+  }
+  assert.deepEqual(errors, [])
+}
+try {
+  await start()
+  const owner = await api(0, 'join', { name: 'Cartographer', invite: 'test' })
+  const list = await api(0, 'worlds')
+  const [a, b] = list.filter((m) => m.worldId === 'cradle')
+  const belt = list.find((m) => m.worldId === 'belt')
+  const frontier = list.find((m) => m.worldId === 'frontier')
+  const order = { worldId: 'belt', price: 800, revision: 0 }
+  const manual = {
+    action: 'manual',
+    refs: [{ type: 'tech', id: 'skills' }],
+    name: 'researchPath',
+    args: { ref: 0 },
+  }
+  assert.match((await api(0, 'mentor', manual, 400)).error, /споры Ми-Го/)
+  await api(0, 'world', order, 400)
+  await deploy(0, belt, 400)
+  await deploy(0, { ...belt, worldId: 'cradle' }, 400)
+  await deploy(0, { ...a, arenaId: 'unknown' }, 400)
+  for (let i = 0; i < 2; i++) await api(0, 'favorite', { arenaId: a.arenaId, favorite: true })
+  assert.equal((await api(0, 'admin')).arenas.length, 0)
+  assert.equal((await deploy(0, a)).arena, a.arenaId)
+  await deploy(0, b, 400)
+  const invite = new URL((await api(0, 'invite', {})).link).hash.slice('#invite='.length)
+  await api(0, 'recall', {})
+  assert.equal((await api(0, 'admin')).arenas.length, 0)
+  await stop()
+  // Only modify the disposable game. Simulate an overnight absence and an
+  // unclaimed spore so the first frame exercises both loot transport formats.
+  const db = new PGlite(dir)
+  await db.query('update colonies set data=data || \'{"bank":3000,"spores":7}\'::jsonb where uid=$1', [
+    owner.uid,
+  ])
+  await db.query('update research set data=\'["learning","orient"]\'::jsonb where uid=$1', [owner.uid])
+  const [{ state }] = (await db.query('select state from arenas where id=$1', [a.arenaId])).rows
+  const saved = deserialize(state)
+  saved.w.loot.push({
+    id: saved.w.obj++,
+    x: 1750,
+    y: 999,
+    vx: 0,
+    vy: 0,
+    kind: 'spore',
+    spores: 1,
+    seenBy: [],
+    takenBy: [],
+  })
+  const atSpawn = saved.w.obj++
+  saved.w.loot.push({
+    ...saved.w.loot.at(-1),
+    id: atSpawn,
+    x: saved.map.bases[0].x + 48,
+    y: saved.map.bases[0].y,
+  })
+  await db.query('update arenas set state=$2 where id=$1', [a.arenaId, serialize(saved)])
+  await db.query('update world_maps set asleep=asleep-28800000 where id=$1', [a.arenaId])
+  await db.close()
+  await start()
+  assert.equal((await api(0, 'admin')).arenas.length, 0)
+  const star = (await api(0, 'worlds')).find((m) => m.favorite)
+  assert.equal(star.arenaId, a.arenaId)
+  assert.equal(star.population, 0)
+  assert.equal((await api(0, 'me')).lastArena, a.arenaId)
+  await api(0, 'world', { ...order, price: 0 }, 400)
+  await api(0, 'world', { ...order, revision: 10 }, 400)
+  await api(0, 'world', order, 400, null)
+  const purchases = await Promise.all([0, 1].map(() => api(0, 'world', order, 200, 'same-purchase')))
+  for (const p of purchases) {
+    assert.equal(p.bank, 2200)
+    assert.equal(p.spores, 7)
+    assert.equal(p.arena, undefined)
+    assert.deepEqual(p.worlds, ['belt'])
+  }
+  await api(0, 'world', order, 400)
+  const friend = await api(1, 'join', { name: 'Responder', invite })
+  assert.equal(friend.target, a.arenaId)
+  // Let the first periodic save pass before the test run. No other commands
+  // should force a save after pickup, including a graceful shutdown.
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+  const restored = await deploy(1, a)
+  assert.ok(restored.time >= saved.w.time + 28799)
+  const ws = new WebSocket(url.replace('http', 'ws') + '/stream', {
+    origin: url,
+    headers: { cookie: clients[1] },
+  })
+  try {
+    const frame = await new Promise((resolve, reject) => {
+      ws.once('error', reject)
+      ws.on('message', (buf) => {
+        const d = JSON.parse(buf)
+        if (d.diff) resolve(d)
+      })
+      setTimeout(() => reject(Error('frame timeout')), 8000).unref()
+    })
+    assert.equal(frame.worldId, 'cradle')
+    assert.ok(frame.living && frame.sporeLoot.length && frame.shots && frame.diff.length)
+    assert.ok(frame.tanks[0].length > 9)
+    assert.equal(frame.tanks[0][9], 1)
+  } finally {
+    ws.close()
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2700))
+  await stop('SIGKILL')
+  const crashed = new PGlite(dir)
+  const recovered = deserialize(
+    (await crashed.query('select state from arenas where id=$1', [a.arenaId])).rows[0].state,
+  ).w
+  const bank = (await crashed.query('select data from colonies where uid=$1', [friend.uid])).rows[0].data
+  assert.ok(recovered.livingEvents.some((e) => e.type === 'sporePickup' && e.object === atSpawn))
+  assert.ok(!recovered.loot.some((m) => m.id === atSpawn))
+  assert.equal(
+    recovered.loot.filter((m) => m.spores).length + recovered.tanks[0].spores + bank.spores,
+    2,
+  )
+  await crashed.close()
+  await start()
+  // With one simulator, a full offer for B must never redirect a request for A.
+  assert.ok((await deploy(0, b)).queue.reason)
+  await api(1, 'recall', {})
+  assert.ok((await api(0, 'me')).queue.until)
+  assert.equal((await deploy(0, a)).arena, a.arenaId)
+  const purchased = await api(0, 'world', { worldId: 'frontier', price: 2200, revision: 1 })
+  assert.ok(purchased.worlds.includes('frontier'))
+  const unlock = { id: 'diagnose', revision: purchased.revision }
+  for (let i = 0; i < 2; i++) {
+    const updated = await api(0, 'unlock', unlock, 200, 'unlock-once')
+    assert.ok(updated.tech.includes('diagnose'))
+    assert.equal(updated.spores, 4)
+    assert.equal(updated.bank - updated.total, purchased.bank - purchased.total)
+  }
+  assert.ok((await api(0, 'mentor', manual)).report)
+  await api(0, 'recall', {})
+  assert.equal((await deploy(0, frontier)).arena, frontier.arenaId)
+  const foreign = new URL((await api(0, 'invite', {})).link).hash.slice('#invite='.length)
+  const locked = await api(1, 'accept', { invite: foreign })
+  assert.equal(locked.invitation.locked, true)
+  await deploy(1, frontier, 400)
+  assert.equal((await api(1, 'me')).queue, null)
+  const toggle = (worldId, enabled) => api(0, 'admin', { action: 'worldAccess', worldId, enabled })
+  await toggle('frontier', false)
+  assert.ok((await api(0, 'worlds')).find((m) => m.arenaId === frontier.arenaId).paused)
+  assert.match((await deploy(0, frontier, 400)).error, /приостановлен/)
+  assert.equal((await api(0, 'me')).arena, frontier.arenaId)
+  await toggle('belt', false)
+  assert.match((await api(1, 'world', order, 400)).error, /приостановлен/)
+  await toggle('belt', true)
+  await deploy(1, b)
+  await toggle('cradle', false)
+  assert.equal((await api(1, 'me')).queue, null)
+  await toggle('cradle', true)
+  assert.ok((await deploy(1, b)).queue.reason)
+  await stop()
+  await start()
+  const current = await api(0, 'me')
+  assert.equal(current.arena, frontier.arenaId)
+  assert.match((await deploy(0, frontier, 400)).error, /приостановлен/)
+  await toggle('frontier', true)
+  assert.deepEqual(current.worlds, ['belt', 'frontier'])
+  assert.equal(current.spores, 4)
+  assert.ok((await api(0, 'mentor', manual)).report)
+  const same = await api(0, 'world', order, 200, 'same-purchase')
+  assert.equal(same.revision, current.revision)
+  assert.equal((await api(1, 'me')).queue.arenaId, b.arenaId)
+  await api(0, 'recall', {})
+  assert.ok((await api(1, 'me')).queue.until)
+  assert.equal((await deploy(1, b)).arena, b.arenaId)
+  // Recreate a pre-catalog active save in this test's temporary database.
+  // Preserve the live run, then migrate on its first return.
+  const before = await api(1, 'me')
+  await stop()
+  const legacy = new PGlite(dir)
+  const existing = (await legacy.query('select state from arenas where id=$1', [b.arenaId])).rows[0]
+  const arena = deserialize(existing.state)
+  delete arena.w.worldId
+  delete arena.w.living
+  await legacy.query('update arenas set state=$2 where id=$1', [b.arenaId, serialize(arena)])
+  await legacy.query('delete from world_maps where id=$1', [b.arenaId])
+  await legacy.close()
+  await start()
+  const resumed = await api(1, 'me')
+  assert.equal(resumed.arena, before.arena)
+  assert.equal(resumed.slots[0].until, before.slots[0].until)
+  assert.equal(resumed.location.worldId, 'cradle')
+  assert.match((await deploy(1, b, 400)).error, /Карта обновится/)
+  assert.match((await deploy(0, b)).queue.reason, /Карта обновится/)
+  assert.equal((await api(1, 'me')).slots.length, before.slots.length)
+  await api(1, 'recall', {})
+  assert.ok((await api(0, 'me')).queue.until)
+  assert.equal((await deploy(0, b)).arena, b.arenaId)
+  await api(0, 'recall', {})
+  if (process.env.WORLD_UI) await ui()
+  await stop()
+  const migrated = new PGlite(dir)
+  const returned = (await migrated.query('select state from arenas where id=$1', [b.arenaId])).rows[0]
+  assert.equal(deserialize(returned.state).w.worldId, 'cradle')
+  assert.ok(deserialize(returned.state).w.living)
+  await migrated.close()
+  console.log(
+    'OK worlds, persistent favorites, billing, invites, reservation routing, overnight idle, live spores',
+  )
+} finally {
+  await browser?.close()
+  await stop()
+  await unlink(bundle)
+}

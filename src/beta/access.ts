@@ -3,9 +3,7 @@ import { openReport } from './report'
 import { lesson } from './welcome'
 const el = (id: string) => document.getElementById(id)!
 const field = (id: string) => el(id) as HTMLInputElement
-let target: string | undefined
 export const expedition = () => ({
-  target,
   version: (el('version') as HTMLSelectElement).selectedIndex,
   count: field('count').valueAsNumber,
 })
@@ -83,6 +81,14 @@ export function attach(
       el('login').onsubmit = (e) => {
         e.preventDefault()
         void request('login', { login: field('handle').value, password: field('secret').value })
+          .then(async (p) =>
+            invite
+              ? request('accept', { invite }).catch((e) => {
+                  note(String(e))
+                  return p
+                })
+              : p,
+          )
           .then(profile)
           .catch((e) => note(String(e)))
       }
@@ -194,8 +200,6 @@ export function attach(
   return (p: any) => {
     latest = p
     if (!p.uid) return
-    if (p.target) target = p.target
-    if (p.arena) target = undefined
     el('identity').hidden = el('report').hidden = false
     el('share').hidden = !p.arena
     el('identity').textContent = p.login ? 'Аккаунт' : 'Сохранить доступ к колонии'
@@ -203,16 +207,18 @@ export function attach(
     if (p.queue) {
       el('queue').textContent = p.queue.until
         ? 'Место свободно до ' + new Date(p.queue.until).toLocaleTimeString() + '. Подтверди выпуск.'
-        : 'Очередь · место ' + p.queue.position + '. Можно перейти в лабораторию.'
-      if (p.queue.target) {
-        const btn = document.createElement('button')
-        btn.textContent = 'Выбрать любую карту'
-        btn.onclick = () => {
-          target = undefined
-          el('deploy').click()
-        }
-        el('queue').append(btn)
-      }
+        : 'Очередь · место ' +
+          p.queue.position +
+          '. ' +
+          (p.queue.reason || 'Пока нет свободных мест') +
+          '.'
+      const btn = document.createElement('button')
+      btn.textContent = 'Покинуть очередь'
+      btn.onclick = () =>
+        void request('cancel-queue', {})
+          .then(profile)
+          .catch((e) => note(String(e)))
+      el('queue').append(btn)
     }
   }
 }

@@ -2,6 +2,7 @@ import { create, inspectRecorded, catalogBase } from '../brain/net'
 import { networkDetails } from '../protocol/snapshot'
 import './liveNet.css'
 import { bindMonitor } from '../analysis/monitor'
+import { systemsReadout } from '../ui/livingView'
 type Frame = {
   id: number
   version: number
@@ -11,7 +12,18 @@ type Frame = {
   contact?: boolean
   inputs: [string, number][]
   layers: number[][]
-  sensors: { memory?: { values: number[]; keep: number[]; history: number[] } }
+  sensors: {
+    memory?: { values: number[]; keep: number[]; history: number[] }
+    actions?: { key: string; value: number }[]
+  }
+  material: number
+  hp: number
+  spores?: number
+  healed?: number
+  gunHeat?: number
+  drillHeat?: number
+  drillLocked?: boolean
+  gunLocked?: boolean
 }
 export function liveNet(
   load: (v: number) => Promise<any>,
@@ -77,7 +89,7 @@ export function liveNet(
       loaded = true
       bindMonitor(w, async (watch) => {
         const target = frame
-        if (!target || target.id !== watch.id) throw Error('Дождись решения выбранного танчика.')
+        if (!target || target.id !== watch.id) throw Error('Дождись решения выбранного юнита.')
         const { uid, tech } = scene()
         return { uid, tech, online: true, pub: target.version, model: await load(target.version) }
       })
@@ -135,6 +147,7 @@ export function liveNet(
         decision: d.decision,
         speed: d.speed,
         contact: d.contact,
+        systems: systemsReadout(d, d.sensors?.actions ?? []),
       })
       if (!screen.hidden) {
         clearTimeout(timer)

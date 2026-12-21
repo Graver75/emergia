@@ -4,7 +4,7 @@ import { applyAnalysisGrant } from './analysisGrant.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
 import { control, release } from '../src/beta/operator.ts'
-import { parentPort, workerData } from 'node:worker_threads'
+import { parentPort, workerData, isMarkedAsUntransferable } from 'node:worker_threads'
 import { serialize, deserialize } from 'node:v8'
 import {
   newArena,
@@ -24,8 +24,15 @@ import { geometry } from '../src/engine/geometry.ts'
 import { byId } from '../src/beta/tree.ts'
 import { examine } from '../src/beta/trials.ts'
 import { unpack } from '../src/beta/policy.ts'
+import { purchaseWorld } from '../src/beta/worlds.ts'
+import { initLiving, idleLiving, nextLivingTick } from '../src/engine/living.ts'
+import { initPatrols } from '../src/engine/patrol.ts'
 
-const send = (x) => parentPort.postMessage(x)
+const send = (x) => {
+  const buffer = (x.result?.state ?? x.result?.snap?.state)?.buffer
+  // Only the serialized snapshot is disposable. Never transfer live game arrays.
+  parentPort.postMessage(x, buffer && !isMarkedAsUntransferable(buffer) ? [buffer] : [])
+}
 const empty = () => ({ name: 'Свободно', slots: [], total: 0, bank: 0, revision: 0 })
 const maps = new Map()
 function read(a, p, id) {
@@ -39,6 +46,13 @@ function read(a, p, id) {
     version: p.slots.find((s) => s.id === t.species).version,
     sensors: sensorFrame(t, obs, f),
     material: t.material,
+    spores: t.spores ?? 0,
+    drillHeat: t.drillHeat ?? 0,
+    drillLocked: !!t.drillLocked,
+    gunHeat: t.gunHeat ?? 0,
+    gunLocked: !!t.gunLocked,
+    healed: t.healed ?? 0,
+    contactDecision: t.contactDecision,
     hp: t.hp,
     recovery: repairQuote(specs(b.s)),
     speed: Math.hypot(t.vx, t.vy),
@@ -53,6 +67,9 @@ function read(a, p, id) {
 function snapshot(r) {
   const a = r.a,
     people = []
+  r.savedTick = a.w.ticks
+  r.resourceDue = Infinity
+  r.resourceSaving = false
   const owners = a.players.map((p, i) => {
     if (!p.key) return null
     const { models, ...data } = p
@@ -63,7 +80,21 @@ function snapshot(r) {
     }
     return p.key
   })
-  return { people, owners, state: serialize({ w: a.w, map: a.map }), events: r.events.splice(0) }
+  const asleep = owners.some(Boolean) ? null : Date.now()
+  // Preserve legacy physics until its last expedition returns. Keep old terrain and drops.
+  if (asleep && !a.w.worldId) {
+    a.w.worldId = 'cradle'
+    initLiving(a.w)
+  }
+  const due = asleep ? nextLivingTick(a.w) : Infinity
+  return {
+    people,
+    owners,
+    asleep,
+    nextEvent: Number.isFinite(due) ? asleep + Math.ceil(((due - a.w.ticks) * 1000) / 60) : null,
+    state: serialize({ w: a.w, map: a.map }),
+    events: r.events.splice(0),
+  }
 }
 // The same projection for live and checkpointed expeditions. Keep models and weights private.
 export function expeditionReport(p) {
@@ -92,7 +123,14 @@ export function expeditionReport(p) {
 
 function request({ op, map, key, data }) {
   if (op === 'open') {
-    const a = data.state ? deserialize(data.state) : newArena(data.seed)
+    const a = data.state ? deserialize(data.state) : newArena(data.seed, data.worldId)
+    if (data.state && !data.players.some(Boolean)) {
+      a.w.worldId ??= data.worldId
+      if (!a.w.living) initLiving(a.w)
+      if (data.asleep) idleLiving(a.w, Math.max(0, Date.now() - data.asleep) / 1000)
+    }
+    // Upgrade live maps only. Historical episode checkpoints retain their own rules.
+    if (data.state && a.w.worldId === 'frontier') initPatrols(a.w)
     a.events = []
     a.players = Array.from({ length: 4 }, (_, i) => data.players[i] || empty())
     for (const player of a.players) release(player)
@@ -103,14 +141,19 @@ function request({ op, map, key, data }) {
       last: performance.now(),
       acc: 0,
       events: a.events,
+      savedTick: a.w.ticks,
+      resourceDue: Infinity,
+      resourceSaving: false,
       samples: [],
       live: false,
       previous: new Map(),
+      bodies: [],
+      histories: new WeakMap(),
       slow: false,
       seconds: 0,
       at: performance.now(),
     })
-    return
+    return { legacy: !!data.state && !a.w.worldId }
   }
   const r = maps.get(map),
     a = r.a
@@ -141,6 +184,7 @@ function request({ op, map, key, data }) {
       throw e
     }
     if (fresh) p.expeditionStartedAt = Date.now()
+    p.lastArena = map
     r.events.push([key, 'deploy', { version: data.version, count: data.count }])
   } else if (!p) return null
   else if (op === 'model') return p.models.at(-1)
@@ -177,10 +221,12 @@ function update(r) {
     const start = performance.now()
     const prev = a.players.map((p) => p.slots.length)
     const before = r.events.length
+    const lastEvent = w.livingEvents?.at(-1)?.eventId ?? 0
     r.tape.record(a, step)
-    if (r.events.length !== before) send({ map: r.map, checkpoint: true })
     r.acc -= 1000 / 60
-    const bodies = new Map(w.tanks.map((t) => [t.species,t]))
+    const bodies = r.bodies
+    bodies.length = 0
+    for (const tank of w.tanks) bodies[tank.species] = tank
     for (const [i, p] of a.players.entries()) {
       if (prev[i] && !p.slots.length) r.events.push([p.key, 'expired', {}])
       for (const slot of p.slots) {
@@ -207,7 +253,7 @@ function update(r) {
             r.events.push([p.key, 'delivery', {}])
           }
         }
-        const t = bodies.get(slot.id)
+        const t = bodies[slot.id]
         if (!t) continue
         const lives = (p.lives ??= [])
         p.expeditionNo ??= 1
@@ -238,7 +284,11 @@ function update(r) {
           slot.delivered = 0
           slot.contact = false
         }
-        const life = lives.findLast((x) => x.expedition === p.expeditionNo && x.tank === t.id)
+        let life = r.histories.get(slot)
+        if (life?.tank !== t.id) {
+          life = lives.findLast((x) => x.expedition === p.expeditionNo && x.tank === t.id)
+          if (life) r.histories.set(slot, life)
+        }
         if (life) {
           life.collected += Math.max(0, t.material - slot.cargo + life.delivered - slot.delivered)
           slot.cargo = t.material
@@ -247,12 +297,12 @@ function update(r) {
           const speed = Math.hypot(t.vx, t.vy)
           life.distance += speed / 60
           if (speed < 3) life.idle += 1 / 60
-          if (t.material >= 11.99) life.full += 1 / 60
+          if (t.material + (t.spores ?? 0) >= 11.99) life.full += 1 / 60
           if (t.hullContact && !slot.contact) life.contacts++
           slot.contact = !!t.hullContact
         }
         if (w.ticks % 60) continue
-        const dist = geometry(w.side).dist,
+        const { dist, delta } = geometry(w.side),
           d = dist(t, a.map.bases[i])
         if (stats.sampleAt !== w.ticks) {
           stats.sampleAt = w.ticks
@@ -261,12 +311,39 @@ function update(r) {
         stats.seconds++
         stats.sum += d
         stats.max = Math.max(stats.max, d)
-        if (t.material >= 11.9) stats.full++
+        if (t.material + (t.spores ?? 0) >= 11.9) stats.full++
         if (slot.prev && dist(t, slot.prev) < 3) stats.stuck++
-        if (w.tanks.some((q) => q !== t && dist(q, t) <= q.l.b.s.kit.radius + t.l.b.s.kit.radius + 1))
-          stats.contacts++
+        for (const q of w.tanks) {
+          if (q === t) continue
+          const reach = q.l.b.s.kit.radius + t.l.b.s.kit.radius + 1
+          if (Math.abs(delta(q.x - t.x)) <= reach && dist(q, t) <= reach) {
+            stats.contacts++
+            break
+          }
+        }
         slot.prev = { x: t.x, y: t.y }
       }
+    }
+    // Keep an absolute deadline, not a trailing debounce. Continuous drilling
+    // alone requests one save per 5 s; spore movement shortens this to 2 s.
+    // Any intervening snapshot already contains these events and resets both.
+    const events = w.livingEvents
+    for (let i = (events?.length ?? 0) - 1; i >= 0 && events[i].eventId > lastEvent; i--) {
+      const { type } = events[i]
+      if (
+        type === 'migo-death' ||
+        type === 'sporePickup' ||
+        type === 'sporeDrop' ||
+        type === 'sporeDelivery'
+      )
+        r.resourceDue = Math.min(r.resourceDue, r.savedTick + 120)
+      else if (type === 'drill' || type === 'meteor-impact')
+        r.resourceDue = Math.min(r.resourceDue, r.savedTick + 300)
+    }
+    if (r.events.length !== before || (!r.resourceSaving && w.ticks >= r.resourceDue)) {
+      // The worker can process several physics ticks before handling 'save'.
+      r.resourceSaving = true
+      send({ map: r.map, checkpoint: true })
     }
     r.samples.push(performance.now() - start)
   }
@@ -274,10 +351,35 @@ function update(r) {
 function broadcast(map, r) {
   const a = r.a
   if (r.live && !r.frozen) {
+    // Send one material delta to the server for the whole arena. Spores are
+    // already included in frame.sporeLoot. A new viewer receives the full cache.
     const state = frame(a),
-      loot = a.w.loot.map((m, i) => [m.id, ...state.loot[i]])
+      diff = [],
+      gone = [],
+      next = new Map()
+    let i = 0
+    for (const mote of a.w.loot) {
+      if (mote.spores) continue
+      const [x, y] = state.loot[i++]
+      const position = x * 65536 + y
+      if (r.previous.get(mote.id) !== position) diff.push([mote.id, x, y])
+      next.set(mote.id, position)
+    }
+    for (const id of r.previous.keys()) if (!next.has(id)) gone.push(id)
+    r.previous = next
     delete state.loot
-    send({ map, state, loot, looks: costumes(a), ore: a.w.terrain.revision, slow: r.slow })
+    const groups = a.players.flatMap((p) => p.slots.map((s) => a.w.groups[s.id]))
+    const changed = groups.length !== r.groups?.length || groups.some((g, j) => g !== r.groups[j])
+    r.groups = groups
+    send({
+      map,
+      state,
+      diff,
+      gone,
+      looks: changed ? costumes(a) : undefined,
+      ore: a.w.terrain.revision,
+      slow: r.slow,
+    })
   }
   if (performance.now() - r.at >= 5000 && r.samples.length) {
     const s = r.samples.sort((a, b) => a - b),
@@ -289,6 +391,7 @@ function broadcast(map, r) {
       metrics: {
         p95,
         p99,
+        samples: workerData.benchmark ? s : undefined,
         speed: (s.length * 1000) / (60 * (performance.now() - r.at)),
         tanks: a.w.tanks.length,
       },
@@ -299,6 +402,7 @@ function broadcast(map, r) {
 }
 export function change(p, { path, body }) {
   if (path === 'unlock') unlock(p, body.id, body.revision)
+  else if (path === 'world') purchaseWorld(p, body)
   else if (path === 'grantAnalysis') applyAnalysisGrant(p)
   else if (path === 'model') publish(p, body, true)
   else if (path === 'pin') {

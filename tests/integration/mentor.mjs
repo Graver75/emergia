@@ -111,6 +111,13 @@ await db.q("insert into research values($1,'[]')", second.id)
 await ai.admin({ ...c, access: 'research', allow: [] })
 const beforeCalls = calls
 assert.equal((await ai.handle(second, { action: 'list' })).models.length, 0)
+const manual = {
+  action: 'manual',
+  refs: [{ type: 'tech', id: 'skills' }],
+  name: 'researchPath',
+  args: { ref: 0 },
+}
+await assert.rejects(ai.handle(second, manual), /споры Ми-Го/)
 await assert.rejects(ai.handle(second, { ...msg, id: 'blocked-user' }), /изучи/)
 const tech = [
   'learning',
@@ -126,6 +133,8 @@ const tech = [
   'pop2',
 ]
 await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), second.id)
+assert.ok((await ai.handle({ id: second.id }, manual)).report)
+assert.equal(calls, beforeCalls)
 assert.equal((await ai.handle({ id: second.id }, { action: 'list' })).balance, 0)
 await assert.rejects(ai.handle({ id: second.id }, { ...msg, id: 'guest-user' }), /Привяжи/)
 const eligible = await ai.handle(second, { action: 'list' })

@@ -2,6 +2,8 @@ import { paintPilot } from '../beta/fog'
 import { appearance } from '../beta/appearance'
 import defaults from '../protocol/defaults.json'
 import { geometry } from '../engine/geometry'
+import { drawLiving, drawVein } from '../engine/livingRender'
+import { spore, shots } from '../ui/livingView'
 export function field(canvas, c, state, path, color, center, overlay) {
   const ctx = canvas.getContext('2d'),
     side = c.world.side,
@@ -31,8 +33,38 @@ export function field(canvas, c, state, path, color, center, overlay) {
   ctx.fillStyle = '#465f77'
   for (const id of c.world.walls)
     ctx.fillRect(X((id * 32) % side), Y(Math.floor(id / (side / 32)) * 32), 31, 31)
-  for (const o of c.world.ores) for (const p of o.chunks) dot(p.x, p.y, 9, '#b58642')
-  for (const [x, y] of state.loot) dot(x, y, 3, '#ffd168')
+  for (const o of state.ores ?? c.world.ores) {
+    if (c.world.worldId)
+      drawVein(
+        ctx,
+        o.chunks.map((p) => ({ x: X(p.x), y: Y(p.y) })),
+        scale,
+      )
+    else for (const p of o.chunks) dot(p.x, p.y, 9, '#b58642')
+  }
+  if (state.living) {
+    const project = (p) => ({ ...p, x: X(p.x), y: Y(p.y) })
+    const { mobs, nests, meteors } = state.living
+    drawLiving(
+      ctx,
+      {
+        mobs: mobs.map((m) => ({ ...project(m), limbs: m.limbs.map(project) })),
+        nests: nests.map(project),
+        meteors: meteors.map(project),
+      },
+      state.k,
+      scale,
+    )
+    shots(
+      ctx,
+      state.shots?.map(([x, y, ...rest]) => [X(x), Y(y), ...rest]),
+      scale,
+    )
+  }
+  for (const [x, y, spores] of state.loot) {
+    if (spores) spore(ctx, X(x), Y(y), scale)
+    else dot(x, y, 3, '#ffd168')
+  }
   const base = c.bases[c.actors[c.tank].owner]
   dot(base.x, base.y, 40, '#4de4ce35')
   dot(base.x, base.y, 9, '#4de4ce')

@@ -7,12 +7,12 @@ panel.hidden = true
 panel.innerHTML = `
 <button class="launcher" aria-expanded="false" aria-controls="rosterBody">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="6" r="4"/><circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/></svg>
-Особи <b></b><span></span></button>
+Юниты <b></b><span></span></button>
 <div id="rosterBody" hidden>
 <div class="speciesPick"><i></i><select aria-label="Выбрать вид"></select><button data-op="species">Монитор вида</button></div>
-<div class="switcher"><button data-op="list">Танчики</button><button data-op="stats">Статистика</button></div>
+<div class="switcher"><button data-op="list">Юниты</button><button data-op="stats">Статистика</button></div>
 <div class="scroll"><div class="cards"></div><div class="facts" hidden></div></div>
-<button data-op="wipe">Убить всех особей вида</button>
+<button data-op="wipe">Убить всех юнитов вида</button>
 </div>`
 document.querySelector('#hud')!.append(panel)
 const get = (selector: string) => panel.querySelector<HTMLElement>(selector)!
@@ -35,7 +35,7 @@ function show(open: boolean, lock = false) {
   pinned = lock
   body.hidden = !open
   launcher.setAttribute('aria-expanded', String(open))
-  launcher.title = lock ? 'Свернуть' : 'Закрепить список особей'
+  launcher.title = lock ? 'Свернуть' : 'Закрепить список юнитов'
   text(get('.launcher span'), lock ? '×' : open ? 'Закрепить' : '⌄')
   if (open && latest) updateRoster(latest)
 }
@@ -87,7 +87,7 @@ body.onclick = (e) => {
       window.arena.send({ op: 'kill', id })
       break
     case 'wipe':
-      if (confirm('Убить всех живых особей выбранного вида?'))
+      if (confirm('Убить всех живых юнитов выбранного вида?'))
         for (const t of latest.tanks)
           if (t.species === index) window.arena.send({ op: 'kill', id: t.id })
   }
@@ -96,10 +96,10 @@ body.onclick = (e) => {
 function card(id: number) {
   const item = document.createElement('article')
   item.dataset.id = String(id)
-  item.innerHTML = `<button data-op="follow" title="Следить за танчиком"><strong></strong><span></span><time></time></button>
+  item.innerHTML = `<button data-op="follow" title="Следить за юнитом"><strong></strong><span></span><time></time></button>
  <div class="meters"><div>Здоровье<b></b><progress max="1" aria-label="Здоровье"></progress></div><div>Материал<b></b><progress max="1" aria-label="Материал"></progress></div></div>
  <div class="numbers"></div>
- <div class="actions"><button data-op="teach"></button><button data-op="monitor">Монитор</button><button data-op="kill" title="Убить танчик" aria-label="Убить танчик"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>`
+ <div class="actions"><button data-op="teach"></button><button data-op="monitor">Монитор</button><button data-op="kill" title="Уничтожить юнита" aria-label="Уничтожить юнита"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>`
   return item
 }
 export function updateRoster(s: Snapshot) {
@@ -125,7 +125,7 @@ export function updateRoster(s: Snapshot) {
   const group = groups.find((g) => g.index === Number(picker.value))!
   panel.style.setProperty('--tone', group.color)
   const info = window.arena.speciesFacts(group, s)
-  text(get('[data-op=list]'), 'Танчики · ' + group.alive)
+  text(get('[data-op=list]'), 'Юниты · ' + group.alive)
   get('[data-op=list]').setAttribute('aria-pressed', String(!stats))
   get('[data-op=stats]').setAttribute('aria-pressed', String(stats))
   cards.hidden = stats
@@ -157,7 +157,7 @@ export function updateRoster(s: Snapshot) {
     )
     const top = scroll.scrollTop
     cards.replaceChildren(...group.rows.map((t) => existing.get(t.tankId) ?? card(t.tankId)))
-    if (!group.alive) cards.textContent = 'Нет живых особей'
+    if (!group.alive) cards.textContent = 'Нет живых юнитов'
     scroll.scrollTop = top
   }
   group.rows.forEach((t, i) => {

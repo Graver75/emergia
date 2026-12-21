@@ -6,6 +6,7 @@ import { contact } from './walls'
 import { mote } from './physics'
 
 export type ResourceSource = Point & {
+  origin?: 'base' | 'oasis' | 'field'
   r: number
   capacity: number
   period: number
@@ -21,6 +22,8 @@ export type MapDiagnostics = {
   starter: number[]
 }
 export type Terrain = {
+  /** Protected cells carved for starter routes. Absent in older saves. */
+  routes?: number[]
   bases: Point[]
   regions: Region[]
   sources: ResourceSource[]
@@ -45,8 +48,7 @@ function noise(random: () => number, n: number) {
       u = smooth(x - i),
       v = smooth(y - j)
     return (
-      (f(i, j) * (1 - u) + f(i + 1, j) * u) * (1 - v) +
-      (f(i, j + 1) * (1 - u) + f(i + 1, j + 1) * u) * v
+      (f(i, j) * (1 - u) + f(i + 1, j) * u) * (1 - v) + (f(i, j + 1) * (1 - u) + f(i + 1, j + 1) * u) * v
     )
   }
 }
@@ -169,8 +171,7 @@ export function landscape(w: World, c: MapRecipe): Terrain {
         tunnel(q, halls[(i + 1) % halls.length], 34 + rand() * 24, z.r * (rand() - 0.5) * 0.24)
         if (i < 3) tunnel(q, along(z, a + i * 2.1, z.r * 1.3), 49 + rand() * 26, z.r * 0.18)
       })
-    } else
-      tunnel(along(z, a, z.r * 1.3), along(z, a + Math.PI, z.r * 1.3), 47 + rand() * 32, z.r * 0.35)
+    } else tunnel(along(z, a, z.r * 1.3), along(z, a + Math.PI, z.r * 1.3), 47 + rand() * 32, z.r * 0.35)
   }
   for (const b of bases) carve(b, safe + 16)
   // Fixed clearance along a bent ring joining all bases, including at maximum ore growth.
@@ -264,25 +265,65 @@ export function landscape(w: World, c: MapRecipe): Terrain {
           q = along(q, a, 17 + rand() * 4 + (rand() < 0.09 ? 22 : 0))
         }
       }
-      walk(
-        p,
-        rand() * tau,
-        crystal ? 3 + Math.floor(rand() * 5) : 5 + Math.floor(rand() * 14),
-        !crystal,
-      )
+      walk(p, rand() * tau, crystal ? 3 + Math.floor(rand() * 5) : 5 + Math.floor(rand() * 14), !crystal)
       if (!reserve.length) continue
       const id = w.obj++
       veins.push({ id, reserve, kind: z.kind })
       w.ores.push({ id, chunks: reserve.slice(0, Math.ceil(reserve.length * 0.74)) })
     }
   }
-  const add = (q: Point, r: number, capacity: number, seconds: number, local = false) => {
+  // Keep the old random draws (in particular starter caches) while connecting
+  // the active section of each new vein, without exposing its extra reserve.
+  if (w.worldId) {
+    reserved.length = 0
+    for (const vein of veins) {
+      const ore = w.ores.find((o) => o.id === vein.id)!
+      const chunks: Point[] = []
+      for (const goal of ore.chunks) {
+        const accept = (p: Point) => free(p, 13) && reserved.every((q) => dist(p, q) >= 14)
+        const nearest = chunks.slice().sort((a, b) => dist(a, goal) - dist(b, goal))
+        let next: Point | undefined
+        if ((!nearest.length || dist(nearest[0], goal) < 19.8) && accept(goal)) next = goal
+        for (const anchor of nearest) {
+          if (next) break
+          const a = Math.atan2(delta(goal.y - anchor.y), delta(goal.x - anchor.x))
+          for (const offset of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, 3]) {
+            const p = along(anchor, a + offset, 18)
+            if (accept(p)) {
+              next = p
+              break
+            }
+          }
+        }
+        if (next) {
+          chunks.push(next)
+          reserved.push(next)
+        }
+      }
+      vein.reserve = chunks.slice()
+      ore.chunks = chunks
+    }
+    w.ores = w.ores.filter((o) => o.chunks.length)
+  }
+  const add = (
+    q: Point,
+    r: number,
+    capacity: number,
+    seconds: number,
+    local = false,
+    origin: ResourceSource['origin'] = 'base',
+  ) => {
     const period = Math.round(seconds * 60)
     if (c.resources > 0)
       sources.push({
         ...q,
+        ...(w.worldId ? { origin } : {}),
         r,
-        capacity: local ? 2 : Math.ceil(capacity * c.resources),
+        capacity: local
+          ? 2
+          : w.worldId && origin === 'base'
+            ? capacity
+            : Math.ceil(capacity * c.resources),
         local,
         period,
         next: period,
@@ -304,7 +345,14 @@ export function landscape(w: World, c: MapRecipe): Terrain {
     for (let k = 0; k < (z.r > 240 ? 4 : 1); k++) {
       const q = along(z, rand() * tau, z.r * rand() * 0.84)
       if (near(q) > safe + 70)
-        add(q, Math.min(128, z.r * 0.55), deep ? 15 : z.kind === 0 ? 4 : 7, deep ? 3 : 7 + rand() * 12)
+        add(
+          q,
+          Math.min(128, z.r * 0.55),
+          deep ? 15 : z.kind === 0 ? 4 : 7,
+          deep ? 3 : 7 + rand() * 12,
+          false,
+          z.kind === 4 ? 'oasis' : 'field',
+        )
     }
   }
   const diagnostics = {
@@ -314,19 +362,65 @@ export function landscape(w: World, c: MapRecipe): Terrain {
     micro,
     starter: bases.map(() => 0),
   }
-  const terrain = { regions, bases, veins, sources, diagnostics, revision: 0 }
-  for (const source of sources)
+  const terrain: Terrain = { regions, bases, veins, sources, diagnostics, revision: 0 }
+  const donors: { src: ResourceSource; p: Point }[] = []
+  for (const source of sources) {
     for (let i = 0; i < (source.local ? 1 : source.capacity); i++)
       if (!seedMote(w, terrain, source, rand)) break
+      else if (source.origin === 'field' && near(w.loot.at(-1)!) > safe)
+        donors.push({ src: source, p: w.loot.at(-1)! })
+  }
+  if (w.worldId) {
+    terrain.routes = Array.from(safePath.keys()).filter((k) => safePath[k])
+    enrich(w, terrain, donors, rand)
+  }
   diagnostics.starter = bases.map((b) => w.loot.filter((q) => dist(q, b) <= safe).length)
   return terrain
 }
-function seedMote(w: World, r: Terrain, src: ResourceSource, rand: () => number) {
+function enrich(
+  w: World,
+  terrain: Terrain,
+  donors: { src: ResourceSource; p: Point }[],
+  rand: () => number,
+) {
+  const targets = terrain.sources.filter((s) => s.origin === 'oasis')
+  if (!targets.length) return
+  // Transfer rate as well as storage, leaving the original mote in place if
+  // every destination is full. Only replace XY so object identities stay put.
+  const freq = new Map(terrain.sources.map((s) => [s, 1 / s.period]))
+  const unitRate = new Map(terrain.sources.map((s) => [s, 1 / s.period / s.capacity]))
+  let turn = 0
+  for (let i = 2; i < donors.length; i += 5) {
+    const { src, p } = donors[i]
+    if (src.capacity < 2) continue
+    for (let n = 0; n < targets.length; n++) {
+      const to = targets[turn++ % targets.length]
+      if (!seedMote(w, terrain, to, rand, true)) continue
+      const dest = w.loot.pop()!
+      p.x = dest.x
+      p.y = dest.y
+      src.capacity--
+      to.capacity++
+      const rate = unitRate.get(src)!
+      freq.set(src, freq.get(src)! - rate)
+      freq.set(to, freq.get(to)! + rate)
+      break
+    }
+  }
+  for (const [s, f] of freq) s.next = s.period = Math.max(1, Math.round(1 / f))
+}
+function seedMote(w: World, r: Terrain, src: ResourceSource, rand: () => number, transfer = false) {
   const { dist } = geometry(w.side)
   for (let j = 0; j < 24; j++) {
     const p = along(src, rand() * tau, src.r * Math.sqrt(rand()))
     if (Math.min(p.x, p.y, w.side - p.x, w.side - p.y) < 10 || contact(w, p, 7)) continue
     const d = Math.min(...r.bases.map((b) => dist(b, p)))
+    if (
+      transfer &&
+      (d <= Math.min(470, w.side * 0.19) ||
+        !r.regions.some((z) => z.kind === 4 && dist(z, p) < 0.9 * z.r))
+    )
+      continue
     if (src.local ? d < 55 : d < Math.min(250, w.side * 0.12)) continue
     if (
       r.veins.some((v) => v.reserve.some((q) => dist(q, p) < 20)) ||
@@ -338,14 +432,17 @@ function seedMote(w: World, r: Terrain, src: ResourceSource, rand: () => number)
   }
   return false
 }
-export function replenish(w: World, r: Terrain) {
+export function replenish(w: World, r: Terrain, idle = false) {
   const { dist } = geometry(w.side)
   for (const src of r.sources) {
     if (w.ticks < src.next) continue
-    src.next += src.period
+    const turns = idle ? 1 + Math.floor((w.ticks - src.next) / src.period) : 1
+    src.next += turns * src.period
     const count = w.loot.filter((p) => p.ambient && dist(src, p) <= (src.local ? 230 : src.r)).length
-    if (count < src.capacity) seedMote(w, r, src, () => uniform(w.stream))
+    for (let i = 0; i < Math.min(turns, src.capacity - count); i++)
+      if (!seedMote(w, r, src, () => uniform(w.stream))) break
   }
+  if (w.worldId) return
   if (w.ticks % 900 === 0)
     for (const v of r.veins) {
       let o = w.ores.find((o) => o.id === v.id)

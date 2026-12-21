@@ -1,6 +1,9 @@
 import { contact, ray, visible } from './walls'
 import type { SensingIndex } from './spatial'
 import { geometry } from './geometry'
+import { drillContact } from './living'
+import { load } from './cargo'
+import type { RingFilter } from './design'
 import { extent, widthOf, channels, spans, pointSignal, stats } from './design'
 import { value, receives, protectedTank } from './rules'
 import {
@@ -26,6 +29,9 @@ type Target = {
   amount: number
   contact?: boolean
   shot?: Projectile
+  kind?: RingFilter
+  charge?: number
+  hp?: number
 }
 const byDistance = (a: Target, b: Target) => a.d - b.d
 function targets(
@@ -48,7 +54,7 @@ function targets(
   // Cull outside the largest possible observation before computing angles and ranks.
   const inRange = (q: Point, r: number) =>
     Math.abs(delta(q.x - t.x)) <= r && Math.abs(delta(q.y - t.y)) <= r && visible(w, t, q)
-  const touch = t.l.b.s.wires.some((i) => i >= 42 && i < 54)
+  const touch = t.l.b.s.wires.some((i) => (i >= 42 && i < 54) || i === 109 || i === 110)
   const parts = touch ? hull(t, w.side) : []
   function locate(q: Point, id: number, k: number, shot?: Projectile, other?: Tank) {
     const dx = delta(q.x - t.x),
@@ -110,11 +116,40 @@ function targets(
       if (total) cones.push({ ...closest, d: near, a: moment / total, amount: total / (2 * half) })
     }
   }
-  for (const m of index?.loot?.candidates(t, search) ?? w.loot)
+  const filters = kit?.filters
+  for (const m of index?.loot?.candidates(t, search) ?? w.loot) {
     if (m.kind === 'material' && inRange(m, search)) all.push(locate(m, m.id, 3))
+    else if (m.spores && (touch || filters?.includes('spore')) && inRange(m, search))
+      all.push({ ...locate(m, m.id, 3), kind: 'spore' })
+  }
   for (const o of index?.tanks?.candidates(t, search) ?? w.tanks)
     if (o !== t && inRange(o, search))
-      all.push(locate(o, o.id, t.species === o.species ? 1 : 2, undefined, o))
+      all.push({
+        ...locate(o, o.id, (t.colony ?? t.species) === (o.colony ?? o.species) ? 1 : 2, undefined, o),
+        hp: o.hp / 100,
+      })
+  if (filters?.includes('migo') || filters?.includes('tentacle'))
+    for (const mob of w.living?.mobs ?? []) {
+      if (mob.hp <= 0) continue
+      if (inRange(mob, search))
+        all.push({
+          ...locate(mob, mob.id, 2),
+          kind: 'migo',
+          hp: mob.hp / mob.maxHp,
+          charge: Math.max(
+            0,
+            ...mob.limbs.filter((l) => l.hp > 0 && l.kind === 'gun').map((l) => l.charge),
+          ),
+        })
+      for (const limb of mob.limbs)
+        if (limb.hp > 0 && inRange(limb, search))
+          all.push({
+            ...locate(limb, limb.id, 2),
+            kind: 'tentacle',
+            hp: limb.hp / limb.maxHp,
+            charge: limb.charge,
+          })
+    }
   for (const b of index?.shots?.candidates(t, search) ?? w.shots)
     if (!b.bolt && inRange(b, Math.max(extent(kit) + 3, ringRadius))) all.push(locate(b, b.id, 4, b))
   all.sort(byDistance)
@@ -126,9 +161,17 @@ function targets(
     .sort(byDistance)
   return { all, orePoints, ring: all.filter((q) => q.d > 1e-6 && q.d <= ringRadius), dome }
 }
-function select(q: Target[], wires: number[], base: number, width: number, raw = false) {
+function select(
+  q: Target[],
+  wires: number[],
+  base: number,
+  width: number,
+  raw = false,
+  filters?: RingFilter[],
+) {
   const candidates = q.slice()
-  if (raw && !wires.some((i) => i >= base && i < base + 3 * width)) return candidates.slice(0, 3)
+  if (raw && !filters?.some((f) => f !== 'any') && !wires.some((i) => i >= base && i < base + 3 * width))
+    return candidates.slice(0, 3)
   return [0, 1, 2].map((i) => {
     const at = base + i * width
     const end = at + (width === 9 ? 6 : 5)
@@ -137,13 +180,18 @@ function select(q: Target[], wires: number[], base: number, width: number, raw =
       (raw || base === 21) &&
       wires.some((n) => n >= end && n < at + width) &&
       !wires.some((n) => n >= at && n < end)
-    const j = candidates.findIndex(
-      (x) =>
-        x.amount > 0.05 &&
-        (generic ||
-          wires.includes(at + x.k) ||
-          ([1, 2].includes(x.k) && wires.includes(at + (width === 7 ? 4 : 5)))),
-    )
+    const filter = filters?.[i]
+    const j = candidates.findIndex((x) => {
+      if (x.amount <= 0.05) return false
+      if (filter && filter !== 'any')
+        return (x.kind ?? ['ore', 'ally', 'other', 'material', 'shot'][x.k]) === filter
+      if (x.kind) return false
+      return (
+        generic ||
+        wires.includes(at + x.k) ||
+        ([1, 2].includes(x.k) && wires.includes(at + (width === 7 ? 4 : 5)))
+      )
+    })
     return j < 0 ? undefined : candidates.splice(j, 1)[0]
   })
 }
@@ -240,7 +288,7 @@ export function observe(
     })
   }
   const cones = select(dome, wires, 0, 7, true),
-    nearby = select(ring, wires, 60, 9, true)
+    nearby = select(ring, wires, 60, 9, true, kit?.filters)
   pack(cones, 0, v)
   pack(nearby, 60, v)
   if (kit?.broadcast && commit) {
@@ -269,10 +317,49 @@ export function observe(
       if (wires.some((i) => i >= 21 + j && i < 28 + j)) v.set(t.prev.subarray(j, j + 7), 21 + j)
   } else v.set(t.prev, 21)
   const touchIndex = [0, 2, 2, 1, 3]
-  const touchEnabled = wires.some((i) => i >= 42 && i < 54)
+  const touchEnabled = wires.some((i) => (i >= 42 && i < 54) || i === 109 || i === 110)
   const contacts = all.filter((x) =>
     touchEnabled ? x.contact : x.d <= [10, 16, 16, 6, 3][x.k] + (kit?.radius ?? 16),
   )
+  if (v.length >= 124) {
+    const radius = kit?.ring ?? 64 * scale
+    let distance = Infinity
+    v.set(
+      [
+        t.material / 12,
+        (t.spores ?? 0) / 12,
+        +contacts.some((q) => q.k === 3 && !q.kind),
+        +contacts.some((q) => q.kind === 'spore'),
+        (t.drillHeat ?? 0) / 100,
+        +!!t.drillLocked,
+        +(wires.includes(113) && drillContact(w, t)),
+        (t.gunHeat ?? 0) / 100,
+        +!!t.gunLocked,
+        t.cd[0] / 1.5,
+      ],
+      107,
+    )
+    for (const m of w.living?.meteors ?? []) {
+      const x = delta(m.x - t.x),
+        y = delta(m.y - t.y),
+        d = Math.hypot(x, y)
+      const range = Math.max(radius, m.outer + (kit?.radius ?? 16))
+      if (d > range || d >= distance || m.at < w.ticks) continue
+      distance = d
+      v.set(
+        [
+          +(m.damage > 0 || m.force > 0),
+          d / range,
+          x / (d || 1),
+          y / (d || 1),
+          Math.min(1, (m.at - w.ticks) / 180),
+        ],
+        117,
+      )
+    }
+    v[122] = nearby[0]?.charge ?? 0
+    v[123] = nearby[0]?.hp ?? 0
+  }
   if (wires.some((i) => i >= 42 && i < 54)) {
     for (let i = 0; i < 3; i++) {
       const n = contacts.findIndex((q) => wires.includes(42 + i * 4 + touchIndex[q.k]))
@@ -280,10 +367,7 @@ export function observe(
     }
   } else contacts.slice(0, 3).forEach((q, i) => (v[42 + 4 * i + touchIndex[q.k]] = 1))
   const speed = stats(t.l.b.s).speed
-  v.set(
-    [t.hp / 100, t.material / 12, Math.cos(t.angle), Math.sin(t.angle), t.vx / speed, t.vy / speed],
-    54,
-  )
+  v.set([t.hp / 100, load(t) / 12, Math.cos(t.angle), Math.sin(t.angle), t.vx / speed, t.vy / speed], 54)
   let memoryDue = true
   if (kit) {
     const samples = t.samples ?? {}
@@ -349,7 +433,7 @@ function materialSteering(w: World, t: Tank, p: Record<string, number>, index?: 
     }
     away += Math.max(0, -(t.vx * q.x + t.vy * q.y) / speed / nearest.length)
   }
-  if (max && t.material >= max) return
+  if (max && load(t) >= max) return
   if (!nearest.length) {
     const v = Math.hypot(t.vx, t.vy)
     if (v >= 20) away = v / speed
@@ -367,7 +451,12 @@ function materialOnly(i: number) {
   return channel === 3 || channel >= 6
 }
 export function steering(w: World, t: Tank, p: Record<string, number>, index?: SensingIndex) {
-  if (w.deposits && w.rewardsEnabled === false && t.l.b.s.wires.every(materialOnly))
+  if (
+    w.deposits &&
+    w.rewardsEnabled === false &&
+    !t.l.b.s.kit?.filters &&
+    t.l.b.s.wires.every(materialOnly)
+  )
     return materialSteering(w, t, p, index)
   const { delta } = geometry(w.side)
   const kit = t.l.b.s.kit,
@@ -378,7 +467,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   const { dome, ring, orePoints } = targets(w, t, p.sense, !ringOnly, index, ringOnly),
     wires = t.l.b.s.wires
   const valid = (q: Target | undefined): q is Target => !!q
-  const close = select(ring, wires, 60, 9).filter(valid),
+  const close = select(ring, wires, 60, 9, false, kit?.filters).filter(valid),
     far = select(dome, wires, 0, 7).filter(valid)
   const sensed = [...close, ...far]
   const mat = sensed.filter((q) => q.k === 3),
@@ -407,7 +496,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
     angles: Record<number, number> = {}
   const searchMax = rate('searchMax')
   for (const k of [3, 0]) {
-    if (k && searchMax && t.material >= searchMax) continue
+    if (k && searchMax && load(t) >= searchMax) continue
     const gain = k ? rate('approachMaterial') : rate('approachOre')
     const nr = [60, 69, 78].filter((i) => wires.includes(i + k)).length,
       nd = [0, 7, 14].filter((i) => wires.includes(i + k)).length

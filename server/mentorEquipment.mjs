@@ -53,7 +53,7 @@ export function missingLidarAnswer(tech, proposed = false) {
     tail +
     ' ' +
     lidarStatus(tech).replace('Закрыт. ', '') +
-    '\n\nЗатем запроси конфигурацию ещё раз. До этого можно собрать танчик без лидара.'
+    '\n\nЗатем запроси конфигурацию ещё раз. До этого можно собрать юнит без лидара.'
   )
 }
 

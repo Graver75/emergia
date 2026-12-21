@@ -3,9 +3,9 @@ import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
 import { center } from '../engine/ore'
 import defaults from './defaults.json'
-import { catalogBase, forward, sigmoid, outputs, slots } from '../brain/net'
+import { catalogBase, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
 import courier from './courier.json'
-import { stats } from '../engine/design'
+import { stats, type RingFilter } from '../engine/design'
 import { lidarPose, observe } from '../engine/senses'
 import { rates, type Tank } from '../engine/state'
 import type { Session } from './session'
@@ -27,12 +27,13 @@ function activity(t: Tank) {
       .join(' · ') || 'стоит'
   )
 }
-function readings(indices: number[], obs: Float32Array) {
+function readings(indices: number[], obs: Float32Array, filters?: RingFilter[]) {
   return indices.map((index) => ({
     index,
     group: catalog.wires[index].group,
     name: catalog.wires[index].label,
     value: obs[index],
+    ...(filters && index >= 60 && index < 87 ? { filter: filters[Math.floor((index - 60) / 9)] } : {}),
   }))
 }
 
@@ -75,15 +76,14 @@ export function sensorFrame(tank: Tank, observation: Float32Array, pass?: Return
     arc: tank.l.b.s.kit?.arc ?? 67,
     hz: stats(tank.l.b.s).hz,
     lidarPose: lidarPose.get(observation),
-    inputs: readings(tank.l.b.s.wires, observation),
+    inputs: readings(tank.l.b.s.wires, observation, tank.l.b.s.kit?.filters),
     actions: tank.l.b.s.outputs.map((key) => ({
       key,
       label: catalog.outputs[slots.indexOf(key)].label,
       value: tank.action[slots.indexOf(key)],
-      predicted:
-        slots.indexOf(key) < 3
-          ? Math.tanh(f.mean[b.cont.indexOf(slots.indexOf(key))])
-          : Number(f.logits[b.bin.indexOf(slots.indexOf(key))] >= 0),
+      predicted: isContinuous(slots.indexOf(key))
+        ? Math.tanh(f.mean[b.cont.indexOf(slots.indexOf(key))])
+        : Number(f.logits[b.bin.indexOf(slots.indexOf(key))] >= 0),
     })),
   }
 }
@@ -124,7 +124,7 @@ export function networkDetails(
   obs: Float32Array,
   f: ReturnType<typeof forward>,
 ) {
-  const inputs = readings(b.s.wires, obs)
+  const inputs = readings(b.s.wires, obs, b.s.kit?.filters)
   function row(k: string, i: number, x: Float32Array) {
     return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
   }
@@ -155,7 +155,7 @@ export function networkDetails(
   })
   const commands = b.s.outputs.map((key) => {
     const slot = slots.indexOf(key),
-      bin = slot >= 3,
+      bin = !isContinuous(slot),
       i = (bin ? b.bin : b.cont).indexOf(slot),
       k = bin ? 'policy_binary' : 'policy_mean',
       weights = row(k, i, f.h)
@@ -198,6 +198,15 @@ export function snapshot(s: Session, focused: number | null = null) {
     hp: t.hp,
     fuel: t.fuel,
     material: t.material,
+    spores: t.spores,
+    armor: t.l.b.s.kit?.armor,
+    drilling: t.action[10] >= 0.5 && !t.drillLocked,
+    drillHeat: t.drillHeat,
+    gunHeat: t.gunHeat,
+    drillLocked: t.drillLocked,
+    gunLocked: t.gunLocked,
+    healing: !!t.healed,
+    healed: t.healed,
     angle: t.angle,
     name: name(t),
     activity: activity(t),
@@ -217,7 +226,7 @@ export function snapshot(s: Session, focused: number | null = null) {
       material: t.material.toFixed(1),
       hpFrac: t.hp / 100,
       fuelFrac: t.fuel / 100,
-      matFrac: t.material / 12,
+      matFrac: (t.material + (t.spores ?? 0)) / 12,
       ret: t.score.toFixed(2),
       shots: String(t.shots),
       ore: t.oreHits + ' · ' + (t.shots ? Math.round((t.oreHits / t.shots) * 100) + '%' : '—'),
@@ -270,8 +279,7 @@ export function snapshot(s: Session, focused: number | null = null) {
           .filter(
             ([, key, indices]) =>
               w.rewardsEnabled &&
-              (g.overrides[key] ?? w.sheet.rewards.find((r) => r.key === key && r.on)?.value ?? 0) >
-                0 &&
+              (g.overrides[key] ?? w.sheet.rewards.find((r) => r.key === key && r.on)?.value ?? 0) > 0 &&
               !indices.some((i) => body.wires.includes(i)),
           )
           .map(([label]) => label),
@@ -304,7 +312,8 @@ export function snapshot(s: Session, focused: number | null = null) {
       sensor: { seen: g.seen, taken: g.taken },
     }
   })
-  const shots = w.shots.map(({ id, species, x, y, vx, vy, x0, y0, left, bolt }) => ({
+  const shots = w.shots.map(({ id, species, x, y, vx, vy, x0, y0, left, bolt, migo }) => ({
+    migo,
     id,
     species,
     x,
@@ -368,6 +377,9 @@ export function snapshot(s: Session, focused: number | null = null) {
     species,
     colors,
     loot: w.loot,
+    living: w.living,
+    livingTick: w.ticks,
+    deliveredSpores: w.deliveredSpores,
     popups: w.popups,
     bullets: shots.filter((x) => !x.bolt),
     bolts: shots.filter((x) => x.bolt),

@@ -998,7 +998,7 @@ function drawBullets(view) {
   const tanks = view.tanks || [];
   for (const bullet of view.bullets) {
     if (!visible(bullet.x, bullet.y, 24)) continue;
-    const color = bulletColor(snap, bullet);
+    const color = bullet.migo ? "#ff619f" : bulletColor(snap, bullet);
     const look = materialStyle(ctx, bullet, tanks, snap, 4, null, {
       edge: shade(color, 0.35),
       fill: color,
@@ -1018,7 +1018,12 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
   const snap = view.snap;
   drawVisionCones(tanks, snap, scale);
   drawCloseRings(tanks, snap, scale);
+  if (snap.living) window.livingView?.drawLiving(ctx, snap.living, snap.livingTick, scale);
   for (const ore of snap.ores || []) {
+    if (snap.living && window.livingView) {
+      window.livingView.drawVein(ctx, ore.chunks.map(([x,y])=>({x,y})), scale);
+      continue;
+    }
     const radius = ore.r || snap.oreR;
     const chunks = ore.chunks && ore.chunks.length ? ore.chunks : [[ore.x, ore.y]];
     ctx.fillStyle = shade(ore.color, 0.38);
@@ -1038,6 +1043,10 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
   }
   for (const item of view.loot) {
     if (!visible(item.x + ox, item.y + oy, 40)) continue;
+    if (item.spores) {
+      window.livingView?.spore(ctx,item.x,item.y,scale,item.vx,item.vy);
+      continue;
+    }
     if (item.kind !== "fuel" && lure.on
         && Math.hypot(item.x - lure.x, item.y - lure.y) < (snap.matR || 6) * 1.8) {
       continue;
@@ -1073,6 +1082,7 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
     glow(tank, snap.colors[tank.species] || "#888888", (tank.radius??snap.tankR) * 2.8);
     if (window.localArena && tanks.length>32 && tank.id!==followId) sprite(tank,snap,visual);
     else drawTank(tank,snap);
+    window.livingView?.fittings(ctx,tank,tank.radius??snap.tankR,scale,tank.armor,tank.drilling,tank.healing);
     if (tank.activePods != null && window.hullPods) {
       const kit=tankRecipe(snap,tank.species).kit;
       for(const pod of window.hullPods(kit,tank.angle)){
@@ -1496,7 +1506,7 @@ function drawSlider(rect, cursor, spec, value) {
 }
 
 function toolCaption() {
-  if (tool === "tank") return "танк " + (toolSpecies + 1);
+  if (tool === "tank") return "юнит " + (toolSpecies + 1);
   if (tool === "material") return "материал";
   if (tool === "lure") return lure.on ? "приманка ведёт" : "приманка";
   if(tool==="wall")return "стена";
@@ -1635,7 +1645,7 @@ function drawWorldPanel(snap, rect) {
   ctx.textAlign = "left";
   if (tool === "lure") {
     ctx.fillStyle = "#b9f4ff";
-    ctx.fillText("Води курсором по полю — танки видят кусок.", rect.x + 16, cursor);
+    ctx.fillText("Води курсором по полю — юниты видят кусок.", rect.x + 16, cursor);
     cursor += 16;
     ctx.fillStyle = "#8ea0aa";
     ctx.fillText("Награда за касание — ручка «Приманка-курсор».", rect.x + 16, cursor);

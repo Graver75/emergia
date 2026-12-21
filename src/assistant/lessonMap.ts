@@ -19,7 +19,7 @@ export function missingMapTech(text: string, ids: string[]) {
   )
     return
   if (!ids.includes('mentorMaps')) return 'mentorMaps'
-  if (/спавн|точк[аиу] старт|расстав.*танч/i.test(text) && !ids.includes('mentorStarts'))
+  if (/спавн|точк[аиу] старт|расстав.*(?:танч|юнит)/i.test(text) && !ids.includes('mentorStarts'))
     return 'mentorStarts'
   if (/руд[уыаойе]|россып|размест.*материал/i.test(text) && !ids.includes('mentorResources'))
     return 'mentorResources'

@@ -8,7 +8,7 @@
     "свой": "#7ec8ff",
     "чужой": "#ff8a3a",
     "материал": "#d28cff",
-    "танк": "#ff8a3a",
+    "юнит": "#ff8a3a",
     "пуля": "#f4f7f8",
   };
   const HISTORY_SPAN = 10;
@@ -52,8 +52,8 @@
   }
 
   function bucket(item) {
-    if (item.group && /^(dome|memory|touch|body|ring|marker|point|lidar)$/.test(item.group)) return item.group;
-    if (item.key && /^(dome|memory|touch|body|ring|marker|point|lidar)$/.test(item.key)) return item.key;
+    if (item.group && /^(dome|memory|touch|body|ring|marker|point|lidar|field)$/.test(item.group)) return item.group;
+    if (item.key && /^(dome|memory|touch|body|ring|marker|point|lidar|field)$/.test(item.key)) return item.key;
     const name = String(item.name || "");
     if (name.indexOf("купол") === 0) return "dome";
     if (name.indexOf("было") === 0 || name.indexOf("память") === 0) return "memory";
@@ -106,11 +106,11 @@
     const title = el("div", "mon-title");
     const prevTank = el("button", "mon-step", "‹");
     prevTank.type = "button";
-    prevTank.setAttribute("aria-label", "Предыдущая особь");
+    prevTank.setAttribute("aria-label", "Предыдущий юнит");
     prevTank.addEventListener("click", () => stepTank(-1));
     const nextTank = el("button", "mon-step", "›");
     nextTank.type = "button";
-    nextTank.setAttribute("aria-label", "Следующая особь");
+    nextTank.setAttribute("aria-label", "Следующий юнит");
     nextTank.addEventListener("click", () => stepTank(1));
     if (icon("back")) {
       prevTank.innerHTML = icon("back", 16);
@@ -121,12 +121,12 @@
     const seg = el("div", "seg");
     const tankBtn = el("button", "");
     tankBtn.type = "button";
-    tankBtn.textContent = "Этот танк";
+    tankBtn.textContent = "Этот юнит";
     tankBtn.addEventListener("click", () => switchTo("tank"));
     const speciesBtn = el("button", "");
     speciesBtn.type = "button";
     speciesBtn.textContent = "Сеть вида";
-    speciesBtn.title="Сеть вида на наблюдении первого живого танка";
+    speciesBtn.title="Сеть вида на наблюдении первого живого юнита";
     speciesBtn.addEventListener("click", () => switchTo("species"));
     seg.append(tankBtn, speciesBtn);
     const speed = el("label", "mon-speed");
@@ -160,7 +160,7 @@
     const arena = el("section", "mon-panel");
     const arenaCanvas = document.createElement("canvas");
     arenaCanvas.id = "mon-arena";
-    arenaCanvas.setAttribute("aria-label", "Радар. Нажмите на танк, чтобы смотреть его сеть.");
+    arenaCanvas.setAttribute("aria-label", "Радар. Нажмите на юнит, чтобы смотреть его сеть.");
     arenaCanvas.addEventListener("click", (event) => pickTank(arenaCanvas, event.offsetX, event.offsetY));
     arenaCanvas.addEventListener("pointermove", (event) => {
       arenaCanvas.style.cursor = tankAt(arenaCanvas, event.offsetX, event.offsetY) ? "pointer" : "default";
@@ -354,7 +354,7 @@
     if (watch && watch.kind === "tank") {
       const tank = ((lastSnap && lastSnap.tanks) || []).find((item) => item.id === watch.id);
       const who = tank ? tank.name : (inspect && inspect.who) || watch.id;
-      title = "Танк #" + (watch.id == null ? "—" : watch.id) + " · " + ((row && row.name) || who || "вид");
+      title = "Юнит #" + (watch.id == null ? "—" : watch.id) + " · " + ((row && row.name) || who || "вид");
     } else if (row) {
       title = row.name;
     } else if (inspect && inspect.who) {
@@ -568,7 +568,27 @@
       ctx.lineWidth = 1.2;
       ctx.stroke();
     });
+    for (const m of lastSnap.living?.mobs || []) {
+      if (m.hp <= 0) continue;
+      ctx.fillStyle="#ff5c99";
+      ctx.beginPath();
+      ctx.arc(ox+m.x*s, oy+m.y*s, Math.max(3, m.r*s), 0, Math.PI*2);
+      ctx.fill();
+    }
+    for (const m of lastSnap.living?.meteors || []) {
+      ctx.strokeStyle=m.damage ? "#ff6d68" : "#ffd35f";
+      ctx.beginPath();
+      ctx.arc(ox+m.x*s,oy+m.y*s,m.outer*s,0,Math.PI*2);
+      ctx.stroke();
+    }
     (lastSnap.loot || []).forEach((item) => {
+      if(item.kind==="spore"){
+        ctx.fillStyle="#eea3ff";
+        ctx.beginPath();
+        ctx.arc(ox+item.x*s,oy+item.y*s,3,0,Math.PI*2);
+        ctx.fill();
+        return;
+      }
       if (item.kind !== "material") return;
       let x = ox + item.x * s;
       let y = oy + item.y * s;
@@ -613,7 +633,7 @@
 
   const gaugeNames = {
     dome:"Купол", memory:"Память купола", ring:"Ближний круг",
-    touch:"Касания", body:"Тело",marker:"Маркер",point:"Точка",lidar:"Лидар"
+    touch:"Касания", body:"Тело",marker:"Маркер",point:"Точка",lidar:"Лидар",field:"Среда и системы"
   };
 
   function paintGauges(host,inspect) {
@@ -637,7 +657,7 @@
       for (const [key] of groups) {
         const wrap = el("div", "gauge");
         const label = el("span","",gaugeNames[key]);
-        const hint = key==="body" || key==="marker" || key==="point" ? "по карте" : key==="touch" ? "" : "нос ↑";
+        const hint = key==="body" || key==="marker" || key==="point" ? "по карте" : (key==="touch" || key==="field") ? "" : "нос ↑";
         label.append(el("small","",hint));
         const canvas = document.createElement("canvas");
         canvas.dataset.gauge=key;
@@ -701,7 +721,7 @@
       материал: "материала",
       руда: "руды",
       пуля: "пули",
-      танк: "танка",
+      юнит: "юнита",
       свой: "своего",
       чужой: "чужого",
     };
@@ -728,8 +748,8 @@
     const sensor = match[1];
     if (part === "даль" && sensor === "круг") return "Тот же кусок в круге: 0 у борта, 1 на краю круга." + slotNote;
     if (part === "даль") return "Дальность цели в куполе: 0 близко, 1 на краю." + slotNote;
-    if (part === "право") return "Тот же кусок: +1 справа от танка, −1 слева, 0 прямо по курсу." + slotNote;
-    if (part === "нос") return "Тот же кусок: +1 впереди танка, −1 сзади." + slotNote;
+    if (part === "право") return "Тот же кусок: +1 справа от юнита, −1 слева, 0 прямо по курсу." + slotNote;
+    if (part === "нос") return "Тот же кусок: +1 впереди юнита, −1 сзади." + slotNote;
     if (part === "угол") return "Куда цель в куполе: −1 левый край сектора, +1 правый." + slotNote;
     if (sensor === "касание") return "1, когда корпус касается этого. 0, если пусто." + slotNote;
     if (sensor === "круг") return "1, когда такой объект есть в ближнем круге." + slotNote;
@@ -833,7 +853,7 @@
       layers.append(outputCol);
       if (svg) layers.append(svg);
     }
-    let mem=host.querySelector(".gru-state"); if(!mem){mem=el("div","gru-state");host.prepend(mem)} mem.hidden=!inspect.memory; if(inspect.memory){mem.title="Текущее состояние ячеек памяти выбранной особи";mem.textContent="GRU · ";for(const x of inspect.memory){const bar=el("span","","▉");bar.style.color=x<0?"#c498ff":"#54e9c8";bar.style.opacity=String(.2+.8*Math.abs(x));bar.title=x.toFixed(3);mem.append(bar)}}
+    let mem=host.querySelector(".gru-state"); if(!mem){mem=el("div","gru-state");host.prepend(mem)} mem.hidden=!inspect.memory; if(inspect.memory){mem.title="Текущее состояние ячеек памяти выбранного юнита";mem.textContent="GRU · ";for(const x of inspect.memory){const bar=el("span","","▉");bar.style.color=x<0?"#c498ff":"#54e9c8";bar.style.opacity=String(.2+.8*Math.abs(x));bar.title=x.toFixed(3);mem.append(bar)}}
     if(inspect.memory&&inspect.gates&&(!window.colonyLimits||window.colonyLimits.ids.includes("memory"))){
       const trend=el("span","","  ·  Сохранение ")
       for(const gate of inspect.gates){
@@ -1490,7 +1510,7 @@
     dome: "Купол",
     memory: "Память",
     touch: "Касание",
-    ring: "Круг", marker:"Маркер",point:"Точка",lidar:"Лидар",
+    ring: "Круг", marker:"Маркер",point:"Точка",lidar:"Лидар",field:"Среда и системы",
     body: "Тело",
     fx: "Сила X",
     fy: "Сила Y",
@@ -1593,8 +1613,8 @@
   function allWires() {
     const listed = catalog().wires;
     if (listed && listed.length) return listed;
-    const dome = ["руда", "свой", "чужой", "материал", "танк", "даль", "угол"];
-    const touch = ["руда", "материал", "танк", "пуля"];
+    const dome = ["руда", "свой", "чужой", "материал", "юнит", "даль", "угол"];
+    const touch = ["руда", "материал", "юнит", "пуля"];
     const body = ["здоровье", "мешок", "нос x", "нос y", "ход x", "ход y"];
     const wires = [];
     let index = 0;
@@ -1608,7 +1628,7 @@
       touch.forEach((label) => wires.push({ index: index++, group: "touch", label: "касание " + slot + " " + label }));
     }
     body.forEach((label) => wires.push({ index: index++, group: "body", label: label }));
-    const ring = ["руда", "свой", "чужой", "материал", "пуля", "танк", "даль", "право", "нос"];
+    const ring = ["руда", "свой", "чужой", "материал", "пуля", "юнит", "даль", "право", "нос"];
     for (let slot = 1; slot <= 3; slot += 1) {
       ring.forEach((label) => wires.push({ index: index++, group: "ring", label: "круг " + slot + " " + label }));
     }
@@ -1916,6 +1936,12 @@
     captureBaseline();
   }
 
+  function referenceExtends(item) {
+    return item?.spec && (window.canInherit
+      ? window.canInherit(item.spec,{...draftRecipe(),wires:enabledWires()})
+      : referenceFits(item));
+  }
+
   function referenceFits(item) {
     if (!item || !item.spec) return false;
     const spec = item.spec;
@@ -2156,7 +2182,7 @@
     }
     const generated = Number(row.quota != null ? row.quota : row.alive) || 0;
     const ceiling = Number(row.cap != null ? row.cap : generated) || 0;
-    const floorSlider = rosterSlider("quota", "Поддерживать", "Минимум живых особей", generated, "quota");
+    const floorSlider = rosterSlider("quota", "Поддерживать", "Минимум живых юнитов", generated, "quota");
     const capSlider = rosterSlider("cap", "Максимум", "Максимум", ceiling, "cap");
     const actions = document.createElement("div");
     actions.className = "card-actions";
@@ -2520,7 +2546,7 @@
           const chosen=draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:snap.references?.find(item=>item.id===draft.reference);
           return {
             index:draft.editing,
-            weights:draft.wantWeights&&chosen?.hasWeights&&referenceFits(chosen)?draft.reference:undefined,
+            weights:draft.wantWeights&&chosen?.hasWeights&&referenceExtends(chosen)?draft.reference:undefined,
             spec:structuredClone({...draftRecipe(),name,color:hexToRgb(draft.color),population:1,wires:enabledWires()})
           };
         };
@@ -2734,6 +2760,7 @@
     else if(focus&&host)host.querySelector("details[data-focused]")?.scrollIntoView({block:"nearest"});
     const tally = document.getElementById("schema-tally");
     if (tally) tally.textContent = schemaTally();
+    editor.querySelector(".weight-opt")?.updateWeights?.();
   }
 
   let selectedSensor;
@@ -2754,7 +2781,7 @@
       selectedSensor = wires.find(wireOn)?.group || sensors[0]?.key;
     const groups = [
       ["Обзор", ["ring", "dome", "memory","lidar"]],
-      ["Состояние", ["body", "touch"]],
+      ["Состояние", ["body", "touch", "field"]],
       ["Навигация", ["marker", "point"]],
     ];
     const extra = sensors.filter(item => !groups.some(([, keys]) => keys.includes(item.key)));
@@ -2881,7 +2908,7 @@
         renderEdit();
       });
       meta.append(select);
-      if(draft.activations[layer]==="gru"){select.title="Сохраняет часть прошлого между решениями. Состояние каждой особи видно в её карточке.";const hint=document.createElement("small");hint.textContent="Помнит предыдущие шаги";meta.append(hint);}
+      if(draft.activations[layer]==="gru"){select.title="Сохраняет часть прошлого между решениями. Состояние каждого юнита видно в его карточке.";const hint=document.createElement("small");hint.textContent="Помнит предыдущие шаги";meta.append(hint);}
       const removeLayer = document.createElement("button");
       removeLayer.type = "button";
       removeLayer.className = "ghost layer-remove";
@@ -2947,12 +2974,27 @@
       if(mount&&(!module||draft.kit.mounts[mount-1]==="compute"))return;
       const button = nodeButton(mount?module.label+" · "+mount:shortLabel(item), !!draft.outputs[item.key], () => {
         draft.outputs[item.key] = !draft.outputs[item.key];
+        if (item.key === "drill" && !draft.outputs.drill) draft.outputs.drillPower = false;
         notice = "";
         button.setAttribute("aria-pressed", draft.outputs[item.key] ? "true" : "false");
         button.dataset.live = draft.outputs[item.key] ? "1" : "0";
+        if (item.key === "drill") col.replaceWith(columnOutputs());
         paintTally(mount?"Модули корпуса":"Действия");
         refreshLinks();
       }, "out-" + item.key, true);
+      if (item.key === "drillPower" && !draft.outputs.drill) {
+        button.disabled = true;
+        button.title = "Сначала подключи команду «Бур»";
+      } else {
+        const tip = {
+          fire: "Курсовая пушка стреляет вдоль носа, пока не перегреется. Для прицеливания добавь «Поворот».",
+          pickup: "С командой юнит подбирает предметы только по решению сети. Подключи сигналы касания.",
+          heal: "Сеть решает, когда потратить материал из мешка на лечение.",
+          drill: "Бур разрабатывает жилу у носа. При перегреве ждёт охлаждения.",
+          drillPower: "Непрерывная регулировка мощности включённого бура.",
+        }[item.key];
+        if (tip) button.title = tip;
+      }
       button.classList.add("pin");
       button.dataset.live = draft.outputs[item.key] ? "1" : "0";
       col.append(button);
@@ -3027,7 +3069,9 @@
     notice = "";
     paintError();
     const chosen = draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:((snap && snap.references) || []).find((item) => item.id === draft.reference);
-    const withWeights = !!(draft.wantWeights && chosen && chosen.hasWeights && referenceFits(chosen));
+    const withWeights = !!(draft.wantWeights && chosen && chosen.hasWeights && referenceExtends(chosen));
+    if (lesson!==true && draft.wantWeights && chosen?.hasWeights && !withWeights &&
+        !confirm("Изменилась схема. Выпустить версию со случайными весами? Эталон останется доступен.")) return;
     const message={
       op: "release",overrides:draft.rules,
       weights: withWeights ? draft.reference : undefined,
@@ -3122,20 +3166,25 @@
       field.append(lesson);
     }
     if (chosen && chosen.hasWeights) {
-      const fits = referenceFits(chosen);
       const opt = document.createElement("label");
       opt.className = "weight-opt";
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.checked = !!(draft.wantWeights && fits);
-      box.disabled = !fits;
       box.addEventListener("change", () => {
         draft.wantWeights = box.checked;
       });
       const text = document.createElement("span");
-      text.textContent = fits
-        ? "Подставить сохранённые веса"
-        : "Веса эталона не подходят: изменились провода, слой или команды";
+      opt.updateWeights=()=>{
+        const fits = referenceExtends(chosen);
+        box.checked = !!(draft.wantWeights && fits);
+        box.disabled = !fits;
+        text.textContent = !fits
+          ? "Новая сеть со случайными весами. Для переноса сохрани слои, входы и команды эталона."
+          : referenceFits(chosen)
+            ? "Подставить сохранённые веса"
+            : "Перенести веса эталона. Новые входы и команды начнут с нуля.";
+      };
+      opt.updateWeights();
       opt.append(box, text);
       field.append(opt);
     }

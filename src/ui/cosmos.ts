@@ -8,6 +8,7 @@ const paths: Record<string, string> = {
   aim: 'M12 1v6m0 10v6M1 12h6m10 0h6M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 12h.1',
   hex: 'M12 2l9 5v10l-9 5-9-5V7zM8 10l4-2 4 2v4l-4 2-4-2z',
   next: 'M4 12h16m-6-6 6 6-6 6',
+  drill: 'M5 2h14v4H5zM7 6v10l5 6 5-6V6M7 11l10-4m-10 8 10-4m-8 7 8-3',
   back: 'M20 12H4m6-6-6 6 6 6',
   chev: 'M9 5l7 7-7 7',
   down: 'M5 9l7 7 7-7',

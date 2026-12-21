@@ -221,7 +221,7 @@ function showLabAudit(
   el.innerHTML = `
     <div class="audit-title"><b>Возврат с грузом</b><span></span></div>
     <div class="delivery-score"><div>До показа<b></b></div>→<div>После показа<b></b></div></div>
-    <p>Сколько раз танчик с полным мешком успел доставить груз на базу за 7 секунд.</p>
+    <p>Сколько раз юнит с полным мешком успел доставить груз на базу за 7 секунд.</p>
     <section><b>Сколько изменений оставить?</b>
     <p>100% сохраняет все изменения весов. При 50% сеть получает половину каждой поправки.</p>
     <div class="strengths"></div><p class="advice"></p><button class="apply"></button></section>
@@ -249,7 +249,7 @@ function showLabAudit(
     advice.textContent = best
       ? 'При ' +
         best.level +
-        '% танчик справился в ' +
+        '% юнит справился в ' +
         score(best.delivery.after) +
         ' стартах. Это самая мягкая поправка с таким результатом без замеченных потерь навыков.'
       : 'Сравни результаты. Безопасный вариант подобрать не удалось.'

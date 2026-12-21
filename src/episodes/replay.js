@@ -1,12 +1,13 @@
 import { begin } from '../training/method'
 import { step } from '../beta/arena'
 import { replayPilot, position, restoreContacts, contactSnapshot, pilotSample } from '../beta/operator'
-import { create, deterministic } from '../brain/net'
+import { advanceMemory, create, deterministic, forward } from '../brain/net'
 import { group, life } from '../training/population'
-import { playerAction, finishShowing, review, remember } from '../training/demo'
+import { playerAction, finishShowing, review, remember, updateHeld } from '../training/demo'
 import { exportModel } from '../storage/codec'
 import { geometry } from '../engine/geometry'
-import { stats } from '../engine/design'
+import { observeTransfers } from '../engine/physics'
+import { stats, widthOf } from '../engine/design'
 
 const net = (m) => create(structuredClone(m.spec), { seed: 1 }, m.weights)
 export function simulation(c, start, changed, only, diagnostic) {
@@ -33,7 +34,16 @@ export function simulation(c, start, changed, only, diagnostic) {
   const a = { w, players, map: { bases: c.bases, regions: w.terrain?.regions || [] }, events: [] }
   let previous = saved?.previous ?? [],
     i = saved?.index ?? 0,
-    delivered = 0
+    delivered = 0,
+    picked = 0
+  // Measure actual transfers, including spores and material used for healing.
+  // Diagnostic runs register their own observer for all subjects.
+  if (!diagnostic)
+    observeTransfers(w, (body, kind, amount) => {
+      if (body.id !== tank || c.frames[i - 1]?.k < start) return
+      if (kind === 'picked') picked += amount
+      else delivered += amount
+    })
   const gone = new Set(saved?.gone)
   if (saved) {
     players.forEach((p, j) => replayPilot(p, saved.pilots[j], w.time))
@@ -72,7 +82,7 @@ export function simulation(c, start, changed, only, diagnostic) {
         w.groups[s].quota = 0
         t.l = life(b)
         t.prev ??= new Float32Array(21)
-        t.last ??= new Float32Array(107)
+        t.last ??= new Float32Array(widthOf(b.s.wires))
         for (const k of ['prev', 'last', 'action', 'decisionInput'])
           if (t[k]) t[k] = Float32Array.from(t[k])
         if (x.memory) t.l.b.memory = Float32Array.from(x.memory)
@@ -105,37 +115,64 @@ export function simulation(c, start, changed, only, diagnostic) {
     const t = selected()
     if (!t) return
     diagnostic?.before?.(w, f, t)
-    const before = t.material,
-      prior = delivered
-    step(
-      a,
-      (body, obs) => {
-        const row = f.commands.find((r) => r[0] === body.id)
-        if (diagnostic) {
-          // Other owners and unselected members follow their recorded commands,
-          // including after the interacting bodies have started to diverge.
-          const x = actors[body.id]
-          if (x.version !== focus.version || x.owner !== focus.owner || (only && body !== t))
-            return row?.[1] ?? body.action
-          return diagnostic.decide(body, obs, row, f)
-        }
-        if (actors[body.id].version == null) return row?.[1] ?? body.action
-        if (f.k < start) {
-          deterministic(body.l.b, Float32Array.from(row?.[2] ?? obs))
+    if (!control) delete t.replayLesson
+    const period = stats(t.l.b.s).period
+    const phase = (w.ticks + period - (t.decisionOffset ?? 0)) % period
+    function show(obs) {
+      w.control = control
+      const force = playerAction(w, t, period)
+      if (control.turn && t.l.b.cont.includes(2)) force[2] = control.turn
+      const lesson = { obs: obs.slice(), force, reward: 0, time: w.time }
+      if (t.l.b.bin.includes(12)) {
+        lesson.pickups = []
+        t.replayLesson = lesson
+      }
+      examples.push(lesson)
+      return force
+    }
+    if (control && t.action.length > 10 && phase) {
+      w.control = control
+      if (!examples.length && t.decisionInput) show(t.decisionInput)
+      updateHeld(t, playerAction(w, t, period), examples.at(-1), phase + 1, 10)
+    }
+    for (const body of w.tanks) {
+      if (!body.l.b.bin.includes(12)) continue
+      const x = actors[body.id]
+      const replay =
+        f.k < start ||
+        x.version == null ||
+        (diagnostic && (x.version !== focus.version || x.owner !== focus.owner || (only && body !== t)))
+      const input = f.commands.find((r) => r[0] === body.id)?.[1] ?? body.action
+      body.recordedPickup = replay
+        ? input[12] >= 0.5
+        : body === t && control
+          ? !!control.pickup
+          : undefined
+      body.recordedContacts = replay
+        ? f.events?.filter((e) => e.unit === body.id && e.type === 'pickupDecision')
+        : undefined
+    }
+    picked = 0
+    step(a, (body, obs) => {
+      const row = f.commands.find((r) => r[0] === body.id)
+      if (diagnostic) {
+        // Other owners and unselected members follow their recorded commands,
+        // including after the interacting bodies have started to diverge.
+        const x = actors[body.id]
+        if (x.version !== focus.version || x.owner !== focus.owner || (only && body !== t))
           return row?.[1] ?? body.action
-        }
-        if (body === t && control) {
-          w.control = control
-          const force = playerAction(w, t, stats(t.l.b.s).period)
-          if (control.turn && t.l.b.cont.includes(2)) force[2] = control.turn
-          examples.push({ obs: obs.slice(), force, reward: 0, time: w.time })
-          return force
-        }
-      },
-      (species, value) => {
-        if (species === t.species && f.k >= start) delivered += value
-      },
-    )
+        return diagnostic.decide(body, obs, row, f)
+      }
+      if (actors[body.id].version == null) return row?.[1] ?? body.action
+      if (f.k < start) {
+        deterministic(body.l.b, Float32Array.from(row?.[2] ?? obs))
+        return row?.[1] ?? body.action
+      }
+      if (body === t && control) {
+        if (t.l.b.s.activations[0] === 'gru') advanceMemory(t.l.b, forward(t.l.b, obs))
+        return show(obs)
+      }
+    })
     players.forEach((p, j) => {
       if (p.pilotReadyAt) gone.add(j)
     })
@@ -148,9 +185,10 @@ export function simulation(c, start, changed, only, diagnostic) {
       speed: Math.hypot(t.vx, t.vy),
       hp: alive ? t.hp : 0,
       cargo: t.material,
+      spores: t.spores ?? 0,
       alive,
       delivered,
-      picked: alive ? Math.max(0, t.material - before + delivered - prior) : 0,
+      picked,
       marker: p.marker,
     }
   }
@@ -160,7 +198,12 @@ export function simulation(c, start, changed, only, diagnostic) {
       ...state,
       poses: w.tanks.map((t) => [t.id, t.x, t.y, t.angle, t.material, t.hp]),
       pilots: players.map(position),
-      loot: w.loot.map((m) => [m.x, m.y]),
+      loot: w.loot.map((m) => [m.x, m.y, m.spores]),
+      ...(w.worldId && {
+        ores: structuredClone(w.ores),
+        living: structuredClone(w.living),
+        shots: w.shots.map((b) => [b.x, b.y, b.vx, b.vy, +!!b.migo]),
+      }),
     }
   }
   function train(settings, progress) {
@@ -237,7 +280,7 @@ export function trial(c, settings, model) {
     if ((k - start) % 6 === 0 || k === end || !s.alive) frames.push(sim.view(s))
     if (!s.alive) break
   }
-  if (!last) throw Error('Танчик уже недоступен. Выбери более ранний старт.')
+  if (!last) throw Error('Юнит уже недоступен. Выбери более ранний старт.')
   const progress = dist(from, base) - dist(last, base)
   const ok = {
     escape: escaped,

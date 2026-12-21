@@ -1,32 +1,40 @@
 import { forward, random, type Net } from '../brain/net'
+import { pickupInput } from '../engine/cargo'
 import type { World } from '../engine/state'
 import type { Group, Lesson } from './population'
 
 export const sampleLimit = 512
-type Example = Pick<Lesson, 'obs' | 'force'> & { time?: number; lessonId?: number }
+type Example = Pick<Lesson, 'obs' | 'force' | 'pickups' | 'time' | 'lessonId'>
 export function recording() {
   return { ticks: 0, count: 0, seed: 4371, items: [] as Example[] }
 }
 // Reservoir sampling uses a private stream and never advances the simulation RNG.
 export function addExample(set: ReturnType<typeof recording>, x: Example, sequence = false) {
+  const sample = { obs: x.obs, force: x.force, time: x.time, ...(x.pickups && { pickups: x.pickups }) }
   if (sequence) {
     set.count++
     if (set.items.length === sampleLimit) set.items.shift()
-    set.items.push({ obs: x.obs, force: x.force, time: x.time, lessonId: x.lessonId })
+    set.items.push({ ...sample, lessonId: x.lessonId })
     return
   }
   const i = set.count++ < sampleLimit ? set.items.length : Math.floor(random(set) * set.count)
-  if (i < sampleLimit) set.items[i] = { obs: x.obs, force: x.force, time: x.time }
+  if (i < sampleLimit) set.items[i] = sample
 }
 export function agreement(b: Net, items: Example[]) {
   let drive = 0,
     moves = 0,
     turn = 0,
-    turns = 0
+    turns = 0,
+    power = 0,
+    drilling = 0,
+    contacts = 0,
+    matched = 0
   const buttons = b.bin.map(() => ({ hits: 0, pressed: 0, predicted: 0 }))
   const ix = b.cont.indexOf(0),
     iy = b.cont.indexOf(1),
-    it = b.cont.indexOf(2)
+    it = b.cont.indexOf(2),
+    ip = b.cont.indexOf(11),
+    pickup = b.bin.indexOf(12)
   let last: Example | undefined, state: Float32Array | undefined
   for (const x0 of items) {
     const { obs, force } = x0
@@ -46,7 +54,18 @@ export function agreement(b: Net, items: Example[]) {
       turn += Math.max(0, 1 - Math.abs(force[2] - Math.tanh(f.mean[it])))
       turns++
     }
+    if (ip >= 0 && force[10] >= 0.5) {
+      power += 1 - Math.abs(force[11] - Math.tanh(f.mean[ip])) / 2
+      drilling++
+    }
+    if (pickup >= 0 && x0.pickups)
+      for (const contact of x0.pickups) {
+        const c = forward(b, pickupInput(b, obs, contact), state)
+        if (c.logits[pickup] >= 0 === contact.take) matched++
+        contacts++
+      }
     b.bin.forEach((slot, i) => {
+      if (i === pickup && x0.pickups) return
       const pressed = force[slot] >= 0.5,
         predicted = f.logits[i] >= 0
       if (pressed) buttons[i].pressed++
@@ -57,6 +76,8 @@ export function agreement(b: Net, items: Example[]) {
   const parts: { name: string; value: number; count: number }[] = []
   if (moves) parts.push({ name: 'Движение', value: drive / moves, count: moves })
   if (turns) parts.push({ name: 'Поворот', value: turn / turns, count: turns })
+  if (drilling) parts.push({ name: 'Мощность бура', value: power / drilling, count: drilling })
+  if (contacts) parts.push({ name: 'Подбор при касании', value: matched / contacts, count: contacts })
   const used = buttons.filter((v) => v.pressed)
   if (used.length)
     parts.push({

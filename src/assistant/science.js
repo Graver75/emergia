@@ -1,6 +1,7 @@
+import { canInherit } from '../brain/inherit'
 import { navigation } from './mentorLanguage'
 import { capacity, emptyUsage } from '../beta/swarm'
-import { create, forward, slots, validate, catalogBase, commands, intervention } from '../brain/net'
+import { create, forward, slots, isContinuous, validate, catalogBase, commands, intervention } from '../brain/net'
 import { stats } from '../engine/design'
 import { appliedAction } from '../engine/physics'
 import { budget, validateSpecies } from '../beta/policy'
@@ -25,7 +26,7 @@ export function commandError(actual, recorded) {
   let e = 0
   for (let i = 0; i < actual.length; i++) {
     if (!Number.isFinite(actual[i]) || !Number.isFinite(recorded[i])) return Infinity
-    if (i >= 3 && actual[i] !== recorded[i]) return Infinity
+    if (!isContinuous(i) && actual[i] !== recorded[i]) return Infinity
     e = Math.max(e, Math.abs(actual[i] - recorded[i]))
   }
   return e
@@ -40,7 +41,7 @@ export function inspectDecision(b, raw, mem, recorded) {
     !obs ||
     !(
       (obs.length === wires.length && obs.length < 87) ||
-      ([87, 93, 97, 107].includes(obs.length) && wires.every((i) => i < obs.length))
+      ([87, 93, 97, 107, 124].includes(obs.length) && wires.every((i) => i < obs.length))
     )
   )
     return { reason: 'Нет полного набора входов' }
@@ -98,10 +99,12 @@ export function route(id, tech) {
     if (!item) throw Error('Нет технологии')
     if (tech.includes(key) || paths.has(key)) return
     item.needs.forEach(add)
-    paths.set(key, { name: item.name, cost: item.cost, oneOf: item.trials.map((t) => tests[t]) })
+    paths.set(key, { name: item.name, cost: item.cost, currency: item.currency, oneOf: item.trials.map((t) => tests[t]) })
   }
   add(id)
-  return { steps: [...paths.values()], total: [...paths.values()].reduce((s, t) => s + t.cost, 0) }
+  const steps = [...paths.values()]
+  const sum = (spores) => steps.reduce((n, t) => n + ((t.currency === 'spores') === spores ? t.cost : 0), 0)
+  return { steps, total: sum(false), spores: sum(true) }
 }
 export function returnPatch(spec) {
   const patch = {}
@@ -121,14 +124,13 @@ export function design(spec, patch, tech) {
     else if (
       ['wires', 'hidden', 'outputs', 'activations'].includes(k) &&
       Array.isArray(v) &&
-      v.length <= 120
+      v.length <= catalogBase.wires.length
     )
       next[k] = v
     else throw Error('Недоступная настройка')
   }
-  const reset = ['wires', 'hidden', 'outputs', 'activations'].some(
-    (k) => JSON.stringify(next[k]) !== JSON.stringify(spec[k]),
-  )
+  const reset = !canInherit(spec, next)
+  if (!reset && spec.gains) next.gains = next.wires.map(id => spec.gains[spec.wires.indexOf(id)] ?? 1)
   if (reset) {
     delete next.gains
     delete next.thresholds
@@ -156,7 +158,7 @@ export function episodeMoment(c, offset) {
     const p = f.poses.find((row) => row[0] === c.tank)
     const cmd = f.commands.find((row) => row[0] === c.tank && row[2])
     const seconds = round((f.k - c.start) / 60)
-    if (p) pose = { seconds, cargo: round(p[4]), hp: p[5], speed: round(p[6]), contact: !!p[7] }
+    if (p) pose = { seconds, cargo: round(p[4]+(p[8]??0)), material:round(p[4]), spores:p[8]??0, hp: p[5], speed: round(p[6]), contact: !!p[7] }
     if (cmd) decision = { seconds, cmd }
   }
   const sample = { tank: c.tank, seconds: round(offset / 60), pose }
@@ -211,8 +213,8 @@ export function analyze(c, tech, probe) {
     if (p) {
       poses.push(p)
       last = p
-      if (!fullFrame && p[4] >= 12 && p[5] >= 100)
-        fullFrame = { seconds: round((f.k - c.start) / 60), cargo: p[4], hp: p[5] }
+      if (!fullFrame && p[4]+(p[8]??0) >= 12 && p[5] >= 100)
+        fullFrame = { seconds: round((f.k - c.start) / 60), cargo: p[4]+(p[8]??0), hp: p[5] }
     }
     if (
       tech.includes('diagnose') &&
@@ -249,10 +251,15 @@ export function analyze(c, tech, probe) {
     decisions: rows.length + unavailable,
     death: c.dead && end >= c.end,
     samples: poses.length,
-    full: poses.filter((p) => p[4] >= 11.99).length,
+    full: poses.filter((p) => p[4]+(p[8]??0) >= 11.99).length,
     slow: poses.filter((p) => p[6] < 3).length,
     contactSamples: poses.filter((p) => p[7]).length,
-    cargo: poses.at(-1)?.[4],
+    cargo: last && last[4]+(last[8]??0),
+    material:last?.[4],
+    spores:last?.[8]??0,
+    ...(c.world?.worldId && {events:c.frames.filter(f=>f.k>=start && f.k<=end)
+        .flatMap(f=>(f.events??[]).filter(e=>(e.unit??e.tank)===c.tank && e.type!=='heal')
+        .map(e=>({seconds:round((f.k-c.start)/60),type:e.type,amount:e.amount,loss:e.loss??e.damage,spore:e.spore,take:e.take}))).slice(-15)}),
   }
   if (!probe) {
     if (tech.includes('diagnose')) {

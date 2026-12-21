@@ -8,7 +8,7 @@
     "свой": "#7ec8ff",
     "чужой": "#ff8a3a",
     "материал": "#d28cff",
-    "танк": "#ff8a3a",
+    "юнит": "#ff8a3a",
     "пуля": "#f4f7f8",
   };
   const HISTORY_SPAN = 10;
@@ -160,7 +160,7 @@
     const seg = el("div", "seg");
     const tankBtn = el("button", "");
     tankBtn.type = "button";
-    tankBtn.textContent = "Этот танк";
+    tankBtn.textContent = "Этот юнит";
     tankBtn.addEventListener("click", () => switchTo("tank"));
     const speciesBtn = el("button", "");
     speciesBtn.type = "button";
@@ -256,7 +256,7 @@
     if (watch && watch.kind === "tank") {
       const tank = ((lastSnap && lastSnap.tanks) || []).find((item) => item.id === watch.id);
       const who = tank ? tank.name : (inspect && inspect.who) || watch.id;
-      title = "Танк #" + (watch.id == null ? "—" : watch.id) + " · " + ((row && row.name) || who || "вид");
+      title = "Юнит #" + (watch.id == null ? "—" : watch.id) + " · " + ((row && row.name) || who || "вид");
     } else if (row) {
       title = row.name;
     } else if (inspect && inspect.who) {

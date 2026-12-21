@@ -184,6 +184,9 @@
           Задать лимит арен
         </button>
       </div>
+      <h3>Выпуск по мирам</h3>
+      <div id="worldAccess" class="row"></div>
+      <small>Пауза закрывает покупку мира и новый выпуск, снимает заявки из очереди. Активные экспедиции продолжаются.</small>
       <details id="ban">
         <summary>Временная блокировка</summary>
         <input id="uid" placeholder="ID колонии" /><button id="block">Заблокировать на час</button>
@@ -356,6 +359,17 @@
         }),
       )
       el('pre').textContent = JSON.stringify(p, null, 2)
+      const worlds = { cradle: 'Колыбель', belt: 'Пояс астероидов', frontier: 'Чужие земли' }
+      el('#worldAccess').replaceChildren(...Object.entries(worlds).map(([worldId,title]) => {
+        const paused = p.settings.disabledWorlds?.includes(worldId) ?? false
+        const action = paused ? 'Возобновить выпуск' : 'Приостановить выпуск'
+        const btn = node('button', title + ' · ' + (paused ? 'возобновить' : 'пауза'))
+        btn.onclick = () => {
+          if (confirm(action + ' в мире «' + title + '»?'))
+            load({ action: 'worldAccess', worldId, enabled: paused })
+        }
+        return btn
+      }))
       if (el('main').hidden) el('#limit').value = p.settings.limit
       el('main').hidden = false
       el('#status').textContent = modes[p.settings.mode] + ' · ' + new Date().toLocaleTimeString()

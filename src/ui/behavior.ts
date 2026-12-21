@@ -125,7 +125,7 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       label: 'Путь',
       keys: sections.Точка.filter((x) => x !== 'delivery'),
       available: canNavigate,
-      note: 'Ближе к цели — плюс, дальше — минус. Учитывается только движение танчика. Без порога груза правило действует всегда.',
+      note: 'Ближе к цели — плюс, дальше — минус. Учитывается только движение юнита. Без порога груза правило действует всегда.',
     },
     {
       name: 'База',

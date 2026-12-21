@@ -1,3 +1,9 @@
+#monitor .radar-systems {
+  flex: none;
+  color: var(--cos-t);
+  font: 12px/1.5 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
 #monitor .mon-head :is(.mon-speed, .seg) {
   display: none;
 }
