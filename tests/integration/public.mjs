@@ -18,6 +18,7 @@ async function start() {
       PUBLIC_ORIGIN: '',
       EMERGIA_TEST_DB: dir,
       INVITE: 'test',
+      ALLOW_PUBLIC: 'yes',
       MAX_ARENAS: '2',
       ADMIN_TOKEN: 'test-only',
       BETA_DIST: '.tools/publicdist',
@@ -175,8 +176,15 @@ try {
   assert.equal(p.owner, 1)
   await call(0, 'admin', { limit: 2 })
   assert.notEqual((await call(1, 'deploy', { count: 1, version: 0 })).arena, p.arena)
+  await call(0, 'admin', { mode: 'open' })
+  const visitor = clients.length
+  assert.equal((await call(visitor, 'join', { name: 'Public guest' })).name, 'Public guest')
   await stop()
   await start()
+  assert.equal((await call(visitor, 'status')).mode, 'open')
+  assert.equal((await call(visitor, 'me')).name, 'Public guest')
+  await call(0, 'admin', { mode: 'closed' })
+  await call(clients.length, 'join', { name: 'Missing invite' }, null, 400)
   assert.equal((await call(0, 'me')).slots.length, 3)
   assert.equal((await call(0, 'me')).versions.length, 2)
   assert.equal((await call(4, 'me')).owner, 1)
