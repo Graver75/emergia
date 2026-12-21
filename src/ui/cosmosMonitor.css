@@ -176,31 +176,134 @@ body #monitor.wide-net .mon-body {
 }
 #monitor .na-quick:not([hidden]) {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid #2b6167;
-  background: linear-gradient(110deg, #123438, #0b1c2a);
-  color: #84eddc;
-  font: 600 12px/1.5 system-ui, sans-serif;
+  gap: 9px 18px;
+  padding: 10px 14px;
+  border: 1px solid #29516b;
+  background: linear-gradient(108deg, #102d41, #0b1e2d 68%);
+  color: #e2eff7;
+  font:
+    500 13px/1.4 'Segoe UI',
+    sans-serif;
   border-radius: 10px;
 }
 #monitor .na-quick[hidden],
+#monitor .na-quick [hidden],
 #monitor #mon-net:has(.na-quick:not([hidden])) .mon-summary {
   display: none !important;
 }
+#monitor .na-guide,
+#monitor .na-unit-name,
+#monitor .na-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+#monitor .na-guide {
+  flex-basis: 100%;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #274657;
+  font-size: 12px;
+  color: #bed6e7;
+}
+#monitor .na-guide span:first-child::before,
+#monitor #mon-net .neuron[data-effect] ~ .io-val::after {
+  content: '';
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    #5cbaff,
+    #89dcff var(--influence, 70%),
+    #284457 var(--influence, 70%)
+  );
+}
+#monitor .na-guide span:first-child::before {
+  display: inline-block;
+  vertical-align: middle;
+  width: 40px;
+  margin-right: 8px;
+}
+#monitor .na-guide strong {
+  color: #8bdcff;
+  margin-left: auto;
+}
+#monitor .na-key {
+  color: #ceeaf8;
+}
+#monitor .na-reading {
+  flex: 1 1 325px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+#monitor .na-quick small {
+  color: #a6c1d5;
+  font-size: 12px;
+}
+#monitor .na-unit-name strong {
+  color: #82d7ff;
+  font-size: 15px;
+}
+#monitor .na-unit-name small + small {
+  border-left: 1px solid #395e72;
+  padding-left: 10px;
+}
+#monitor .na-example {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 2px 12px;
+  background: #081b29;
+  padding: 6px 12px;
+  border: 1px solid #244659;
+  border-radius: 8px;
+  font-size: 12px;
+}
+#monitor .na-example small {
+  grid-column: 1 / -1;
+}
+#monitor .na-example b {
+  font: 700 13px var(--mono);
+  text-align: right;
+  color: var(--cos-t);
+}
+#monitor .na-example b:last-child {
+  color: var(--cos-g);
+}
+#monitor .na-actions {
+  margin-left: auto;
+}
 #monitor .na-quick button {
-  background: #144643;
-  color: #72edda;
-  border: 1px solid #317971;
-  padding: 7px 10px;
+  color: #c9e6f8;
+  border: 1px solid #365a71;
+  background: #122c40;
+  padding: 8px 11px;
   border-radius: 7px;
   font-weight: 700;
   cursor: pointer;
 }
-#monitor #mon-net .neuron[data-effect]::after {
+#monitor .na-quick .na-race {
+  background: var(--cos-t);
+  border-color: var(--cos-t);
+  color: #06292c;
+}
+#monitor .na-quick button:hover {
+  border-color: var(--cos-t);
+  filter: brightness(1.12);
+}
+#monitor #mon-net .neuron[data-effect] ~ .io-val::after {
+  margin-top: 3px;
+}
+#monitor #mon-net .neuron[data-inspected] {
+  outline: 2px solid #89dcff;
+  outline-offset: 2px;
+}
+#monitor #mon-net .neuron[data-effect]:where(:not([data-effect='command']))::after {
   position: absolute;
   pointer-events: none;
   top: -8px;
@@ -217,6 +320,42 @@ body #monitor.wide-net .mon-body {
 }
 #monitor #mon-net .neuron[data-effect='−']::after {
   color: #ff9a82;
+}
+@media (min-width: 761px) and (max-width: 1260px) {
+  #monitor .na-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #monitor .na-reading {
+    flex-basis: 210px;
+  }
+}
+@media (max-width: 930px) {
+  #monitor .na-quick:not([hidden]) {
+    gap: 7px;
+    padding: 8px 10px;
+  }
+  #monitor .na-guide strong {
+    margin-left: 0;
+  }
+  #monitor .na-example {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 7px;
+    padding: 4px 7px;
+  }
+  #monitor .na-example small {
+    flex-basis: 100%;
+  }
+  #monitor .na-actions {
+    flex-direction: row;
+    margin-left: 0;
+    gap: 6px;
+  }
+  #monitor .na-quick button {
+    font-size: 12px;
+    padding: 8px 9px;
+  }
 }
 #monitor .mon-body .signal-toolbar h3 {
   margin-right: auto;
@@ -500,6 +639,15 @@ body #monitor .mon-col .neurons {
     order: -1;
     height: 72dvh;
     min-height: 460px;
+  }
+  #monitor #mon-net:has(.na-quick:not([hidden])) {
+    height: auto;
+  }
+  #monitor #mon-net:has(.na-quick:not([hidden])) .mon-layers {
+    min-height: 320px;
+  }
+  #monitor #mon-net:has(.na-quick:not([hidden])) .mon-layers svg text {
+    display: none;
   }
   #monitor .mon-body .signal-toolbar button {
     padding: 7px;

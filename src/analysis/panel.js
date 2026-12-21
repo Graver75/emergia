@@ -1,6 +1,7 @@
 import { catalogBase } from '../brain/net'
 import { field } from '../episodes/field'
 import { targets } from './experiments'
+import { explainCommand } from './influence'
 import {
   evaluate,
   unitName,
@@ -287,7 +288,7 @@ function graph(ts, spec, state, choose) {
       b.setAttribute('aria-pressed', String(selected === key))
       b.style.setProperty('--mag', String(((value?.[3] || 0) / max) * 100) + '%')
       const token = { helps: '＋', hurts: '−', both: '±', equal: '=', signal: '•', none: '' }[mark]
-      b.append(make('i', token))
+      if (meta.mode !== 'express') b.append(make('i', token))
       stack.append(b)
     }
     col.append(stack)
@@ -299,6 +300,7 @@ function graph(ts, spec, state, choose) {
     small('По краям — самые сильные связи выбранного нейрона по весу. Нажми на связь для разбора.'),
   )
   requestAnimationFrame(() => drawLinks(layers, ts, selected))
+  if (meta.mode === 'express') return wrap
   const legend = line()
   for (const [k, t] of [
     ['helps', '+ Помогает'],
@@ -529,7 +531,9 @@ export async function show(input, initial, options = {}) {
     content.replaceChildren(
       title('Открой «Карту влияния»'),
       node(
-        'В древе Ассистента изучи «Влияние нейронов», затем «Карту влияния». Проверки не расходуют ИИ-кредиты.',
+        source.tech?.includes('intervention')
+          ? 'В древе Ассистента изучи «Карту влияния». Проверки не расходуют ИИ-кредиты.'
+          : 'В древе Ассистента изучи «Влияние нейронов», затем «Карту влияния». Проверки не расходуют ИИ-кредиты.',
       ),
     )
     return
@@ -563,7 +567,7 @@ export async function show(input, initial, options = {}) {
   content.replaceChildren(config, error, progressBox, stage, pair)
   let mode = initial?.mode || options.mode || 'express',
     goal = state.skill,
-    only = initial?.only ?? true,
+    only = initial?.only ?? options.only ?? true,
     full = initial?.full ?? false
   if (!modesAvailable.includes(mode)) mode = modesAvailable[0]
   const hasSkills = !source.online || source.tech?.includes('skills')
@@ -729,6 +733,7 @@ export async function show(input, initial, options = {}) {
     state.view = 'neurons'
     state.filter = ''
     state.key =
+      (current === initial && options.focus) ||
       current.focus ||
       options.focus ||
       current.report.effects.filter((e) => e[0][0] === 'n').sort((a, b) => b[3] - a[3])[0]?.[0] ||
@@ -859,7 +864,10 @@ export async function show(input, initial, options = {}) {
         small(
           mode === 'express'
             ? 'Измерим, как отключения меняют команды в одних и тех же ситуациях.'
-            : 'Сравним исходную и изменённую сеть на одинаковых стартах. Обучение и расход ИИ-кредитов отключены.',
+            : job.mode === 'standard' && job.focus
+              ? unitName(job.focus) +
+                ' · Сравним заезды с нейроном и без него с одинаковых стартов. Без обучения и ИИ-кредитов.'
+              : 'Сравним исходную и изменённую сеть на одинаковых стартах. Обучение и расход ИИ-кредитов отключены.',
         ),
       )
     if (done && mode !== 'express') {
@@ -984,7 +992,10 @@ export async function show(input, initial, options = {}) {
       map.append(
         small(
           report.effects.length
-            ? 'Длина дуги показывает среднее изменение команды относительно самого влиятельного нейрона. Знак относится к успеху в выбранной задаче.'
+            ? 'Чем длиннее дуга, тем сильнее в среднем меняются команды при отключении нейрона.' +
+                (current.mode === 'express'
+                  ? ' Чтобы оценить навык, сравни заезды с нейроном и без него.'
+                  : ' Знак относится к успеху в выбранной задаче.')
             : 'Выбери нейрон на схеме. После запуска здесь появится карта его влияния.',
         ),
       )
@@ -1076,32 +1087,6 @@ export async function show(input, initial, options = {}) {
       inspector.append(
         node('Исключено стартов · ' + invalid.length + ' · ' + invalid[0][13], 'na-warning'),
       )
-    if (eff) {
-      inspector.append(
-        stat('Среднее изменение команды', fmt(eff[3], 4)),
-        stat('Максимум', fmt(eff[4], 4)),
-      )
-      if (eff.length >= 44 && eff[1]) inspector.append(stat('Медиана', fmt(eff[13], 4)), readings(eff))
-      if (eff[1]) {
-        const sample = report.scenarios[eff[8]]
-        const cmd = make('details')
-        cmd.append(
-          make('summary', 'Сильнейшее изменение · ' + (sample?.episode ? 'эпизод' : 'испытание')),
-          small(goals[sample?.goal] + ' · ' + fmt((eff[5] - (sample?.start || 0)) / 60, 2) + ' с'),
-          stat('Тяга X / Y', vector(eff[6])),
-          stat('С отключением', vector(eff[7])),
-        )
-        for (let i = 2; i < eff[6].length; i++)
-          if (eff[6][i] !== eff[7][i])
-            cmd.append(
-              stat(
-                i === 2 ? 'Поворот' : 'Команда ' + (i + 1),
-                signed(eff[6][i]) + ' → ' + signed(eff[7][i]),
-              ),
-            )
-        inspector.append(cmd)
-      }
-    }
     const skills = keySkills(state.table, k, state.filter).sort(
       (a, b) => Number(b.goal === state.skill) - Number(a.goal === state.skill),
     )
@@ -1112,14 +1097,14 @@ export async function show(input, initial, options = {}) {
             ? 'Влияние пока не измерено.'
             : !eff[1]
               ? 'Нет пригодных решений.'
-              : 'Влияние на команду измерено. Для вывода о навыке нужны заезды.',
+              : explainCommand(eff, current.goal),
           'na-hint',
         ),
       )
       if (current.status === 'done' && k[0] === 'n' && allowed(source, 'standard') && mode !== 'deep') {
         inspector.append(
           button(
-            'Проверить этот нейрон в заезде',
+            'Проверить в заездах',
             () => {
               modeChoice.value = mode = 'standard'
               refresh(k)
@@ -1128,6 +1113,43 @@ export async function show(input, initial, options = {}) {
           ),
         )
       }
+    }
+    if (eff?.[1]) {
+      const details = make('details')
+      details.dataset.skill = 'command-metrics'
+      details.open = !reset && opened.has(details.dataset.skill)
+      details.append(
+        make('summary', 'Среднее изменение команды · ' + fmt(eff[3], 4)),
+        small(
+          'В каждом решении берём команду, которая сильнее всего изменилась при отключении. Затем усредняем величину изменения по всем решениям.',
+        ),
+        stat('Максимум', fmt(eff[4], 4)),
+      )
+      if (eff.length >= 44) details.append(stat('Медиана', fmt(eff[13], 4)))
+      const sample = report.scenarios[eff[8]]
+      details.append(
+        small(
+          'Сильнейшее изменение · ' +
+            (sample?.episode ? 'эпизод' : 'испытание') +
+            ' · ' +
+            goals[sample?.goal] +
+            ' · ' +
+            fmt((eff[5] - (sample?.start || 0)) / 60, 2) +
+            ' с',
+        ),
+        stat('Тяга X / Y', vector(eff[6])),
+        stat('С отключением', vector(eff[7])),
+      )
+      for (let i = 2; i < eff[6].length; i++)
+        if (eff[6][i] !== eff[7][i])
+          details.append(
+            stat(
+              i === 2 ? 'Поворот' : 'Команда ' + (i + 1),
+              signed(eff[6][i]) + ' → ' + signed(eff[7][i]),
+            ),
+          )
+      inspector.append(details)
+      if (eff.length >= 44) inspector.append(readings(eff))
     }
     if (skills.some((a) => a.delta > 0 && skills.some((b) => b.delta < 0 && a.goal !== b.goal)))
       inspector.append(node('Конфликт навыков · влияние меняется от задачи к задаче.', 'na-warning'))

@@ -446,6 +446,10 @@ dialog.na-dialog {
   gap: 12px;
 }
 .na-dialog .na-field canvas {
+  /* The expedition's map canvas is absolutely positioned. Each replay
+     must stay in its own grid cell, clear of the shared timeline. */
+  position: static;
+  cursor: default;
   display: block;
   width: 100%;
   height: clamp(210px, 55dvh, 650px);

@@ -166,6 +166,12 @@ try {
     await row.click()
     const slider = panel.getByLabel('Общая перемотка')
     await slider.waitFor()
+    const fields = panel.locator('.na-field canvas')
+    const [left, right] = await Promise.all([fields.first().boundingBox(), fields.last().boundingBox()])
+    assert.ok(left.width > 0 && left.x + left.width <= right.x, 'Separate replay fields')
+    const onset = panel.getByRole('button', { name: /Первое расхождение|Пути совпали/ })
+    if (await onset.isEnabled()) await onset.click()
+    await slider.press('End')
     const prior = await slider.inputValue()
     await slider.press('Home')
     assert.notEqual(await slider.inputValue(), prior)
@@ -208,7 +214,11 @@ try {
     'largest gap (ms):',
     Math.round(Math.max(...intervals)),
   )
-  await monitor.locator('.na-quick button').click()
+  await monitor.locator('.neuron[data-effect]').nth(2).click()
+  await monitor.locator('.na-reading').filter({ hasText: 'Нейрон №3' }).waitFor()
+  await p.screenshot({ path: '.tools/na-live-effects.png' })
+  await monitor.getByRole('button', { name: /Весь анализ/ }).click()
+  await ui.locator('.na-unit[data-unit="n0.2"][aria-pressed=true]').waitFor()
   await ui.getByText(/Сохранено в колонии/).waitFor()
   await p.route('**/api/analysis', (route) => {
     const cmd = route.request().postDataJSON()
