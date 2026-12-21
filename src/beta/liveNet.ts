@@ -90,7 +90,9 @@ export function liveNet(
       }
       void paint()
     }
-    current.src = './monitor.html'
+    // The parent builds the analysis controls, the frame supplies their CSS.
+    // A cached frame from a previous client bundle can have incompatible styles.
+    current.src = './monitor.html?v=' + encodeURIComponent(import.meta.url.split('/').pop()!)
     root.prepend(current)
   }
   async function paint() {

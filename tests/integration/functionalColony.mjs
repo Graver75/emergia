@@ -183,7 +183,12 @@ try {
   await functions.waitFor()
   await archive.locator('#close').click()
   await p.click('#liveMonitor')
+  // An existing profile can still have an unversioned frame with the old stylesheet.
+  await p.route('**/monitor.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>Previous client</p>' }),
+  )
   await p.click('#showNet')
+  assert.match(await p.locator('#liveNet iframe').getAttribute('src'), /monitor\.html\?v=.+/)
   const monitor = p.frameLocator('#liveNet iframe')
   const status = monitor.locator('.decision-status')
   await status.filter({ hasText: /Решение №\d+/ }).waitFor()
@@ -216,6 +221,39 @@ try {
   )
   await monitor.locator('.neuron[data-effect]').nth(2).click()
   await monitor.locator('.na-reading').filter({ hasText: 'Нейрон №3' }).waitFor()
+  const measured = monitor.locator('.neuron[data-effect]')
+  assert.ok(
+    await measured.evaluateAll((items) =>
+      items.every((item) => {
+        const value = item.parentElement.querySelector('.io-val')
+        return (
+          item.dataset.effect === '' &&
+          !getComputedStyle(item, '::after').content.includes('command') &&
+          getComputedStyle(value, '::after').backgroundImage.includes('linear-gradient')
+        )
+      }),
+    ),
+  )
+  const quick = monitor.locator('.na-quick')
+  for (const [width, height] of [
+    [1920, 1150],
+    [390, 844],
+    [1366, 768],
+  ]) {
+    await p.setViewportSize({ width, height })
+    assert.ok(
+      await quick.evaluate((el) => {
+        const layout = (q) => getComputedStyle(el.querySelector(q))
+        return (
+          layout('.na-unit-name').display === 'flex' &&
+          parseFloat(layout('.na-actions').gap) > 0 &&
+          layout('.na-example').display === 'grid' &&
+          el.scrollWidth <= el.clientWidth + 1
+        )
+      }),
+    )
+    await quick.screenshot({ path: '.tools/na-expedition-' + width + '.png' })
+  }
   await p.screenshot({ path: '.tools/na-live-effects.png' })
   await monitor.getByRole('button', { name: /Весь анализ/ }).click()
   await ui.locator('.na-unit[data-unit="n0.2"][aria-pressed=true]').waitFor()

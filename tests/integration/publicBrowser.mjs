@@ -20,7 +20,7 @@ async function start() {
       INVITE: 'test',
       MAX_ARENAS: '2',
       ADMIN_TOKEN: 'test-only',
-      BETA_DIST: '.tools/publicdist',
+      BETA_DIST: process.env.BETA_DIST || '.tools/publicdist',
     },
   })
   child.stderr.pipe(process.stderr)
@@ -77,7 +77,7 @@ async function interruptStream(page) {
     }
   }
 }
-const browser = await chromium.launch()
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
 try {
   await start()
   const errors = []
@@ -123,7 +123,7 @@ try {
     if (width > 800) {
       await p.click('#liveMonitor')
       await p.route(
-        '**/monitor.html',
+        '**/monitor.html?*',
         (route) => route.fulfill({ status: 503, contentType: 'text/html', body: 'Unavailable' }),
         { times: 1 },
       )

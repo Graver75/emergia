@@ -1,5 +1,6 @@
 import { evaluate, unitName, goals, indices } from './results'
 import { explainCommand, explainRuns, peakExample, skillMark } from './influence'
+import { cosIcon } from '../ui/cosmos'
 
 export const showFunctions = import.meta.env.VITE_NEURO_ANALYSIS !== 'off'
 export async function inspectNetwork(input, options = {}) {
@@ -34,8 +35,9 @@ export function bindMonitor(w, load) {
     note.setAttribute('role', 'status')
     note.setAttribute('aria-atomic', 'true')
     box.hidden = guide.hidden = example.hidden = check.hidden = true
+    check.insertAdjacentHTML('afterbegin', cosIcon('play', 14))
     actions.append(check, open)
-    box.append(guide, note, example, actions)
+    box.append(note, example, actions, guide)
     net.append(box)
     let generation = 0,
       key,
@@ -72,12 +74,15 @@ export function bindMonitor(w, load) {
       const sample = peakExample(effect)
       example.hidden = !sample
       if (!sample) return
+      const pair = (label, value) => {
+        const col = make('div')
+        col.append(make('span', label), make('b', value))
+        return col
+      }
       example.replaceChildren(
         make('small', 'Пример · ' + sample.label),
-        make('span', 'С нейроном'),
-        make('b', sample.before),
-        make('span', 'Без него'),
-        make('b', sample.after),
+        pair('С нейроном', sample.before),
+        pair('Без него', sample.after),
       )
     }
     function draw() {
@@ -114,7 +119,8 @@ export function bindMonitor(w, load) {
         if (!row?.[1]) continue
         const mark = skillMark(runs(id))
         if (mark) marks.add(mark)
-        item.dataset.effect = mark || 'command'
+        // This attribute is also a visible label in older monitor frames.
+        item.dataset.effect = mark
         item.toggleAttribute('data-inspected', id === key)
         item.parentElement.style.setProperty(
           '--influence',
@@ -127,12 +133,10 @@ export function bindMonitor(w, load) {
       }
       guide.hidden = false
       guide.replaceChildren(
-        make(
-          'span',
-          'Число — сигнал сейчас. Чем длиннее полоска, тем сильнее в среднем меняются команды без нейрона.',
-        ),
+        make('span', 'Длина полоски — влияние на команды'),
+        make('span', 'Число — текущий сигнал'),
         ...[...marks].map((mark) => make('span', mark + ' ' + labels[mark], 'na-key')),
-        make('strong', 'Нажми на нейрон'),
+        ...(!focus() ? [make('strong', 'Выбери нейрон на схеме')] : []),
       )
       const effect = effects.get(key)
       const stats = runs(key)
@@ -141,8 +145,9 @@ export function bindMonitor(w, load) {
       head.append(
         make('strong', 'Нейрон №' + index),
         make('small', 'Слой ' + layer),
-        make('small', stats.length ? goals[job.goal] : 'Решений на копии · ' + (effect?.[1] || 0)),
+        make('small', stats.length ? goals[job.goal] : 'Решений · ' + (effect?.[1] || 0)),
       )
+      head.insertAdjacentHTML('afterbegin', cosIcon('net', 17))
       note.replaceChildren(
         head,
         make('div', stats.length ? explainRuns(stats) : explainCommand(effect, job.goal)),
@@ -164,7 +169,7 @@ export function bindMonitor(w, load) {
               ? 'Чтобы сравнить заезды, изучи «Поведенческий анализ».'
               : job.mode === 'deep'
                 ? 'Нет подходящих заездов для этой задачи.'
-                : 'Сравни заезды с нейроном и без него · ' + goals[job.goal],
+                : 'Задача для проверки · ' + goals[job.goal],
           ),
         )
       }
