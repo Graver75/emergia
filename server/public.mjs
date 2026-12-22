@@ -68,6 +68,19 @@ async function serve() {
     )[0]
   const admin = (req) =>
     env.ADMIN_TOKEN && hash(req.headers.authorization || '') === hash('Bearer ' + env.ADMIN_TOKEN)
+  async function redeemInvite(code, now) {
+    if (code) {
+      const digest = hash(code)
+      const [ticket] = await q(
+        'delete from invites where code=$1 and expires>$2 returning arena',
+        digest,
+        now,
+      )
+      if (ticket) return ticket
+      if (env.INVITE && digest === hash(env.INVITE)) return { arena: null }
+    }
+    throw Error('Нужно действующее приглашение')
+  }
   async function checkSockets() {
     const valid = new Set(
       (
@@ -240,6 +253,7 @@ async function serve() {
               await checkSockets()
             }
             if (body.invite) {
+              if (settings.mode !== 'closed') return send({}, 404)
               const code = token()
               await q('insert into invites values($1,null,$2)', hash(code), now + 86400000)
               return send({ link: origin + '/#invite=' + code })
@@ -377,17 +391,10 @@ from firsts group by mobile`,
           if (settings.mode === 'paused') throw Error('Приём новых игроков приостановлен')
           uid = randomUUID()
           const secret = await tx(async () => {
-            const invite = String(body.invite || '')
-            const [ticket] = await q(
-              'delete from invites where code=$1 and expires>$2 returning arena',
-              hash(invite),
-              now,
-            )
-            if (!ticket && (!env.INVITE || hash(invite) !== hash(env.INVITE))) {
-              if (settings.mode === 'closed') throw Error('Нужно действующее приглашение')
-              if (invite) throw Error('Приглашение уже использовано или истекло. Открой игру без ссылки')
-            }
-            target = ticket?.arena
+            // Public signup ignores even valid legacy codes. Only private
+            // sessions may look up or consume a ticket.
+            if (settings.mode !== 'open')
+              target = (await redeemInvite(String(body.invite || ''), now)).arena
             if (target) pool.catalog.get(target)
             await q('insert into accounts(id,created) values($1,$2)', uid, now)
             await db.save(guest(uid, name))
@@ -475,6 +482,7 @@ from firsts group by mobile`,
             return send({})
           }
           if (op === 'invite') {
+            if (settings.mode !== 'closed') return send({}, 404)
             rate(uid + 'invite', 6)
             const arena = pool.active.get(uid)
             if (!arena) throw Error('Сначала запусти экспедицию')
@@ -492,14 +500,10 @@ from firsts group by mobile`,
             await pool.catalog.cancel(uid)
             await pool.catalog.offer()
           } else if (op === 'accept' || (op === 'join' && body.invite)) {
-            const [ticket] = await q(
-              'delete from invites where code=$1 and expires>$2 returning arena',
-              hash(String(body.invite)),
-              now,
-            )
-            if (!ticket && (!env.INVITE || hash(String(body.invite)) !== hash(env.INVITE)))
-              throw Error('Приглашение уже использовано или истекло')
-            target = ticket?.arena
+            // Old tabs may still call accept on login. Return the existing
+            // profile without changing worlds in an open beta.
+            if (settings.mode === 'closed')
+              target = (await redeemInvite(String(body.invite || ''), now)).arena
           } else if (op !== 'join' && (op !== 'trial' || proof)) {
             rate(uid + 'writes', 80)
             if (op === 'model') rate(uid + 'models', 12)

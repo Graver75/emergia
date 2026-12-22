@@ -29,6 +29,7 @@
         <label
           >Название колонии<input
             id="name"
+            autocomplete="off"
             maxlength="20"
             minlength="2"
             required
@@ -36,7 +37,7 @@
             title="От 2 до 20 символов"
         /></label>
         <label
-          >Приглашение<input id="invite" type="password" placeholder="Для локальной игры оставь пустым"
+          >Приглашение<input id="invite" type="text" autocomplete="off" spellcheck="false" placeholder="Для локальной игры оставь пустым"
         /></label>
         <button class="primary">Начать →</button>
       </form>

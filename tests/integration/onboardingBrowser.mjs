@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -9,6 +10,7 @@ import { strict as assert } from 'node:assert'
 await mkdir('.tools', { recursive: true })
 const dir = await mkdtemp('.tools/course-browser-')
 const url = 'http://127.0.0.1:4298'
+const adminToken = randomUUID()
 const outfile = join(dir, 'server.mjs')
 await build({
   entryPoints: ['server/public.mjs'],
@@ -23,7 +25,8 @@ const child = spawn(process.execPath, [outfile], {
   env: {
     ...process.env,
     PORT: '4298',
-    INVITE: 'test',
+    ADMIN_TOKEN: adminToken,
+    ALLOW_PUBLIC: 'yes',
     EMERGIA_ONBOARDING: 'all',
     EMERGIA_TEST_DB: join(dir, 'db'),
     DATABASE_URL: '',
@@ -60,10 +63,22 @@ async function fly(width, mode) {
     )
   const fl = (name) => click('[data-fl=' + name + ']')
   try {
-    await p.goto(url)
+    const invite = mode === 'touch' ? 'used-link' : undefined
+    await p.goto(invite ? url + '/#invite=' + invite : url)
     await p.fill('#name', 'Пилот ' + mode)
-    await p.fill('#invite', 'test')
+    assert.equal(await p.locator('#invite').count(), 0)
+    assert.equal(new URL(p.url()).hash, '')
+    if (mode === 'keyboard')
+      await p.evaluate(() => {
+        const input = document.createElement('input')
+        input.id = 'invite'
+        input.type = 'hidden'
+        input.value = 'unwanted-autofill'
+        document.querySelector('#enter').append(input)
+      })
+    const join = p.waitForRequest((req) => req.url() === url + '/api/join')
     await click('#enter button')
+    assert.deepEqual((await join).postDataJSON(), { name: 'Пилот ' + mode, mobile })
     await p.waitForSelector('[data-fl=start]')
     await snap('intro')
     await fl('start')
@@ -144,6 +159,7 @@ async function fly(width, mode) {
     await snap('deploy')
     await fl('deploy')
     await p.waitForSelector('#game:not([hidden])', { state: 'attached' })
+    assert.equal(await p.isVisible('#share'), false)
     assert.equal(
       await p.evaluate(async () => (await (await fetch('/api/onboarding')).json()).step),
       'done',
@@ -167,6 +183,12 @@ try {
       throw Error('server quit')
     }),
   ])
+  const opened = await fetch(url + '/api/admin', {
+    method: 'POST',
+    headers: { origin: url, 'content-type': 'application/json', authorization: 'Bearer ' + adminToken },
+    body: JSON.stringify({ mode: 'open' }),
+  })
+  assert.equal((await opened.json()).settings.mode, 'open')
   const tested = await Promise.allSettled([fly(1366, 'keyboard'), fly(390, 'touch'), fly(412, 'stick')])
   for (const test of tested) if (test.status === 'rejected') console.error(test.reason)
   assert(tested.every((r) => r.status === 'fulfilled'))
