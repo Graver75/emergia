@@ -23,6 +23,7 @@ import type { Spec } from '../brain/net'
 import type { Snapshot } from '../protocol/snapshot'
 import './equipment.css'
 import { showAdvice } from './networkAdvice'
+import { equipmentRange } from './equipmentRange'
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
   const el = document.createElement(tag)
@@ -180,37 +181,39 @@ function equipment(
           : !access.ranges[key])
     )
       return
+    if (!scan && key in bounds) {
+      const { line } = equipmentRange(
+        kit,
+        key as keyof typeof bounds,
+        label,
+        () => {
+          draft.kit = kit
+          update()
+        },
+        access?.ranges[key],
+      )
+      box.append(line)
+      return
+    }
     const line = element('label', label)
-    const input = !scan && key in bounds ? element('input') : element('select')
-    const reading = element('output')
-    const n = scan ? (kit.scans[key as Channel] ?? 10) : kit[key as keyof typeof bounds | 'hz']
-    if (input instanceof HTMLInputElement) {
-      const [min, max] = access?.ranges[key] ?? bounds[key as keyof typeof bounds]
-      input.type = 'range'
-      input.min = String(min)
-      input.max = String(max)
-      input.step = key === 'core' ? '100' : '1'
-    } else
-      for (const v of frequencies) {
-        if (v > 20 && access && !access.ids.includes(scan ? 'swift' : 'hz2')) continue
-        input.add(new Option(v + ' Гц', String(v)))
-      }
+    const input = element('select')
+    const n = scan ? (kit.scans[key as Channel] ?? 10) : kit.hz
+    for (const v of frequencies) {
+      if (v > 20 && access && !access.ids.includes(scan ? 'swift' : 'hz2')) continue
+      input.add(new Option(v + ' Гц', String(v)))
+    }
     input.value = String(n)
     input.dataset.parameter = scan ? 'scan-' + key : key
     input.setAttribute('aria-label', label)
-    if (input instanceof HTMLInputElement) reading.textContent = fmt(n!)
     input.oninput = () => {
       const value = Number(input.value)
-      if (input instanceof HTMLInputElement) {
-        kit[key as keyof typeof bounds] = value
-        reading.textContent = String(value)
-      } else if (key === 'hz') kit.hz = value
+      if (key === 'hz') kit.hz = value
       else kit.scans[key as Channel] = value
       delete kit.classic
       draft.kit = kit
       update()
     }
-    line.append(input, reading)
+    line.append(input, element('output'))
     box.append(line)
   }
   const rack = section('Модули корпуса')

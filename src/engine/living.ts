@@ -11,6 +11,7 @@ import { replenish } from './terrain'
 import { recordLiving, spawnSpore } from './cargo'
 import { type Mob, type Nest, initNests, stepNests, occupiedLane } from './migo'
 import { initPatrols, type Patrol } from './patrol'
+import { addLargeVeins, largeVein } from './deposits'
 
 export { migoHit, damageMigo, type Mob, type Limb, type Nest } from './migo'
 export type Meteor = Point & {
@@ -46,7 +47,7 @@ function oreAtDrill(w: World, t: Tank) {
   const { delta } = geometry(w.side)
   const reach = (t.l.b.s.kit?.radius ?? 16) + 12
   let nearest = reach ** 2,
-    hit: { ore: Ore; chunk: Point & { wear?: number } } | undefined
+    hit: { ore: Ore; chunk: Ore['chunks'][number] } | undefined
   for (const ore of w.ores)
     for (const chunk of ore.chunks) {
       const dx = delta(chunk.x - t.x)
@@ -98,8 +99,13 @@ export function drill(w: World, t: Tank, power: number) {
     launch(w, chunk, a, 18, t.species)
     if (n === w.loot.length) mote(w, t, false, false, 20, a, t.species)
   }
+  // Only the central crystal can release a spore. It has already left the
+  // collision list, even if a second miner drills on this very tick.
+  const found = chunk.core && (w.id.startsWith('living-') || below(w.stream, 3) === 0)
+  if (found) spawnSpore(w, chunk)
   recordLiving(w, {
     type: 'drill',
+    ...(found ? { spores: 1 } : {}),
     unit: t.id,
     ore: ore.id,
     x: chunk.x,
@@ -125,6 +131,7 @@ export function initLiving(w: World, lesson?: { nest: Point; turret: Point } | '
     initNests(w, w.living, lesson)
     if (!lesson) initPatrols(w)
   }
+  if (!lesson) addLargeVeins(w)
 }
 
 function basesOf(w: World) {
@@ -187,6 +194,8 @@ export function livingLesson(w: World, chase = false) {
     y: cradle ? 750 : 710,
   }))
   w.ores.push({ id: w.obj++, chunks })
+  if (cradle)
+    w.ores.push({ id: w.obj++, chunks: largeVein(stream(900))({ x: 1100, y: 800 }, Math.PI / 2) })
   if (chase && w.worldId === 'frontier') {
     // Lab-only pickup exercise. No deposits, threats or timers.
     initLiving(w, 'chase')

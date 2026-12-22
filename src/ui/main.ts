@@ -33,7 +33,7 @@ declare global {
         flags: { fire: boolean; ore: boolean; divide: boolean }
       }
       camera: (restore?: unknown) => unknown
-      followTank: (id: number) => void
+      followTank: (id: number, frameSize?: number) => void
       showWholeWorld: () => void
       clearBrush: () => void
       brushState: () => { tool: string; index: number }
@@ -215,7 +215,7 @@ function describeScenario() {
         : 'Для подбора достаточно коснуться споры.') +
       ' Здесь нет врагов и метеоритов.',
     cradle: outputs?.includes('drill')
-      ? 'Коснись жилы над юнитом любой стороной и удерживай B. Отвези материал на базу внизу.'
+      ? 'Езжай вправо и удерживай B у руды. В центре большой жилы спрятана учебная спора. Если мешок полон, разгрузись на базе внизу и вернись за спорой по тоннелю.'
       : 'У этого вида нет команды «Бур». Добавь её в Конструкторе или собери россыпь слева и доставь на базу внизу.',
     belt: 'До падения 3 секунды. Выйди за внешнее кольцо. В центре удар снимет 40 HP, кольцо только отбросит юнита.',
     frontier: outputs?.includes('fire')
@@ -428,7 +428,10 @@ function render(next: Snapshot, actual: number) {
     snap?.env.id !== next.env.id &&
     next.tanks[0]
   )
-    window.arena.followTank(next.tanks[0].id)
+    window.arena.followTank(
+      next.tanks[0].id,
+      next.living && next.ores.some((o) => o.chunks.length > 100) ? 920 : undefined,
+    )
   snap = next
   if (cursor && next.teacher != null && !next.paused) {
     const [x, y] = window.arena.cssToWorld(cursor[0], cursor[1])
@@ -602,6 +605,10 @@ worker.onmessage = ({ data }) => {
       else window.addEventListener('arena-painted', show, { once: true })
     }
     initialView = false
+  }
+  if (data.type === 'onboarding') {
+    location.replace('./')
+    return
   }
   if (data.type === 'status') {
     if (data.error) loading(data.text, true)

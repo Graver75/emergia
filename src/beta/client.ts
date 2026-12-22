@@ -221,7 +221,20 @@ function goalProgress(bank: number) {
     : ''
   el('researchLink').dataset.goal = next?.id ?? ''
 }
-function profile(p: typeof me) {
+let inCourse = false
+function profile(p: typeof me & { onboarding?: boolean }) {
+  if (p.onboarding) {
+    updateAccess(p)
+    if (inCourse) return
+    inCourse = true
+    el('intro').hidden = el('game').hidden = true
+    el<HTMLCanvasElement>('sky').inert = true
+    void import('../onboarding/course')
+      .then(({ startCourse }) => startCourse(request, active, readyToPlay))
+      .catch(() => loading('Не удалось открыть учебный сектор. Обнови страницу.', true))
+    return
+  }
+  if (inCourse) return location.reload()
   archiveButton.hidden = el('topEpisodes').hidden = !(p as any).uid
   const started = !!me?.slots.length !== !!p.slots.length
   const selected = version.selectedIndex
@@ -752,7 +765,7 @@ async function legacySensors(d: {
   }
 }
 async function observe() {
-  if (monitor.hidden || document.hidden || polling) return
+  if (monitor.hidden || document.hidden || canvas.inert || polling) return
   polling = true
   const id = observed,
     arena = (me as any).arena,
@@ -882,7 +895,7 @@ function connect() {
       if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
       profile(p)
       if (!p.slots.length) {
-        draw()
+        requestDraw()
         connected()
       }
     } catch (e: any) {
@@ -919,6 +932,7 @@ function connect() {
     }
     if (m.oreUpdate) {
       if (scene) scene.ores = m.oreUpdate
+      requestDraw()
       return
     }
     if (m.map) {
@@ -928,7 +942,7 @@ function connect() {
       previousTanks.clear()
       scene = m
       if (m.protocol || waitingForMap) void refreshProfile()
-      if (!me.slots.length) draw()
+      if (!me.slots.length) requestDraw()
       return
     }
     if (m.costumes) costumes = m.costumes
@@ -997,18 +1011,19 @@ function connect() {
     }
     if (own.count !== me.slots.length || own.revision !== me.revision) void refreshProfile()
     const until = me.slots.length ? Math.min(...me.slots.map((s) => s.until)) : 0
-    el('clock').textContent = until
+    const clockText = until
       ? 'На карте ' +
         (own.count - (own.launching ?? 0) - (own.recoveries?.length ?? 0)) +
         ' · до возврата ' +
         Math.ceil((until - m.time) / 60) +
         ' мин'
       : ''
+    if (el('clock').textContent !== clockText) el('clock').textContent = clockText
     if (m.time !== lastTime) {
       lastTime = m.time
       ranking(m.players, me.owner, colors)
     }
-    draw()
+    requestDraw()
     connected()
   }
 }
@@ -1089,7 +1104,7 @@ function endPilot() {
   placing = false
   me.marker = null
   pilotUI()
-  draw()
+  requestDraw()
 }
 function command(action: string, x = 0, y = 0) {
   if (ws?.readyState === 1)
@@ -1139,7 +1154,7 @@ function pilotAck(ack: { error?: string; pilot: Pilot | null; marker: Point | nu
   pilot = ack.pilot
   me.marker = ack.marker
   pilotUI()
-  draw()
+  requestDraw()
 }
 function drive() {
   if (!pilot || document.hidden) return
@@ -1210,7 +1225,7 @@ function home() {
     0.4,
     Math.min(innerWidth <= 800 ? innerWidth * 1.65 : innerWidth - 650, innerHeight - 160) / 640,
   )
-  draw()
+  requestDraw()
 }
 el('home').onclick = home
 el('all').onclick = () => {
@@ -1220,7 +1235,7 @@ el('all').onclick = () => {
     Math.min(innerWidth <= 800 ? innerWidth - 24 : innerWidth - 660, innerHeight - 206) / 4096,
   )
   cy -= 12 / zoom
-  draw()
+  requestDraw()
 }
 el('marker').onclick = () => {
   if (!pilot) return
@@ -1280,12 +1295,12 @@ canvas.onpointermove = (e) => {
   if (drag) {
     cx = Math.max(0, Math.min(4096, cx - e.movementX / zoom))
     cy = Math.max(0, Math.min(4096, cy - e.movementY / zoom))
-    draw()
+    requestDraw()
   }
 }
 canvas.onwheel = (e) => {
   if (me) zoom = Math.max(0.06, Math.min(3, zoom * Math.exp(-e.deltaY * 0.001)))
-  draw()
+  requestDraw()
 }
 function disk(x: number, y: number, r: number, color: string, outline = false) {
   ctx.beginPath()
@@ -1303,8 +1318,11 @@ function drawGrid(side: number, w: number, h: number) {
     ctx.fillRect(scene ? 0 : -side, i, scene ? side : side * 2, 1 / zoom)
   }
 }
-function draw() {
-  const alpha = Math.min(1, (performance.now() - received) / 67)
+let needsDraw = true
+function requestDraw() {
+  needsDraw = true
+}
+function draw(alpha: number) {
   const pilots = live?.players.map(({ pilot: p }, i) => {
     const last = previousPilots[i]
     if (!p || !last || alpha === 1 || !scene) return p
@@ -1468,7 +1486,7 @@ function draw() {
 function resize() {
   canvas.width = innerWidth
   canvas.height = innerHeight
-  draw()
+  requestDraw()
 }
 const preview = demo(ctx)
 const fingers = new Map<number, PointerEvent>()
@@ -1496,7 +1514,7 @@ canvas.addEventListener(
       d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     if (oldDistance) zoom = Math.max(0.06, Math.min(3, (zoom * d) / oldDistance))
     oldDistance = d
-    draw()
+    requestDraw()
   },
   true,
 )
@@ -1554,7 +1572,14 @@ resize()
 const picker = worldPicker(request, profile, note, () => live?.time ?? me.time)
 const updateAccess = attach(request, profile, note)
 function animate() {
-  if (!document.hidden && (!scene || performance.now() - received < 75)) draw()
+  // Keep the stream current behind full-screen panels. Paint the latest
+  // state once when they close, even if there were no new packets.
+  if (document.hidden || canvas.inert || net.open()) needsDraw = true
+  else if (needsDraw || !scene) {
+    const alpha = Math.min(1, (performance.now() - received) / 67)
+    needsDraw = alpha < 1
+    draw(alpha)
+  }
   requestAnimationFrame(animate)
 }
 animate()

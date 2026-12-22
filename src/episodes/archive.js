@@ -398,7 +398,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         const unit = e.unit ?? e.tank
         if (unit !== undefined && unit !== c.tank && e.type !== 'drill') continue
         const label = {
-          drill: 'Бурение',
+          drill: e.spores ? 'Спора из жилы ✺' : 'Бурение',
           collision: 'Столкновение −' + e.loss + ' HP',
           'meteor-hit': e.damage ? 'Метеорит −' + e.damage + ' HP' : 'Ударная волна · 0 HP',
           'meteor-warning': 'Метеорит на подходе',

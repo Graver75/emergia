@@ -11,7 +11,7 @@ import { uniform, below } from './random'
 import { grow } from './ore'
 import { accepts, healFromBag, load, recordLiving, unloadSpores } from './cargo'
 import { armoredLoss, atBase, contactHit } from './combat'
-import { damageMigo, migoHit } from './living'
+import { damageMigo, migoHit } from './migo'
 import { worldRules } from '../beta/worlds'
 import {
   hull,
@@ -147,7 +147,7 @@ export function appliedAction(b: Net, a: ArrayLike<number>) {
 
 // Optional diagnostics live outside world state. Cargo deltas alone cannot
 // distinguish unloading, death, splitting and a pickup used to restore HP.
-type Transfer = (t: Tank, kind: 'picked' | 'delivered', amount: number) => void
+type Transfer = (t: Tank, kind: 'picked' | 'delivered', amount: number, item?: number) => void
 const transfers = new WeakMap<World, Transfer>()
 export function observeTransfers(w: World, record: Transfer) {
   transfers.set(w, record)
@@ -746,7 +746,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (m.spores) {
         if (room + 1e-9 < m.spores) continue
         t.spores = (t.spores ?? 0) + m.spores
-        transfers.get(w)?.(t, 'picked', m.spores)
+        transfers.get(w)?.(t, 'picked', m.spores, m.id)
         recordLiving(w, { type: 'sporePickup', unit: t.id, object: m.id, amount: m.spores })
         reward(w, t, value(w, t, p, 'material') * m.spores, 'споры')
         return false
@@ -768,7 +768,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
       t.material += stored
-      transfers.get(w)?.(t, 'picked', stored + heal / 15)
+      transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
       reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')

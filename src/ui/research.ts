@@ -261,7 +261,12 @@ export function applyTechnology(id: string) {
 export function setupResearch(
   sync: () => void,
   active: (id: string) => void,
-  map?: { current: () => Profile; apply: (id: string) => void; updated: (p: Profile) => void },
+  map?: {
+    current: () => Profile
+    apply: (id: string) => void
+    updated: (p: Profile) => void
+    firstResearch?: () => Promise<void>
+  },
 ) {
   const launch = document.getElementById('openTech')!
   const panel = document.createElement('dialog')
@@ -466,7 +471,25 @@ export function setupResearch(
     if (t.id === 'learning' && learnt()) return frame(1280, -137, 990, 505)
     zoom = innerWidth <= 800 ? (t.id === 'operator' ? 3 : 4) : learnt() ? 2.45 : 1.75
   }
+  let captionScale = 0
+  let cameraFrame = 0
+  let settleTimer = 0
+  function scheduleCamera() {
+    if (!cameraFrame) cameraFrame = requestAnimationFrame(camera)
+  }
+  function moveCamera() {
+    if (!settleTimer) svg.classList.add('moving')
+    clearTimeout(settleTimer)
+    settleTimer = window.setTimeout(() => {
+      settleTimer = 0
+      svg.classList.remove('moving')
+      scheduleCamera()
+    }, 110)
+    scheduleCamera()
+  }
   function camera() {
+    if (cameraFrame) cancelAnimationFrame(cameraFrame)
+    cameraFrame = 0
     tip.hidden = true
     const w = svg.clientWidth,
       h = svg.clientHeight
@@ -475,6 +498,12 @@ export function setupResearch(
     const a = w / scale,
       b = h / scale
     svg.setAttribute('viewBox', [x - a / 2, y - b / 2, a, b].join(' '))
+    if (settleTimer && captionScale) return
+    remember()
+    // Panning moves every label by the same amount. Collisions only
+    // change on zoom, resize or when graph() replaces the nodes.
+    if (captionScale === scale) return
+    captionScale = scale
     svg.classList.toggle('close', scale >= 0.58)
     svg.classList.toggle('far', scale < 0.46)
     svg.style.setProperty('--caption-size', Math.min(24, Math.max(14, 11 / scale)) + 'px')
@@ -482,8 +511,12 @@ export function setupResearch(
     const used = [...svg.querySelectorAll('.sector,.syn circle:not(.halo),.core circle')].map((e) =>
       e.getBoundingClientRect(),
     )
-    for (const node of svg.querySelectorAll<SVGTextElement>('.caption')) {
-      const rect = node.getBoundingClientRect()
+    // Read every box before writing visibility to avoid a layout per label.
+    const captions = Array.from(svg.querySelectorAll<SVGTextElement>('.caption'), (node) => ({
+      node,
+      rect: node.getBoundingClientRect(),
+    }))
+    for (const { node, rect } of captions) {
       const overlaps = used.some(
         (r) =>
           r.right + 4 > rect.left &&
@@ -494,7 +527,6 @@ export function setupResearch(
       node.style.visibility = overlaps ? 'hidden' : 'visible'
       if (!overlaps) used.push(rect)
     }
-    remember()
   }
   type View = { section: string; chosen: string; x: number; y: number; zoom: number }
   const trail: View[] = []
@@ -671,7 +703,7 @@ export function setupResearch(
             ? route(parent, t, nodes, occupied)
             : t.branch === 7
               ? ['C', (a + c) / 2, b, (a + c) / 2, d].join(' ')
-              : fieldBends[t.id] ?? 'Q ' + (a * 0.55 + c * 0.45) + ' ' + (b * 0.2 + d * 0.8)
+              : (fieldBends[t.id] ?? 'Q ' + (a * 0.55 + c * 0.45) + ' ' + (b * 0.2 + d * 0.8))
           const curve = ['M', a, b, bend, c, d].join(' ')
           const style = [
             'axon',
@@ -849,6 +881,7 @@ export function setupResearch(
         }
       }
     }
+    captionScale = 0
     camera()
   }
   function showResults() {
@@ -914,7 +947,7 @@ export function setupResearch(
       (t.currency === 'spores'
         ? '<div class="sporesInfo"><b>✺ Споры Ми-Го · ' +
           t.cost +
-          '</b>Подбери споры на месте боя и доставь на базу. Победить противника может и другая колония.</div>'
+          '</b>Подбери споры на месте боя или пробури тоннель к центру крупной жилы. В каждой такой жиле с шансом 1 из 3 есть одна спора. Доставь её на базу.</div>'
         : '') +
       (done ? '' : '<p id="costLabel"></p><progress max="' + t.cost + '"></progress>') +
       (t.needs.length
@@ -989,6 +1022,30 @@ export function setupResearch(
     else {
       get('#unlock').onclick = () => void post('unlock', { id: chosen, revision: p!.revision })
       get('#pinTech').onclick = () => void post('pin', { id: p!.pin === chosen ? null : chosen })
+    }
+    if (map?.firstResearch) {
+      const actions = get('.actions')
+      const btn = document.createElement('button')
+      const first = chosen === 'r1'
+      btn.textContent = !first ? 'Вернуться к «Кругу I»' : done ? 'В конструктор →' : 'Исследовать · ' + researchPrice(t)
+      if (first && !done) btn.id = 'unlock'
+      btn.onclick = async () => {
+        if (!first) return select('r1', true)
+        if (busy) return
+        busy = btn.disabled = true
+        try {
+          await map.firstResearch!()
+          dismiss()
+        } catch (e) {
+          status.textContent = String(e)
+        } finally {
+          busy = btn.disabled = false
+          balance()
+        }
+      }
+      actions.replaceChildren(btn)
+      panel.querySelector('#trialVersion')?.remove()
+      panel.querySelector('#trial')?.remove()
     }
     const versions = panel.querySelector<HTMLSelectElement>('#trialVersion')
     if (versions) {
@@ -1127,7 +1184,8 @@ export function setupResearch(
     zoom = Math.min(6, Math.max(0.7, zoom * k))
     x += (dx / scale) * (1 - old / zoom)
     y += (dy / scale) * (1 - old / zoom)
-    camera()
+    scale *= zoom / old
+    moveCamera()
   }
   get('#fitTech').onclick = () => {
     fit()
@@ -1194,12 +1252,12 @@ export function setupResearch(
     if (moved) {
       x -= e.movementX / scale
       y -= e.movementY / scale
-      camera()
+      moveCamera()
     }
   }
   window.addEventListener('pointerup', () => (drag = false))
   svg.onpointercancel = () => (drag = false)
-  new ResizeObserver(camera).observe(svg)
+  new ResizeObserver(scheduleCamera).observe(svg)
   const tip = document.createElement('div')
   tip.className = 'nodeTip'
   tip.hidden = true
@@ -1332,7 +1390,7 @@ export function setupResearch(
   window.addEventListener(
     'popstate',
     (e) => {
-      if (location.hash === '#research') {
+      if (location.hash === '#research' && !map?.firstResearch) {
         display()
         e.stopImmediatePropagation()
       } else if (panel.open) {
@@ -1342,7 +1400,7 @@ export function setupResearch(
     },
     true,
   )
-  if (location.hash === '#research') launch.click()
+  if (location.hash === '#research' && !map?.firstResearch) launch.click()
   return (profile: Profile) => {
     if (!busy && (!p || profile.revision >= p.revision)) {
       if (panel.open) draw(profile)

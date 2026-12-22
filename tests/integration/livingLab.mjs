@@ -28,6 +28,44 @@ try {
       window.lastVein = args[1].length
     }
   })
+  await page.evaluate(() => {
+    for (const x of [784, 800, 816]) window.arena.send({ op: 'place', kind: 'ore', x, y: 640 })
+  })
+  await page.waitForFunction(() => window.lastVein >= 3 && window.labFrame && !window.labFrame.living)
+  await screen('free-ore')
+  // Repeated snapshots, a mined tunnel, and a same-length edit in the lab.
+  const cachedOre = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 160
+    canvas.height = 80
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const images = new Set()
+    const draw = ctx.drawImage.bind(ctx)
+    ctx.drawImage = (image, ...args) => {
+      images.add(image)
+      draw(image, ...args)
+    }
+    const points = [16, 32, 48, 64, 80, 96, 112].map((x) => ({ x, y: 30 }))
+    const sample = (chunks, zoom = 1) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      window.livingView.drawVein(ctx, chunks, zoom)
+      return [images.size, ctx.getImageData(64, 30, 1, 1).data[3] > 0]
+    }
+    const results = [sample(points), sample(structuredClone(points))]
+    points.splice(3, 1)
+    results.push(sample(points))
+    points[2].x = 64
+    results.push(sample(points), sample(points, 0.2), sample(points))
+    return results
+  })
+  assert.deepEqual(cachedOre, [
+    [1, true],
+    [1, true],
+    [2, false],
+    [3, true],
+    [4, true],
+    [4, true],
+  ])
   for (const [index, id] of ['cradle', 'belt', 'frontier', 'chase'].entries()) {
     await page.click('#options')
     const section = page.locator('#livingPractice')
@@ -43,7 +81,7 @@ try {
       (i) =>
         window.labFrame?.env.id === 'living-' + i &&
         window.lastLivingTick === 0 &&
-        window.lastVein === 11,
+        (i === 1 ? window.lastVein > 100 : window.lastVein === 11),
       index + 1,
     )
     const start = await page.evaluate(() => window.labFrame)
@@ -72,7 +110,7 @@ try {
       mobs: window.labFrame.living.mobs.length,
     }))
     assert.equal(result.pending, 0)
-    if (id === 'cradle') assert.equal(result.veins, 2)
+    if (id === 'cradle') assert.equal(result.veins, 3)
     if (id === 'frontier') assert.equal(result.mobs, 2)
     await screen(id + '-running')
     console.log(id, result)

@@ -27,6 +27,7 @@ import { unpack } from '../src/beta/policy.ts'
 import { purchaseWorld } from '../src/beta/worlds.ts'
 import { initLiving, idleLiving, nextLivingTick } from '../src/engine/living.ts'
 import { initPatrols } from '../src/engine/patrol.ts'
+import { addLargeVeins } from '../src/engine/deposits.ts'
 
 const send = (x) => {
   const buffer = (x.result?.state ?? x.result?.snap?.state)?.buffer
@@ -131,6 +132,7 @@ function request({ op, map, key, data }) {
     }
     // Upgrade live maps only. Historical episode checkpoints retain their own rules.
     if (data.state && a.w.worldId === 'frontier') initPatrols(a.w)
+    if (data.state) addLargeVeins(a.w)
     a.events = []
     a.players = Array.from({ length: 4 }, (_, i) => data.players[i] || empty())
     for (const player of a.players) release(player)
@@ -329,8 +331,9 @@ function update(r) {
     // Any intervening snapshot already contains these events and resets both.
     const events = w.livingEvents
     for (let i = (events?.length ?? 0) - 1; i >= 0 && events[i].eventId > lastEvent; i--) {
-      const { type } = events[i]
+      const { type, spores } = events[i]
       if (
+        (type === 'drill' && spores) ||
         type === 'migo-death' ||
         type === 'sporePickup' ||
         type === 'sporeDrop' ||
@@ -402,6 +405,10 @@ function broadcast(map, r) {
 }
 export function change(p, { path, body }) {
   if (path === 'unlock') unlock(p, body.id, body.revision)
+  else if (path === 'sectorDelivery') {
+    p.bank += body.amount
+    p.total += body.amount
+  }
   else if (path === 'world') purchaseWorld(p, body)
   else if (path === 'grantAnalysis') applyAnalysisGrant(p)
   else if (path === 'model') publish(p, body, true)

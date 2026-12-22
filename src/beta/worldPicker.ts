@@ -15,6 +15,11 @@ type Profile = {
   queue?: { arenaId?: string; worldId: WorldId }
 }
 const worldById = (id: WorldId) => worlds.find((w) => w.id === id)!
+const plural = new Intl.PluralRules('ru')
+function swarms(count: number) {
+  const form = plural.select(count)
+  return count + (form === 'one' ? ' рой' : form === 'few' ? ' роя' : ' роёв')
+}
 export function worldPicker(
   request: (path: string, body?: unknown) => Promise<any>,
   profile: (p: any) => void,
@@ -44,7 +49,7 @@ export function worldPicker(
       <div class="world-line"><h3>Карты</h3><button class="reload">Обновить</button></div>
       <div class="world-list"></div>
       <div class="world-message" role="status"></div>
-      <p class="world-note">Выбери карту, затем отправь рой в панели выпуска. Если свободных баз нет, при выпуске ты займёшь место в очереди.</p>
+      <p class="world-note">Зелёная метка показывает другие рои, включая автономные. Выбери карту и подтверди отправку в панели выпуска. Если мест нет, рой встанет в очередь.</p>
     </div>`
   document.body.append(modal)
   const find = (selector: string) => modal.querySelector<HTMLElement>(selector)!
@@ -54,6 +59,22 @@ export function worldPicker(
   let viewed: WorldId = 'cradle'
   let entries: ArenaListing[] = []
   let pending = false
+  let refreshTimer = 0
+  let revision = 0
+  const others = (row: ArenaListing) =>
+    Math.max(0, row.population - Number(latest.arena === row.arenaId))
+  const canJoin = (row: ArenaListing) =>
+    others(row) > 0 &&
+    !row.reason &&
+    !row.paused &&
+    row.population < row.capacity &&
+    !latest.arena &&
+    canVisit(latest, row.worldId)
+  function priority(row: ArenaListing) {
+    if (row.arenaId === invitation?.arenaId || row.arenaId === latest.arena) return 3
+    if (canJoin(row)) return 2
+    return others(row) ? 1 : 0
+  }
   const display = (dest?: Destination) =>
     dest ? worldById(dest.worldId).title + ' · ' + dest.name : 'Колыбель · автоподбор'
   const message = (text: string) => {
@@ -73,6 +94,7 @@ export function worldPicker(
   }
   async function run(task: () => Promise<void>) {
     if (pending) return
+    revision++
     pending = true
     modal.setAttribute('aria-busy', 'true')
     message('')
@@ -94,12 +116,21 @@ export function worldPicker(
         const card = document.createElement('button')
         card.dataset.world = world.id
         card.setAttribute('aria-pressed', String(viewed === world.id))
-        const status = entries.some((m) => m.worldId === world.id && m.paused)
+        const maps = entries.filter((m) => m.worldId === world.id)
+        const status = maps.some((m) => m.paused)
           ? 'Пауза'
           : canVisit(latest, world.id)
             ? 'Открыт'
             : world.price + ' ◆'
         card.innerHTML = `<i aria-hidden="true"></i><small>0${i + 1}　/　${status}</small><b>${world.title}</b>`
+        const count = maps.reduce((sum, m) => sum + others(m), 0)
+        if (count) {
+          const signal = document.createElement('span')
+          signal.className = 'world-signal'
+          signal.textContent = swarms(count)
+          signal.title = 'Рои других колоний в этом мире, включая автономные'
+          card.append(signal)
+        }
         card.onclick = () => {
           viewed = world.id
           message('')
@@ -143,11 +174,18 @@ export function worldPicker(
     }
     const visible = entries
       .filter((m) => m.worldId === viewed)
-      .sort((a, b) => Number(b.favorite) - Number(a.favorite))
+      .sort(
+        (a, b) =>
+          priority(b) - priority(a) || Number(b.favorite) - Number(a.favorite) || others(b) - others(a),
+      )
     find('.world-list').replaceChildren(
       ...visible.map((row) => {
         const item = document.createElement('div')
         item.className = 'world-map'
+        item.dataset.arena = row.arenaId
+        const neighbors = others(row)
+        const join = canJoin(row)
+        item.classList.toggle('inhabited', neighbors > 0)
         const current = selected?.arenaId === row.arenaId
         item.classList.toggle('selected', current)
         const star = document.createElement('button')
@@ -165,7 +203,15 @@ export function worldPicker(
         const name = document.createElement('strong')
         name.textContent = row.name
         const population = document.createElement('span')
-        population.textContent = `Колонии ${row.population} / ${row.capacity} · бронь ${row.reserved}`
+        population.className = 'occupancy'
+        if (neighbors) {
+          const signal = document.createElement('b')
+          signal.textContent = (latest.arena === row.arenaId ? 'Ещё ' : '') + swarms(neighbors)
+          population.append(signal, ' · ')
+        }
+        population.append(
+          `Базы ${row.population}/${row.capacity}` + (row.reserved ? ' · бронь ' + row.reserved : ''),
+        )
         description.append(name, population)
         if (row.reason && latest.arena !== row.arenaId) {
           const reason = document.createElement('span')
@@ -174,14 +220,17 @@ export function worldPicker(
           description.append(reason)
         }
         const choose = document.createElement('button')
+        choose.classList.toggle('primary', join)
         choose.textContent =
           latest.arena === row.arenaId
             ? 'Рой здесь'
             : !unlocked
               ? 'Закрыто'
-              : current
-                ? 'Выбрано'
-                : 'Выбрать'
+              : join
+                ? 'Присоединиться'
+                : current
+                  ? 'Выбрано'
+                  : 'Выбрать'
         choose.disabled = !unlocked || !!latest.arena || row.paused
         choose.onclick = () =>
           void run(async () => {
@@ -193,6 +242,10 @@ export function worldPicker(
             invitation = undefined
             summary()
             modal.close()
+            if (join) {
+              document.getElementById('expedition')!.click()
+              document.getElementById('toLaunch')!.click()
+            }
             note(
               row.reason
                 ? row.reason + '. Нажми «Отправить на карту», чтобы встать в очередь.'
@@ -203,6 +256,21 @@ export function worldPicker(
         return item
       }),
     )
+  }
+  // Only refresh the directory while browsing. An older response must
+  // never undo a favorite, purchase or explicit refresh.
+  async function refreshPopulation() {
+    if (!modal.open || document.hidden || pending) return
+    const snapshot = revision
+    try {
+      const maps: ArenaListing[] = await request('worlds')
+      if (!modal.open || snapshot !== revision || modal.querySelector('button:active')) return
+      if (JSON.stringify(maps) === JSON.stringify(entries)) return
+      entries = maps
+      draw()
+    } catch {
+      // Retain the last successful list. Manual refresh reports errors.
+    }
   }
   function reload() {
     void run(async () => {
@@ -217,8 +285,15 @@ export function worldPicker(
   function open() {
     viewed = invitation?.worldId ?? selected?.worldId ?? 'cradle'
     draw()
-    if (!modal.open) modal.showModal()
+    if (!modal.open) {
+      modal.showModal()
+      clearInterval(refreshTimer)
+      refreshTimer = window.setInterval(refreshPopulation, 10000)
+    }
     reload()
+  }
+  modal.onclose = () => {
+    if (!modal.open) clearInterval(refreshTimer)
   }
   btn.onclick = sector.onclick = open
   sector.onkeydown = (event) => {

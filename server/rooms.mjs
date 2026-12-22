@@ -9,7 +9,7 @@ const fail = (e) => {
   console.error('Simulation interrupted', e.code || e.name)
   process.exit(1)
 }
-export async function rooms(db, settings, serial) {
+export async function rooms(db, settings, serial, inCourse = () => false) {
   const maps = new Map(),
     active = new Map(),
     workers = [],
@@ -166,6 +166,8 @@ export async function rooms(db, settings, serial) {
         const r = active.get(key)
         if (!r || c.readyState !== 1) return
         const id = msg.operation
+        if (msg.pay && await inCourse(key))
+          throw Error('Сначала заверши знакомство в учебном секторе')
         if (msg.pay || id !== undefined) {
           if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(id))
             throw Error('Обнови страницу перед выпуском')

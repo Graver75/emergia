@@ -66,7 +66,7 @@ export const catalogBase = {
     { key: 'field', label: 'Среда и системы', count: fieldSignals.length, start: 107 },
   ],
   wires: [
-    ...defaults.snapshot.catalog.wires.map((w) => ({ ...w, label: w.label.replace(/танк$/, 'юнит') })),
+    ...defaults.snapshot.catalog.wires,
     ...directions.map((label, i) => ({ index: 97 + i, group: 'lidar', label })),
     ...fieldSignals.map((label, i) => ({ index: 107 + i, group: 'field', label })),
   ],

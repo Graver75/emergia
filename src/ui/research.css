@@ -311,6 +311,10 @@
 #netTech:active {
   cursor: grabbing;
 }
+#netTech.moving :is(circle, .axon) {
+  filter: none !important;
+  animation-play-state: paused;
+}
 #labTech .map-header {
   padding: 18px 22px 4px;
   gap: 8px;
@@ -449,7 +453,9 @@
 #netTech .sporeMark text {
   fill: #e5ccff;
   text-anchor: middle;
-  font: bold 17px 'Segoe UI Symbol', sans-serif;
+  font:
+    bold 17px 'Segoe UI Symbol',
+    sans-serif;
 }
 #labTech .sporeLabel,
 #labTech .sporesInfo b {

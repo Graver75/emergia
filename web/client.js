@@ -518,11 +518,11 @@ function fitFov(arena) {
   ));
 }
 
-function followTank(id) {
+function followTank(id, frameSize = 0) {
   followId = id;
   window.followedTankId = id;
   freeLook = false;
-  fov = followFov;
+  fov = frameSize ? Math.min(followFov, fitFov(frameSize)) : followFov;
 }
 
 function panBy(dx, dy, fraction) {
@@ -1020,8 +1020,9 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
   drawCloseRings(tanks, snap, scale);
   if (snap.living) window.livingView?.drawLiving(ctx, snap.living, snap.livingTick, scale);
   for (const ore of snap.ores || []) {
-    if (snap.living && window.livingView) {
-      window.livingView.drawVein(ctx, ore.chunks.map(([x,y])=>({x,y})), scale);
+    if (window.livingView && ore.chunks?.length) {
+      if (ore.chunks.some(([x,y]) => visible(x,y,48)))
+        window.livingView.drawVein(ctx, ore.chunks.map(([x,y])=>({x,y})), scale);
       continue;
     }
     const radius = ore.r || snap.oreR;
@@ -2698,7 +2699,7 @@ function viewSize() {
 
 let firstPaint = true;
 function frame(now) {
-  if (canvas.hidden || (curr?.paused && now - lastFrame < 50)) {
+  if (canvas.hidden || (canvas.inert && !firstPaint) || (curr?.paused && now - lastFrame < 50)) {
     requestAnimationFrame(frame);
     return;
   }

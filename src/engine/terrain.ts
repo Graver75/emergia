@@ -28,6 +28,8 @@ export type Terrain = {
   regions: Region[]
   sources: ResourceSource[]
   veins: OreVein[]
+  /** Initial deposits, retained even after mining the last chunk. */
+  largeVeins?: number[]
   diagnostics: MapDiagnostics
   revision: number
 }

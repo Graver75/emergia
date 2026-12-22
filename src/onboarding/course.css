@@ -1,0 +1,457 @@
+body.in-course #colonyBar,
+body.in-course #game,
+body.in-course #sky,
+body.in-course #intro {
+  display: none !important;
+}
+body.in-course #labTech[open] {
+  --nav-h: 0px;
+  z-index: 6010;
+  inset: 0;
+  height: 100dvh;
+}
+#firstFlight {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  overflow: auto;
+  background: #06111d;
+  color: #e3eef9;
+  font:
+    15px/1.5 'Segoe UI',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  --fl-mint: #61efda;
+  --fl-line: #274357;
+  --fl-muted: #a2bace;
+}
+#firstFlight [hidden],
+#flightError[hidden] {
+  display: none !important;
+}
+#flightError {
+  position: fixed;
+  z-index: 6500;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  background: #382331;
+  color: #ffd9c8;
+  border: 1px solid #e6947c;
+  border-radius: 10px;
+  padding: 12px 18px;
+  font:
+    15px/1.4 'Segoe UI',
+    sans-serif;
+}
+.flight {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 29% 42%, #12536450, transparent 58%),
+    radial-gradient(#183346 0.8px, transparent 1px) 0 0/24px 24px,
+    #07121e;
+}
+.fl-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px clamp(16px, 3vw, 52px);
+  background: #0b1926f5;
+  border-bottom: 1px solid var(--fl-line);
+}
+.fl-logo,
+.fl-path,
+.fl-path span,
+.fl-caption,
+.fl-caption span,
+.fl-lineage,
+.fl-lineage label,
+.fl-legend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fl-logo {
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: 2px;
+}
+.fl-path {
+  gap: clamp(10px, 2.1vw, 36px);
+  color: #8198ac;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fl-path i {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--fl-line);
+  border-radius: 50%;
+  font: 600 12px/1 monospace;
+}
+.fl-path .current,
+.fl-path .checked i {
+  color: var(--fl-mint);
+}
+.fl-path .current i {
+  color: #052125;
+  background: var(--fl-mint);
+  box-shadow: 0 0 14px #39e0bf33;
+}
+.fl-content {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: clamp(16px, 4vw, 70px);
+}
+.fl-grid {
+  display: grid;
+  align-items: center;
+  gap: clamp(28px, 5vw, 75px);
+  grid-template-columns: 1.55fr 1fr;
+  width: min(1140px, 100%);
+}
+.fl-card {
+  position: relative;
+  background: linear-gradient(130deg, #102534, #0a1826 74%);
+  border: 1px solid #2a4c61;
+  box-shadow: 0 25px 80px #0003;
+  border-radius: 20px;
+  padding: clamp(22px, 3vw, 44px);
+  min-width: 0;
+}
+.fl-card:before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 32px;
+  width: 76px;
+  height: 2px;
+  background: #51ebd7;
+  box-shadow: 0 0 13px #40dec8;
+}
+.fl-radar {
+  padding: 18px 22px;
+  overflow: hidden;
+  background: radial-gradient(circle, #0c2836cc, #081722cc 70%), #0a1a2a;
+}
+.fl-caption,
+.fl-lineage {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fl-caption span svg,
+.fl-caption strong,
+.fl-lineage strong {
+  color: var(--fl-mint);
+}
+.fl-caption .fl-beacon,
+.fl-kicker {
+  font:
+    700 12px/1.3 ui-monospace,
+    monospace;
+  letter-spacing: 1.4px;
+  color: var(--fl-mint);
+}
+.fl-beacon:before {
+  content: '●';
+  text-shadow: 0 0 12px #61efda;
+  padding-right: 6px;
+}
+#firstFlight .fl-radar canvas {
+  display: block;
+  position: static;
+  width: 100%;
+  height: clamp(300px, min(51vw, 60vh), 610px);
+  cursor: default;
+}
+.fl-legend {
+  justify-content: center;
+  gap: 22px;
+  font-size: 13px;
+  color: var(--fl-mint);
+}
+.fl-legend span:nth-child(2) {
+  color: #ffdc81;
+}
+.fl-legend span:last-child {
+  color: #ffeac4;
+}
+.fl-side {
+  min-width: 0;
+}
+.flight h1 {
+  font-size: clamp(28px, 3vw, 43px);
+  line-height: 1.13;
+  letter-spacing: -0.03em;
+  color: #eff8ff;
+  margin: 14px 0;
+}
+.flight p {
+  color: #bfd1e0;
+  line-height: 1.62;
+  margin: 14px 0;
+}
+.fl-stock {
+  background: #102334e3;
+  border: 1px solid var(--fl-line);
+  border-radius: 14px;
+  padding: 18px;
+  margin: 22px 0 12px;
+}
+.fl-stock progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border: none;
+  border-radius: 4px;
+  margin: 14px 0 18px;
+  color: var(--fl-mint);
+  background: #223d50;
+}
+.fl-stock progress::-webkit-progress-bar {
+  background: #223d50;
+}
+.fl-stock progress::-webkit-progress-value {
+  background: var(--fl-mint);
+}
+.fl-stock progress::-moz-progress-bar {
+  background: var(--fl-mint);
+}
+.fl-bins {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr auto;
+  color: var(--fl-muted);
+  font-size: 13px;
+}
+.fl-bins strong {
+  display: block;
+  margin-top: 3px;
+  color: #ffda8a;
+  font:
+    700 clamp(16px, 1.5vw, 21px)/1.4 ui-monospace,
+    monospace;
+}
+.fl-bins div:last-child strong {
+  color: var(--fl-mint);
+}
+.fl-stack,
+.fl-maps {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.flight p.fl-note {
+  font-size: 14px;
+  color: var(--fl-muted);
+}
+.flight p.fl-warn,
+.fl-busy p,
+.fl-wait p {
+  font-size: 14px;
+  color: #ffcf80;
+}
+#firstFlight .flight :is(button, input, select) {
+  border-radius: 9px;
+  border: 1px solid #32516a;
+  background: #132a3c;
+  color: #e1f3ff;
+  font:
+    600 15px/1.35 'Segoe UI',
+    sans-serif;
+  min-height: 45px;
+  padding: 10px 14px;
+  margin: 0;
+}
+#firstFlight .flight button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+}
+#firstFlight .flight button:hover:not(:disabled),
+#firstFlight .flight button[aria-pressed='true'] {
+  border-color: #60ebd2;
+  background: #153c3e;
+  color: #a6f8ef;
+}
+#firstFlight .flight button.fl-primary {
+  color: #032626;
+  border-color: #76f6df;
+  background: linear-gradient(110deg, #49d5c3, #75f0d7);
+  font-weight: 750;
+}
+#firstFlight .flight button.fl-primary:hover:not(:disabled) {
+  background: #9dfbe6;
+  color: #052a2c;
+}
+#firstFlight .flight button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#firstFlight .flight button:is([data-fl='account'], [data-fl='refresh']) {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 7px 12px;
+  width: auto;
+}
+#firstFlight .flight select,
+#firstFlight .flight input[type='checkbox'] {
+  width: auto;
+}
+#firstFlight .flight :focus-visible {
+  outline: 2px solid #85d9ff;
+  outline-offset: 3px;
+}
+#firstFlight .flight input[name='label'] {
+  display: block;
+  background: #071825;
+  width: 100%;
+  margin: 7px 0;
+}
+#firstFlight .flight input[type='checkbox'] {
+  min-height: unset;
+  accent-color: var(--fl-mint);
+}
+.fl-nav button span,
+.fl-lineage strong {
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fl-compact {
+  width: min(100%, 555px);
+}
+.fl-compact h1 {
+  font-size: clamp(25px, 3vw, 35px);
+}
+.fl-lineage {
+  border-block: 1px solid var(--fl-line);
+  padding: 13px 0;
+  margin: 20px 0;
+}
+.fl-maps {
+  max-height: min(28vh, 245px);
+  overflow: auto;
+  padding-right: 6px;
+  scrollbar-color: #45677d #0d1d2d;
+  scrollbar-width: thin;
+  margin-top: 8px;
+}
+#firstFlight .fl-maps button {
+  justify-content: space-between;
+  text-align: left;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.fl-maps strong {
+  font:
+    600 12px/1.4 ui-monospace,
+    monospace;
+  color: #a8bed1;
+}
+.fl-live strong,
+.fl-wait strong {
+  color: var(--fl-mint);
+  text-shadow: 0 0 10px #43ffdb51;
+}
+.fl-maps small {
+  flex: 1 0 100%;
+  letter-spacing: 0;
+  color: #ffcf80;
+}
+.fl-wait,
+.fl-busy {
+  padding-bottom: 10px;
+}
+@media (max-width: 1050px) {
+  .fl-path span:not(.current) {
+    font-size: 0;
+    gap: 0;
+  }
+  .fl-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 765px) {
+  .fl-nav {
+    padding: 8px 14px;
+  }
+  .fl-logo {
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+  .fl-logo img {
+    width: 26px;
+    height: 26px;
+  }
+  .fl-path span:not(.current),
+  .fl-nav button span {
+    display: none;
+  }
+  .fl-content {
+    padding: 14px 15px 26px;
+  }
+  .fl-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    max-width: 480px;
+  }
+  #firstFlight .fl-radar canvas {
+    height: clamp(190px, 29vh, 315px);
+  }
+  .fl-radar {
+    padding: 10px 14px;
+  }
+  .fl-caption,
+  .fl-legend,
+  .fl-kicker,
+  .fl-caption .fl-beacon {
+    font-size: 12px;
+  }
+  .fl-legend {
+    gap: 13px;
+  }
+  .fl-side h1 {
+    font-size: 26px;
+    margin: 6px 0;
+  }
+  .flight p {
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 10px 0;
+  }
+  .fl-stock {
+    margin: 12px 0;
+    padding: 13px;
+  }
+  .fl-stack {
+    margin-top: 13px;
+  }
+  .fl-stock progress {
+    margin: 10px 0;
+  }
+  .fl-lineage strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .fl-compact {
+    padding: 22px 18px;
+  }
+}
