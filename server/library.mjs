@@ -129,7 +129,7 @@ export async function library(db, pool) {
       'Лимит 32 активных публикации. Сними одну с публикации.',
     )
   }
-  async function command(uid, m) {
+  async function command(uid, m, after) {
     await migrate(uid)
     const { action, id, request } = m
     if (action === 'list') return list(uid)
@@ -143,6 +143,7 @@ export async function library(db, pool) {
     if (done) return done.response
     const commit = async (result) => {
       await q('insert into library_requests values($1,$2,$3)', uid, request, JSON.stringify(result))
+      await after?.(result)
       return result
     }
     const profile = await pool.info(uid)

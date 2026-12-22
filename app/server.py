@@ -205,7 +205,7 @@ def _watch_trace(session: Session, run: EnvRun):
             return None
         tank = next((item for item in world.tanks if item.ident == ident and item.alive), None)
         if tank is None or getattr(tank, "brain", None) is None:
-            return {"title": "Личная сеть", "empty": "Этот танк уже не в мире."}
+            return {"title": "Личная сеть", "empty": "Этот юнит уже покинул мир."}
         trace = trace_brain(tank.brain, _current_obs(world, tank), live=True)
         trace["title"] = "Личная сеть"
         trace["who"] = str(tank.ident)
@@ -232,7 +232,7 @@ def _watch_trace(session: Session, run: EnvRun):
         trace["who"] = spec.name
         trace["note"] = "Общая память вида, не копия тела. Личные веса расходятся, пока удачная смерть не вернёт кусок сюда."
         if not live:
-            trace["empty"] = "Живого тела с глазами нет. Выберите танк этого вида."
+            trace["empty"] = "Выберите активного юнита этого вида, чтобы увидеть его сенсоры."
         _push_history(watch, world, trace, live)
         return trace
     return None

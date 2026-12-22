@@ -14,8 +14,68 @@ function dot(ctx: Context, p: Point, r: number, color: string) {
   circle(ctx, p, r)
   ctx.fill()
 }
+type VeinImage = { canvas: HTMLCanvasElement; points: Point[]; x: number; y: number }
+const veinImages = new WeakMap<Context, { entries: Map<string, VeinImage>; pixels: number }>()
+const pixelBudget = 4 * 1024 * 1024
+
+// The server and lab may replace arrays even when the ore is unchanged.
+// Check the actual geometry, including removed chunks inside a tunnel.
 export function drawVein(ctx: Context, chunks: Point[], scale = 1) {
   if (!chunks.length) return
+  if (typeof document === 'undefined' || chunks.length < 4) return paintVein(ctx, chunks, scale)
+  let cache = veinImages.get(ctx)
+  if (!cache) {
+    cache = { entries: new Map(), pixels: 0 }
+    veinImages.set(ctx, cache)
+  }
+  const { entries } = cache
+  const resolution =
+    scale <= 0.22 ? 0.25 : scale <= 0.6 ? 0.625 : scale <= 1.25 ? 1.25 : scale <= 2 ? 2 : 3
+  const key = resolution + ':' + chunks[0].x + ',' + chunks[0].y
+  let image = entries.get(key)
+  if (image) entries.delete(key)
+  if (
+    !image ||
+    image.points.length !== chunks.length ||
+    image.points.some((p, i) => p.x !== chunks[i].x || p.y !== chunks[i].y)
+  ) {
+    if (image) cache.pixels -= image.canvas.width * image.canvas.height
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity
+    for (const p of chunks) {
+      left = Math.min(left, p.x - 14)
+      top = Math.min(top, p.y - 14)
+      right = Math.max(right, p.x + 14)
+      bottom = Math.max(bottom, p.y + 14)
+    }
+    const width = Math.ceil((right - left) * resolution)
+    const height = Math.ceil((bottom - top) * resolution)
+    const pixels = width * height
+    // A hand-drawn vein can span the whole map or wrap across its edge.
+    if (pixels > pixelBudget / 2 || width > 4096 || height > 4096) return paintVein(ctx, chunks, scale)
+    for (const [id, old] of entries) {
+      if (cache.pixels + pixels <= pixelBudget && entries.size < 96) break
+      cache.pixels -= old.canvas.width * old.canvas.height
+      entries.delete(id)
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const layer = canvas.getContext('2d')
+    if (!layer) return paintVein(ctx, chunks, scale)
+    layer.setTransform(resolution, 0, 0, resolution, -left * resolution, -top * resolution)
+    paintVein(layer, chunks, scale <= 0.22 ? 0.22 : resolution)
+    cache.pixels += pixels
+    image = { canvas, x: left, y: top, points: chunks.map(({ x, y }) => ({ x, y })) }
+  }
+  entries.set(key, image)
+  const { canvas, x, y } = image
+  ctx.drawImage(canvas, x, y, canvas.width / resolution, canvas.height / resolution)
+}
+
+function paintVein(ctx: Context, chunks: Point[], scale: number) {
   ctx.save()
   // Paint only inside the physical outline, even when the middle is mined.
   ctx.beginPath()
@@ -44,27 +104,32 @@ export function drawVein(ctx: Context, chunks: Point[], scale = 1) {
     ctx.lineWidth = 1.5
     ctx.strokeStyle = '#ffbf5b'
     ctx.stroke()
-    for (const [i, p] of chunks.entries()) {
-      const size = 6 + Math.sin(i * 3.47) * 2
+    const glints = new Path2D()
+    ctx.beginPath()
+    for (const p of chunks) {
+      // Each facet stays in place when nearby chunks are excavated.
+      const phase = p.x * 0.79 + p.y * 1.37
+      const size = 6 + Math.sin(phase) * 2
       ctx.save()
       ctx.translate(p.x, p.y)
-      ctx.rotate(i * 2.35)
-      ctx.fillStyle = '#e07b2a'
-      ctx.beginPath()
+      ctx.rotate(phase * 2.35)
       ctx.moveTo(-size, 0)
       ctx.lineTo(1, -size)
       ctx.lineTo(size, 2)
       ctx.lineTo(1, size)
       ctx.closePath()
-      ctx.fill()
-      ctx.fillStyle = '#ffd480'
-      ctx.beginPath()
-      ctx.moveTo(-size, 0)
-      ctx.lineTo(1, -size)
-      ctx.lineTo(0, 2)
-      ctx.fill()
       ctx.restore()
+      const cos = Math.cos(phase * 2.35),
+        sin = Math.sin(phase * 2.35)
+      glints.moveTo(p.x - size * cos, p.y - size * sin)
+      glints.lineTo(p.x + cos + size * sin, p.y + sin - size * cos)
+      glints.lineTo(p.x - 2 * sin, p.y + 2 * cos)
+      glints.closePath()
     }
+    ctx.fillStyle = '#e07b2a'
+    ctx.fill()
+    ctx.fillStyle = '#ffd480'
+    ctx.fill(glints)
     ctx.restore()
   }
   ctx.restore()

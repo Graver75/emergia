@@ -5,6 +5,7 @@ import { connect } from '../../server/store.mjs'
 import { mentor } from '../../server/mentor.mjs'
 import { episodes } from '../../server/episodes.mjs'
 import { library } from '../../server/library.mjs'
+import { onboarding } from '../../server/onboarding.mjs'
 import assert from 'node:assert/strict'
 if (
   !/^postgresql:\/\/\/emergia_stage7_\d+\?host=\/var\/run\/postgresql$/.test(process.env.DATABASE_URL)
@@ -58,6 +59,7 @@ try {
     : []
   for (let i = 0; i < 2; i++) {
     const lib = await library(db, {})
+    await (await onboarding(db, {}, lib, (f) => f())).report()
     await episodes(db, {}, lib)
     for (const { uid } of await db.q('select distinct uid from models')) {
       const { nodes } = await lib.command(uid, { action: 'list' })

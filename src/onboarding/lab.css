@@ -1,0 +1,939 @@
+.clab {
+  --mint: #5af0d4;
+  --line: #2b485d;
+  --dim: #aac2d5;
+  --gold: #ffd081;
+  --mono: Consolas, ui-monospace, monospace;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  color-scheme: dark;
+  color: #f1f8ff;
+  font:
+    15px/1.45 'Segoe UI',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  scrollbar-color: #305069 transparent;
+  background:
+    radial-gradient(ellipse at 18% 0%, #12697536, transparent 56%),
+    radial-gradient(ellipse at 92% 84%, #36458c38, transparent 53%),
+    radial-gradient(#8db6de29 0.85px, transparent 1px) 0 0/103px 131px,
+    radial-gradient(#9bceff2e 0.8px, transparent 1px) 42px 38px/171px 149px,
+    #060f1b;
+}
+.clab * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.clab [hidden] {
+  display: none !important;
+}
+.clab-body {
+  margin: auto;
+  width: min(1120px, 100%);
+  min-height: 100%;
+  padding: max(24px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 17px;
+}
+.clab-body > * {
+  flex: none;
+}
+.clab-body[inert] {
+  opacity: 0.47;
+}
+.clab-error {
+  position: fixed;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(445px, 94vw);
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  background: #382331;
+  color: #ffd9c8;
+  border: 1px solid #e6947c;
+  border-radius: 12px;
+}
+.clab-wait {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 30px;
+  background: #04101edb;
+  color: var(--mint);
+  font-weight: 600;
+}
+.clab p {
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+}
+.clab h2 {
+  margin: 8px 0;
+  color: #f6fbff;
+  font-size: clamp(23px, 3vw, 36px);
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  line-height: 1.13;
+  outline: none;
+}
+.clab-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.clab-head p,
+.clab-head h2 {
+  grid-column: 1/-1;
+}
+.clab-head p {
+  font-size: 16px;
+}
+.clab-kicker,
+.clab-step {
+  font: 600 12px/1.3 var(--mono);
+  color: var(--mint);
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+.clab-step {
+  grid-column: 2;
+  grid-row: 1;
+  white-space: nowrap;
+  color: #a5c1dc;
+}
+.clab-step[data-status] {
+  color: var(--gold);
+}
+.clab-step[data-live='true'] {
+  color: var(--mint);
+}
+.clab-step[data-status]::before {
+  content: '';
+  display: inline-block;
+  vertical-align: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  margin-right: 8px;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+.clab button,
+.clab input {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.clab input[type='range'] {
+  display: block;
+  background: transparent;
+  accent-color: var(--mint);
+  width: 100%;
+  touch-action: pan-y;
+}
+.clab button {
+  font-size: 14px;
+  font-weight: 600;
+  color: #d5e7f6;
+  background: #12283c;
+  border: 1px solid #33526b;
+  border-radius: 9px;
+  padding: 8px 14px;
+  touch-action: manipulation;
+}
+.clab button[aria-pressed='true'] {
+  background: #103a40;
+  color: var(--mint);
+  border-color: #4ac9b6;
+}
+.clab button.clab-main {
+  color: #05292b;
+  background: var(--mint);
+  border-color: transparent;
+  font-size: 15px;
+  min-height: 48px;
+  padding-inline: 20px;
+  white-space: nowrap;
+  box-shadow: 0 2px 18px #3eddc21a;
+}
+.clab button:enabled:hover {
+  border-color: var(--mint);
+  filter: brightness(1.13);
+}
+.clab button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.clab button.clab-main:disabled {
+  background: #264352;
+  color: #8daec5;
+  box-shadow: none;
+  opacity: 1;
+}
+.clab :is(button, input, summary, canvas):focus-visible {
+  outline: 2px solid #a4dfff;
+  outline-offset: 2px;
+}
+.clab summary {
+  cursor: pointer;
+  color: var(--mint);
+  font-weight: 600;
+}
+.clab-glass {
+  background: linear-gradient(132deg, #6bd3ef08, transparent 55%), #0e1e2df5;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow:
+    0 10px 24px #02071144,
+    inset 0 1px #ffffff07;
+}
+.clab-plus {
+  color: var(--mint);
+}
+.clab-minus {
+  color: #ff998b;
+}
+.clab-motion {
+  color: #c9aeff;
+}
+.clab-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.clab-switch button {
+  padding-inline: 6px;
+}
+.clab-tabs {
+  display: none;
+}
+.clab-boards,
+.clab-runs {
+  display: grid;
+  grid-template-columns: 44% 1fr;
+}
+.clab-board + .clab-board,
+.clab-pilot {
+  border-left: 1px solid var(--line);
+}
+.clab-bar,
+.clab-legend,
+.clab-presets,
+.clab-bag,
+.clab-instruments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.clab-bar,
+.clab-instruments {
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.clab-bar span {
+  font-size: 14px;
+  color: var(--mint);
+}
+.clab canvas {
+  display: block;
+  position: static;
+  width: 100%;
+  cursor: default;
+  height: clamp(265px, 36dvh, 372px);
+  background:
+    radial-gradient(#91dafa24 0.8px, transparent 1.1px) center/18px 18px,
+    radial-gradient(ellipse at 50% 50%, #102b42a3, transparent 80%),
+    #071522;
+}
+.clab-legend {
+  padding: 7px 10px 11px;
+  justify-content: center;
+  font-size: 13px;
+  gap: 6px 19px;
+  color: var(--dim);
+  background: #071522;
+}
+.clab-legend span:first-child {
+  color: #edf6ff;
+}
+.clab-console {
+  padding: 16px 21px;
+  display: grid;
+  align-items: center;
+  gap: clamp(15px, 3vw, 43px);
+  grid-template-columns: minmax(230px, 30%) 1fr auto;
+}
+.clab-sensor summary span {
+  float: right;
+  font-family: var(--mono);
+  color: var(--dim);
+  font-weight: 500;
+}
+.clab-range label {
+  display: grid;
+  grid-template-columns: max-content 1fr minmax(28px, auto);
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  color: #d2e6f4;
+}
+.clab-range output,
+.clab-presets span {
+  font: 600 14px var(--mono);
+  color: var(--mint);
+  text-align: right;
+}
+.clab-presets span {
+  font-size: 12px;
+  color: var(--dim);
+}
+.clab-presets button {
+  width: 55px;
+  min-height: 38px;
+  padding: 4px;
+}
+.clab-bag {
+  margin-top: 16px;
+}
+.clab-bag button {
+  min-width: 78px;
+}
+.clab-feedback strong,
+.clab-verdict strong {
+  font-size: 17px;
+  color: #f1f8ff;
+}
+.clab-sep {
+  color: #82a8c1;
+  margin-inline: 3px;
+}
+.clab-feedback p,
+.clab-verdict p {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.clab-explain summary {
+  padding: 9px 5px;
+  width: max-content;
+  max-width: 100%;
+}
+.clab-explain[open] {
+  max-width: 850px;
+}
+.clab-explain p {
+  margin: 0 3px 12px;
+}
+.clab-explain strong {
+  color: #e3effd;
+}
+.clab-stage {
+  display: grid;
+  grid-template-columns: 1fr minmax(280px, 31%);
+}
+.clab-flight {
+  display: flex;
+  flex-direction: column;
+}
+.clab-instruments {
+  padding: 18px 22px;
+  color: var(--dim);
+  font-weight: 600;
+}
+.clab-instruments output {
+  font: 600 19px var(--mono);
+  color: var(--gold);
+}
+.clab-instruments [data-delivered] {
+  color: var(--mint);
+}
+.clab-instruments [data-clock] {
+  min-width: 90px;
+  font: 14px var(--mono);
+  text-align: right;
+}
+.clab-flight canvas {
+  min-height: 230px;
+  flex: 1 0 auto;
+  height: clamp(245px, 44dvh, 530px);
+  touch-action: pan-y;
+}
+.clab-flight canvas[data-mode='touch'] {
+  touch-action: none;
+  cursor: crosshair;
+}
+.clab-flight canvas:focus-visible {
+  outline-offset: -3px;
+}
+.clab-flight [data-thrust] {
+  font: 13px var(--mono);
+  min-width: 250px;
+  text-align: center;
+}
+.clab-pilot {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  justify-content: center;
+}
+.clab-padline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  padding: 6px 0;
+}
+.clab-padline strong {
+  font-size: 17px;
+}
+.clab-padline p {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.clab-padline .clab-key {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.clab-key kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #182f42;
+  color: #edf9ff;
+  border: 1px solid #314c62;
+  font-family: var(--mono);
+}
+.clab button.clab-pad,
+.clab-cross {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(128px, 20dvh, 180px);
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+  color: var(--mint);
+  border: 1px solid #31546c;
+  background: radial-gradient(
+    circle,
+    #244055 0 28%,
+    #345368 29%,
+    #0b192a 30% 56%,
+    #295064 57%,
+    #11293d 59%
+  );
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.clab button.clab-pad[data-live='true'] {
+  cursor: grabbing;
+  border-color: var(--mint);
+}
+.clab-pad span {
+  display: grid;
+  place-items: center;
+  width: 40%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 42% 34%, #336278, #13344e);
+  border: 1.5px solid var(--mint);
+  border-radius: 50%;
+  box-shadow:
+    0 2px 10px #0005,
+    0 0 18px #4de7d132;
+  pointer-events: none;
+}
+.clab-pad span::after,
+.clab-cross::after {
+  content: '';
+  width: 28%;
+  aspect-ratio: 1;
+  background: var(--mint);
+  border-radius: 50%;
+  box-shadow: 0 0 14px #4de7d181;
+}
+.clab-cross {
+  background: radial-gradient(
+    circle,
+    transparent 0 27%,
+    #397677 28%,
+    transparent 29% 56%,
+    #43888d 57%,
+    transparent 59%
+  );
+  cursor: default;
+  touch-action: pan-y;
+}
+.clab-cross::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--mint) 0 0) center/1px 100% no-repeat,
+    linear-gradient(var(--mint) 0 0) center/100% 1px no-repeat;
+}
+.clab-cross::after {
+  width: 9%;
+}
+.clab [data-short] {
+  color: var(--mint);
+}
+.clab-instruction {
+  font-size: 14px;
+  color: var(--dim);
+}
+.clab-runs {
+  grid-template-columns: repeat(2, 1fr);
+}
+.clab-runs canvas {
+  height: clamp(145px, 26dvh, 310px);
+}
+.clab-runs .clab-bar span {
+  font: 600 19px var(--mono);
+  color: var(--gold);
+}
+.clab-runs .clab-board + .clab-board .clab-bar span {
+  color: var(--mint);
+}
+.clab-count {
+  font: 14px var(--mono);
+  text-align: center;
+  padding: 8px 0 12px;
+  background: #071522;
+  color: var(--dim);
+}
+.clab-events {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+.clab-events button {
+  background: #13293a;
+  padding: 8px 4px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.clab-events button span {
+  display: block;
+}
+.clab-events button span + span {
+  font: 600 13px/1.6 var(--mono);
+  color: #e4effa;
+  white-space: nowrap;
+}
+.clab-events button.clab-hit {
+  color: var(--mint);
+  border-color: #367272;
+  background: #123537;
+}
+.clab-transport {
+  display: grid;
+  grid-template-columns: 102px 1fr 66px;
+  gap: 20px;
+  align-items: center;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.clab-transport output {
+  color: #b0d7fa;
+  font: 14px var(--mono);
+  text-align: right;
+}
+.clab-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 19px 22px;
+}
+.clab-verdict p.clab-minus {
+  color: #ff998b;
+}
+.clab-actions {
+  flex: none;
+  display: grid;
+  gap: 9px;
+}
+.clab-actions [data-reset] {
+  color: #b6cadd;
+  background: transparent;
+}
+@media (max-width: 940px) {
+  .clab-console {
+    grid-template-columns: minmax(239px, 32%) 1fr min-content;
+    gap: 15px;
+    padding: 14px;
+  }
+  .clab-feedback strong {
+    font-size: 15px;
+  }
+  .clab-feedback p {
+    font-size: 13px;
+  }
+  .clab button.clab-main {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
+  .clab-legend {
+    font-size: 12px;
+    gap: 6px 12px;
+  }
+  .clab-pilot {
+    padding: 14px;
+  }
+  .clab-events {
+    gap: 4px;
+    padding: 8px;
+  }
+  .clab-events button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 780px) {
+  .clab-body {
+    padding: max(15px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    gap: 11px;
+    width: min(560px, 100%);
+  }
+  .clab-head h2 {
+    margin: 6px 0;
+  }
+  .clab-kicker,
+  .clab-step {
+    font-size: 11px;
+    letter-spacing: 0.055em;
+  }
+  .clab-head p {
+    font-size: 14px;
+  }
+  .clab-boards,
+  .clab-stage {
+    display: block;
+  }
+  .clab-tabs {
+    display: grid;
+  }
+  .clab-boards .clab-bar strong,
+  .clab-body[data-tab='radar'] .clab-graph,
+  .clab-body[data-tab='graph'] .clab-radar {
+    display: none;
+  }
+  .clab-boards .clab-board + .clab-board {
+    border: 0;
+  }
+  .clab-boards .clab-bar {
+    justify-content: center;
+    padding: 6px 10px;
+  }
+  .clab-boards .clab-bar span {
+    font-size: 13px;
+  }
+  .clab-boards canvas {
+    height: clamp(225px, 31dvh, 300px);
+  }
+  .clab-legend {
+    padding: 6px 5px 9px;
+    gap: 5px 10px;
+    font-size: 12px;
+  }
+  .clab-console {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    align-items: stretch;
+  }
+  .clab-sensor summary {
+    padding-block: 3px;
+  }
+  .clab-presets button {
+    width: 64px;
+    min-height: 44px;
+  }
+  .clab-bag {
+    margin-top: 9px;
+  }
+  .clab-feedback p {
+    margin-top: 3px;
+  }
+  .clab button.clab-main {
+    min-height: 45px;
+  }
+  .clab-explain {
+    font-size: 14px;
+  }
+  .clab-explain summary {
+    padding-top: 4px;
+    min-height: 40px;
+  }
+  .clab-instruments {
+    padding: 11px 12px;
+    font-size: 13px;
+  }
+  .clab-instruments output {
+    font-size: 16px;
+  }
+  .clab-instruments [data-clock] {
+    font-size: 12px;
+    min-width: auto;
+  }
+  .clab-flight canvas {
+    height: clamp(179px, 28dvh, 340px);
+    min-height: 0;
+  }
+  .clab-flight [data-thrust] {
+    font-size: 12px;
+    width: 100%;
+  }
+  .clab-pilot {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 11px;
+    gap: 11px;
+  }
+  .clab-padline {
+    flex-direction: row;
+    text-align: left;
+    gap: 14px;
+    padding: 0;
+  }
+  .clab button.clab-pad,
+  .clab-cross {
+    width: clamp(108px, 16dvh, 143px);
+  }
+  .clab-padline strong {
+    font-size: 15px;
+  }
+  .clab-padline p,
+  .clab-instruction {
+    font-size: 13px;
+  }
+  .clab-padline .clab-key {
+    display: none;
+  }
+  .clab-verdict {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+  }
+  .clab-verdict p {
+    font-size: 13px;
+  }
+  .clab-runs .clab-bar {
+    padding: 10px 6px;
+    justify-content: space-around;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .clab-runs .clab-bar span {
+    font-size: 15px;
+  }
+  .clab-runs canvas {
+    height: clamp(113px, 18dvh, 180px);
+  }
+  .clab-count {
+    font-size: 12px;
+    padding-bottom: 8px;
+  }
+  .clab-events {
+    grid-template-columns: 1fr;
+    padding: 5px;
+  }
+  .clab-events button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  .clab-events button span + span {
+    font-size: 12px;
+  }
+  .clab-transport {
+    grid-template-columns: 89px 1fr 52px;
+    gap: 8px;
+    padding: 7px;
+  }
+  .clab-transport button {
+    padding: 7px 5px;
+  }
+  .clab-transport output {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .clab-kicker,
+  .clab-step {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .clab-body {
+    padding-inline: 8px;
+  }
+  .clab-legend,
+  .clab-count,
+  .clab-events button,
+  .clab-events button span + span {
+    font-size: 11px;
+  }
+  .clab-events button {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .clab-feedback strong,
+  .clab button {
+    font-size: 13px;
+  }
+  .clab button.clab-pad,
+  .clab-cross {
+    width: 104px;
+  }
+  .clab-padline strong {
+    font-size: 14px;
+  }
+}
+@media (max-height: 700px) and (max-width: 780px) {
+  .clab-body {
+    gap: 8px;
+    padding-block: 9px;
+  }
+  .clab-head h2 {
+    font-size: 21px;
+    margin: 3px 0;
+  }
+  .clab-head p {
+    font-size: 13px;
+  }
+  .clab-flight canvas {
+    height: clamp(141px, 25dvh, 184px);
+  }
+  .clab-pilot {
+    padding: 8px;
+    gap: 7px;
+  }
+  .clab-padline p,
+  .clab-instruction {
+    font-size: 12px;
+  }
+  .clab button.clab-pad,
+  .clab-cross {
+    width: 100px;
+  }
+  .clab-instruments {
+    padding: 7px 10px;
+  }
+  .clab-legend {
+    padding-block: 4px;
+  }
+  .clab-console {
+    padding: 9px 11px;
+    gap: 7px;
+  }
+  .clab-boards canvas {
+    height: 210px;
+  }
+  .clab-boards .clab-bar {
+    padding-block: 3px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .clab[data-step='show'] .clab-body {
+    display: grid;
+    grid-template-columns: 1fr minmax(212px, 35%);
+    align-content: center;
+    width: 100%;
+    gap: 6px 9px;
+    padding-block: 8px;
+  }
+  .clab-stage {
+    display: contents;
+  }
+  .clab-head {
+    grid-column: 1/-1;
+  }
+  .clab[data-step='show'] h2 {
+    font-size: 19px;
+    margin: 2px 0;
+  }
+  .clab-head p,
+  .clab-instruction {
+    font-size: 12px;
+  }
+  .clab-instruction {
+    grid-column: 1/-1;
+  }
+  .clab-flight,
+  .clab-pilot {
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: #0d1e2e;
+    overflow: hidden;
+  }
+  .clab-instruments {
+    font-size: 13px;
+    padding: 6px 11px;
+  }
+  .clab-instruments output {
+    font-size: 15px;
+  }
+  .clab-pilot {
+    padding: 6px;
+    gap: 5px;
+  }
+  .clab-padline {
+    display: flex;
+    flex-direction: row;
+    text-align: left;
+    gap: 8px;
+    padding: 0;
+  }
+  .clab-padline strong {
+    font-size: 13px;
+  }
+  .clab-padline p {
+    font-size: 12px;
+    margin: 2px 0;
+  }
+  .clab-padline .clab-key {
+    display: none;
+  }
+  .clab-flight canvas {
+    min-height: 0;
+    height: clamp(125px, 38dvh, 215px);
+  }
+  .clab button.clab-pad,
+  .clab-cross {
+    width: 92px;
+  }
+  .clab-pilot button {
+    font-size: 12px;
+    padding: 3px;
+  }
+  .clab-legend {
+    font-size: 11px;
+    gap: 5px;
+  }
+}

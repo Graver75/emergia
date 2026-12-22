@@ -87,6 +87,22 @@ try {
       hasTouch: width === 390,
     })
     const p = await context.newPage()
+    await p.addInitScript(() => {
+      const fill = CanvasRenderingContext2D.prototype.fillRect
+      window.mapPaints = 0
+      CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+        if (this.canvas.id === 'sky' && args[2] === innerWidth && args[3] === innerHeight)
+          window.mapPaints++
+        return fill.apply(this, args)
+      }
+    })
+    const checkCoveredMap = async () => {
+      const before = await p.evaluate(() => window.mapPaints)
+      assert(before > 0)
+      await p.waitForTimeout(220)
+      assert.equal(await p.evaluate(() => window.mapPaints), before)
+      return before
+    }
     p.on('pageerror', (e) => {
       errors.push(e.message)
       console.log(e.message)
@@ -94,6 +110,8 @@ try {
     p.setDefaultTimeout(7500)
     await p.goto(url + '/#invite=test')
     await p.waitForSelector('body.public #intro')
+    assert.match(await p.innerText('#intro'), /Покажи юнитам/)
+    assert.equal(await p.textContent('#serverEyes'), 'Глазами юнита')
     await p.screenshot({ path: '.tools/title' + width + '.png' })
     await p.fill('#name', 'Guest ' + width)
     await p.click('#enter button')
@@ -104,10 +122,12 @@ try {
     await p.waitForSelector('#labTech[open] article:has-text("Оператор")')
     assert.equal(await p.locator('[data-tech=relay]').count(),0)
     await p.waitForSelector('[data-tech=operator].selected')
+    const covered = await checkCoveredMap()
     await p.click('#fitTech')
     await p.waitForSelector('#netTech .core')
     await p.waitForSelector('[data-tech=marker]')
     await p.click('#leaveTech')
+    await p.waitForFunction((before) => window.mapPaints > before, covered)
     await p.screenshot({ path: '.tools/play' + width + '.png' })
     if (width === 390) await p.getByText('Меню', { exact: true }).click()
     const lab = p.frameLocator('#liveNet iframe')
@@ -115,6 +135,7 @@ try {
       await p.getByText('Сенсоры', { exact: true }).click()
       await p.click('#showNet')
       await lab.locator('#mon-net .neuron').first().waitFor({ state: 'visible' })
+      await checkCoveredMap()
       await lab.locator('#mon-net .neuron').first().click()
       await p.screenshot({ path: '.tools/monitor' + width + '.png' })
       await lab.locator('.mon-x').click()
@@ -237,7 +258,10 @@ try {
         '**/api/status',
         async (route) => {
           await new Promise((resolve) => setTimeout(resolve, 1100))
-          await route.continue()
+          await route.continue().catch((e) => {
+            // A navigation may have disposed this delayed request.
+            if (!e.message.includes('already handled')) throw e
+          })
         },
         { times: 1 },
       )

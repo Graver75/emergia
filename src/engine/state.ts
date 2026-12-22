@@ -47,7 +47,7 @@ export type Projectile = Point & {
   left: number
   ended: boolean
 }
-export type Ore = { id: number; chunks: Point[] }
+export type Ore = { id: number; chunks: (Point & { core?: true; wear?: number })[] }
 export type Mode = 'train' | 'random' | 'manual' | 'frozen'
 export type Control = {
   fx: number

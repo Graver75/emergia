@@ -532,7 +532,7 @@ function receive(m: Request) {
           if (Array.isArray(a.tech)) {
             tech = a.tech
             dirty = true
-            postMessage({ type: 'access', tech, name: a.name })
+            postMessage({ type: 'access', tech, uid: a.uid, name: a.name })
           }
         })
         .catch(() => status('Не удалось обновить исследования', true))
@@ -724,6 +724,10 @@ async function boot() {
       const res = await fetch('/api/me')
       if (!res.ok) throw Error('Войдите в колонию')
       const a = await res.json()
+      if (a.onboarding) {
+        postMessage({ type: 'onboarding' })
+        return
+      }
       tech = a.tech
       userId = a.uid
       postMessage({

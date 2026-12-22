@@ -3,18 +3,21 @@ import { episodes } from './episodes.mjs'
 import { analysis } from './analysis.mjs'
 import { analysisAccess } from './analysisGrant.mjs'
 import { library } from './library.mjs'
+import { onboarding, lessonWorker } from './onboarding.mjs'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { setImmediate as yieldToIO } from 'node:timers/promises'
 import { statfs, readFile } from 'node:fs/promises'
 import os from 'node:os'
-import { Worker, isMainThread } from 'node:worker_threads'
+import { Worker, isMainThread, workerData } from 'node:worker_threads'
 import { WebSocketServer } from 'ws'
 import { expeditionReport, simulation } from './simulation.mjs'
 import { rooms, guest } from './rooms.mjs'
 import { connect, token, hash, password } from './store.mjs'
 import { candidate } from '../src/beta/arena.ts'
 import { canVisit, worlds } from '../src/beta/worlds.ts'
-if (!isMainThread) simulation()
+if (!isMainThread && workerData?.lesson) lessonWorker()
+else if (!isMainThread) simulation()
 else await serve()
 
 async function serve() {
@@ -30,6 +33,7 @@ async function serve() {
   const db = await connect(),
     { q, tx, event } = db
   let pending = Promise.resolve()
+  let sectorSlice = 0
   function serial(f) {
     const r = pending.then(f)
     pending = r.catch(() => {})
@@ -40,8 +44,9 @@ async function serve() {
     // Explicit, admin-managed capacity still starts with one active arena.
     limit: env.MAX_ARENAS ? 1 : worlds.length,
   }
-  const pool = await rooms(db, settings, serial)
+  const pool = await rooms(db, settings, serial, uid => course.required(uid))
   const lib = await library(db, pool)
+  const course = await onboarding(db, pool, lib, serial, env.EMERGIA_ONBOARDING)
   const archive = await episodes(db, pool, lib)
   const reports = await analysis(db)
   const ai=await mentor(db,serial)
@@ -139,10 +144,34 @@ async function serve() {
       const ip = env.PUBLIC_ORIGIN ? req.headers['x-real-ip'] : req.socket.remoteAddress
       const op = path.slice(5)
       rate(ip + ':all', 3000)
+      // Separate read-only credential. Never send the admin payload, even to the bot.
+      if (op === 'monitor') {
+        if (post) return send({}, 405)
+        const key = env.EMERGIA_MONITOR_TOKEN
+        if (!key || hash(req.headers.authorization || '') !== hash('Bearer ' + key))
+          return send({}, 403)
+        rate(ip + ':monitor', 60)
+        if (new URL(req.url, origin).searchParams.has('onboarding'))
+          return send(await serial(() => course.report()))
+        const disk = await statfs('.')
+        const [stats] = await serial(() => q('select count(*)::int as colonies from colonies'))
+        return send({
+          mode: settings.mode,
+          colonies: stats.colonies,
+          online: new Set([...pool.clients].map((c) => c.uid)).size,
+          queue: pool.waiting.size,
+          memory: process.memoryUsage().rss,
+          diskFree: disk.bavail * disk.bsize,
+          arenas: [...pool.maps.values()].map(({ id, owners, metrics }) => ({
+            id, players: owners.filter(Boolean).length, tanks: metrics?.tanks,
+            p95: metrics?.p95, p99: metrics?.p99, speed: metrics?.speed,
+          })),
+        })
+      }
       if (['login', 'join', 'bind', 'recover'].includes(op)) rate(ip + op, 12)
       const chunks = []
       const maxBody =
-        ['model', 'library', 'analysis'].includes(op) || op.startsWith('mentor') ? 131072 : 4096
+        ['model', 'library', 'analysis', 'onboarding'].includes(op) || op.startsWith('mentor') ? 131072 : 4096
       let size = 0
       for await (const buf of req) {
         size += buf.length
@@ -179,6 +208,8 @@ async function serve() {
         if (op === 'status') return send({ mode: settings.mode, protocol: 2 })
         if (op === 'admin') {
           if (!admin(req)) return send({}, 403)
+          if (!post && new URL(req.url, origin).searchParams.has('onboarding'))
+            return send(await course.report())
           if (post && body.action === 'grantAnalysis')
             return send({ analysisAccess: await analysisAccess(q, pool, body) })
           if (post) {
@@ -263,6 +294,21 @@ from firsts group by mobile`,
           return send({})
         }
         const user = await auth(sid)
+        if (op === 'onboarding') {
+          if (!user) return send({}, 401)
+          rate(user.id + ':course', 300)
+          if (post && body.op === 'train') rate(user.id + ':demo', 20)
+          // A burst of visible sectors can otherwise starve live WebSocket frames.
+          if (body.op === 'tick' && performance.now() - sectorSlice >= 8) {
+            await yieldToIO()
+            sectorSlice = performance.now()
+          }
+          return send(await course.handle(user.id, post ? body : null))
+        }
+        if (user && post && (['unlock','deploy','world','tank-repair'].includes(op) ||
+            (op === 'library' && ['unpublish','meta','family','merge'].includes(body.action))) &&
+            await course.required(user.id))
+          throw Error('Сначала заверши знакомство в учебном секторе')
         if (op === 'analysis') {
           if (!post) return send({}, 405)
           if (!user) return send({}, 401)
@@ -478,7 +524,7 @@ from firsts group by mobile`,
         const profile = await pool.info(uid)
         const invitation = pool.catalog.destination(target)
         if (invitation) invitation.locked = !canVisit(profile, invitation.worldId)
-        send({ ...profile, login, code, target, invitation })
+        send({ ...profile, login, code, target, invitation, onboarding: await course.required(uid) })
       })
     } catch (e) {
       if (!res.headersSent)

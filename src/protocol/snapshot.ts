@@ -387,7 +387,7 @@ export function snapshot(s: Session, focused: number | null = null) {
       id: o.id,
       ...center(o, w.side),
       r: 10,
-      color: '#e8bc3e',
+      color: '#ff9d45',
       chunks: o.chunks.map((c) => [c.x, c.y]),
     })),
     env: { id: w.id, name: w.name, autoOre: !!p.autoOre, materialFloor: p.matFloor },

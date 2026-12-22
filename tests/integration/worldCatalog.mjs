@@ -79,10 +79,11 @@ async function api(i, path, body, status = 200, op = crypto.randomUUID()) {
 }
 const deploy = (i, map, status = 200) =>
   api(i, 'deploy', { count: 1, version: 0, target: map.arenaId, worldId: map.worldId }, status)
-async function ui() {
+async function ui(neighborMap) {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
   const errors = []
   for (const width of [1366, 390]) {
+    await deploy(1, neighborMap)
     const context = await browser.newContext({ viewport: { width, height: 800 } })
     await context.addCookies([{ name: 'emergia', value: clients[0].split('=')[1], url }])
     const page = await context.newPage()
@@ -96,6 +97,11 @@ async function ui() {
     const picker = page.locator('#worldPicker')
     await picker.locator('[data-world=cradle]').click()
     await picker.locator('.world-map .star[aria-pressed=true]').first().waitFor()
+    const neighborSignal = picker.locator('[data-world=cradle] .world-signal')
+    assert.equal(await neighborSignal.textContent(), '1 рой')
+    const first = picker.locator('.world-map').first()
+    assert.equal(await first.getAttribute('data-arena'), neighborMap.arenaId)
+    assert.equal(await first.locator('.occupancy b').textContent(), '1 рой')
     if (process.env.WORLD_SHOTS) await page.screenshot({ path: '.tools/worlds-' + width + '.png' })
     assert.ok(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     assert.ok(await picker.locator('header').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
@@ -105,6 +111,23 @@ async function ui() {
         .first()
         .evaluate((el) => el.clientWidth <= 44),
     )
+    await first.getByRole('button', { name: 'Присоединиться' }).click()
+    assert.equal((await api(0, 'me')).arena, undefined)
+    await page.locator('#deploy').click()
+    await page.locator('#clock:has-text("На карте")').waitFor({ state: 'attached' })
+    assert.equal((await api(0, 'me')).arena, neighborMap.arenaId)
+    if (width < 800) await page.locator('#mobileDock').getByText('Рой').click()
+    await button.click()
+    await picker.locator('.occupancy b:has-text("Ещё 1 рой")').waitFor()
+    assert.equal(await neighborSignal.textContent(), '1 рой')
+    assert.equal(await picker.getByRole('button', { name: 'Присоединиться' }).count(), 0)
+    await api(1, 'recall', {})
+    if (width < 800) await picker.locator('.reload').click()
+    await neighborSignal.waitFor({ state: 'detached', timeout: 15000 })
+    await page.keyboard.press('Escape')
+    await page.locator('#recall').click()
+    await page.locator('#recall').waitFor({ state: 'hidden' })
+    await button.click()
     await picker.locator('[data-world=belt]').click()
     await picker.getByRole('button', { name: 'Выбрать', exact: true }).first().click()
     await button.getByText('Пояс астероидов', { exact: false }).waitFor()
@@ -313,7 +336,7 @@ try {
   assert.ok((await api(0, 'me')).queue.until)
   assert.equal((await deploy(0, b)).arena, b.arenaId)
   await api(0, 'recall', {})
-  if (process.env.WORLD_UI) await ui()
+  if (process.env.WORLD_UI) await ui(b)
   await stop()
   const migrated = new PGlite(dir)
   const returned = (await migrated.query('select state from arenas where id=$1', [b.arenaId])).rows[0]
