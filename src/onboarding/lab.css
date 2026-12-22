@@ -147,6 +147,7 @@
   touch-action: pan-y;
 }
 .clab button {
+  width: auto;
   font-size: 14px;
   font-weight: 600;
   color: #d5e7f6;
@@ -220,9 +221,6 @@
 .clab-switch button {
   padding-inline: 6px;
 }
-.clab-tabs {
-  display: none;
-}
 .clab-boards,
 .clab-runs {
   display: grid;
@@ -234,8 +232,6 @@
 }
 .clab-bar,
 .clab-legend,
-.clab-presets,
-.clab-bag,
 .clab-instruments {
   display: flex;
   flex-wrap: wrap;
@@ -274,75 +270,196 @@
 .clab-legend span:first-child {
   color: #edf6ff;
 }
+.clab-controls,
+.clab-controls [role='group'] {
+  display: flex;
+  align-items: center;
+}
+.clab-controls {
+  padding: 15px 20px;
+  gap: clamp(16px, 4vw, 64px);
+  border-bottom: 1px solid var(--line);
+}
+.clab-controls [role='group'] {
+  gap: 6px;
+  flex: none;
+}
+.clab-controls span {
+  color: var(--dim);
+  margin-right: 6px;
+  font-weight: 600;
+}
+.clab-controls button {
+  min-width: 72px;
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.clab-controls button[aria-pressed='true'] {
+  color: #05292b;
+  background: var(--mint);
+}
+.clab-boards {
+  border-bottom: 1px solid var(--line);
+  background: #071522;
+}
+.clab-boards .clab-legend {
+  padding: 6px 14px 14px;
+}
+.clab-boards .clab-plus:first-child {
+  color: var(--mint);
+}
+.clab-controls button[data-part] {
+  margin-left: auto;
+  color: var(--mint);
+  border-color: #286464;
+  background: #0b2831;
+}
+.clab-parts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0 6px;
+  align-items: center;
+  background: #0a1c2b;
+  height: 56px;
+}
+.clab-parts button {
+  position: relative;
+  display: grid;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  padding: 2px;
+  border-color: transparent;
+  line-height: 1.35;
+  align-content: center;
+}
+.clab-parts b {
+  font-size: 14px;
+  color: #dcf4ff;
+}
+.clab-parts b::after {
+  content: ' ⓘ';
+  color: #72d6ec;
+  font-size: 12px;
+}
+.clab-parts button + button::before {
+  content: '→';
+  color: #5289a1;
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.clab-parts button[aria-expanded='true'],
+.clab-controls button[aria-expanded='true'] {
+  background: #133b47;
+  border-color: #3a918e;
+}
+.clab-help {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #102c3e;
+}
+.clab-help strong {
+  color: #8ed3ff;
+}
+.clab-help p {
+  font-size: 14px;
+  margin-top: 3px;
+  max-width: 95ch;
+}
+.clab-help button {
+  flex: 0 0 36px;
+  padding: 5px;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 18px;
+}
+.clab-boards .clab-graph canvas {
+  height: calc(clamp(300px, 38dvh, 372px) - 56px);
+}
+.clab-boards .clab-radar canvas {
+  height: clamp(300px, 38dvh, 372px);
+}
 .clab-console {
-  padding: 16px 21px;
+  padding: 18px 22px;
   display: grid;
   align-items: center;
-  gap: clamp(15px, 3vw, 43px);
-  grid-template-columns: minmax(230px, 30%) 1fr auto;
+  gap: 20px;
+  grid-template-columns: 1fr auto;
 }
-.clab-sensor summary span {
-  float: right;
-  font-family: var(--mono);
-  color: var(--dim);
-  font-weight: 500;
+.clab-console .clab-main {
+  min-width: 182px;
+}
+.clab-feedback strong {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.clab-feedback p {
+  margin-top: 4px;
+  max-width: 86ch;
+  min-height: 2.9em;
 }
 .clab-range label {
   display: grid;
-  grid-template-columns: max-content 1fr minmax(28px, auto);
+  grid-template-columns: max-content 1fr 32px;
   gap: 10px;
   align-items: center;
-  font-size: 14px;
-  color: #d2e6f4;
 }
-.clab-range output,
-.clab-presets span {
-  font: 600 14px var(--mono);
+.clab-range output {
   color: var(--mint);
+  font: 600 14px var(--mono);
   text-align: right;
 }
-.clab-presets span {
-  font-size: 12px;
+.clab-explain summary {
+  padding: 8px 0;
+  width: fit-content;
+}
+.clab-explain p {
+  font-size: 14px;
+  max-width: 90ch;
+}
+.clab-chain {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0c1e2c;
+}
+.clab-chain > div {
+  padding: 14px 18px;
+}
+.clab-chain > div + div {
+  border-left: 1px solid var(--line);
+}
+.clab-chain strong {
+  margin: 4px 0;
+  display: block;
+  font: 600 18px var(--mono);
+}
+.clab-numbers {
+  margin-top: 10px;
+  font-size: 14px;
   color: var(--dim);
 }
-.clab-presets button {
-  width: 55px;
-  min-height: 38px;
-  padding: 4px;
+.clab-numbers .clab-range {
+  max-width: 385px;
 }
-.clab-bag {
-  margin-top: 16px;
+.clab-numbers p {
+  margin-top: 10px;
 }
-.clab-bag button {
-  min-width: 78px;
-}
-.clab-feedback strong,
 .clab-verdict strong {
   font-size: 17px;
   color: #f1f8ff;
 }
-.clab-sep {
-  color: #82a8c1;
-  margin-inline: 3px;
-}
-.clab-feedback p,
 .clab-verdict p {
   margin-top: 6px;
   font-size: 14px;
-}
-.clab-explain summary {
-  padding: 9px 5px;
-  width: max-content;
-  max-width: 100%;
-}
-.clab-explain[open] {
-  max-width: 850px;
-}
-.clab-explain p {
-  margin: 0 3px 12px;
-}
-.clab-explain strong {
-  color: #e3effd;
 }
 .clab-stage {
   display: grid;
@@ -581,17 +698,6 @@
   background: transparent;
 }
 @media (max-width: 940px) {
-  .clab-console {
-    grid-template-columns: minmax(239px, 32%) 1fr min-content;
-    gap: 15px;
-    padding: 14px;
-  }
-  .clab-feedback strong {
-    font-size: 15px;
-  }
-  .clab-feedback p {
-    font-size: 13px;
-  }
   .clab button.clab-main {
     padding-inline: 14px;
     font-size: 14px;
@@ -633,51 +739,104 @@
   .clab-stage {
     display: block;
   }
-  .clab-tabs {
+  .clab-experiment {
+    gap: 10px;
+    padding-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+  }
+  .clab-controls {
     display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 12px;
+    padding: 9px 12px 12px;
   }
-  .clab-boards .clab-bar strong,
-  .clab-body[data-tab='radar'] .clab-graph,
-  .clab-body[data-tab='graph'] .clab-radar {
-    display: none;
+  .clab-controls [role='group'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
   }
-  .clab-boards .clab-board + .clab-board {
-    border: 0;
-  }
-  .clab-boards .clab-bar {
-    justify-content: center;
-    padding: 6px 10px;
-  }
-  .clab-boards .clab-bar span {
+  .clab-controls span {
+    grid-column: span 2;
     font-size: 13px;
   }
-  .clab-boards canvas {
-    height: clamp(225px, 31dvh, 300px);
+  .clab-controls button {
+    min-width: 0;
+    padding: 4px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .clab-controls button[data-part] {
+    grid-column: 1/-1;
+    width: 100%;
+    min-height: 34px;
+  }
+  .clab-parts {
+    height: 49px;
+    padding: 0 2px;
+  }
+  .clab-parts b {
+    font-size: 12px;
+  }
+  .clab-parts b::after {
+    font-size: 10px;
+  }
+  .clab-parts button {
+    font-size: 11px;
+  }
+  .clab-help {
+    gap: 6px;
+    padding: 12px;
+  }
+  .clab-boards .clab-board + .clab-board {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .clab-boards .clab-radar canvas {
+    height: clamp(156px, 23dvh, 230px);
+  }
+  .clab-boards .clab-graph canvas {
+    height: clamp(207px, 27dvh, 260px);
+  }
+  .clab-boards .clab-legend {
+    font-size: 12px;
+    padding: 0 6px 7px;
+  }
+  .clab-console {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .clab-feedback strong {
+    font-size: 17px;
+  }
+  .clab-feedback p {
+    min-height: 0;
+    font-size: 14px;
+  }
+  .clab-chain {
+    grid-template-columns: 1fr;
+  }
+  .clab-chain > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .clab-chain > div {
+    padding: 10px 12px;
+  }
+  .clab-chain strong {
+    display: inline;
+    margin-left: 10px;
+    font-size: 15px;
+  }
+  .clab-chain p {
+    margin-top: 4px;
+  }
+  .clab-numbers summary {
+    font-size: 13px;
   }
   .clab-legend {
     padding: 6px 5px 9px;
     gap: 5px 10px;
     font-size: 12px;
-  }
-  .clab-console {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
-    align-items: stretch;
-  }
-  .clab-sensor summary {
-    padding-block: 3px;
-  }
-  .clab-presets button {
-    width: 64px;
-    min-height: 44px;
-  }
-  .clab-bag {
-    margin-top: 9px;
-  }
-  .clab-feedback p {
-    margin-top: 3px;
   }
   .clab button.clab-main {
     min-height: 45px;
@@ -803,7 +962,6 @@
     padding-inline: 3px;
     font-size: 11px;
   }
-  .clab-feedback strong,
   .clab button {
     font-size: 13px;
   }
@@ -851,12 +1009,6 @@
   .clab-console {
     padding: 9px 11px;
     gap: 7px;
-  }
-  .clab-boards canvas {
-    height: 210px;
-  }
-  .clab-boards .clab-bar {
-    padding-block: 3px;
   }
 }
 @media (orientation: landscape) and (max-height: 550px) {

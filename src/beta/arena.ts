@@ -23,6 +23,7 @@ import { stats, extent } from '../engine/design'
 import { generate, recipe } from '../engine/maps'
 import { byId, legacy, ready, type Trial } from './tree'
 import { budget, unpack, starter } from './policy'
+import originalCourier from '../protocol/courier-v1.json'
 import { worldRules, type WorldId } from './worlds'
 import { initLiving } from '../engine/living'
 import { spawnSpore, recordLiving } from '../engine/cargo'
@@ -156,19 +157,27 @@ export function account(a: Arena, p: Player) {
     time: a.w.time,
   }
 }
+// A re-imported copy of the previous factory remains a factory, too.
+function factoryWeights(model: typeof starter) {
+  return model.weights['hidden.0.weight']?.length === originalCourier.weights['hidden.0.weight'].length
+    ? originalCourier.weights
+    : starter.weights
+}
 export function isPersonal(model: typeof starter) {
+  const factory = factoryWeights(model)
   return Object.entries(model.weights).some(([k, v]) => {
     if (k.startsWith('value_head') || k === 'log_std') return false
-    const initial = (starter.weights as Record<string, number[]>)[k]
+    const initial = (factory as Record<string, number[]>)[k]
     return !initial || initial.length !== v.length || v.some((x, i) => Math.abs(x - initial[i]) > 1e-5)
   })
 }
 // Tiny edits to a factory file must not qualify as a trained submission.
 export function candidate(model: typeof starter) {
+  const factory = factoryWeights(model)
   let distance = 0
   for (const [key, values] of Object.entries(model.weights)) {
     if (key.startsWith('value_head') || key === 'log_std') continue
-    const base = (starter.weights as Record<string, number[]>)[key]
+    const base = (factory as Record<string, number[]>)[key]
     if (!base || base.length !== values.length) return true
     for (let i = 0; i < values.length; i++) distance += (base[i] - values[i]) ** 2
   }

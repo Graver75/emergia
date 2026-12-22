@@ -6,12 +6,13 @@ import { replenish } from '../../src/engine/terrain'
 import { recipe, generate } from '../../src/engine/maps'
 import { world } from '../../src/engine/state'
 
-test('starter and player share exactly the same home and material channels', () => {
+test('starter needs no research, and distance remains available to the player', () => {
   const b = unpack(structuredClone(starter), [])
   expect(b.s.kit?.ring).toBe(64)
-  expect(b.s.wires).toEqual(limits([]).wires)
+  expect(b.s.wires).toEqual([55, 63, 67, 68, 95, 96])
+  expect(limits([]).wires).toEqual([55, 63, 66, 67, 68, 95, 96])
   expect(b.s.outputs).toEqual(['fx', 'fy'])
-  expect(b.s.hidden).toEqual([6])
+  expect(b.s.hidden).toEqual([5])
 })
 test('resources grow on schedule, with no free ring at any base', () => {
   const { w, map } = newArena()

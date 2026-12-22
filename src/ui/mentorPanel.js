@@ -1,4 +1,5 @@
 import { catalogBase, outputs } from '../brain/net'
+import { signalInfo } from '../brain/signals'
 import {
   analysisRunner,
   availableModes,
@@ -518,10 +519,10 @@ export function signalBoard(before, after) {
   for (const id of ids) {
     const wire = catalogBase.wires[id]
     if (!wire) continue
-    const prefix = wire.label.match(/^(круг|купол|было|касание) (\d+) /)
-    const group = prefix ? prefix[1] + ' ' + prefix[2] : wire.group
-    const caption = prefix
-      ? prefix[1].replace('было', 'память') + ' ' + prefix[2]
+    const { slot, row: short, hint } = signalInfo(id)
+    const group = slot ? wire.label.split(' · ')[0] : wire.group
+    const caption = slot
+      ? group
       : ({ body: 'Корпус', point: 'Точка', marker: 'Маркер', lidar: 'Лидар', field: 'Среда и системы' }[group] ?? group)
     if (!groups.has(group)) {
       const lane = el('div', 'wireLane')
@@ -532,12 +533,11 @@ export function signalBoard(before, after) {
     }
     const state = !next.has(id) ? 'removed' : prev.has(id) ? 'kept' : 'added'
     counts[state]++
-    const short = wire.label.replace(prefix?.[0] ?? /^маркер |^точка /, '')
     const chip = el('span', 'wireChip ' + state)
     const symbol = { added: '+', kept: '•', removed: '−' }[state]
     const description = { added: 'Подключится', kept: 'Останется', removed: 'Отключится' }[state]
     chip.append(el('i', '', symbol), short)
-    chip.title = description + ' · ' + wire.label
+    chip.title = description + ' · ' + wire.label + '. ' + hint
     chip.setAttribute('aria-label', chip.title)
     groups.get(group).inputs.append(chip)
   }

@@ -29,6 +29,7 @@ function light() {
 function heavy(lidar: boolean) {
   const s = structuredClone(starter.spec)
   Object.assign(s.kit!, { hull: 24, core: 9000, thrust: 450 })
+  s.wires = [55, 63, 66, 67, 68, 95, 96]
   s.hidden = [16, 16]
   s.activations = ['tanh', 'tanh']
   if (lidar) {

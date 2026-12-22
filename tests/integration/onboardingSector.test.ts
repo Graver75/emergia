@@ -26,12 +26,12 @@ test('factory Couriers collect a finite 100 without healing, replenishment or id
     [0, 0, 0],
     [24, 0, 1],
     [36, 0, 3],
-    [70, 1, 2],
-    [78, 3, 0],
-    [1264, 59, 0],
-    [1364, 60, 1],
-    [1855, 72, 3],
-    [3191, 100, 0],
+    [78, 2, 1],
+    [84, 3, 0],
+    [1507, 59, 0],
+    [1634, 64, 4],
+    [1855, 71, 2],
+    [3344, 100, 0],
   ]) {
     advanceSector(s, tick - s.tick)
     expect(sectorView(s)).toMatchObject({ tick, delivered, held })
@@ -45,7 +45,7 @@ test('factory Couriers collect a finite 100 without healing, replenishment or id
 
 test('a JSON round-trip at arbitrary physics and decision phases resumes exactly', () => {
   let resumed = createSector()
-  for (const tick of [1, 5, 6, 25, 69, 71, 1263, 1363, 1365, 1855, 3071, 3191]) {
+  for (const tick of [1, 5, 6, 25, 69, 71, 1263, 1633, 1635, 1855, 3071, 3344]) {
     resumed = checkpoint(advanceSector(resumed, tick - resumed.tick))
     const continuous = advanceSector(createSector(), tick)
     expect(resumed).toEqual(continuous)
@@ -68,7 +68,7 @@ test('changing publications restores the exact undelivered pieces and uses real 
   for (const row of Object.values(stopped.weights)) row.fill(0)
   switchSector(s, stopped)
   expect(s.items).toEqual(remaining)
-  expect(sectorView(s)).toMatchObject({ delivered: 72, held: 0, remaining: 28 })
+  expect(sectorView(s)).toMatchObject({ delivered: 71, held: 0, remaining: 29 })
   const positions = sectorView(s).units
   advanceSector(s, 120, stopped)
   for (const [i, unit] of sectorView(s).units.entries()) {
@@ -95,8 +95,8 @@ test('a trained Courier resumes from a swap between decisions and keeps the bank
   const { model, run } = trainLesson(lessonModel(), { short: false, commands })
   expect(run.passed).toBe(true)
   expect(model.spec.kit!.ring).toBe(120)
-  const s = switchSector(advanceSector(createSector(), 1364), model)
-  expect(sectorView(s)).toMatchObject({ delivered: 60, held: 0, remaining: 40 })
+  const s = switchSector(advanceSector(createSector(), 1634), model)
+  expect(sectorView(s)).toMatchObject({ delivered: 64, held: 0, remaining: 36 })
   const split = checkpoint(advanceSector(checkpoint(s), 253, model))
   checkCargo(split)
   expect(advanceSector(split, 2000, model)).toEqual(advanceSector(s, 2253, model))

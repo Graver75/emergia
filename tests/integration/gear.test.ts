@@ -50,10 +50,10 @@ test('only Assistant and new extensions use spores, old material cannot fund the
 test('armor affects capacity and repair cost, sensor and decision speeds unlock separately', () => {
   const base = structuredClone(starter.spec)
   for (const [armor, mass, count, price] of [
-    ['none', 17.3, 12, 3],
-    ['front', 23.3, 9, 4],
-    ['round', 23.3, 9, 4],
-    ['heavy', 31.3, 6, 4],
+    ['none', 17.2, 12, 3],
+    ['front', 23.2, 9, 3],
+    ['round', 23.2, 9, 3],
+    ['heavy', 31.2, 6, 4],
   ] as const) {
     const spec = structuredClone(base)
     spec.kit!.armor = armor

@@ -691,72 +691,6 @@
     return inputs + "|" + layers + "|" + commands;
   }
 
-  function wireMatch(name) {
-    return /^(купол|было|касание|круг)\s+(\d+)\s+(.+)$/.exec(String(name || ""));
-  }
-
-  function plainWire(name) {
-    const text = String(name || "");
-    const match = wireMatch(text);
-    if (!match) {
-      const body = {
-        "нос x": "нос\nвправо",
-        "нос y": "нос\nвниз",
-        "ход x": "ход\nвправо",
-        "ход y": "ход\nвниз",
-      };
-      return body[text] || text;
-    }
-    const sensor = match[1];
-    const slot = match[2];
-    const part = match[3];
-    const tail = slot === "1" ? "" : "\nслот " + slot;
-    if (part === "даль") {
-      return (sensor === "круг" ? "как далеко" : "как далеко\nв куполе") + tail;
-    }
-    if (part === "право") return "направо" + tail;
-    if (part === "нос") return "вперёд" + tail;
-    if (part === "угол") return "в сторону" + tail;
-    const touch = {
-      материал: "материала",
-      руда: "руды",
-      пуля: "пули",
-      юнит: "юнита",
-      свой: "своего",
-      чужой: "чужого",
-    };
-    if (sensor === "касание") return "касание" + (slot === "1" ? "" : " " + slot) + "\n" + (touch[part] || part);
-    const place = sensor === "круг" ? "в круге" : (sensor === "купол" ? "в куполе" : "в памяти");
-    const thing = part === "свой" ? "свой" : (part === "чужой" ? "чужой" : part);
-    return thing + "\n" + place + (slot === "1" ? "" : " " + slot);
-  }
-
-  function wireHint(name) {
-    const text = String(name || "");
-    const match = wireMatch(text);
-    const body = {
-      "здоровье": "Доля здоровья: 1 — полный бак, 0 — пусто.",
-      "мешок": "Доля материала в мешке: 1 — полный.",
-      "нос x": "Куда смотрит нос по горизонтали: +1 вправо экрана.",
-      "нос y": "Куда смотрит нос по вертикали: +1 вниз экрана.",
-      "ход x": "Скорость вправо. +1 — полный ход вправо.",
-      "ход y": "Скорость вниз экрана. +1 — полный ход вниз.",
-    };
-    if (!match) return body[text] || text;
-    const slotNote = match[2] === "1" ? " Ближайший слот." : " Слот " + match[2] + ".";
-    const part = match[3];
-    const sensor = match[1];
-    if (part === "даль" && sensor === "круг") return "Тот же кусок в круге: 0 у борта, 1 на краю круга." + slotNote;
-    if (part === "даль") return "Дальность цели в куполе: 0 близко, 1 на краю." + slotNote;
-    if (part === "право") return "Тот же кусок: +1 справа от юнита, −1 слева, 0 прямо по курсу." + slotNote;
-    if (part === "нос") return "Тот же кусок: +1 впереди юнита, −1 сзади." + slotNote;
-    if (part === "угол") return "Куда цель в куполе: −1 левый край сектора, +1 правый." + slotNote;
-    if (sensor === "касание") return "1, когда корпус касается этого. 0, если пусто." + slotNote;
-    if (sensor === "круг") return "1, когда такой объект есть в ближнем круге." + slotNote;
-    if (sensor === "купол") return "1, когда такой объект есть в куполе обзора." + slotNote;
-    return "Что купол видел кадр назад." + slotNote;
-  }
-
   function ball(kind, index, label, extra, hint) {
     const cell = el("div", "io-ball");
     const dot = el("button", "neuron");
@@ -825,7 +759,8 @@
       inputTitle.append(el("b", "", "Входы · "+(inspect.inputs || []).length));
       const inputStack = el("div", "neurons");
       (inspect.inputs || []).forEach((item, index) => {
-        inputStack.append(ball("in", index, item.name, null, wireHint(item.name)));
+        const info = window.signalInfo?.(item.index);
+        inputStack.append(ball("in", index, item.name, null, info?.hint || item.name));
       });
       inputCol.append(inputTitle, inputStack);
       layers.append(inputCol);
@@ -1093,7 +1028,7 @@
       const layer = inspect.layers[Number(hidden[1]) - 1];
       const unit = layer && layer.units[Number(hidden[2]) - 1];
       const ear = unit && unit.top && unit.top[0];
-      if (ear && ear.name) sensor = plainWire(ear.name).replace(/\n/g, " ") + " (" + signedFine(ear.product) + ") → ";
+      if (ear && ear.name) sensor = ear.name + " (" + signedFine(ear.product) + ") → ";
     }
     const neuron = hidden ? ("нейрон " + hidden[2]) : String(push.name || "скрытый");
     return sensor + neuron + " (" + signedFine(push.product) + ") → " + (best.command.name || best.command.key);
@@ -1873,9 +1808,7 @@
   function starterWires() {
     const on = {};
     allWires().forEach((wire) => {
-      const nearest = /(?:касание|круг) 1 /.test(wire.label);
-      const ringMaterial = wire.group === "ring" && nearest && /материал|даль|право|нос/.test(wire.label);
-      on[wire.index] = ringMaterial;
+      on[wire.index] = [63, 66, 67, 68].includes(wire.index);
     });
     return on;
   }
@@ -2787,7 +2720,6 @@
     const extra = sensors.filter(item => !groups.some(([, keys]) => keys.includes(item.key)));
     if (extra.length) groups.push(["Другие", extra.map(item => item.key)]);
     const names = {ring:"Ближний круг", memory:"Память купола"};
-    const titles = {"даль":"Расстояние","право":"Вправо","нос":"Вперёд","мешок":"Груз"};
     function select(key) {
       selectedSensor = key;
       for (const button of rail.querySelectorAll(".pin"))
@@ -2824,9 +2756,9 @@
         const rows = new Map();
         let slots = 1;
         for (const wire of members) {
-          const match = wire.label.match(/^\S+ (\d+) (.+)$/);
-          const label = match ? match[2] : wire.label.replace(/^(маркер|точка) /, "");
-          const slot = match ? Number(match[1]) : 1;
+          const info = window.signalInfo?.(wire.index);
+          const label = info?.row || wire.label;
+          const slot = info?.slot || 1;
           slots = Math.max(slots, slot);
           if (!rows.has(label)) rows.set(label, []);
           rows.get(label)[slot - 1] = wire;
@@ -2858,20 +2790,41 @@
         }
         all.onclick = () => change(members,true);
         clear.onclick = () => change(members,false);
+        const tip = make("div", "wire-tip");
+        tip.hidden = true;
+        tip.setAttribute("role", "status");
+        pane.append(tip);
         for (const [label, row] of rows) {
-          grid.append(make("span", "signal-name", titles[label] || label[0].toUpperCase()+label.slice(1)));
+          const info = window.signalInfo?.(row.find(Boolean).index);
+          const name = make("button", "signal-name", label);
+          name.type = "button";
+          name.title = info?.hint || label;
+          name.setAttribute("aria-expanded", "false");
+          name.onclick = () => {
+            const opened = name.getAttribute("aria-expanded") === "true";
+            grid.querySelectorAll(".signal-name").forEach(el => el.setAttribute("aria-expanded", "false"));
+            tip.hidden = opened;
+            if (!opened) {
+              name.setAttribute("aria-expanded", "true");
+              tip.textContent = info?.hint || label;
+              rowEnd.after(tip);
+            }
+            refreshLinks();
+          };
+          grid.append(name);
           for(let i=0;i<slots;i++) {
             const wire = row[i];
             if (!wire) { grid.append(make("span","")); continue; }
             const button = make("button", "wire");
             button.type = "button";
             button.dataset.index = wire.index;
-            button.title = wire.label;
+            button.title = window.signalInfo?.(wire.index)?.hint || wire.label;
             button.setAttribute("aria-label", wire.label);
             button.onclick = () => change([wire], !wireOn(wire));
             buttons.set(wire, button);
             grid.append(button);
           }
+          const rowEnd = grid.lastElementChild;
         }
         paint();
       }
@@ -3172,6 +3125,7 @@
       box.type = "checkbox";
       box.addEventListener("change", () => {
         draft.wantWeights = box.checked;
+        paintTally();
       });
       const text = document.createElement("span");
       opt.updateWeights=()=>{

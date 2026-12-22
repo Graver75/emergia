@@ -37,8 +37,8 @@ describe('Два за один рейс', () => {
       remaining: [1, 2],
     })
     expect(before.events).toEqual([
-      { tick: 57, kind: 'picked', item: 1, unit: 1, amount: 1 },
-      { tick: 179, kind: 'delivered', unit: 1, amount: 1 },
+      { tick: 58, kind: 'picked', item: 1, unit: 1, amount: 1 },
+      { tick: 172, kind: 'delivered', unit: 1, amount: 1 },
     ])
     expect(before.passed).toBe(false)
     expect(before.choiceTick).toBeGreaterThan(before.events[0].tick)
@@ -57,9 +57,9 @@ describe('Два за один рейс', () => {
     expect(result.model.weights).not.toEqual(before.weights)
     expect(result.run.passed).toBe(true)
     expect(result.run.events).toEqual([
-      { tick: 49, kind: 'picked', item: 1, unit: 1, amount: 1 },
-      { tick: 106, kind: 'picked', item: 2, unit: 1, amount: 1 },
-      { tick: 161, kind: 'delivered', unit: 1, amount: 2 },
+      { tick: 47, kind: 'picked', item: 1, unit: 1, amount: 1 },
+      { tick: 107, kind: 'picked', item: 2, unit: 1, amount: 1 },
+      { tick: 152, kind: 'delivered', unit: 1, amount: 2 },
     ])
     const exported = JSON.parse(exportModel(unpack(result.model, ['r1'])))
     expect(exported).toEqual(result.model)
@@ -71,7 +71,7 @@ describe('Два за один рейс', () => {
   test('a successful manual flight alone cannot pass; the short correction uses the previous snapshot', () => {
     const first = trainLesson(lessonModel(), {
       short: false,
-      commands: [...hold(35, -1, 0), ...hold(30, -1, 1), ...hold(63, -1, -1)],
+      commands: [...hold(35, -1, 0), ...hold(30, -1, 1), ...hold(62, -1, -1)],
     })
     expect(first.manualDelivered).toBe(2)
     expect(first.run).toMatchObject({ passed: false, delivered: 1 })
@@ -80,7 +80,7 @@ describe('Два за один рейс', () => {
     expect(start).toEqual({ ...first.run.frames[first.run.events[0].tick], tick: 0 })
     const next = trainLesson(first.model, {
       short: true,
-      commands: [...hold(20, -1, 1), ...hold(25, -1, 0)],
+      commands: [...hold(24, -1, 1), ...hold(23, -1, 0)],
     })
     expect(first.model).toEqual(previous)
     expect(next).toMatchObject({ manualCargo: 2, manualDelivered: 0, updates: 24, single: 1 })

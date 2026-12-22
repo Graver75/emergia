@@ -5,7 +5,8 @@ import { center } from '../engine/ore'
 import defaults from './defaults.json'
 import { catalogBase, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
 import courier from './courier.json'
-import { stats, type RingFilter } from '../engine/design'
+import { stats, type Kit } from '../engine/design'
+import { signalInfo } from '../brain/signals'
 import { lidarPose, observe } from '../engine/senses'
 import { rates, type Tank } from '../engine/state'
 import type { Session } from './session'
@@ -27,11 +28,12 @@ function activity(t: Tank) {
       .join(' · ') || 'стоит'
   )
 }
-function readings(indices: number[], obs: Float32Array, filters?: RingFilter[]) {
+function readings(indices: number[], obs: Float32Array, kit?: Kit) {
+  const filters = kit?.filters
   return indices.map((index) => ({
     index,
     group: catalog.wires[index].group,
-    name: catalog.wires[index].label,
+    name: signalInfo(index, kit?.source).label,
     value: obs[index],
     ...(filters && index >= 60 && index < 87 ? { filter: filters[Math.floor((index - 60) / 9)] } : {}),
   }))
@@ -76,7 +78,7 @@ export function sensorFrame(tank: Tank, observation: Float32Array, pass?: Return
     arc: tank.l.b.s.kit?.arc ?? 67,
     hz: stats(tank.l.b.s).hz,
     lidarPose: lidarPose.get(observation),
-    inputs: readings(tank.l.b.s.wires, observation, tank.l.b.s.kit?.filters),
+    inputs: readings(tank.l.b.s.wires, observation, tank.l.b.s.kit),
     actions: tank.l.b.s.outputs.map((key) => ({
       key,
       label: catalog.outputs[slots.indexOf(key)].label,
@@ -124,7 +126,7 @@ export function networkDetails(
   obs: Float32Array,
   f: ReturnType<typeof forward>,
 ) {
-  const inputs = readings(b.s.wires, obs, b.s.kit?.filters)
+  const inputs = readings(b.s.wires, obs, b.s.kit)
   function row(k: string, i: number, x: Float32Array) {
     return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
   }
