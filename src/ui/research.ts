@@ -21,6 +21,14 @@ declare global {
   }
 }
 type Profile = ReturnType<typeof account>
+const tiers = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+const plural = new Intl.PluralRules('ru')
+function resourceAmount(t: Tech, amount: number) {
+  const value = amount.toLocaleString('ru-RU')
+  if (t.currency !== 'spores') return value + ' ед. материала'
+  const form = plural.select(amount)
+  return value + (form === 'one' ? ' спора' : form === 'few' ? ' споры' : ' спор') + ' Ми-Го'
+}
 const icons = [
   '◎',
   '◉',
@@ -330,26 +338,22 @@ export function setupResearch(
   function funded(t: Tech) {
     return !!p && researchBalance(t, p) >= t.cost && !p.tech.includes(t.id)
   }
-  function hint(t: Tech) {
+  function tipDetails(t: Tech) {
     const st = state(t)
-    if (st === 'done') return 'Изучено'
-    if (st === 'can') return 'Можно изучить'
-    const missing = t.needs.filter((id) => !p?.tech.includes(id)).map((id) => byId.get(id)!.name)
-    const condition = missing.length
-      ? 'Сначала ' + missing.join(', ')
-      : st === 'exam'
-        ? 'Нужно испытание'
+    const done = st === 'done'
+    const label = done ? 'Изучено' : st === 'can' ? 'Доступно' : 'Закрыто'
+    const branch = branches[t.branch]
+    const tier = (branch === t.name ? 'Уровень ' : branch + ' / ') + tiers[t.tier]
+    const needs = done ? [] : t.needs.filter((id) => !p?.tech.includes(id)).map((id) => byId.get(id)!)
+    const trial =
+      !done &&
+      t.trials.length &&
+      !p?.proofs.some((r) => r.scenario === 1 && r.passed.some((id) => t.trials.includes(id)))
+        ? 'Пройди одно из испытаний'
         : ''
-    return [
-      funded(t)
-        ? t.currency === 'spores'
-          ? 'Спор хватает'
-          : 'Материала хватает'
-        : 'Не хватает ' + researchPrice(t, Math.ceil(t.cost - (p ? researchBalance(t, p) : 0))),
-      condition,
-    ]
-      .filter(Boolean)
-      .join(' · ')
+    const price = done ? '' : resourceAmount(t, t.cost)
+    const deficit = done ? 0 : Math.max(0, Math.ceil(t.cost - (p ? researchBalance(t, p) : 0)))
+    return { st, label, tier, needs, trial, price, deficit }
   }
   const hasPilot = () => !!p?.tech.includes('operator')
   const learnt = () => !!p?.tech.includes('learning')
@@ -862,14 +866,20 @@ export function setupResearch(
     }
     for (const g of svg.querySelectorAll<SVGGElement>('[data-tech]')) {
       const t = byId.get(g.dataset.tech!)!
+      const { label, tier, needs, trial, price, deficit } = tipDetails(t)
       g.setAttribute(
         'aria-description',
-        t.info +
-          ' · ' +
-          researchPrice(t) +
-          (t.currency === 'spores' ? ' спор Ми-Го' : '') +
-          ' · ' +
-          hint(t),
+        [
+          tier,
+          label,
+          t.info,
+          needs.length ? 'Сначала изучи ' + needs.map((n) => n.name).join(', ') : '',
+          trial,
+          price && 'Цена ' + price,
+          deficit ? 'Нужно ещё ' + resourceAmount(t, deficit) : price && 'Хватает',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       )
       g.onclick = () => {
         if (!moved) select(g.dataset.tech!)
@@ -927,7 +937,7 @@ export function setupResearch(
       '</h2><div class="stat"><strong class="cos-label" id="sector">' +
       branches[t.branch] +
       ' / ' +
-      ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][t.tier] +
+      tiers[t.tier] +
       '</strong><span class="tech-state ' +
       st +
       '">' +
@@ -1027,7 +1037,11 @@ export function setupResearch(
       const actions = get('.actions')
       const btn = document.createElement('button')
       const first = chosen === 'r1'
-      btn.textContent = !first ? 'Вернуться к «Кругу I»' : done ? 'В конструктор →' : 'Исследовать · ' + researchPrice(t)
+      btn.textContent = !first
+        ? 'Вернуться к «Кругу I»'
+        : done
+          ? 'В конструктор →'
+          : 'Исследовать · ' + researchPrice(t)
       if (first && !done) btn.id = 'unlock'
       btn.onclick = async () => {
         if (!first) return select('r1', true)
@@ -1263,38 +1277,83 @@ export function setupResearch(
   tip.hidden = true
   tip.setAttribute('role', 'tooltip')
   tip.id = 'researchTip'
-  tip.innerHTML =
-    '<div><b></b><span></span></div><div class="tipInfo"></div><div class="tipStatus"></div>'
-  get('#fieldTech').append(tip)
+  tip.innerHTML = `
+    <div class="tipHead">
+      <div class="tipIcon" aria-hidden="true"></div>
+      <div class="tipTier cos-label"></div>
+      <div class="tipStatus"></div>
+      <div class="tipTitle"></div>
+    </div>
+    <div class="tipInfo"></div>
+    <div class="tipNeeds">
+      <div class="cos-label">Сначала изучи</div>
+      <div class="tipNodes"></div>
+    </div>
+    <div class="tipTrial">${cosIcon('flag', 15)}<span></span></div>
+    <div class="tipCost">
+      <span class="tipPrice"><span aria-hidden="true"></span><span></span></span>
+      <span class="tipBalance"></span>
+    </div>`
+  panel.append(tip)
   function showTip(g: SVGGElement) {
     if (drag) return
     const t = byId.get(g.dataset.tech!)!
+    const { st, label, tier, needs, trial, price, deficit } = tipDetails(t)
     tip.style.setProperty('--tone', hues[t.branch])
-    tip.querySelector('b')!.textContent = t.name
-    tip.querySelector('span')!.textContent =
-      state(t) === 'done' ? '✓ Изучено' : researchPrice(t) + (t.currency === 'spores' ? ' спор' : '')
-    const other = t.needs.map((k) => byId.get(k)!).filter((n) => !local(n))
-    tip.querySelector('.tipInfo')!.textContent = [
-      t.info,
-      ...other.map((n) => (state(n) === 'done' ? '✓ ' : '↗ ') + branches[n.branch] + ' · ' + n.name),
-    ].join('\n')
-    tip.querySelector('.tipStatus')!.textContent = state(t) === 'done' ? '' : hint(t)
-    tip.dataset.status = state(t) === 'can' ? 'ready' : funded(t) ? 'funded' : ''
+    tip.dataset.status = st
+    tip.dataset.currency = t.currency ?? 'material'
+    get('.tipIcon').innerHTML = techIcon(t, 22)
+    get('.tipTitle').textContent = t.name
+    get('.tipTier').textContent = tier
+    get('.tipStatus').innerHTML =
+      st === 'done' || st === 'can'
+        ? cosIcon('check', 14)
+        : '<svg class="cos-icon" aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/></svg>'
+    get('.tipStatus').append(label)
+    get('.tipInfo').textContent = t.info
+    get('.tipNeeds').hidden = !needs.length
+    get('.tipNodes').replaceChildren(
+      ...needs.map((n) => {
+        const item = document.createElement('span')
+        item.style.setProperty('--branch', hues[n.branch])
+        item.innerHTML = techIcon(n, 15)
+        item.append(n.name)
+        return item
+      }),
+    )
+    get('.tipTrial').hidden = !trial
+    get('.tipTrial span').textContent = trial
+    get('.tipCost').hidden = !price
+    get('.tipPrice span:first-child').textContent = t.currency === 'spores' ? '✺' : '◆'
+    get('.tipPrice span:last-child').textContent = price
+    get('.tipBalance').textContent = deficit ? 'Нужно ещё ' + deficit.toLocaleString('ru-RU') : 'Хватает'
+    get('.tipBalance').classList.toggle('buyNow', !deficit)
     tip.hidden = false
+    const bounds = panel.getBoundingClientRect()
     const field = get('#fieldTech').getBoundingClientRect()
     const node = g.querySelector('circle')!.getBoundingClientRect()
     const w = tip.offsetWidth,
       h = tip.offsetHeight
-    const cx = node.left + node.width / 2 - field.left,
-      cy = node.top + node.height / 2 - field.top
-    const gap = node.height / 2 + 12
-    const left = Math.max(8, Math.min(cx - w / 2, field.width - w - 8))
-    const above = cy - gap - h
-    const top = above >= 8 ? above : cy + gap + 24
-    tip.style.left = left + 'px'
-    tip.style.top = Math.min(top, field.height - h - 8) + 'px'
+    const above = node.top - h - 12,
+      below = node.bottom + 36,
+      right = node.right + 12,
+      left = node.left - w - 12
+    const center = node.left + (node.width - w) / 2
+    let tx = Math.max(field.left + 8, Math.min(center, field.right - w - 8))
+    let ty = node.top + (node.height - h) / 2
+    // Keep the node visible. On small screens the card can extend over the details pane.
+    if (above >= field.top + 8) ty = above
+    else if (below + h <= field.bottom - 8) ty = below
+    else if (right + w <= field.right - 8) tx = right
+    else if (left >= field.left + 8) tx = left
+    else if (below + h <= bounds.bottom - 8) ty = below
+    else if (right + w <= bounds.right - 8) tx = right
+    else ty = node.top - bounds.top > bounds.bottom - node.bottom ? above : below
+    tip.style.left = Math.max(8, Math.min(tx - bounds.left, bounds.width - w - 8)) + 'px'
+    tip.style.top = Math.max(8, Math.min(ty - bounds.top, bounds.height - h - 8)) + 'px'
   }
   svg.onpointerover = (e) => {
+    if (e.pointerType === 'touch') return
     const g = (e.target as Element).closest<SVGGElement>('[data-tech]')
     if (g && !g.contains(e.relatedTarget as Node | null)) showTip(g)
   }

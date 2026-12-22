@@ -618,40 +618,196 @@
   visibility: visible !important;
 }
 #labTech .nodeTip {
+  --pad: 16px;
+  --glow: color-mix(in srgb, var(--tone) 18%, transparent);
+  --currency: var(--cos-t);
   pointer-events: none;
   position: absolute;
   z-index: 4;
-  width: max-content;
-  max-width: min(292px, 100% - 16px);
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #101f2e;
-  border: 1px solid color-mix(in srgb, var(--tone) 40%, #142638);
-  box-shadow: 0 6px 20px #02070c88;
+  width: 350px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  padding: var(--pad);
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse 205px 105px at 30px 0, var(--glow), transparent),
+    linear-gradient(150deg, #102637, #0b1929 65%);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, #142638);
+  box-shadow:
+    0 12px 32px #010811ab,
+    0 2px 6px #0007,
+    inset 0 1px #ffffff12;
 }
-#labTech .nodeTip > div:first-child {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 18px;
+#labTech .nodeTip::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  height: 2px;
+  width: 42px;
+  background: var(--tone);
+  box-shadow: 0 0 12px var(--tone);
 }
-#labTech .nodeTip span {
+#labTech .tipHead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+}
+#labTech .tipIcon {
+  position: relative;
+  grid-row: 1/3;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: 2px;
+  font-size: 18px;
+  border-radius: 50%;
   color: var(--tone);
-  white-space: nowrap;
-  font: 600 13px system-ui;
+  border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  background: radial-gradient(var(--glow), transparent), #091c2c;
+  box-shadow: 0 0 16px var(--glow);
 }
-#labTech .tipInfo {
-  margin-top: 4px;
-  color: #bed1e2;
-  font-size: 13px;
+#labTech .tipIcon::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  background: repeating-conic-gradient(from 25deg, currentColor 0 47deg, transparent 47deg 90deg);
+  mask: radial-gradient(closest-side, transparent 93%, black 97%);
 }
-
-#labTech .buyNow,
-#labTech .nodeTip[data-status='ready'] .tipStatus {
+#labTech .tipTier {
+  color: var(--tone);
+}
+#labTech .tipTitle {
+  grid-column: 2/-1;
+  color: #f0f8ff;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.24;
+}
+#labTech .tipStatus {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cos-g);
+}
+#labTech .nodeTip[data-status='can'] .tipStatus,
+#labTech .buyNow {
   color: #78f3b4;
 }
-#labTech .legend .funded,
-#labTech .nodeTip[data-status='funded'] .tipStatus {
+#labTech .nodeTip[data-status='done'] .tipStatus {
+  color: var(--cos-t);
+}
+#labTech .tipInfo {
+  margin-top: 11px;
+  color: #c6dbea;
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+#labTech .tipNeeds {
+  margin-top: 13px;
+}
+#labTech .tipNodes {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#labTech .tipNodes > span,
+#labTech .tipTrial {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#labTech .tipNodes > span {
+  --tone: var(--branch);
+  color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--branch) 23%, transparent);
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+#labTech .tipTrial {
+  color: var(--cos-g);
+  margin-top: 10px;
+}
+#labTech .nodeTip[data-currency='spores'] {
+  --currency: #ddb4ff;
+}
+#labTech .tipCost {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 14px calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: 11px var(--pad);
+  background: color-mix(in srgb, var(--currency) 6%, #061421);
+  border-top: 1px solid color-mix(in srgb, var(--currency) 22%, transparent);
+  color: var(--cos-g);
+  font-size: 13px;
+  font-weight: 600;
+}
+#labTech .tipPrice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--currency);
+  font-size: 14px;
+}
+#labTech .tipPrice span:first-child {
+  font:
+    16px/1 'Segoe UI Symbol',
+    sans-serif;
+  text-shadow: 0 0 9px currentColor;
+}
+@media (max-height: 410px) {
+  #labTech .nodeTip {
+    width: clamp(252px, 50vw - 32px, 350px);
+  }
+}
+@media (max-height: 410px), (max-width: 374px) {
+  #labTech .nodeTip {
+    --pad: 8px;
+  }
+  #labTech .tipHead {
+    column-gap: 8px;
+  }
+  #labTech .tipIcon {
+    width: 32px;
+    height: 32px;
+  }
+  #labTech .tipTier {
+    letter-spacing: 0.25px;
+  }
+  #labTech .tipTitle {
+    font-size: 16px;
+  }
+  #labTech .tipInfo {
+    line-height: 1.35;
+  }
+  #labTech .nodeTip :is(.tipInfo, .tipNeeds, .tipTrial, .tipCost) {
+    margin-top: 5px;
+  }
+  #labTech .nodeTip :is(.tipInfo, .tipNodes > span, .tipPrice, .tipCost) {
+    font-size: 12px;
+  }
+  #labTech .tipNodes > span {
+    padding: 1px 5px;
+  }
+  #labTech .tipCost {
+    padding-block: 5px;
+  }
+}
+#labTech .legend .funded {
   color: #ffd080;
 }
 #netTech .funded:not(.can) :is(.badge, .detail) {
@@ -674,12 +830,6 @@
 #netTech .funded .badge {
   font-size: 21px;
 }
-#labTech .tipStatus:not(:empty) {
-  margin-top: 5px;
-  font-size: 12px;
-  color: #acc3d6;
-}
-
 #labTech #techBack {
   margin-bottom: 14px;
   color: #8ee9dc;
@@ -736,9 +886,6 @@
   color: var(--branch);
   font-style: normal;
   padding-left: 28px;
-}
-#labTech .tipInfo {
-  white-space: pre-line;
 }
 #labTech #treeResults button {
   text-align: left;
@@ -937,7 +1084,6 @@
     gap: 6px;
   }
   #labTech header b,
-  #labTech .nodeTip,
   #labTech .tech-dial {
     display: none;
   }
