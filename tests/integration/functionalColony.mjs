@@ -27,7 +27,7 @@ await build({
             return {
               contents: text.replace(
                 'db.save(guest(uid, name))',
-                "db.save({...guest(uid,name),tech:['skills','learning','intervention']})",
+                "db.save({...guest(uid,name),migoDiscovered:true,tech:['skills','learning','intervention']})",
               ),
             }
           return {

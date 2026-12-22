@@ -5,6 +5,7 @@ import { stats } from '../engine/design'
 import { catalogBase, outputs } from '../brain/net'
 import type { Snapshot } from '../protocol/snapshot'
 import { bindMonitor, inspectNetwork, showFunctions } from '../analysis/monitor'
+import { migoDiscovered } from './discovery'
 import defaults from '../protocol/defaults.json'
 import { cosIcon } from './cosmos'
 import './speciesTree.css'
@@ -827,7 +828,8 @@ export function setupLibrary(
       summary.append(repair)
     }
     actions(summary)
-    if (showFunctions) actions(withIcon(btn('Функции сети', async () => inspectNetwork(await librarySource(n))), 'net'))
+    if (migoDiscovered && showFunctions)
+      actions(withIcon(btn('Функции сети', async () => inspectNetwork(await librarySource(n))), 'net'))
     const compareButton = withIcon(
       btn(other === n ? 'Отменить сравнение' : other ? 'Сбросить сравнение' : 'Сравнить версии', () => {
         compare = other ? '' : n.id
@@ -961,12 +963,15 @@ export function setupLibrary(
       for (const proof of me.proofs || [])
         if (proof.version === n.pub) actions(el('small', proof.summary))
     }
+    actions(el('h3', 'Управление'))
+    if (migoDiscovered)
+      actions(
+        btn('Обсудить с ассистентом', () => {
+          root.hidden = true
+          w.openScience?.({ type: 'version', id: n.id, label: n.spec.name + ' · v' + n.num })
+        }),
+      )
     actions(
-      el('h3', 'Управление'),
-      btn('Обсудить с ассистентом', () => {
-        root.hidden = true
-        w.openScience?.({ type: 'version', id: n.id, label: n.spec.name + ' · v' + n.num })
-      }),
       btn(collapsed.has(n.id) ? 'Раскрыть ветку' : 'Свернуть ветку', () => {
         if (collapsed.has(n.id)) collapsed.delete(n.id)
         else collapsed.add(n.id)

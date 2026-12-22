@@ -4,6 +4,7 @@ import { contactHit } from '../engine/combat'
 import { geometry } from '../engine/geometry'
 import { operatorPrice, secondsLeft } from './economy'
 import type { Point, Tank } from '../engine/state'
+import { baseSight, coverage, unitSight } from './visibility'
 
 type Arena = ReturnType<typeof newArena>
 export type Pilot = Point & {
@@ -32,6 +33,17 @@ export function equipment(tech: string[]) {
 export function position(p: Player): Pilot | undefined {
   const op = pilots.get(p)
   if (op) return { x: op.x, y: op.y, angle: op.angle, hp: op.hp, phase: op.phase, ticks: op.ticks }
+}
+export function colonySight(a: Arena, p: Player) {
+  const base = a.map.bases[a.players.indexOf(p)]
+  const sources = [{ x: base.x, y: base.y, r: baseSight }]
+  const pilot = position(p)
+  if (pilot) sources.push({ x: pilot.x, y: pilot.y, r: equipment(p.tech).range })
+  const own = new Set(p.slots.map((s) => s.id))
+  for (const t of a.w.tanks) {
+    if (own.has(t.species) && t.hp > 0) sources.push({ x: t.x, y: t.y, r: unitSight(t.l.b.s) })
+  }
+  return sources
 }
 export function release(p: Player, driver?: string) {
   if (driver !== undefined) {
@@ -129,14 +141,7 @@ export function control(
           throw Error('За границей карты')
         if (
           dist(m, op) > range &&
-          !(
-            relay &&
-            a.w.tanks.some((t) => {
-              if (!p.slots.some((s) => s.id === t.species)) return false
-              const spec = a.w.groups[t.species].b.s
-              return spec.inputs.includes('ring') && dist(m, t) <= (spec.kit?.ring ?? 64)
-            })
-          )
+          !(relay && coverage(a.w.side, colonySight(a, p))(x, y))
         )
           throw Error('Ставь метку в зоне видимости')
         p.marker = { x, y }

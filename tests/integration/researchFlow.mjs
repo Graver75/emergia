@@ -2,13 +2,13 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { newArena, join, account, unlock } from '../../src/beta/arena.ts'
-import { research, ready } from '../../src/beta/tree.ts'
+import { research, ready, visibleResearch } from '../../src/beta/tree.ts'
 const a = newArena(),
   player = join(a, 'fixture', 'Preview')
 const total = (spores) =>
   research.reduce((n, t) => n + ((t.currency === 'spores') === spores ? t.cost : 0), 0)
 const balance = total(false)
-player.spores = total(true)
+player.pin = 'diagnose'
 const passed = ['cargo', 'lean']
 player.bank = balance
 player.proofs = [{ version: 1, scenario: 1, passed, summary: 'Fixture' }]
@@ -35,8 +35,37 @@ try {
     }
     return route.fulfill({ json: account(a, player) })
   })
+  await p.addInitScript(() => {
+    const prefix = location.origin === 'http://localhost:4181' ? 'terrain-v2-' : ''
+    sessionStorage.setItem(prefix + 'focusTech', 'diagnose')
+    sessionStorage.setItem(prefix + 'tech-v3:0:Preview', JSON.stringify({
+      chosen: 'r4', section: 'toMentor', x: 1120, y: 422, zoom: 2,
+    }))
+  })
   await p.goto((process.env.TEST_ORIGIN || 'http://localhost:4181') + '/index.html?colony=0#research')
   await p.waitForSelector('.syn.can')
+  assert.equal(await p.locator('.syn.selected').getAttribute('data-tech'), 'r1')
+  assert.equal(await p.locator('#treeCount').innerText(), '0 / ' + visibleResearch().length)
+  assert.equal(await p.locator('#toMentor,.sporeLabel,.sporeMark,.assistant-node').count(), 0)
+  assert.doesNotMatch(await p.locator('#labTech').innerHTML(), /спор|ми-го|ассистент|ретрансляц|✺/i)
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent('science-tech', { detail: 'diagnose' })))
+  assert.equal(await p.locator('.syn.selected').getAttribute('data-tech'), 'r1')
+  for (const id of ['drill', 'heal', 'orient', 'learning', 'r3', 'scan', 'mass2']) {
+    await p.locator('[data-tech=' + id + '] circle.halo').click()
+    assert.doesNotMatch(await p.locator('#labTech article').innerText(), /спор|ми-го|ассистент|✺/i)
+  }
+  for (const q of ['Ассистент', 'Ми-Го', 'спор', 'Ретрансляция']) {
+    await p.fill('#techSearch', q)
+    assert.equal(await p.locator('#treeResults button').count(), 0)
+  }
+  // First delivery can change only the discovery flag and balance, with no research revision.
+  delete player.pin
+  player.migoDiscovered = true
+  player.spores = total(true)
+  await p.waitForSelector('#toMentor')
+  assert.equal(await p.locator('#treeCount').innerText(), '0 / ' + research.length)
+  assert.match(await p.locator('#treeResults button').innerText(), /Ретрансляция.*48 ✺/)
+  await p.click('#fitTech')
   for (let i = 0; i < research.length; i++) {
     const options = research.filter((t) => !player.tech.includes(t.id) && ready(t, player.tech, passed))
     const target = options[0]

@@ -5,6 +5,7 @@ type Destination = Pick<ArenaListing, 'arenaId' | 'worldId' | 'name'>
 type Profile = {
   uid?: string
   bank: number
+  migoDiscovered?: boolean
   revision: number
   slots: { until: number }[]
   time: number
@@ -139,7 +140,17 @@ export function worldPicker(
         return card
       }),
     )
-    find('.world-intel').innerHTML = `<strong>${w.loot}</strong><p>${w.danger}</p>`
+    const loot = latest.migoDiscovered
+      ? w.loot
+      : w.migo
+        ? 'Материал, руда и неизвестные образцы. Доставь образец на базу для изучения.'
+        : (w.id === 'belt' ? 'Больше материала вдали от баз.' : 'Материал и руда.') +
+          ' В центре крупной жилы можно найти неизвестный образец. Доставь его на базу.'
+    const danger =
+      !latest.migoDiscovered && w.migo
+        ? 'Опасны неизвестные существа, столкновения и метеориты. Оружие действует только против существ.'
+        : w.danger
+    find('.world-intel').innerHTML = `<strong>${loot}</strong><p>${danger}</p>`
     const warnings: string[] = []
     const paused = entries.some((m) => m.worldId === viewed && m.paused)
     if (paused)

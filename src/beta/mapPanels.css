@@ -180,6 +180,13 @@
   color: var(--cos-t);
   font-family: Consolas, monospace;
 }
+#surveyProgress {
+  padding-left: 12px;
+  border-left: 1px solid #315364;
+  color: #8dd5ff;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
 .gameMap #game aside {
   width: 304px;
   max-height: calc(100dvh - var(--cos-offset) - 30px);

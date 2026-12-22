@@ -1,4 +1,5 @@
 import '../ui/perception'
+import { setDiscovery } from '../ui/discovery'
 import '../../web/studio.js'
 import '../ui/panel.css'
 import '../ui/hud.css'
@@ -49,6 +50,7 @@ function check() {
     timeout = window.setTimeout(check, Math.max(100, 2050 - (performance.now() - lastUpdate)))
 }
 w.display = (snap: any, id: number, tech: string[], data?: Telemetry) => {
+  setDiscovery(!!snap.migoDiscovered)
   const watch = { kind: 'tank', id, species: snap.tanks.find((t: any) => t.id === id)?.species }
   w.colonyLimits = { ids: tech }
   if (lastId !== id) {

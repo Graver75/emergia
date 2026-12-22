@@ -1,9 +1,11 @@
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats } from '../src/engine/design.ts'
 import { operatorSocket } from './operator.mjs'
+import { Survey, project } from './fog.mjs'
 import { control, release } from '../src/beta/operator.ts'
 import { sensorFrame } from '../src/protocol/snapshot.ts'
-import { forward, catalogBase, slots } from '../src/brain/net.ts'
+import { forward, slots } from '../src/brain/net.ts'
+import { signalInfo } from '../src/brain/signals.ts'
 import { createServer } from 'node:http'
 import { randomBytes, createHash } from 'node:crypto'
 import { serialize, deserialize } from 'node:v8'
@@ -58,6 +60,17 @@ async function serve() {
   )
   const saved = await db.query('SELECT snapshot FROM colony_world WHERE id=1')
   const arena = saved.rows.length ? deserialize(Buffer.from(saved.rows[0].snapshot)) : newArena()
+  arena.charts ??= new Map()
+  const surveys = new Map()
+  function surveyOf(player) {
+    let survey = surveys.get(player)
+    if (!survey) {
+      survey = new Survey(arena,arena.charts.get(player.key))
+      survey.observe(arena,player)
+      surveys.set(player,survey)
+    }
+    return survey
+  }
   arena.events ??= []
   for (const player of arena.players) {
     migrate(player)
@@ -101,6 +114,10 @@ async function serve() {
   let saving = Promise.resolve(),
     failed = false
   function save() {
+    for (const [p,survey] of surveys) {
+      const state = survey.save()
+      if (state) arena.charts.set(p.key,state)
+    }
     if (arena.events.length > 500) arena.events.splice(0, arena.events.length - 500)
     const data = serialize(arena)
     saving = saving
@@ -164,7 +181,7 @@ async function serve() {
           return send({
             id: t.id,
             version: slot.version,
-            sensors: sensorFrame(t, obs, f),
+            sensors: sensorFrame(t, obs, f, !!p.migoDiscovered),
             material: t.material,
             hp: t.hp,
             recovery: repairQuote(stats(t.l.b.s)),
@@ -172,7 +189,7 @@ async function serve() {
             tick: arena.w.ticks,
             decision: t.decisionNo ?? 0,
             contact: !!t.hullContact,
-            inputs: b.s.wires.map((i) => [catalogBase.wires[i].label, obs[i]]),
+            inputs: b.s.wires.map((i) => [signalInfo(i, b.s.kit?.source, !!p.migoDiscovered).label, obs[i]]),
             layers: f.layers.map((l) => Array.from(l.y)),
             actions: b.s.outputs.map((k) => [k, t.action[slots.indexOf(k)]]),
           })
@@ -235,7 +252,8 @@ async function serve() {
         else if (path === '/api/recall') recall(arena, p, false, body.version)
         else if (path === '/api/unlock') unlock(p, body.id, body.revision)
         else if (path === '/api/pin') {
-          if (body.id !== null && !byId.has(body.id)) throw Error('Неизвестная цель')
+          if (body.id !== null && (!byId.has(body.id) || (byId.get(body.id).currency === 'spores' && !p.migoDiscovered)))
+            throw Error('Неизвестная цель')
           p.pin = body.id ?? undefined
           p.revision++
         } else if (path === '/api/trial') await certify(p, body.version)
@@ -253,14 +271,8 @@ async function serve() {
     if (!p || req.headers.origin !== origin || req.url !== '/stream') return socket.destroy()
     ws.handleUpgrade(req, socket, head, (c) => {
       c.on('error', () => c.terminate())
-      c.send(
-        JSON.stringify({
-          map: arena.map,
-          walls: arena.w.walls,
-          ores: arena.w.ores,
-          side: arena.w.side,
-        }),
-      )
+      c.player = p
+      c.send(JSON.stringify(surveyOf(p).scene(arena)))
       const handle = operatorSocket(c, async ({ driver, msg }) => {
         if (!msg) return release(p, driver)
         const result = control(arena, p, driver, msg)
@@ -277,8 +289,6 @@ async function serve() {
       })
     })
   })
-  const sentOre = new WeakMap()
-  const sentCostumes = new WeakMap()
   let last = performance.now(),
     acc = 0
   const timer = setInterval(() => {
@@ -292,24 +302,31 @@ async function serve() {
     while (acc >= 1000 / 60) {
       step(arena)
       acc -= 1000 / 60
-      if (arena.w.ticks % 4 === 0 && ws.clients.size) {
-        const state = frame(arena)
-        const msg = JSON.stringify(state)
-        const looks = costumes(arena)
-        const key = JSON.stringify(looks)
-        let full
+      if (arena.w.ticks % 4 === 0) {
+        const fog = arena.players.map(p=>{
+          const survey=surveyOf(p)
+          survey.observe(arena,p)
+          return survey.delta()
+        })
+        const state = ws.clients.size && frame(arena)
+        const looks = ws.clients.size && costumes(arena)
         for (const c of ws.clients) {
-          if (c.readyState !== 1 || c.bufferedAmount >= 65536) continue
-          const rev = arena.w.terrain?.revision
-          if (rev !== undefined && sentOre.get(c) !== rev) {
-            if (rev > 0) c.send(JSON.stringify({ oreUpdate: arena.w.ores }))
-            sentOre.set(c, rev)
+          if (c.readyState !== 1) continue
+          if (c.bufferedAmount >= 65536) {
+            c.resync = true
+            continue
           }
-          if (sentCostumes.get(c) === key) c.send(msg)
-          else {
-            c.send((full ??= JSON.stringify({ ...state, costumes: looks })))
-            sentCostumes.set(c, key)
+          if (c.resync) {
+            c.send(JSON.stringify(surveyOf(c.player).scene(arena)))
+            c.resync = false
           }
+          const i = arena.players.indexOf(c.player)
+          const view = project(state,fog[i],i,arena.w.side)
+          const selected = Object.fromEntries(view.tanks.map(t=>[t[7],looks[t[7]]]))
+          const key = JSON.stringify(selected)
+          if (key !== c.costumes) view.costumes = selected
+          c.costumes = key
+          c.send(JSON.stringify(view))
         }
       }
       if (arena.w.ticks % 300 === 0) void save()

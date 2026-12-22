@@ -4,7 +4,13 @@ import defaults from '../protocol/defaults.json'
 import { geometry } from '../engine/geometry'
 import { drawLiving, drawVein } from '../engine/livingRender'
 import { spore, shots } from '../ui/livingView'
-export function field(canvas, c, state, path, color, center, overlay) {
+import { fogCell } from '../beta/visibility'
+import { observedScene } from './sight'
+
+export function field(canvas, c, frame, path, color, center, overlay) {
+  // The analysis worker already projects recorded frames. Standalone
+  // laboratory scenarios have neither a tape nor a sight mask.
+  const state = c.frames ? observedScene(c, frame) : frame
   const ctx = canvas.getContext('2d'),
     side = c.world.side,
     { delta } = geometry(side)
@@ -13,6 +19,7 @@ export function field(canvas, c, state, path, color, center, overlay) {
   const w = (canvas.width = canvas.clientWidth * devicePixelRatio),
     h = (canvas.height = canvas.clientHeight * devicePixelRatio)
   const scale = Math.min(w, h) / 620
+  if (!scale) return
   ctx.translate(w / 2, h / 2)
   ctx.scale(scale, scale)
   const X = (x) => delta(x - cx),
@@ -23,16 +30,68 @@ export function field(canvas, c, state, path, color, center, overlay) {
     ctx.fillStyle = fill
     ctx.fill()
   }
-  for (const z of c.world.terrain?.regions ?? [])
-    dot(z.x, z.y, z.r, ['#173240', '#173832', '#162e44', '#252e48', '#34332a'][z.kind] || '#173240')
-  ctx.fillStyle = '#729ab81b'
-  for (let i = 0; i < side; i += 64) {
-    ctx.fillRect(X(i), -side, 1, 2 * side)
-    ctx.fillRect(-side, Y(i), 2 * side, 1)
+  ctx.fillStyle = '#040c16'
+  ctx.fillRect(-w / scale, -h / scale, (2 * w) / scale, (2 * h) / scale)
+  const halfW = Math.min(w / scale, side) / 2
+  const halfH = Math.min(h / scale, side) / 2
+  function terrain() {
+    ctx.fillStyle = state.sight ? '#142e42' : '#081522'
+    ctx.fillRect(-halfW, -halfH, 2 * halfW, 2 * halfH)
+    for (const z of c.world.terrain?.regions ?? [])
+      dot(z.x, z.y, z.r, ['#173240', '#173832', '#162e44', '#252e48', '#34332a'][z.kind] || '#173240')
+    ctx.fillStyle = '#729ab81b'
+    for (let i = 0; i < side; i += 64) {
+      ctx.fillRect(X(i), -side, 1, 2 * side)
+      ctx.fillRect(-side, Y(i), 2 * side, 1)
+    }
+    ctx.fillStyle = '#465f77'
+    for (const id of c.world.walls)
+      ctx.fillRect(X((id * 32) % side), Y(Math.floor(id / (side / 32)) * 32), 31, 31)
   }
-  ctx.fillStyle = '#465f77'
-  for (const id of c.world.walls)
-    ctx.fillRect(X((id * 32) % side), Y(Math.floor(id / (side / 32)) * 32), 31, 31)
+  function shadeTerrain({ first, n, sources, recorded }) {
+    // Only permanent terrain persists in the dim layer. Ores can be mined.
+    ctx.save()
+    ctx.beginPath()
+    const left = Math.floor((cx - halfW) / fogCell)
+    const right = Math.ceil((cx + halfW) / fogCell)
+    for (let j = Math.floor((cy - halfH) / fogCell); j * fogCell < cy + halfH; j++) {
+      const row = ((j + n) % n) * n
+      let start = left
+      for (let i = left; i <= right; i++) {
+        if (i < right && first[row + ((i + n) % n)] <= state.k) continue
+        if (i > start) ctx.rect(start * fogCell - cx, j * fogCell - cy, (i - start) * fogCell, fogCell)
+        start = i + 1
+      }
+    }
+    ctx.clip()
+    terrain()
+    ctx.fillStyle = '#040c169b'
+    ctx.fillRect(-side, -side, 2 * side, 2 * side)
+    ctx.restore()
+
+    ctx.beginPath()
+    ctx.rect(-halfW, -halfH, 2 * halfW, 2 * halfH)
+    ctx.clip()
+    for (const circles of [recorded, sources]) {
+      ctx.beginPath()
+      for (const { x, y, r } of circles) {
+        for (let i = -1; i <= 1; i++) {
+          const px = X(x) + i * side
+          if (Math.abs(px) > halfW + r) continue
+          for (let j = -1; j <= 1; j++) {
+            const py = Y(y) + j * side
+            if (Math.abs(py) > halfH + r) continue
+            ctx.moveTo(px + r, py)
+            ctx.arc(px, py, r, 0, Math.PI * 2)
+          }
+        }
+      }
+      ctx.clip()
+    }
+  }
+  ctx.save()
+  if (state.sight) shadeTerrain(state.sight)
+  terrain()
   for (const o of state.ores ?? c.world.ores) {
     if (c.world.worldId)
       drawVein(
@@ -65,6 +124,7 @@ export function field(canvas, c, state, path, color, center, overlay) {
     if (spores) spore(ctx, X(x), Y(y), scale)
     else dot(x, y, 3, '#ffd168')
   }
+  ctx.restore()
   const base = c.bases[c.actors[c.tank].owner]
   dot(base.x, base.y, 40, '#4de4ce35')
   dot(base.x, base.y, 9, '#4de4ce')
@@ -122,18 +182,32 @@ export function thumbnail(canvas, m) {
   canvas.width = 500
   canvas.height = 180
   ctx.translate(250, 90)
-  const [x, y] = m.path[Math.floor(m.path.length / 2)] ?? [0, 0]
-  ctx.scale(0.3, 0.3)
-  ctx.translate(-x, -y)
-  ctx.fillStyle = '#344d60'
-  for (const k of m.rocks) ctx.fillRect((k * 32) % m.side, Math.floor(k / (m.side / 32)) * 32, 40, 40)
-  ctx.strokeStyle = '#52e1ca'
-  ctx.lineWidth = 8
+  // A thumbnail only needs the owner's route, unwrapped across the arena seams.
+  const { delta } = geometry(m.side)
+  const route = [[0, 0]]
+  for (let i = 1; i < m.path.length; i++) {
+    const [x, y] = route.at(-1)
+    route.push([x + delta(m.path[i][0] - m.path[i - 1][0]), y + delta(m.path[i][1] - m.path[i - 1][1])])
+  }
+  const axis = (i) => route.map((p) => p[i])
+  const left = Math.min(...axis(0)),
+    right = Math.max(...axis(0))
+  const top = Math.min(...axis(1)),
+    bottom = Math.max(...axis(1))
+  const zoom = Math.min(0.5, 460 / (right - left), 140 / (bottom - top))
+  ctx.scale(zoom, zoom)
+  ctx.translate(-(left + right) / 2, -(top + bottom) / 2)
+  ctx.lineCap = ctx.lineJoin = 'round'
   ctx.beginPath()
-  for (const p of m.path) ctx.lineTo(...p)
+  for (const p of route) ctx.lineTo(...p)
+  ctx.strokeStyle = '#153246'
+  ctx.lineWidth = 128
+  ctx.stroke()
+  ctx.strokeStyle = '#52e1ca'
+  ctx.lineWidth = 2.5 / zoom
   ctx.stroke()
   ctx.beginPath()
-  ctx.arc(...(m.path.at(-1) ?? [0, 0]), 15, 0, Math.PI * 2)
+  ctx.arc(...route.at(-1), 5 / zoom, 0, Math.PI * 2)
   ctx.fillStyle = '#ffd168'
   ctx.fill()
 }

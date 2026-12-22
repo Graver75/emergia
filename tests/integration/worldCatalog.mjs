@@ -149,6 +149,7 @@ async function ui(neighborMap) {
 try {
   await start()
   const owner = await api(0, 'join', { name: 'Cartographer', invite: 'test' })
+  assert.equal(owner.migoDiscovered, false)
   const list = await api(0, 'worlds')
   const [a, b] = list.filter((m) => m.worldId === 'cradle')
   const belt = list.find((m) => m.worldId === 'belt')
@@ -160,7 +161,7 @@ try {
     name: 'researchPath',
     args: { ref: 0 },
   }
-  assert.match((await api(0, 'mentor', manual, 400)).error, /споры Ми-Го/)
+  assert.match((await api(0, 'mentor', manual, 400)).error, /изучи технологию/)
   await api(0, 'world', order, 400)
   await deploy(0, belt, 400)
   await deploy(0, { ...belt, worldId: 'cradle' }, 400)
@@ -194,6 +195,8 @@ try {
     takenBy: [],
   })
   const atSpawn = saved.w.obj++
+  const near = { x: saved.map.bases[0].x - 240, y: saved.map.bases[0].y }
+  saved.w.loot.push({ ...saved.w.loot.at(-1), id: saved.w.obj++, ...near })
   saved.w.loot.push({
     ...saved.w.loot.at(-1),
     id: atSpawn,
@@ -216,6 +219,7 @@ try {
   for (const p of purchases) {
     assert.equal(p.bank, 2200)
     assert.equal(p.spores, 7)
+    assert.equal(p.migoDiscovered, true)
     assert.equal(p.arena, undefined)
     assert.deepEqual(p.worlds, ['belt'])
   }
@@ -241,7 +245,9 @@ try {
       setTimeout(() => reject(Error('frame timeout')), 8000).unref()
     })
     assert.equal(frame.worldId, 'cradle')
-    assert.ok(frame.living && frame.sporeLoot.length && frame.shots && frame.diff.length)
+    assert.ok(frame.living && frame.shots && frame.diff.length)
+    // The sample at spawn is in the bag. The distant sample is behind fog.
+    assert.deepEqual(frame.sporeLoot, [[near.x, near.y]])
     assert.ok(frame.tanks[0].length > 9)
     assert.equal(frame.tanks[0][9], 1)
   } finally {
@@ -258,7 +264,7 @@ try {
   assert.ok(!recovered.loot.some((m) => m.id === atSpawn))
   assert.equal(
     recovered.loot.filter((m) => m.spores).length + recovered.tanks[0].spores + bank.spores,
-    2,
+    3,
   )
   await crashed.close()
   await start()

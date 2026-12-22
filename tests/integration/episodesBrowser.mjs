@@ -61,7 +61,7 @@ await build({
             )
             .replace(
               'db.save(guest(uid, name))',
-              "db.save({...guest(uid,name),bank:500,tech:['learning','correct','mentorKit','mentorFleet','mentorMaps','mentorStarts','mentorWalls','mentorResources','mentorSurface','pop2','density','geometry','walls','procedural','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
+              "db.save({...guest(uid,name),bank:500,migoDiscovered:true,tech:['learning','correct','mentorKit','mentorFleet','mentorMaps','mentorStarts','mentorWalls','mentorResources','mentorSurface','pop2','density','geometry','walls','procedural','diagnose','skills','transfer','exams','retain','stability','tuneLesson','consolidate']})",
             ),
         }))
       },

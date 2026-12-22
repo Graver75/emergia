@@ -123,8 +123,9 @@ export function liveNet(
         obs = new Float32Array(catalogBase.wires.length)
       b.s.wires.forEach((k, i) => (obs[k] = ordered[i]))
       const memory = d.sensors?.memory
+      const snap = scene()
       const inspect = {
-        ...networkDetails(b, obs, inspectRecorded(b, ordered, d.layers)),
+        ...networkDetails(b, obs, inspectRecorded(b, ordered, d.layers), !!snap.migoDiscovered),
         title: 'Личная сеть',
         who: String(d.id),
         live: true,
@@ -133,7 +134,6 @@ export function liveNet(
         gates: memory?.keep,
         history: memory?.history,
       }
-      const snap = scene()
       const tank = snap.tanks.find((t: any) => t.id === d.id && t.selectable)
       if (!tank) return
       snap.species[tank.species] = {

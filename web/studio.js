@@ -458,8 +458,81 @@
     const oy = (h - arena * s) / 2;
     paintRadar(ctx,lastSnap,focusTanks(),s,ox,oy);
   }
+  // An edge or corner can share sight with the opposite side of the arena.
+  function radarCopies(x, y, r, side, draw) {
+    for (let j = -1; j <= 1; j++) {
+      const cy = y + j * side;
+      if (cy + r <= 0 || cy - r >= side) continue;
+      for (let i = -1; i <= 1; i++) {
+        const cx = x + i * side;
+        if (cx + r > 0 && cx - r < side) draw(cx, cy);
+      }
+    }
+  }
+
+  // Rebuild the 16-unit exploration grid only as territory changes. Punch
+  // out the current sight circles in a separate, screen-sized layer.
+  const radarLayers = new WeakMap();
+  function shadeRadar(ctx, fog, side, s, ox, oy) {
+    const n = side / 16;
+    let layers = radarLayers.get(ctx);
+    if (!layers || layers.grid.width !== n) {
+      const grid = document.createElement("canvas");
+      grid.width = grid.height = n;
+      layers = { grid, image: grid.getContext("2d").createImageData(n, n), mask: document.createElement("canvas") };
+      radarLayers.set(ctx, layers);
+    }
+    const { grid, image, mask } = layers;
+    if (fog.revision == null || layers.revision !== fog.revision || layers.explored !== fog.explored) {
+      for (let i = 0; i < n * n; i++) {
+        const k = i * 4;
+        image.data[k] = 4;
+        image.data[k + 1] = 12;
+        image.data[k + 2] = 22;
+        image.data[k + 3] = fog.explored[i] ? 155 : 255;
+      }
+      grid.getContext("2d").putImageData(image, 0, 0);
+      layers.revision = fog.revision;
+      layers.explored = fog.explored;
+    }
+    const size = clamp(Math.ceil(side * s * 2), 256, 1024);
+    if (mask.width !== size) mask.width = mask.height = size;
+    const layer = mask.getContext("2d");
+    layer.globalCompositeOperation = "copy";
+    layer.imageSmoothingEnabled = false;
+    layer.drawImage(grid, 0, 0, size, size);
+    layer.globalCompositeOperation = "destination-out";
+    const scale = size / side;
+    layer.beginPath();
+    for (const { x, y, r } of fog.sources) {
+      radarCopies(x, y, r, side, (cx, cy) => {
+        layer.moveTo((cx + r) * scale, cy * scale);
+        layer.arc(cx * scale, cy * scale, r * scale, 0, Math.PI * 2);
+      });
+    }
+    layer.fill();
+    ctx.drawImage(mask, ox, oy, side * s, side * s);
+  }
+
   function paintRadar(ctx,lastSnap,focus,s,ox,oy) {
     const arena=lastSnap.arena||1600;
+    const fog = lastSnap.fog;
+    const visible = (p) => !fog || fog.sources.some(({ x, y, r }) => {
+      const dx = Math.abs(x - p.x) % arena;
+      const dy = Math.abs(y - p.y) % arena;
+      return Math.min(dx, arena - dx) ** 2 + Math.min(dy, arena - dy) ** 2 <= r * r;
+    });
+    const tanks = fog
+      ? (lastSnap.tanks || []).filter(t => t.selectable || visible(t))
+      : lastSnap.tanks || [];
+    if (fog) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ox, oy, arena * s, arena * s);
+      ctx.clip();
+      ctx.fillStyle = "#163044";
+      ctx.fillRect(ox, oy, arena * s, arena * s);
+    }
     ctx.strokeStyle = "rgba(255,255,255,0.05)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -484,6 +557,7 @@
         ctx.fill();
       });
     });
+    if (fog) shadeRadar(ctx, fog, arena, s, ox, oy);
     for (const item of [lastSnap.home,lastSnap.operator,lastSnap.marker?.active?lastSnap.marker:null]){
       if(!item)continue;
       ctx.strokeStyle=item===lastSnap.operator?"#f4f7f8":"#55dfc8";
@@ -499,28 +573,33 @@
       const reach=(kit?.dome||lastSnap.vision||280)*s;
       const inputs = row && row.body && row.body.inputs;
       const has = (key) => Array.isArray(inputs) && inputs.indexOf(key) !== -1;
-      const x = ox + tank.x * s;
-      const y = oy + tank.y * s;
-      if (has("dome")) {
-        ctx.fillStyle = "rgba(32, 210, 230, 0.16)";
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.arc(x, y, reach, tank.angle - half, tank.angle + half);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "rgba(120, 230, 245, 0.45)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
-      if (lastSnap.ring && has("ring")) {
-        ctx.beginPath();
-        ctx.arc(x, y, (kit?.ring||lastSnap.ring)*s, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(232, 188, 62, 0.7)";
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-      }
+      const ring = lastSnap.ring && has("ring") ? (kit?.ring ?? lastSnap.ring) * s : 0;
+      const draw = (cx, cy) => {
+        const x = ox + cx * s;
+        const y = oy + cy * s;
+        if (has("dome")) {
+          ctx.fillStyle = "rgba(32, 210, 230, 0.16)";
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.arc(x, y, reach, tank.angle - half, tank.angle + half);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "rgba(120, 230, 245, 0.45)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (ring) {
+          ctx.beginPath();
+          ctx.arc(x, y, ring, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(232, 188, 62, 0.7)";
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+      };
+      if (fog) radarCopies(tank.x, tank.y, Math.max(ring, has("dome") ? reach : 0) / s, arena, draw);
+      else draw(tank.x, tank.y);
     });
-    (lastSnap.tanks || []).forEach((tank) => {
+    tanks.forEach((tank) => {
       const row = (lastSnap.species || [])[tank.species];
       const color = (row && row.color) || (lastSnap.colors && lastSnap.colors[tank.species]) || "#888";
       const hot = focus.some((item) => item.id === tank.id);
@@ -543,6 +622,7 @@
       }
     });
     (lastSnap.bullets || []).forEach((bullet) => {
+      if (!visible(bullet)) return;
       const colors = lastSnap.colors || [];
       const owned = bullet.species >= 0 && colors[bullet.species];
       const radius = Math.max(2.4, (lastSnap.bulletR || 3) * s);
@@ -554,6 +634,7 @@
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     (lastSnap.bolts || []).forEach((bolt) => {
+      if (!visible(bolt) || (fog && !visible({ x: bolt.x0 ?? bolt.x, y: bolt.y0 ?? bolt.y }))) return;
       const x0 = ox + (bolt.x0 != null ? bolt.x0 : bolt.x) * s;
       const y0 = oy + (bolt.y0 != null ? bolt.y0 : bolt.y) * s;
       const x1 = ox + bolt.x * s;
@@ -578,19 +659,21 @@
       ctx.stroke();
     });
     for (const m of lastSnap.living?.mobs || []) {
-      if (m.hp <= 0) continue;
+      if (m.hp <= 0 || !visible(m)) continue;
       ctx.fillStyle="#ff5c99";
       ctx.beginPath();
       ctx.arc(ox+m.x*s, oy+m.y*s, Math.max(3, m.r*s), 0, Math.PI*2);
       ctx.fill();
     }
     for (const m of lastSnap.living?.meteors || []) {
+      if (!visible(m)) continue;
       ctx.strokeStyle=m.damage ? "#ff6d68" : "#ffd35f";
       ctx.beginPath();
       ctx.arc(ox+m.x*s,oy+m.y*s,m.outer*s,0,Math.PI*2);
       ctx.stroke();
     }
     (lastSnap.loot || []).forEach((item) => {
+      if (!visible(item)) return;
       if(item.kind==="spore"){
         ctx.fillStyle="#eea3ff";
         ctx.beginPath();
@@ -601,7 +684,7 @@
       if (item.kind !== "material") return;
       let x = ox + item.x * s;
       let y = oy + item.y * s;
-      (lastSnap.tanks || []).forEach((tank) => {
+      tanks.forEach((tank) => {
         const tx = ox + tank.x * s;
         const ty = oy + tank.y * s;
         const mark = Math.max(7, (tank.r || 16) * s);
@@ -623,6 +706,7 @@
       ctx.arc(x, y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     });
+    if (fog) ctx.restore();
   }
 
   function signed(value) {

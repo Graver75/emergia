@@ -1,5 +1,5 @@
 import { catalogBase, outputs } from '../brain/net'
-import { signalInfo } from '../brain/signals'
+import { signalInfo } from './discovery'
 import {
   analysisRunner,
   availableModes,

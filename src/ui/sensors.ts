@@ -1,6 +1,7 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
 import { cosIcon } from './cosmos'
 import { systemsReadout } from './livingView'
+import { filterName, sampleAmount } from './discovery'
 import { symmetry, symmetryHint } from '../training/symmetry'
 import { plan } from '../training/method'
 import { controls, auditCards } from './learning'
@@ -534,7 +535,9 @@ export function showSensors(s: Snapshot) {
   const chase = s.living?.chase
   warning.hidden = chase ? !!group.body.kit?.filters?.includes('spore') : !group.demo.blindRewards.length
   warning.textContent = chase
-    ? 'Чтобы искать споры, выбери фильтр «Споры» для ближнего круга и подключи направление и дальность.'
+    ? 'Для поиска выбери фильтр «' +
+      filterName('spore') +
+      '» для ближнего круга и подключи направление и дальность.'
     : warning.hidden
       ? ''
       : 'Награды за ' +
@@ -714,7 +717,7 @@ export function showSensors(s: Snapshot) {
   labels[1].textContent = Math.round(Math.hypot(tank.vx, tank.vy)) + ' ед/с'
   labels[2].textContent = Math.ceil(tank.hp) + ' / 100'
   labels[3].textContent =
-    fmt(tank.material) + (tank.spores ? ' ◆ + ' + tank.spores + ' ✺' : '') + ' / 12'
+    fmt(tank.material) + (tank.spores ? ' ◆ + ' + sampleAmount(tank.spores) : '') + ' / 12'
   const power = data.power
   let tools = document.getElementById('livingTools')
   if (!tools) {
@@ -725,7 +728,7 @@ export function showSensors(s: Snapshot) {
     get('#drivePower').before(tools)
   }
   const readings = systemsReadout(tank, data.actions).map((row) => row.join(' '))
-  if (s.deliveredSpores) readings.push('Доставлено ' + s.deliveredSpores + ' ✺')
+  if (s.deliveredSpores) readings.push('Доставлено · ' + sampleAmount(s.deliveredSpores))
   tools.hidden = !readings.length
   tools.textContent = readings.join(' · ')
   tools.style.color = tank.drillLocked || tank.gunLocked ? '#ffb071' : 'var(--cos-t)'

@@ -13,6 +13,10 @@ import type { Session } from './session'
 import { supply } from '../engine/physics'
 import { lessonSignature, capacity } from '../engine/design'
 const catalog = { ...catalogBase, outputs }
+const undiscoveredCatalog = {
+  ...catalog,
+  wires: catalog.wires.map((w) => ({ ...w, label: signalInfo(w.index, undefined, false).label })),
+}
 const hex = (rgb: number[]) => '#' + rgb.map((x) => x.toString(16).padStart(2, '0')).join('')
 const name = (t: Tank) => ('RBG'[t.species] ?? String(t.species + 1) + '·') + t.id
 function activity(t: Tank) {
@@ -28,12 +32,12 @@ function activity(t: Tank) {
       .join(' · ') || 'стоит'
   )
 }
-function readings(indices: number[], obs: Float32Array, kit?: Kit) {
+function readings(indices: number[], obs: Float32Array, kit: Kit | undefined, discovered: boolean) {
   const filters = kit?.filters
   return indices.map((index) => ({
     index,
     group: catalog.wires[index].group,
-    name: signalInfo(index, kit?.source).label,
+    name: signalInfo(index, kit?.source, discovered).label,
     value: obs[index],
     ...(filters && index >= 60 && index < 87 ? { filter: filters[Math.floor((index - 60) / 9)] } : {}),
   }))
@@ -46,15 +50,20 @@ function displayObservation(
 ) {
   return tank.decisionInput ?? observe(w, tank, scale, false)
 }
-function telemetry(s: Session, id: number | null, scale: number) {
+function telemetry(s: Session, id: number | null, scale: number, discovered: boolean) {
   const w = s.runs[s.active]
   const target = w.teacher ?? (w.mode === 'manual' ? w.tanks[0]?.id : id)
   if (target == null) return null
   const tank = w.tanks.find((t) => t.id === target)
   if (!tank) return null
-  return sensorFrame(tank, displayObservation(w, tank, scale))
+  return sensorFrame(tank, displayObservation(w, tank, scale), undefined, discovered)
 }
-export function sensorFrame(tank: Tank, observation: Float32Array, pass?: ReturnType<typeof forward>) {
+export function sensorFrame(
+  tank: Tank,
+  observation: Float32Array,
+  pass?: ReturnType<typeof forward>,
+  discovered = false,
+) {
   const b = tank.l.b
   const f = pass ?? forward(b, observation, b.lastMemory)
   return {
@@ -78,7 +87,7 @@ export function sensorFrame(tank: Tank, observation: Float32Array, pass?: Return
     arc: tank.l.b.s.kit?.arc ?? 67,
     hz: stats(tank.l.b.s).hz,
     lidarPose: lidarPose.get(observation),
-    inputs: readings(tank.l.b.s.wires, observation, tank.l.b.s.kit),
+    inputs: readings(tank.l.b.s.wires, observation, tank.l.b.s.kit, discovered),
     actions: tank.l.b.s.outputs.map((key) => ({
       key,
       label: catalog.outputs[slots.indexOf(key)].label,
@@ -90,7 +99,7 @@ export function sensorFrame(tank: Tank, observation: Float32Array, pass?: Return
   }
 }
 
-function trace(s: Session, scale: number) {
+function trace(s: Session, scale: number, discovered: boolean) {
   if (!s.watch) return null
   const { kind, id } = s.watch,
     w = s.runs[s.active],
@@ -109,7 +118,7 @@ function trace(s: Session, scale: number) {
   const obs = t ? displayObservation(w, t, scale) : new Float32Array(catalog.wires.length),
     f = forward(b, obs, local ? b.lastMemory : undefined)
   return {
-    ...networkDetails(b, obs, f),
+    ...networkDetails(b, obs, f, discovered),
     title,
     gates: local && t?.l.b.gates ? Array.from(t.l.b.gates) : null,
     history: local ? t?.l.b.history : null,
@@ -125,8 +134,9 @@ export function networkDetails(
   b: Parameters<typeof forward>[0],
   obs: Float32Array,
   f: ReturnType<typeof forward>,
+  discovered = true,
 ) {
-  const inputs = readings(b.s.wires, obs, b.s.kit)
+  const inputs = readings(b.s.wires, obs, b.s.kit, discovered)
   function row(k: string, i: number, x: Float32Array) {
     return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
   }
@@ -185,7 +195,9 @@ export function networkDetails(
   }
 }
 export const comparisons = new WeakMap<object, string>()
-export function snapshot(s: Session, focused: number | null = null) {
+export function snapshot(s: Session, focused: number | null = null, discovered = true) {
+  const worldName = (run: Session['runs'][number]) =>
+    !discovered && run.living?.chase ? 'Практика · Погоня за образцами' : run.name
   const w = s.runs[s.active],
     p = rates(w),
     colors = w.groups.map((g) => hex(g.b.s.color))
@@ -339,7 +351,7 @@ export function snapshot(s: Session, focused: number | null = null) {
     ground: w.ground,
     arena: w.side,
     worldSizes: sizes,
-    catalog,
+    catalog: discovered ? catalog : undiscoveredCatalog,
     mode: w.mode,
     speed: s.speed,
     paused: s.paused,
@@ -368,7 +380,7 @@ export function snapshot(s: Session, focused: number | null = null) {
                 from,
                 species,
                 current: w === run,
-                name: run.name + ' · ' + g.b.s.name,
+                name: worldName(run) + ' · ' + g.b.s.name,
                 signature: lessonSignature(g.b.s),
               },
             ]
@@ -384,7 +396,15 @@ export function snapshot(s: Session, focused: number | null = null) {
     living: w.living,
     livingTick: w.ticks,
     deliveredSpores: w.deliveredSpores,
-    popups: w.popups,
+    popups: discovered
+      ? w.popups
+      : w.popups.map((p) =>
+          p.reason === 'споры'
+            ? { ...p, reason: 'образцы' }
+            : p.reason === 'Ми-Го'
+              ? { ...p, reason: 'неизвестное существо' }
+              : p,
+        ),
     bullets: shots.filter((x) => !x.bolt),
     bolts: shots.filter((x) => x.bolt),
     ores: w.ores.map((o) => ({
@@ -394,10 +414,10 @@ export function snapshot(s: Session, focused: number | null = null) {
       color: '#ff9d45',
       chunks: o.chunks.map((c) => [c.x, c.y]),
     })),
-    env: { id: w.id, name: w.name, autoOre: !!p.autoOre, materialFloor: p.matFloor },
-    envs: s.runs.map((x) => ({ id: x.id, name: x.name, on: x.enabled })),
-    telemetry: telemetry(s, focused, p.sense),
-    inspect: trace(s, p.sense),
+    env: { id: w.id, name: worldName(w), autoOre: !!p.autoOre, materialFloor: p.matFloor },
+    envs: s.runs.map((x) => ({ id: x.id, name: worldName(x), on: x.enabled })),
+    telemetry: telemetry(s, focused, p.sense, discovered),
+    inspect: trace(s, p.sense, discovered),
     notice: s.notice || null,
     courier: courier.spec,
     references: defaults.snapshot.references.map((ref) => ({

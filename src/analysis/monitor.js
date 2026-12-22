@@ -1,10 +1,11 @@
 import { evaluate, unitName, goals, indices } from './results'
 import { explainCommand, explainRuns, peakExample, skillMark } from './influence'
 import { cosIcon } from '../ui/cosmos'
+import { migoDiscovered } from '../ui/discovery'
 
 export const showFunctions = import.meta.env.VITE_NEURO_ANALYSIS !== 'off'
 export async function inspectNetwork(input, options = {}) {
-  if (!showFunctions) return
+  if (!showFunctions || !migoDiscovered) return
   const { show } = await import('./panel')
   return show(input, null, options)
 }
@@ -13,7 +14,17 @@ export async function inspectNetwork(input, options = {}) {
 // but the worker, report cache and full screen always belong to the game tab.
 export function bindMonitor(w, load) {
   if (!showFunctions) return
-  w.neuroMount = (net, toolbar, getWatch) => {
+  w.neuroMount = function mount(net, toolbar, getWatch) {
+    if (!migoDiscovered) {
+      // The toolbar is built once, but this callback runs on every monitor
+      // update. A delivery in an open monitor can enable it without a reload.
+      let reset
+      return (next) => {
+        if (!migoDiscovered) return
+        reset ??= mount(net, toolbar, getWatch)
+        reset(next)
+      }
+    }
     const doc = net.ownerDocument
     function make(tag, text, cls = '') {
       const n = doc.createElement(tag)

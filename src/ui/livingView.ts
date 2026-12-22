@@ -1,4 +1,5 @@
 import { drawLiving, drawVein } from '../engine/livingRender'
+import { setDiscovery } from './discovery'
 import type { Point } from '../engine/state'
 
 type Canvas = CanvasRenderingContext2D
@@ -136,10 +137,15 @@ export function shots(ctx: Canvas, items: number[][] | undefined, scale: number)
   ctx.restore()
 }
 
-export function sporeBalance(value = 0) {
+export function sporeBalance(value = 0, discovered = false) {
+  setDiscovery(discovered)
+  let row = document.getElementById('sporeBalance')
+  if (!discovered) {
+    row?.remove()
+    return
+  }
   const bank = document.getElementById('balance')?.parentElement
   if (!bank) return
-  let row = document.getElementById('sporeBalance')
   if (!row) {
     row = document.createElement('span')
     row.id = 'sporeBalance'

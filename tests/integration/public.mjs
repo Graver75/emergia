@@ -75,7 +75,11 @@ try {
     ws.on('message', (m) => {
       const d = JSON.parse(m)
       if (d.diff?.length) {
-        assert.equal(d.tanks.length, 12)
+        assert.equal(d.tanks.length, 3)
+        assert.ok(d.tanks.every(t => t[3] === 0))
+        assert.equal(d.fog.sources[0].r, 360)
+        assert.equal(d.players.reduce((n,p) => n+p.count,0),12)
+        assert.ok(d.players.slice(1).every(p => p.bank === undefined && !p.pilot))
         ws.close()
         resolve()
       }

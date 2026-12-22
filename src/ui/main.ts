@@ -1,5 +1,6 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH, seriesFinished } from '../engine/drills'
-import { research as techCatalog } from '../beta/tree'
+import { visibleResearch } from '../beta/tree'
+import { migoDiscovered, setDiscovery } from './discovery'
 import { livingView, sporeBalance } from './livingView'
 import '../../web/tank.js'
 import '../../web/client.js'
@@ -73,8 +74,8 @@ panel.innerHTML = `
 <label>Сценарий<select id="livingScenario">
 <option value="cradle">Колыбель · бурение</option>
 <option value="belt">Пояс астероидов · уклонение</option>
-<option value="frontier">Чужие земли · Ми-Го</option>
-<option value="chase">Погоня за спорами</option>
+<option value="frontier">Чужие земли · Неизвестные существа</option>
+<option value="chase">Погоня за образцами</option>
 </select></label>
 <p id="livingTask"></p>
 <button id="openLiving">Открыть на копии вида</button>
@@ -115,6 +116,7 @@ loading('Готовим лабораторию…')
 import { applyTechnology, setupResearch } from './research'
 let initialView = true
 const colony = new URLSearchParams(location.search).get('colony')
+setDiscovery(colony == null)
 const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
   type: 'module',
   name: colony != null ? 'colony-' + colony : 'sandbox',
@@ -139,7 +141,10 @@ const shelf = setupLibrary(
   },
 )
 import { setupScience } from './science'
-setupScience(() => Number(model.value || 0), colony !== null)
+function enableScience() {
+  setupScience(() => Number(model.value || 0), colony !== null)
+}
+if (migoDiscovered) enableScience()
 window.arena.send = send
 const goal = el<HTMLSelectElement>('lessonGoal')
 for (const [id, item] of Object.entries(lessons)) goal.add(new Option(item.name, id))
@@ -206,21 +211,28 @@ import { biomes, templates, recipe } from '../engine/maps'
 import type { WorldId } from '../beta/worlds'
 const scenario = el<HTMLSelectElement>('livingScenario')
 function describeScenario() {
+  scenario.options[2].text = migoDiscovered
+    ? 'Чужие земли · Ми-Го'
+    : 'Чужие земли · Неизвестные существа'
+  scenario.options[3].text = migoDiscovered ? 'Погоня за спорами' : 'Погоня за образцами'
   const outputs = model.selectedIndex < 0 ? undefined : snap?.species[Number(model.value)]?.body.outputs
   const tasks: Record<WorldId | 'chase', string> = {
     chase:
-      'Поймай три розовые споры и отвези их на базу внизу. Они убегают со скоростью до 12 ед/с. ' +
-      (outputs?.includes('pickup')
-        ? 'Удерживай G при касании.'
-        : 'Для подбора достаточно коснуться споры.') +
+      (migoDiscovered ? 'Поймай три розовые споры' : 'Собери три розовых образца') +
+      ' и отвези их на базу внизу. Они убегают со скоростью до 12 ед/с. ' +
+      (outputs?.includes('pickup') ? 'Удерживай G при касании.' : 'Для подбора достаточно касания.') +
       ' Здесь нет врагов и метеоритов.',
     cradle: outputs?.includes('drill')
-      ? 'Езжай вправо и удерживай B у руды. В центре большой жилы спрятана учебная спора. Если мешок полон, разгрузись на базе внизу и вернись за спорой по тоннелю.'
+      ? 'Езжай вправо и удерживай B у руды. В центре большой жилы ' +
+        (migoDiscovered ? 'спрятана учебная спора.' : 'есть неизвестный образец.') +
+        ' Если мешок полон, разгрузись на базе внизу и вернись по тоннелю.'
       : 'У этого вида нет команды «Бур». Добавь её в Конструкторе или собери россыпь слева и доставь на базу внизу.',
     belt: 'До падения 3 секунды. Выйди за внешнее кольцо. В центре удар снимет 40 HP, кольцо только отбросит юнита.',
-    frontier: outputs?.includes('fire')
-      ? 'Турель сверху, гнездо справа. Направь корпус на ядро, стреляй левой кнопкой мыши и доставь споры на базу.'
-      : 'Дождись поворота турели и доберись до россыпи слева. Для боя добавь команду «Огонь» в Конструкторе.',
+    frontier: !migoDiscovered
+      ? 'Остерегайся неизвестных существ. Уклоняйся от выстрелов, подбери образец и доставь его на базу.'
+      : outputs?.includes('fire')
+        ? 'Турель сверху, гнездо справа. Направь корпус на ядро, стреляй левой кнопкой мыши и доставь споры на базу.'
+        : 'Дождись поворота турели и доберись до россыпи слева. Для боя добавь команду «Огонь» в Конструкторе.',
   }
   el('livingTask').textContent = outputs
     ? tasks[scenario.value as keyof typeof tasks]
@@ -323,9 +335,15 @@ if (colony != null) {
       const p = await r.json()
       cacheResearch(p)
       el('balance').textContent = p.bank.toFixed(2)
-      sporeBalance(p.spores)
+      const discovered = p.migoDiscovered === true
+      const changed = discovered !== migoDiscovered
+      sporeBalance(p.spores, discovered)
+      if (changed) {
+        if (discovered) enableScience()
+        describeScenario()
+      }
       el('network').textContent = '● На связи'
-      if (window.colonyLimits && window.colonyLimits.ids.join() !== p.tech?.join())
+      if (window.colonyLimits && (changed || window.colonyLimits.ids.join() !== p.tech?.join()))
         send({ op: 'syncAccess' })
     } catch {
       el('network').textContent = 'Нет связи · повтор через 5 с'
@@ -615,6 +633,11 @@ worker.onmessage = ({ data }) => {
     status(data.text, data.error)
   }
   if (data.type === 'access') {
+    if (data.migoDiscovered && !migoDiscovered) {
+      setDiscovery(true)
+      enableScience()
+      describeScenario()
+    }
     shelf.access(data.uid)
     if (data.uid) {
       const button = document.getElementById('labEpisodes') ?? document.createElement('button')
@@ -630,8 +653,14 @@ worker.onmessage = ({ data }) => {
     const access = (window.colonyLimits = limits(data.tech))
     const has = (id: string) => access.ids.includes(id)
     el('available').hidden = false
+    const visible = visibleResearch(migoDiscovered)
     el('available').textContent =
-      'Лаборатория · ' + data.name + ' · открыто ' + access.ids.length + ' / ' + techCatalog.length
+      'Лаборатория · ' +
+      data.name +
+      ' · открыто ' +
+      visible.filter((t) => has(t.id)).length +
+      ' / ' +
+      visible.length
     for (const [key, id] of Object.entries({
       mapSize: 'geometry',
       mapSeed: 'procedural',

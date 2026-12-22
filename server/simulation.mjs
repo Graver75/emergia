@@ -1,5 +1,6 @@
 import { appearance } from '../src/beta/appearance.ts'
 import { Recorder } from './recorder.mjs'
+import { Survey } from './fog.mjs'
 import { applyAnalysisGrant } from './analysisGrant.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
@@ -19,7 +20,8 @@ import {
   account,
 } from '../src/beta/arena.ts'
 import { sensorFrame } from '../src/protocol/snapshot.ts'
-import { forward, catalogBase, slots } from '../src/brain/net.ts'
+import { forward, slots } from '../src/brain/net.ts'
+import { signalInfo } from '../src/brain/signals.ts'
 import { geometry } from '../src/engine/geometry.ts'
 import { byId } from '../src/beta/tree.ts'
 import { examine } from '../src/beta/trials.ts'
@@ -45,7 +47,7 @@ function read(a, p, id) {
   return {
     id: t.id,
     version: p.slots.find((s) => s.id === t.species).version,
-    sensors: sensorFrame(t, obs, f),
+    sensors: sensorFrame(t, obs, f, !!p.migoDiscovered),
     material: t.material,
     spores: t.spores ?? 0,
     drillHeat: t.drillHeat ?? 0,
@@ -60,22 +62,29 @@ function read(a, p, id) {
     tick: a.w.ticks,
     decision: t.decisionNo ?? 0,
     contact: !!t.hullContact,
-    inputs: b.s.wires.map((i) => [catalogBase.wires[i].label, obs[i]]),
+    inputs: b.s.wires.map((i) => [signalInfo(i, b.s.kit?.source, !!p.migoDiscovered).label, obs[i]]),
     layers: f.layers.map((l) => Array.from(l.y)),
     actions: b.s.outputs.map((k) => [k, t.action[slots.indexOf(k)]]),
   }
 }
 function snapshot(r) {
   const a = r.a,
-    people = []
+    people = [],
+    charts = []
   r.savedTick = a.w.ticks
   r.resourceDue = Infinity
   r.resourceSaving = false
   const owners = a.players.map((p, i) => {
     if (!p.key) return null
+    const survey = r.surveys.get(p.key)
+    if (p.slots.length) survey.observe(a, p)
+    if (!r.live) survey.discardDelta()
+    const chart = survey.save()
+    if (chart) charts.push([p.key, chart])
     const { models, ...data } = p
     people.push(data)
     if (!p.slots.length) {
+      r.surveys.delete(p.key)
       a.players[i] = empty()
       return null
     }
@@ -90,6 +99,7 @@ function snapshot(r) {
   const due = asleep ? nextLivingTick(a.w) : Infinity
   return {
     people,
+    charts,
     owners,
     asleep,
     nextEvent: Number.isFinite(due) ? asleep + Math.ceil(((due - a.w.ticks) * 1000) / 60) : null,
@@ -136,9 +146,17 @@ function request({ op, map, key, data }) {
     a.events = []
     a.players = Array.from({ length: 4 }, (_, i) => data.players[i] || empty())
     for (const player of a.players) release(player)
+    const surveys = new Map()
+    for (const p of a.players) {
+      if (!p.key) continue
+      const survey = new Survey(a, data.charts?.get(p.key))
+      survey.observe(a,p)
+      surveys.set(p.key, survey)
+    }
     maps.set(map, {
       map,
       a,
+      surveys,
       tape: new Recorder(),
       last: performance.now(),
       acc: 0,
@@ -172,8 +190,13 @@ function request({ op, map, key, data }) {
   }
   if (op === 'clip') return r.tape.extract(key, data)
   if (op === 'fallen') return r.tape.fallen(key)
-  if (op === 'scene')
-    return { map: a.map, walls: a.w.walls, ores: a.w.ores, side: a.w.side, protocol: 2 }
+  if (op === 'scene') {
+    if (!p) return null
+    const survey = r.surveys.get(key)
+    survey.observe(a,p)
+    if (!r.live) survey.discardDelta()
+    return survey.scene(a)
+  }
   if (op === 'deploy') {
     const slot = a.players.findIndex((x) => !x.key)
     if (!p && slot < 0) throw Error('Карта заполнена')
@@ -185,7 +208,10 @@ function request({ op, map, key, data }) {
       if (fresh) a.players[slot] = empty()
       throw e
     }
-    if (fresh) p.expeditionStartedAt = Date.now()
+    if (fresh) {
+      r.surveys.set(key, new Survey(a, data.chart))
+      p.expeditionStartedAt = Date.now()
+    }
     p.lastArena = map
     r.events.push([key, 'deploy', { version: data.version, count: data.count }])
   } else if (!p) return null
@@ -197,6 +223,7 @@ function request({ op, map, key, data }) {
   else if (op === 'change') {
     change(p, data)
   } else if (op === 'recall') {
+    r.surveys.get(key).observe(a,p)
     recall(a, p, false, data.version)
     r.events.push([key, 'recall', { version: data.version }])
   } else if (op === 'operator') {
@@ -225,6 +252,15 @@ function update(r) {
     const before = r.events.length
     const lastEvent = w.livingEvents?.at(-1)?.eventId ?? 0
     r.tape.record(a, step)
+    // Exploration belongs to the expedition, not to the connected sockets.
+    if (w.ticks % 4 === 0) {
+      for (const p of a.players) {
+        if (!p.slots.length) continue
+        const survey = r.surveys.get(p.key)
+        survey.observe(a,p)
+        if (!r.live) survey.discardDelta()
+      }
+    }
     r.acc -= 1000 / 60
     const bodies = r.bodies
     bodies.length = 0
@@ -374,13 +410,20 @@ function broadcast(map, r) {
     const groups = a.players.flatMap((p) => p.slots.map((s) => a.w.groups[s.id]))
     const changed = groups.length !== r.groups?.length || groups.some((g, j) => g !== r.groups[j])
     r.groups = groups
+    const views = a.players.map(p => {
+      if (!p.key || !p.slots.length) return null
+      const survey = r.surveys.get(p.key)
+      if (a.w.ticks % 4) survey.observe(a,p)
+      return {uid: p.key, fog: survey.delta()}
+    })
     send({
       map,
+      side: a.w.side,
+      views,
       state,
       diff,
       gone,
       looks: changed ? costumes(a) : undefined,
-      ore: a.w.terrain.revision,
       slow: r.slow,
     })
   }
@@ -413,7 +456,8 @@ export function change(p, { path, body }) {
   else if (path === 'grantAnalysis') applyAnalysisGrant(p)
   else if (path === 'model') publish(p, body, true)
   else if (path === 'pin') {
-    if (body.id !== null && !byId.has(body.id)) throw Error('Неизвестная цель')
+    if (body.id !== null && (!byId.has(body.id) || (byId.get(body.id).currency === 'spores' && !p.migoDiscovered)))
+      throw Error('Неизвестная цель')
     p.pin = body.id ?? undefined
     p.revision++
   } else if (path === 'trial') {

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { ancestors, research, byId, legacy, ready } from '../../src/beta/tree'
+import { ancestors, research, byId, legacy, ready, visibleResearch, researchInfo } from '../../src/beta/tree'
 import { budget, starter, limits, unpack, validateSpecies } from '../../src/beta/policy'
 import { newArena, join, publish, unlock, deploy, recall, migrate } from '../../src/beta/arena'
 import { create, forwardInput, backward, zeros } from '../../src/brain/net'
@@ -16,6 +16,7 @@ test('all nodes reachable and alternatives work independently', () => {
   ])
   const p = join(newArena(), 'A', 'A')
   p.bank = 1e6
+  p.migoDiscovered = true
   p.spores = 1000
   for (const t of research) {
     expect(ancestors(t.id).has(t.id)).toBe(true)
@@ -172,6 +173,43 @@ test('preview has no side effects and experimental copy owns its weights', () =>
 })
 
 import { researchGoal } from '../../src/beta/tree'
+test('research, descriptions and pinned goals reveal spores only after discovery', () => {
+  const initial = visibleResearch()
+  const ids = initial.map((t) => t.id)
+  expect(initial).toEqual(research.filter((t) => t.currency !== 'spores'))
+  expect(initial.some((t) => t.branch === 7)).toBe(false)
+  for (const t of initial) {
+    expect(t.needs.every((k) => ids.includes(k))).toBe(true)
+    expect(researchInfo(t)).not.toMatch(/спор|ми-го|ассистент|ретрансляц|✺/i)
+  }
+  for (const id of ['drill', 'heal']) expect(researchInfo(byId.get(id)!, true)).toMatch(/спор/i)
+  expect(visibleResearch(true)).toEqual(research)
+  expect(researchGoal(ids, [])).toBeUndefined()
+  for (const t of research.filter((t) => t.currency === 'spores')) {
+    expect(researchGoal(ids, [], t.id, false)).toBeUndefined()
+    expect(researchGoal([], [], t.id)?.id).toBe('r1')
+    expect(researchGoal(ids, [], t.id, true)).toBe(t)
+  }
+})
+test('relay costs 48 spores and owners of the original technology retain it for free', () => {
+  const p = join(newArena(), 'a', 'a')
+  const relay = byId.get('relay')!
+  expect(relay).toMatchObject({ name: 'Ретрансляция', cost: 48, currency: 'spores', branch: 5 })
+  p.tech = [...ancestors('relay')].filter((id) => id !== 'relay')
+  p.bank = 6000
+  p.spores = 48
+  expect(() => unlock(p, 'relay', p.revision)).toThrow()
+  p.migoDiscovered = true
+  p.spores = 47
+  expect(() => unlock(p, 'relay', p.revision)).toThrow()
+  p.spores = 48
+  unlock(p, 'relay', p.revision)
+  expect([p.spores, p.bank]).toEqual([0, 6000])
+  delete p.migoDiscovered
+  migrate(p)
+  expect(p.tech).toContain('relay')
+  expect([p.spores, p.bank]).toEqual([0, 6000])
+})
 test('map prefers reachable research and respects pinned goals', () => {
   expect(researchGoal(['r1'], [])?.cost).toBe(60)
   expect(researchGoal(['r1'], [], 'gru')?.id).toBe('gru')

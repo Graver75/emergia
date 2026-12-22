@@ -7,7 +7,9 @@ import { appearance } from '../beta/appearance'
 import defaults from '../protocol/defaults.json'
 import css from './archive.css?inline'
 import { field, thumbnail, network } from './field'
-import { catalogBase, create, forward } from '../brain/net'
+import { visibleEvent } from './sight'
+import { create, forward } from '../brain/net'
+import { migoDiscovered, sampleAmount, signalInfo } from '../ui/discovery'
 const fmt = (n) => Number(n).toFixed(1)
 const safe = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt(0) + ';')
 const heading = (icon, title) =>
@@ -395,22 +397,21 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       const pose = f.poses.find((x) => x[0] === c.tank)
       let marked = false
       for (const e of f.events ?? []) {
-        const unit = e.unit ?? e.tank
-        if (unit !== undefined && unit !== c.tank && e.type !== 'drill') continue
+        if (!visibleEvent(c, f.k, e)) continue
         const label = {
-          drill: e.spores ? 'Спора из жилы ✺' : 'Бурение',
+          drill: e.spores ? (migoDiscovered ? 'Спора из жилы ✺' : 'Образец из жилы') : 'Бурение',
           collision: 'Столкновение −' + e.loss + ' HP',
           'meteor-hit': e.damage ? 'Метеорит −' + e.damage + ' HP' : 'Ударная волна · 0 HP',
           'meteor-warning': 'Метеорит на подходе',
           'meteor-impact': 'Падение метеорита',
-          'migo-sever': 'Отсечена нить',
-          'migo-death': 'Гибель Ми-Го',
-          sporePickup: 'Подбор ✺',
-          sporeDelivery: 'Доставка ✺',
+          'migo-sever': migoDiscovered ? 'Отсечена нить' : 'Существо ранено',
+          'migo-death': migoDiscovered ? 'Гибель Ми-Го' : 'Гибель неизвестного существа',
+          sporePickup: migoDiscovered ? 'Подбор ✺' : 'Образец подобран',
+          sporeDelivery: migoDiscovered ? 'Доставка ✺' : 'Образец доставлен',
           shotHit: 'Выстрел −' + e.loss + ' HP',
-          pickupDecision: !e.take ? (e.spore ? 'Пропущена спора' : 'Пропущен материал') : '',
+          pickupDecision: !e.take ? (e.spore ? (migoDiscovered ? 'Пропущена спора' : 'Пропущен образец') : 'Пропущен материал') : '',
         }[e.type]
-        if (!label || e.operator) continue
+        if (!label) continue
         if (e.type === 'pickupDecision' && marks.some(([k, v]) => v === label && f.k - k < 60)) continue
         marks.push([f.k, label])
         marked = true
@@ -512,7 +513,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           },
         )
       })
-      if (stage === 1 || pair) $('#close').before(discuss)
+      if (migoDiscovered && (stage === 1 || pair)) $('#close').before(discuss)
     }
     function playback(start, end, paint, pair = false) {
       $('footer').innerHTML =
@@ -625,7 +626,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         <p>${safe(m.result?.summary)}</p>`,
       )
       preview($('#portrait'), spec)
-      if (import.meta.env?.VITE_NEURO_ANALYSIS !== 'off') {
+      if (migoDiscovered && import.meta.env?.VITE_NEURO_ANALYSIS !== 'off') {
         const functions = document.createElement('button')
         functions.className = 'accent'
         functions.innerHTML = cosIcon('net', 16) + ' Функции сети'
@@ -670,7 +671,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         $('#velocity').textContent = fmt(s.t[6]) + ' ед/с'
         for (const [i, v] of [s.t[5], s.t[4] + (s.t[8] ?? 0)].entries()) {
           vitals[i].querySelector('b').textContent =
-            i && s.t[8] ? fmt(s.t[4]) + ' ◆ + ' + s.t[8] + ' ✺ / 12' : fmt(v) + (i ? ' / 12 ◆' : ' HP')
+            i && s.t[8] ? fmt(s.t[4]) + ' ◆ + ' + sampleAmount(s.t[8]) + ' / 12' : fmt(v) + (i ? ' / 12 ◆' : ' HP')
           vitals[i].querySelector('i').style.width =
             Math.min(100, Math.max(0, (100 * v) / (i ? 12 : 100))) + '%'
           const x = a?.[i] ?? 0
@@ -683,7 +684,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           const f = forward(brain, obs, mem ?? undefined)
           network($('#signals'), brain, f)
           $('pre').textContent =
-            spec.wires.map((i) => catalogBase.wires[i].label + '  ' + obs[i].toFixed(2)).join('\n') +
+            spec.wires.map((i) => signalInfo(i, spec.kit?.source).label + '  ' + obs[i].toFixed(2)).join('\n') +
             '\n' +
             f.layers
               .map((l, i) => 'Слой ' + (i + 1) + ' · ' + Array.from(l.y, (x) => x.toFixed(2)).join('  '))
@@ -788,8 +789,8 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           collect:
             'Подбери ' +
             settings.target +
-            ' ед. груза за этот отрезок. Материал и споры учитываются вместе.',
-          find: 'Подбери материал или спору дальше начального радиуса обзора.',
+            ' ед. груза за этот отрезок. Весь груз учитывается вместе.',
+          find: 'Подбери груз дальше начального радиуса обзора.',
           marker: 'Приблизься к метке на ' + settings.target + ' ед.',
           detour: 'Стань ближе к базе на ' + settings.target + ' ед. без остановки на последние 3 с.',
           survive: 'Сохрани хотя бы 1 HP до конца отрезка.',

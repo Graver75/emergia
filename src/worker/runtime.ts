@@ -17,6 +17,7 @@ import { unpack, validateSpecies, labCapacity } from '../beta/policy'
 import { world, spawn } from '../engine/state'
 const lab = (self as unknown as { name: string }).name?.match(/^colony-(\d+)$/)
 let tech: string[] = []
+let migoDiscovered = !lab
 let s = session(crypto.getRandomValues(new Int32Array(1))[0]),
   db: IDBDatabase | undefined
 let focused: number | null = null
@@ -91,7 +92,7 @@ function publish() {
     postMessage({ type: 'terrain', regions })
     lastRegions = regions
   }
-  const data = snapshot(s, drawing ? focused : null)
+  const data = snapshot(s, drawing ? focused : null, migoDiscovered)
   postMessage({
     type: 'snapshot',
     data,
@@ -531,8 +532,9 @@ function receive(m: Request) {
         .then((a) => {
           if (Array.isArray(a.tech)) {
             tech = a.tech
+            migoDiscovered = a.migoDiscovered === true
             dirty = true
-            postMessage({ type: 'access', tech, uid: a.uid, name: a.name })
+            postMessage({ type: 'access', tech, uid: a.uid, name: a.name, migoDiscovered })
           }
         })
         .catch(() => status('Не удалось обновить исследования', true))
@@ -729,10 +731,12 @@ async function boot() {
         return
       }
       tech = a.tech
+      migoDiscovered = a.migoDiscovered === true
       userId = a.uid
       postMessage({
         type: 'access',
         tech,
+        migoDiscovered,
         uid: a.uid,
         name: a.name,
       })

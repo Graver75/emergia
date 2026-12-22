@@ -1,4 +1,5 @@
-import { catalogBase, activate, type Spec } from '../brain/net'
+import { activate, type Spec } from '../brain/net'
+import { signalInfo } from './discovery'
 import { signature, type Tune } from '../brain/tuning'
 import type { Snapshot } from '../protocol/snapshot'
 export function setupTuning(worker: Worker) {
@@ -103,7 +104,7 @@ export function setupTuning(worker: Worker) {
     spec = snap.species[Number(source.value)].body
     gains = spec.gains?.slice() ?? spec.wires.map(() => 1)
     thresholds = spec.thresholds?.slice() ?? spec.hidden.map(() => 0)
-    wire.replaceChildren(...spec.wires.map((id) => new Option(catalogBase.wires[id].label, String(id))))
+    wire.replaceChildren(...spec.wires.map((id) => new Option(signalInfo(id).label, String(id))))
     layer.replaceChildren(
       ...spec.activations.flatMap((a, k) =>
         a === 'gru' ? [] : [new Option('Слой ' + (k + 1) + ' · ' + a, String(k))],

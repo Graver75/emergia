@@ -1,5 +1,5 @@
-import { ringFilters, type RingFilter } from '../engine/design'
-import { signalInfo } from '../brain/signals'
+import type { RingFilter } from '../engine/design'
+import { filterName, migoDiscovered, signalInfo } from './discovery'
 import { signalLink } from './signalLinks'
 
 export interface Reading {
@@ -71,7 +71,7 @@ export function project(key: string, items: Reading[], arc = 67) {
       : undefined
     const name =
       filter && filter !== 'any'
-        ? ringFilters[filter]
+        ? filterName(filter)
         : hit == null
           ? 'объект'
           : beacon
@@ -107,6 +107,7 @@ export function paintSensor(
     h = canvas.clientHeight || 120
   const ratio = Math.min(2, window.devicePixelRatio || 1)
   const signature = [
+    migoDiscovered,
     key,
     arc,
     lidar,
@@ -171,11 +172,11 @@ export function paintSensor(
       const color = v.index === 108 || v.index === 110 ? '#d3acff' : v.value < 0 ? amber : mint
       c.fillStyle = '#d9ecf8'
       c.textAlign = 'left'
-      c.fillText(v.name, -w * 0.46, y, w * 0.51)
+      c.fillText(signalInfo(v.index).label, -w * 0.46, y, w * 0.51)
       line(w * 0.3, y, stroke, 3, w * 0.08, y)
       if (v.value) {
         line(w * (0.08 + 0.22 * Math.min(1, Math.abs(v.value))), y, color, 3, w * 0.08, y)
-        parts.push(v.name + ' ' + fmt(v.value))
+        parts.push(signalInfo(v.index).label + ' ' + fmt(v.value))
       }
       c.fillStyle = color
       c.textAlign = 'right'

@@ -1,6 +1,6 @@
 import type { Snapshot } from '../protocol/snapshot'
 import { axis, instruments, paintSensor } from './perception'
-import { signalInfo } from '../brain/signals'
+import { migoDiscovered, sampleAmount, signalInfo } from './discovery'
 import './eyes.css'
 
 type Frame = Pick<
@@ -117,7 +117,7 @@ export function eyes(controls?: Controls) {
     const data = frame
     const groups = Object.keys(instruments).filter((key) => data.inputs.some((i) => i.group === key))
     if (!groups.includes(selected)) selected = ''
-    const sig = data.inputs.map((i) => i.index).join('/') + ':' + selected
+    const sig = data.inputs.map((i) => i.index).join('/') + ':' + selected + ':' + migoDiscovered
     if (signature !== sig) {
       signature = sig
       grid.replaceChildren()
@@ -148,7 +148,7 @@ export function eyes(controls?: Controls) {
           const columns = new Set<string>()
           for (const [i, input] of items.entries()) {
             const info = signalInfo(input.index)
-            const label = info.slot ? info.row : input.name
+            const label = info.slot ? info.row : input.group === 'field' ? info.label : input.name
             const col = info.slot ? String(info.slot) : ''
             columns.add(col)
             if (!fields.has(label)) fields.set(label, new Map())
@@ -213,7 +213,8 @@ export function eyes(controls?: Controls) {
           // Keep the overview short. Exact normalized input values are in the expanded table.
           const parts = items.flatMap(({ index, value, name }) => {
             if (index === 107) return [Number((value * 12).toFixed(2)) + ' ◆']
-            if (index === 108) return [Math.round(value * 12) + ' ✺']
+            if (index === 108) return [sampleAmount(Math.round(value * 12))]
+            if (index === 110 && value) return [signalInfo(index).label]
             if (index === 111 || index === 114) return [name + ' ' + Math.round(value * 100) + '%']
             if (value && [109, 110, 112, 113, 115, 117].includes(index)) return [name]
             return []

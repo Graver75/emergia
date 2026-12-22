@@ -1,5 +1,6 @@
 import { repairQuote } from '../beta/economy'
 import { capacity as fleetSize, emptyUsage, swarmBudget } from '../beta/swarm'
+import { filterName } from './discovery'
 import {
   modules,
   capacity,
@@ -424,7 +425,8 @@ function equipment(
         const line = element('label', 'Объект ' + (i + 1))
         const filter = element('select')
         filter.setAttribute('aria-label', 'Фильтр круга ' + (i + 1))
-        for (const [id, name] of Object.entries(ringFilters)) filter.add(new Option(name, id))
+        for (const id of Object.keys(ringFilters) as (keyof typeof ringFilters)[])
+          filter.add(new Option(filterName(id), id))
         filter.value = kit.filters?.[i] ?? 'any'
         filter.onchange = () => {
           const filters = [...(kit.filters ?? [])]

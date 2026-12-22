@@ -53,6 +53,7 @@ export type Player = {
   pin?: string
   bank: number
   spores?: number
+  migoDiscovered?: boolean
   worlds?: WorldId[]
   lastArena?: string
   total: number
@@ -104,6 +105,7 @@ export function join(a: Arena, key: string, name: string) {
     proofs: [],
     bank: 0,
     spores: 0,
+    migoDiscovered: false,
     total: 0,
     models: [structuredClone(starter)],
     marker: null,
@@ -115,6 +117,7 @@ export function join(a: Arena, key: string, name: string) {
 export type Proof = { version: number; scenario: number; passed: Trial[]; summary: string }
 export function migrate(p: Player) {
   p.spores ??= 0
+  if (p.spores > 0) p.migoDiscovered = true
   if (!p.tech) {
     p.tech = [
       ...new Set([
@@ -146,6 +149,7 @@ export function account(a: Arena, p: Player) {
   return {
     used: swarmUsage(a, p),
     ...profile,
+    migoDiscovered: p.migoDiscovered === true,
     repair: repairSeconds(p),
     health: operatorHealth(p),
     freeIn: secondsLeft(p.freeAt),
@@ -199,7 +203,12 @@ export function publish(p: Player, model: typeof starter, libraryChecked = false
 }
 export function unlock(p: Player, id: string, revision: number) {
   const item = byId.get(id)
-  if (!item || revision !== p.revision || p.tech.includes(id))
+  if (
+    !item ||
+    (item.currency === 'spores' && p.migoDiscovered !== true) ||
+    revision !== p.revision ||
+    p.tech.includes(id)
+  )
     throw Error('Обновите список исследований')
   if (
     !ready(
@@ -415,7 +424,9 @@ export function step(
     for (const slot of player.slots) {
       const value = w.deposits![slot.id] ?? 0
       const spores = w.sporeDeposits?.[slot.id] ?? 0
-      if (spores) {
+      if (spores > 0) {
+        // Only a colony expedition credits its owner. Lab runs never reach this branch.
+        player.migoDiscovered = true
         player.spores = (player.spores ?? 0) + spores
         w.sporeDeposits![slot.id] = 0
         a.events.push([player.key, 'spore_delivery', { version: slot.version, spores }])
@@ -494,6 +505,7 @@ export function frame(a: Arena) {
       name: p.name,
       bank: p.bank,
       spores: p.spores ?? 0,
+      migoDiscovered: p.migoDiscovered === true,
       total: p.total,
       pilot: position(p),
       repair: repairSeconds(p),

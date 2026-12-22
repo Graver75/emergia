@@ -24,9 +24,10 @@ const extended = () => {
   return spec
 }
 
-test('only Assistant and new extensions use spores, old material cannot fund them', () => {
+test('Assistant, relay and advanced equipment require spores, material cannot fund them', () => {
   const spores = research.filter((t) => t.currency === 'spores')
   expect(spores.filter((t) => t.branch !== 7).map((t) => t.id)).toEqual([
+    'relay',
     'r4',
     'far',
     'swift',
@@ -36,6 +37,7 @@ test('only Assistant and new extensions use spores, old material cannot fund the
   expect(research.every((t) => t.branch !== 7 || t.currency === 'spores')).toBe(true)
   const p = join(newArena(), 'a', 'a')
   p.bank = 1e6
+  p.migoDiscovered = true
   p.tech = [...ancestors('diagnose')].filter((k) => k !== 'diagnose')
   const node = spores.find((t) => t.id === 'diagnose')!
   expect(researchBalance(node, p)).toBe(0)

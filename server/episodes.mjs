@@ -15,7 +15,7 @@ export async function episodes({ q }, pool, lib) {
     if (action === 'fallen') return (await call('fallen')) ?? []
     if (action === 'list') {
       const rows = await q(
-        'select id,created::float8 created,meta,octet_length(tape) bytes from episodes where uid=$1 order by created desc',
+        "select id,created::float8 created,meta - 'rocks' as meta,octet_length(tape) bytes from episodes where uid=$1 order by created desc",
         uid,
       )
       const families = new Map(
@@ -32,7 +32,9 @@ export async function episodes({ q }, pool, lib) {
     }
     if (typeof id !== 'string' || !/^[-\w]{8,64}$/.test(id)) throw Error('Неверный номер записи')
     const [row] = await q(
-      'select meta' + (action === 'read' ? ',tape' : '') + ' from episodes where uid=$1 and id=$2',
+      "select meta - 'rocks' as meta" +
+        (action === 'read' ? ',tape' : '') +
+        ' from episodes where uid=$1 and id=$2',
       uid,
       id,
     )
@@ -97,7 +99,6 @@ export async function episodes({ q }, pool, lib) {
         tank,
         side: world.side,
         path: path.filter((_, i) => i % 5 === 0).map((t) => t.slice(1, 3)),
-        rocks: world.walls.filter((_, i) => i % 12 === 0),
       }
       const tape = await compress(
         JSON.stringify(clip, (_, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v)),

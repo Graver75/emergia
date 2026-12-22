@@ -4,6 +4,7 @@ import { element, meter, thumbnail } from './mapPanels'
 import type { Appearance } from './appearance'
 import type { Player } from './arena'
 import { byId } from './tree'
+import { migoDiscovered, sampleAmount } from '../ui/discovery'
 import './report.css'
 
 type Life = NonNullable<Player['lives']>[number]
@@ -304,6 +305,7 @@ function journal(data: Report) {
         title = 'Первая доставка'
         break
       case 'unlock':
+        if (!migoDiscovered && byId.get(d?.id ?? '')?.currency === 'spores') continue
         glyph = 'tech'
         tone = 'violet'
         title = 'Исследование завершено'
@@ -312,8 +314,8 @@ function journal(data: Report) {
       case 'spore_delivery':
         glyph = 'tech'
         tone = 'violet'
-        title = 'Доставлены споры Ми-Го'
-        note = v + ' · +' + (d?.spores ?? 0) + ' ✺'
+        title = migoDiscovered ? 'Доставлены споры Ми-Го' : 'Образцы доставлены'
+        note = v + ' · +' + sampleAmount(d?.spores ?? 0)
         break
       case 'tank_death':
         glyph = 'cross'
@@ -322,14 +324,16 @@ function journal(data: Report) {
         note =
           v +
           (d?.cause === 'migo'
-            ? ' · Ми-Го'
+            ? migoDiscovered
+              ? ' · Ми-Го'
+              : ' · неизвестное существо'
             : d?.cause === 'meteor'
               ? ' · метеорит'
               : d?.cause === 'contact'
                 ? ' · столкновение'
                 : '') +
           (d?.cargo != null ? ' · выпало ' + money(d.cargo) : '') +
-          (d?.spores ? ' + ' + d.spores + ' ✺' : '')
+          (d?.spores ? ' + ' + sampleAmount(d.spores) : '')
         break
       case 'tank_recovery':
         glyph = 'pulse'

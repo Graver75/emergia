@@ -18,6 +18,8 @@ import { equipment, type Pilot } from './operator'
 import { geometry } from '../engine/geometry'
 import { interpolate, nearestSight, visibleTiles, type Sight } from './operatorView'
 import { shade, paintPilot } from './fog'
+import { Exploration, type Scene } from './exploration'
+import { coverage } from './visibility'
 import './mobile.css'
 import './mapPanels.css'
 import { attach, expedition, track } from './access'
@@ -49,10 +51,9 @@ import { colonyNav } from '../ui/colonyNav'
 import { setupResearch } from '../ui/research'
 const { active } = colonyNav(false)
 
-import { byId, ready, researchGoal, research, researchPrice } from './tree'
+import { byId, ready, researchGoal, researchInfo, research, researchPrice } from './tree'
 import { spore, sporeBalance, shots, fittings } from '../ui/livingView'
 import { drawLiving, drawVein } from '../engine/livingRender'
-import { type Region } from '../engine/maps'
 import type { account, frame } from './arena'
 import type { Point } from '../engine/state'
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -63,14 +64,20 @@ const ground = landscapeLayer()
 const colors = ['#5ce2ca', '#ff8e84', '#e2a0ff', '#80b8ff'],
   zones = pigments
 let me: ReturnType<typeof account>, live: ReturnType<typeof frame> | undefined, ws: WebSocket
-let scene:
-  | {
-      map: { bases: Point[]; regions: Region[] }
-      walls: number[]
-      ores: { chunks: Point[] }[]
-      side: number
-    }
-  | undefined
+let scene: Scene | undefined
+let exploration: Exploration | undefined
+const progress = document.createElement('small')
+progress.id = 'surveyProgress'
+progress.hidden = true
+progress.title = 'Светлая область видна сейчас. В сумерках хранится последний вид местности. База открывает круг радиусом 360.'
+el('mapSector').append(progress)
+function surveyProgress() {
+  progress.hidden = !exploration || !me?.slots.length
+  if (!progress.hidden) {
+    const text = 'Разведано ' + exploration!.percent() + '%'
+    if (progress.textContent !== text) progress.textContent = text
+  }
+}
 let timer = 0,
   placing = false
 function note(msg: string) {
@@ -181,7 +188,7 @@ input('count').oninput = () => {
 }
 function mapGoal(me: ReturnType<typeof account>) {
   const passed = me.proofs.filter((t) => t.scenario === 1).flatMap((t) => t.passed)
-  const next = researchGoal(me.tech, passed, me.pin)
+  const next = researchGoal(me.tech, passed, me.pin, me.migoDiscovered)
   const missing = next?.needs.filter((id) => !me.tech.includes(id)).map((id) => byId.get(id)!.name)
   const available = next && ready(next, me.tech, passed)
   const choice = !me.pin && !me.tech.length
@@ -191,9 +198,9 @@ function mapGoal(me: ReturnType<typeof account>) {
       next.cost +
       ' ◆ — ' +
       research.filter((t) => t.currency !== 'spores' && ready(t, [], []) && t.cost === next.cost).length
-    : (next?.info ?? 'Сравни свои версии на карте.')
+    : (next ? researchInfo(next, me.migoDiscovered) : 'Сравни свои версии на карте.')
   if (!choice && next) {
-    const match = next.info.match(/^(.+?)\s+([0-9.,]+)\s*→\s*([0-9.,]+)$/)
+    const match = researchInfo(next,me.migoDiscovered).match(/^(.+?)\s+([0-9.,]+)\s*→\s*([0-9.,]+)$/)
     if (match) {
       const label = element('span', 'cos-label', match[1])
       const value = element('strong', 'goal-difference', match[2] + ' → ')
@@ -240,7 +247,9 @@ function profile(p: typeof me & { onboarding?: boolean }) {
   const selected = version.selectedIndex
   const changed = me && (me.owner !== p.owner || (me as any).arena !== (p as any).arena)
   me = p
-  sporeBalance(me.spores)
+  surveyProgress()
+  sporeBalance(me.spores, me.migoDiscovered)
+  discuss.hidden = !me.migoDiscovered
   updateAccess(p)
   if (changed) {
     observed = 0
@@ -576,6 +585,8 @@ const net = liveNet(
       uid: (me as any).uid,
       tech: me.tech,
       arena: scene?.side,
+      fog: exploration?.radar(),
+      migoDiscovered: !!me.migoDiscovered,
       home: scene?.map.bases[me.owner],
       marker: me.marker && { ...me.marker, active: true },
       walls: scene?.walls,
@@ -944,12 +955,17 @@ function connect() {
       resources.clear()
       previousPilots = []
       previousTanks.clear()
+      costumes = {}
       scene = m
+      exploration = m.fog ? new Exploration(m) : undefined
+      surveyProgress()
       if (m.protocol || waitingForMap) void refreshProfile()
       if (!me.slots.length) requestDraw()
       return
     }
-    if (m.costumes) costumes = m.costumes
+    if (m.fog && scene) exploration?.update(scene,m.fog)
+    if (m.fog?.cells) surveyProgress()
+    if (m.costumes) Object.assign(costumes,m.costumes)
     if (m.tanks[0]?.length === 7) resolveLegacy(m.tanks)
     live = m
     const own = m.players[me.owner]
@@ -959,9 +975,16 @@ function connect() {
     }
     const wasAffordable = me.bank >= operatorPrice(me.tech)
     me.bank = own.bank
-    if (me.spores !== own.spores) {
+    const discovery = !!own.migoDiscovered && !me.migoDiscovered
+    if (discovery) {
+      me.migoDiscovered = true
+      discuss.hidden = false
+      goal = mapGoal(me)
+      void refreshProfile()
+    }
+    if (discovery || me.spores !== own.spores) {
       me.spores = own.spores
-      sporeBalance(me.spores)
+      sporeBalance(me.spores,me.migoDiscovered)
       goalProgress(own.bank)
     }
     renderPopulation(me, m)
@@ -1027,6 +1050,7 @@ function connect() {
       lastTime = m.time
       ranking(m.players, me.owner, colors)
     }
+    if (discovery) note('Первая спора Ми-Го доставлена на базу. В древе появились новые исследования.')
     requestDraw()
     connected()
   }
@@ -1260,11 +1284,11 @@ canvas.onpointerdown = (e) => {
     if (!pilot || !scene) return
     const x = cx + (e.clientX - innerWidth / 2) / zoom,
       y = cy + (e.clientY - innerHeight / 2) / zoom
-    if (sight.some((s) => Math.hypot(x - s.x, y - s.y) <= s.r)) {
+    if (coverage(scene.side, sight)(x,y)) {
       const { wrap } = geometry(scene.side)
       ws.send(JSON.stringify({ op: 'marker', x: wrap(x), y: wrap(y) }))
       placing = false
-    } else note('Укажи место в зоне обзора')
+    } else note(equipment(me.tech).relay ? 'Укажи место в текущей зоне обзора' : 'Метка доступна в зоне обзора оператора')
     return
   }
   if (pilot) {
@@ -1365,26 +1389,32 @@ function draw(alpha: number) {
   if (focus) {
     const { range, relay } = equipment(me.tech)
     sight.push({ ...focus, r: range })
-    if (relay)
+    if (relay && exploration) sight = exploration.sources
+    else if (relay)
       for (const t of tanks) {
         const style = look(t)
         if (t[3] === me.owner && style?.inputs.includes('ring'))
           sight.push(nearestSight(focus, t[1], t[2], style.kit.ring, side))
       }
   }
-  const horizon = sight.length === 1 ? sight[0].r : Infinity
+  const horizon = exploration ? (focus ? side / 2 : Infinity) : sight.length === 1 ? sight[0].r : Infinity
   const halfWidth = Math.min(w / (2 * zoom), horizon),
     halfHeight = Math.min(h / (2 * zoom), horizon)
   const margin = Math.max(100, 40 / zoom, selected ? (look(selected)?.kit.ring ?? 0) : 0)
-  const tiles = focus ? visibleTiles(side, sight, halfWidth, halfHeight, margin) : [{ x: 0, y: 0 }]
+  const tiles = focus ? visibleTiles(side, exploration ? [{...focus, r: side / 2}] : sight, halfWidth, halfHeight, margin) : [{ x: 0, y: 0 }]
+  if (focus && exploration) {
+    ctx.beginPath()
+    ctx.rect(cx - side/2,cy - side/2,side,side)
+    ctx.clip()
+  }
   const relief = scene.map.regions.some((r) => r.outline) && input('relief').checked
   // Paint all terrain first so adjacent tiles never cover a crossing tank or marker.
   for (const tile of tiles) {
     ctx.save()
     ctx.translate(tile.x, tile.y)
-    drawGrid(side, w, h)
-    if (relief) ground(ctx, scene.map.regions, scene.walls, side, zoom, !!focus)
+    if (relief) ground(ctx, scene.map.regions, scene.walls, side, zoom, !!focus, exploration?.hasTile)
     else {
+      drawGrid(side, w, h)
       for (const z of scene.map.regions) if (!z.outline) disk(z.x, z.y, z.r, zones[z.kind] + '20')
       ctx.fillStyle = '#536677'
       for (const k of scene.walls)
@@ -1400,28 +1430,45 @@ function draw(alpha: number) {
     if (live?.worldId) {
       for (const ore of scene.ores)
         if (ore.chunks.some((c) => visible(c.x, c.y))) drawVein(ctx, ore.chunks, zoom)
-      drawLiving(ctx, live.living, live.tick, zoom)
-      shots(ctx, live.shots, zoom)
-      for (const [x, y, vx, vy] of live.sporeLoot ?? [])
-        if (visible(x, y)) spore(ctx, x, y, zoom, vx, vy)
+      if (exploration?.nests.length && live.living) {
+        const nests = exploration.nests.filter(n=> !live!.living!.nests.some(m=>m.id===n.id))
+        if (nests.length) drawLiving(ctx,{...live.living, nests, mobs:[], meteors:[]},0,zoom)
+      }
     } else veinArt(ctx, scene.ores, zoom, visible)
-    for (const [x, y] of live?.loot ?? []) {
-      if (!visible(x, y)) continue
-      if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
-      disk(x, y, Math.max(1.25 / zoom, 5), '#ffe07d')
-    }
     scene.map.bases.forEach((p, i) => {
+      if (!p || !visible(p.x,p.y)) return
       const c = colors[i]
       station(ctx, p, c, zoom)
       ctx.fillStyle = c
       ctx.font = 'bold ' + 12 / zoom + 'px system-ui'
       ctx.textAlign = 'center'
       ctx.fillText(
-        i === me.owner ? 'МОЯ БАЗА' : (live?.players[i]?.name ?? ''),
+        i === me.owner ? 'МОЯ БАЗА' : (p.name ?? live?.players[i]?.name ?? ''),
         p.x,
         p.y - 48 - 4 / zoom,
       )
     })
+    exploration?.draw(ctx)
+    ctx.restore()
+  }
+  // Draw current objects above the remembered landscape. A unit crossing the
+  // seam must not be covered by the fog of the adjacent copy.
+  for (const tile of tiles) {
+    ctx.save()
+    ctx.translate(tile.x, tile.y)
+    const visible = (x:number,y:number) =>
+      Math.abs(x+tile.x-cx) <= halfWidth+margin && Math.abs(y+tile.y-cy) <= halfHeight+margin
+    if (live?.worldId) {
+      drawLiving(ctx, live.living, live.tick, zoom)
+      shots(ctx, live.shots, zoom)
+      for (const [x, y, vx, vy] of live.sporeLoot ?? [])
+        if (visible(x, y)) spore(ctx, x, y, zoom, vx, vy)
+    }
+    for (const [x, y] of live?.loot ?? []) {
+      if (!visible(x, y)) continue
+      if (zoom > 0.45) disk(x, y, 10, '#ffe17518')
+      disk(x, y, Math.max(1.25 / zoom, 5), '#ffe07d')
+    }
     if (selected) {
       const style = look(selected)
       if (style?.inputs.includes('ring')) {
@@ -1476,7 +1523,7 @@ function draw(alpha: number) {
       ctx.restore()
     }
     pilots?.forEach((p, i) => {
-      if (p) paintPilot(ctx, p, colors[i], zoom)
+      if (p && visible(p.x,p.y)) paintPilot(ctx, p, colors[i], zoom)
     })
     if (pilot && me.marker) {
       disk(me.marker.x, me.marker.y, 16, '#fff', true)
@@ -1484,7 +1531,7 @@ function draw(alpha: number) {
     }
     ctx.restore()
   }
-  if (focus) shade(ctx, sight)
+  if (focus && !exploration) shade(ctx, sight)
   ctx.restore()
 }
 function resize() {

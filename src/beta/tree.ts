@@ -150,7 +150,7 @@ c('pop3', 'Расширение III', '8 юнитов и увеличенный 
 c(
   'marker',
   'Маяк',
-  'Метка в поле зрения Оператора. При выходе метка гаснет',
+  'Ставь метку в зоне обзора Оператора.',
   270,
   1,
   1,
@@ -182,11 +182,11 @@ op('optics1', 'Оптика I', 'Радиус обзора Оператора 56
 op('optics2', 'Оптика II', 'Радиус обзора Оператора 800 → 1152', 2400, 3, -1, 'optics1 r2')
 op('drive1', 'Привод I', 'Скорость Оператора 150 → 190 ед/с', 500, 2, 1, 'operator')
 op('drive2', 'Привод II', 'Скорость Оператора 190 → 240 ед/с', 2600, 3, 1, 'drive1 thrust1')
-op(
+sector(5, 'spores')(
   'relay',
-  'Общий обзор',
-  'Ближние круги своего роя рассеивают тьму. В них тоже можно ставить метку',
-  6000,
+  'Ретрансляция',
+  'С «Маяком» можно ставить метку удалённо в зоне обзора базы, своих юнитов или Оператора.',
+  48,
   3,
   0,
   'optics1 drive1 slot2 pop1',
@@ -407,7 +407,7 @@ v(
 b(
   'drill',
   'Бур',
-  'Бур работает при касании жилы любой стороной корпуса. При перегреве останавливается. В центре крупной жилы иногда скрыта спора. Выстрелы руду не разрушают.',
+  'Бур работает при касании жилы любой стороной корпуса. При перегреве останавливается. Выстрелы руду не разрушают.',
   200,
   1,
   0,
@@ -432,7 +432,7 @@ b(
 b(
   'heal',
   'Лечение',
-  'Расход материала из мешка по команде сети. Без команды лечение автоматическое. Споры сохраняются.',
+  'Расход материала из мешка по команде сети. Без команды лечение автоматическое.',
   480,
   2,
   0,
@@ -507,6 +507,17 @@ sector(1, 'spores')(
 )
 sector(2, 'spores')('bio', 'Биокомпозит', 'Минимальная масса корпуса 5 вместо 6.', 15, 3, 0, 'mass2')
 
+const materialResearch = research.filter((t) => t.currency !== 'spores')
+export function visibleResearch(migoDiscovered = false) {
+  return migoDiscovered === true ? research : materialResearch
+}
+export function researchInfo(t: Tech, migoDiscovered = false) {
+  if (migoDiscovered === true) {
+    if (t.id === 'drill') return t.info + ' В центре крупной жилы иногда скрыта спора.'
+    if (t.id === 'heal') return t.info + ' Споры сохраняются.'
+  }
+  return t.info
+}
 export function researchBalance(t: Tech, p: { bank: number; spores?: number }) {
   return t.currency === 'spores' ? (p.spores ?? 0) : p.bank
 }
@@ -553,10 +564,11 @@ export function ready(t: Tech, ids: string[], passed: string[]) {
 }
 
 // A pinned goal stays visible even when another node is cheaper.
-export function researchGoal(ids: string[], passed: string[], pin?: string) {
-  const preferred = pin && byId.get(pin)
+export function researchGoal(ids: string[], passed: string[], pin?: string, migoDiscovered = false) {
+  const catalog = visibleResearch(migoDiscovered)
+  const preferred = pin && catalog.find((t) => t.id === pin)
   if (preferred && !ids.includes(preferred.id)) return preferred
-  const options = research.filter((t) => !ids.includes(t.id) && t.needs.every((id) => ids.includes(id)))
+  const options = catalog.filter((t) => !ids.includes(t.id) && t.needs.every((id) => ids.includes(id)))
   return options.sort(
     (a, b) =>
       Number(ready(b, ids, passed)) - Number(ready(a, ids, passed)) ||

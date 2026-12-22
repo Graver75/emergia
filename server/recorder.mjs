@@ -1,4 +1,4 @@
-import { pilotSample, contactSnapshot } from '../src/beta/operator.ts'
+import { pilotSample, contactSnapshot, equipment } from '../src/beta/operator.ts'
 import { stats } from '../src/engine/design.ts'
 
 // One shared tape per arena. Only retain older chunks while a death can still be saved.
@@ -45,6 +45,8 @@ export class Recorder {
       commands: [],
       poses: [],
     }
+    if (frame.pilots.some(Boolean))
+      frame.optics = frame.pilots.map((op, i) => op && equipment(players[i].tech).range)
     const alive = w.tanks.slice()
     if (k % 6 === 0 || !c.frames.length) {
       const positions = new Map(),
@@ -130,6 +132,7 @@ export class Recorder {
     const last = this.chunks.findLast((c) => c.k <= end)
     if (!last || !has(last) || (!death && this.deaths.some((d) => d.id === tank && d.key === key)))
       throw Error('Запись пока недоступна. Выбери своего юнита на карте.')
+    const owner = last.actors.find((x) => x.body.id === tank).owner
     const start = Math.max(end - 1799, this.chunks.find(has).k)
     const chunks = this.chunks.filter((c) => c.k <= end && c.frames.at(-1).k >= start)
     const models = {},
@@ -159,6 +162,7 @@ export class Recorder {
         if (f.k <= end)
           frames.push({
             ...f,
+            optics: f.optics?.[owner] ?? undefined,
             commands: f.commands.map((row) => (own.has(row[0]) ? row : row.slice(0, 2))),
             ids: f === c.frames[0] ? c.actors.map((x) => x.body.id) : undefined,
           })

@@ -117,7 +117,7 @@ const manual = {
   name: 'researchPath',
   args: { ref: 0 },
 }
-await assert.rejects(ai.handle(second, manual), /споры Ми-Го/)
+await assert.rejects(ai.handle(second, manual), /изучи технологию/)
 await assert.rejects(ai.handle(second, { ...msg, id: 'blocked-user' }), /изучи/)
 const tech = [
   'learning',

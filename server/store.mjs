@@ -51,10 +51,17 @@ export async function connect() {
     'create table if not exists expeditions(uid text primary key references accounts on delete cascade,arena text,slots jsonb)',
     'create table if not exists arenas(id text primary key,owners jsonb,state bytea)',
     'create table if not exists world_maps(id text primary key, world text not null, title text not null, seed int not null, asleep bigint, next_event bigint)',
+    'create table if not exists fog_charts(uid text references colonies on delete cascade, arena text references world_maps on delete cascade, state bytea not null, primary key(uid,arena))',
     'create table if not exists world_favorites(uid text references accounts on delete cascade, arena text references world_maps on delete cascade, primary key(uid,arena))',
     'create table if not exists world_queue(uid text primary key references accounts on delete cascade, joined bigint not null, data jsonb not null)',
     'create table if not exists events(uid text,at bigint,kind text,data jsonb)',
     'create index if not exists event_time on events(at)',
+    // A previous delivery still counts after spending the last spore. Research
+    // alone is insufficient evidence, as legacy upgrades could be granted.
+    `update colonies c set data = c.data || '{"migoDiscovered":true}'::jsonb
+       where c.data->>'migoDiscovered' is distinct from 'true'
+       and ((c.data->>'spores')::numeric > 0 or c.uid in
+            (select uid from events where kind='spore_delivery'))`,
     'create table if not exists invites(code text primary key,arena text,expires bigint)',
     'create table if not exists operations(uid text references accounts on delete cascade,id text,primary key(uid,id))',
     'create table if not exists settings(id int primary key,data jsonb)',
@@ -75,7 +82,9 @@ export async function connect() {
   async function save(p, map) {
     const { key, tech, proofs, models, slots, ...profile } = p
     await q(
-      'insert into colonies values($1,$2,$3) on conflict(uid) do update set data=excluded.data',
+      `insert into colonies values($1,$2,$3) on conflict(uid) do update set data =
+       case when colonies.data->>'migoDiscovered' = 'true'
+       then excluded.data || '{"migoDiscovered":true}'::jsonb else excluded.data end`,
       key,
       p.name,
       json(profile),

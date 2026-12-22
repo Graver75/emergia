@@ -135,6 +135,15 @@ const targets = {
   scout: group(nav, 'Разведчик'),
   marker: group(nav, 'Точка оператора'),
 }
-export function signalInfo(index: number, source?: Kit['source']): Signal {
+const neutral = (label: string, hint: string): Signal => ({ label, row: label, hint })
+const unidentified: Partial<Record<number, Signal>> = {
+  55: neutral('Заполнение мешка', 'Доля занятых мест. 0 — пусто, 0,5 — 6 из 12, 1 — полный мешок.'),
+  107: neutral('Материал в мешке', 'Количество материала, делённое на 12.'),
+  108: neutral('Образцы в мешке', 'Число неизвестных образцов, делённое на 12.'),
+  110: neutral('Касание образца', '1 при касании неизвестного образца, даже если в мешке нет места.'),
+  122: neutral('Заряд оружия цели', 'Наибольший заряд оружия первой цели ближнего круга.'),
+}
+export function signalInfo(index: number, source?: Kit['source'], discovered = true): Signal {
+  if (!discovered && unidentified[index]) return unidentified[index]
   return index >= 93 && index <= 96 && source ? targets[source][index - 93] : signals[index]
 }

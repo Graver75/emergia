@@ -3,6 +3,8 @@ import { cosIcon } from './cosmos'
 import { limits, starter } from '../beta/policy'
 import {
   research,
+  visibleResearch,
+  researchInfo,
   researchPrice,
   researchBalance,
   branches,
@@ -306,10 +308,15 @@ export function setupResearch(
   const svg = panel.querySelector<SVGSVGElement>('#netTech')!
   const search = get<HTMLInputElement>('#techSearch'),
     results = get('#treeResults'),
-    status = get('[role=status]')
+    status = get('[role=status]'),
+    mentor = get('#toMentor'),
+    sporeLabel = get('.sporeLabel')
+  mentor.remove()
+  sporeLabel.remove()
   let timer = 0,
     busy = false,
     p: Profile | undefined,
+    catalog = visibleResearch(),
     chosen = 'r1',
     section = 'fitTech',
     zoom = 1,
@@ -319,6 +326,8 @@ export function setupResearch(
     key = '',
     last = '',
     scale = 1
+  const visible = (id: string) => catalog.some((t) => t.id === id)
+  const info = (t: Tech) => researchInfo(t, p?.migoDiscovered)
   const remember = () => {
     if (key) sessionStorage.setItem(key, JSON.stringify(view()))
   }
@@ -443,16 +452,20 @@ export function setupResearch(
     const r = [0, 154, 263, 370][t.tier]
     return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
   }
+  const compact = () => !learnt() && p?.migoDiscovered !== true
   function fit() {
     section = 'fitTech'
-    x = 520 - (hasPilot() ? 260 : 0)
+    x = compact() ? (hasPilot() ? -180 : 0) : 520 - (hasPilot() ? 260 : 0)
     y = 106
     zoom = 1
   }
   function sector(t: Tech) {
     return t.branch < 5 ? 'toCore' : ['toPilot', 'toLearning', 'toMentor', 'toArmor'][t.branch - 5]
   }
-  const mapScale = (w: number, h: number) => Math.min(w / (2770 + (hasPilot() ? 520 : 0)), h / 1510)
+  function mapScale(w: number, h: number) {
+    const width = compact() ? 1900 + (hasPilot() ? 360 : 0) : 2770 + (hasPilot() ? 520 : 0)
+    return Math.min(w / width, h / 1510)
+  }
   function frame(cx: number, cy: number, width: number, height: number) {
     const w = svg.clientWidth,
       h = svg.clientHeight
@@ -544,6 +557,7 @@ export function setupResearch(
     results.hidden = true
   }
   function select(id: string, focus = false, link = false) {
+    if (!visible(id)) return
     const target = byId.get(id)!
     const switching = !local(target)
     if (link) {
@@ -669,14 +683,14 @@ export function setupResearch(
       section === 'fitTech'
         ? -1
         : ['toCore', 'toPilot', 'toLearning', 'toMentor', 'toArmor'].indexOf(section) + 4
-    const related = research.filter((t) => (group === 4 ? t.branch < 5 : t.branch === group))
+    const related = catalog.filter((t) => (group === 4 ? t.branch < 5 : t.branch === group))
     get('.map-progress').hidden = group === -1
     get('.map-progress span').textContent = group === 4 ? 'Ядро' : branches[group] || ''
     get('.map-progress b').textContent =
       related.filter((t) => state(t) === 'done').length + ' / ' + related.length
     const path = ancestors(chosen)
     const expanded = hasPilot()
-    const nodes = research.filter((t) =>
+    const nodes = catalog.filter((t) =>
       t.branch === 6
         ? learnt() || t.id === 'learning'
         : expanded || t.branch !== 5 || t.id === 'operator',
@@ -745,7 +759,7 @@ export function setupResearch(
       .slice(0, 5)
       .map((label, i) => {
         const a = ((i * 72 - 90) * Math.PI) / 180
-        const done = research.filter((t) => t.branch === i && state(t) === 'done').length
+        const done = catalog.filter((t) => t.branch === i && state(t) === 'done').length
         return (
           '<text class="sector" x="' +
           Math.cos(a) * 440 * 1.52 +
@@ -872,7 +886,7 @@ export function setupResearch(
         [
           tier,
           label,
-          t.info,
+          info(t),
           needs.length ? 'Сначала изучи ' + needs.map((n) => n.name).join(', ') : '',
           trial,
           price && 'Цена ' + price,
@@ -898,10 +912,10 @@ export function setupResearch(
     const q = search.value.toLowerCase().trim()
     results.hidden = !q && !filter
     results.replaceChildren()
-    for (const t of research.filter(
+    for (const t of catalog.filter(
       (t) =>
         (!filter || state(t) === 'can') &&
-        (t.name + ' ' + t.info + (t.currency === 'spores' ? ' споры ми-го' : ''))
+        (t.name + ' ' + info(t) + (t.currency === 'spores' ? ' споры ми-го' : ''))
           .toLowerCase()
           .includes(q),
     )) {
@@ -922,10 +936,10 @@ export function setupResearch(
     const t = byId.get(chosen)!,
       done = p.tech.includes(t.id),
       st = state(t)
-    get('#readyOnly').textContent = 'Доступные · ' + research.filter((t) => state(t) === 'can').length
-    const known = p.tech.filter((id) => byId.has(id)).length
-    get('#treeCount').textContent = known + ' / ' + research.length
-    get('header .cos-meter i').style.width = (100 * known) / research.length + '%'
+    get('#readyOnly').textContent = 'Доступные · ' + catalog.filter((t) => state(t) === 'can').length
+    const known = p.tech.filter(visible).length
+    get('#treeCount').textContent = known + ' / ' + catalog.length
+    get('header .cos-meter i').style.width = (100 * known) / catalog.length + '%'
     panel.style.setProperty('--tone', hues[t.branch])
     renderBack()
     const old = panel.querySelector<HTMLSelectElement>('#trialVersion')?.value
@@ -952,7 +966,7 @@ export function setupResearch(
       '</span></div><div class="tech-dial">' +
       techIcon(t, 52) +
       '</div><p class="effect">' +
-      t.info +
+      info(t) +
       '</p>' +
       (t.currency === 'spores'
         ? '<div class="sporesInfo"><b>✺ Споры Ми-Го · ' +
@@ -969,9 +983,9 @@ export function setupResearch(
           t.needs.map((k) => linkButton(byId.get(k)!, true)).join('')
         : '') +
       impact(t) +
-      (research.some((n) => n.needs.includes(t.id))
+      (catalog.some((n) => n.needs.includes(t.id))
         ? '<h4>Откроет путь</h4>' +
-          research
+          catalog
             .filter((n) => n.needs.includes(t.id))
             .map((n) => linkButton(n, false))
             .join(' ')
@@ -1097,11 +1111,28 @@ export function setupResearch(
   }
   function draw(profile: Profile) {
     if (!profile.tech) throw Error('Для дерева нужен обновлённый сервер колонии')
+    const next = visibleResearch(profile.migoDiscovered)
+    const changed = catalog !== next
     const opened =
       !!p &&
-      ((!hasPilot() && profile.tech.includes('operator')) ||
+      ((!!key && changed) ||
+        (!hasPilot() && profile.tech.includes('operator')) ||
         (!learnt() && profile.tech.includes('learning')))
     p = profile
+    if (changed) {
+      catalog = next
+      if (profile.migoDiscovered === true) {
+        get('#toArmor').before(mentor)
+        get('.legend').append(sporeLabel)
+      } else {
+        mentor.remove()
+        sporeLabel.remove()
+        if (!visible(chosen)) chosen = 'r1'
+        trail.length = 0
+        resetSearch()
+        results.replaceChildren()
+      }
+    }
     if (opened) {
       fit()
       svg.classList.remove('unfold')
@@ -1117,8 +1148,10 @@ export function setupResearch(
         ':' +
         profile.name
       const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-      if (saved && byId.has(saved.chosen)) ({ x, y, zoom, chosen, section = 'fitTech' } = saved)
-      else chosen = profile.pin && byId.has(profile.pin) ? profile.pin : 'r1'
+      if (saved && visible(saved.chosen) && (saved.section !== 'toMentor' || visible('diagnose'))) {
+        ;({ x, y, zoom, chosen, section = 'fitTech' } = saved)
+        if (section === 'fitTech' && zoom === 1) fit()
+      } else chosen = profile.pin && visible(profile.pin) ? profile.pin : 'r1'
     }
     {
       const target = sessionStorage.getItem(
@@ -1127,7 +1160,7 @@ export function setupResearch(
       sessionStorage.removeItem(
         (location.origin === 'http://localhost:4181' ? 'terrain-v2-' : '') + 'focusTech',
       )
-      if (target && byId.has(target) && location.hash === '#research') {
+      if (target && visible(target) && location.hash === '#research') {
         last = ''
         trail.length = 0
         chosen = target
@@ -1138,7 +1171,7 @@ export function setupResearch(
     const sig = [
       p.revision,
       p.versions.length,
-      ...research.map((t) => state(t) + Number(funded(t))),
+      ...catalog.map((t) => state(t) + Number(funded(t))),
     ].join('/')
     if (sig !== last) {
       last = sig
@@ -1234,7 +1267,7 @@ export function setupResearch(
     }
   }
   get('#toArmor').onclick = () => select('armor', true)
-  get('#toMentor').onclick = () => select('diagnose', true)
+  mentor.onclick = () => select('diagnose', true)
   get('#toLearning').onclick = () => select('learning', true)
   get('#toPilot').onclick = () => select('operator', true)
   get('#plusTech').onclick = () => magnify(1.3)
@@ -1310,7 +1343,7 @@ export function setupResearch(
         ? cosIcon('check', 14)
         : '<svg class="cos-icon" aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/></svg>'
     get('.tipStatus').append(label)
-    get('.tipInfo').textContent = t.info
+    get('.tipInfo').textContent = info(t)
     get('.tipNeeds').hidden = !needs.length
     get('.tipNodes').replaceChildren(
       ...needs.map((n) => {
@@ -1415,7 +1448,7 @@ export function setupResearch(
   }
   window.addEventListener('science-tech', (event) => {
     const id = (event as CustomEvent<string>).detail
-    if (!byId.has(id)) return
+    if (!visibleResearch(map?.current().migoDiscovered ?? p?.migoDiscovered).some((t) => t.id === id)) return
     if (location.hash !== '#research') history.pushState({ fromLab: location.hash }, '', '#research')
     display()
     if (p) select(id, true)

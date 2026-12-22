@@ -3,7 +3,14 @@ import { worldCatalog } from './worldCatalog.mjs'
 import { operatorSocket } from './operator.mjs'
 import { account, newArena, join } from '../src/beta/arena.ts'
 import { change } from './simulation.mjs'
+import { project, visibleLoot, Survey } from './fog.mjs'
 const lobby = newArena()
+// The waiting screen has no expedition or permanent progress.
+const preview = new Survey(lobby)
+lobby.players.push({key:'preview', name:'', slots:[]})
+preview.observe(lobby,lobby.players[0])
+const waitingScene = preview.scene(lobby)
+lobby.players.length = 0
 export const guest = (key, name) => join({ players: [] }, key, name)
 const fail = (e) => {
   console.error('Simulation interrupted', e.code || e.name)
@@ -16,50 +23,51 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     clients = new Set()
   const catalog = await worldCatalog(db, maps, settings)
   const { waiting, offer } = catalog
+  async function loadChart(uid, arena) {
+    const [row] = await db.q('select state from fog_charts where uid=$1 and arena=$2', uid, arena)
+    return row?.state
+  }
   let seq = 0,
     stopping = false
   function broadcast(r, m) {
     r.frame = m
-    const prev = r.loot
-    if (m.diff.length || m.gone.length) {
-      r.loot = new Map(prev)
-      for (const id of m.gone) r.loot.delete(id)
-      for (const row of m.diff) r.loot.set(row[0], row)
-    }
+    for (const id of m.gone) r.loot.delete(id)
+    for (const row of m.diff) r.loot.set(row[0], row)
     if (m.looks) r.looks = m.looks
     for (const c of clients) {
       if (active.get(c.uid) !== r || c.readyState !== 1 || !c.ready || c.hidden) continue
       if (c.bufferedAmount > 131072) {
-        c.last = null
+        c.resync = true
         continue
       }
-      if (m.slow && c.skip++ % 2) continue
-      // Slow/hidden clients can skip ticks. Compute their delta from the immutable
-      // map they actually received, never from another connection's sequence.
-      const diff =
-        c.last === prev ? m.diff : [...r.loot.values()].filter((row) => row !== c.last?.get(row[0]))
-      const gone =
-        c.last === prev ? m.gone : c.last ? [...c.last.keys()].filter((k) => !r.loot.has(k)) : []
+      if (c.resync) {
+        void refresh(c)
+        continue
+      }
+      const owner = m.views.findIndex(v => v?.uid === c.uid)
+      if (owner < 0) continue
+      const { fog } = m.views[owner]
+      // Dropping a terrain delta would permanently leave a hole in the map.
+      if (m.slow && c.skip++ % 2 && Object.keys(fog).length === 1) continue
+      const state = project(m.state, fog, owner, m.side)
+      const {visible, diff, gone} = visibleLoot(r.loot, c.last, m.side, fog.sources)
+      const looks = {}
+      for (const t of state.tanks) {
+        const k = t[7]
+        if (r.looks?.[k] && c.looks[k] !== r.looks[k]) looks[k] = c.looks[k] = r.looks[k]
+      }
       c.send(
         JSON.stringify({
-          ...m.state,
+          ...state,
           protocol: 2,
           seq: ++c.seq,
           reset: !c.last,
           diff,
           gone,
-          costumes: c.looks !== r.looks ? r.looks : undefined,
+          costumes: Object.keys(looks).length ? looks : undefined,
         }),
       )
-      c.last = r.loot
-      c.looks = r.looks
-      if (c.ore !== m.ore) {
-        c.ore = m.ore
-        void r.call('scene').then((x) => {
-          if (c.readyState === 1 && active.get(c.uid) === r)
-            c.send(JSON.stringify({ oreUpdate: x.ores }))
-        })
-      }
+      c.last = visible
     }
   }
   function thread() {
@@ -108,10 +116,12 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     const run = workers[maps.size % workers.length]
     const r = { id, owners, loot: new Map(), call: (...args) => run(id, ...args) }
     const players = await Promise.all(owners.map((k) => (k ? db.load(k) : null)))
+    const charts = new Map(await Promise.all(owners.filter(Boolean).map(async k => [k, await loadChart(k,id)])))
     for (const p of players) if (p) p.lastArena = id
     const opened = await r.call('open', null, {
       state: row?.state,
       players,
+      charts,
       seed: meta.seed,
       worldId: meta.world,
       asleep: Number(meta.asleep),
@@ -138,19 +148,18 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
   async function refresh(c) {
     c.ready = false
     c.last = null
-    c.looks = null
+    c.looks = {}
+    c.resync = false
+    const ticket = ++c.generation
     const r = active.get(c.uid)
-    const data = r
-      ? await r.call('scene')
-      : { map: lobby.map, walls: lobby.w.walls, ores: lobby.w.ores, side: lobby.w.side, protocol: 2 }
-    if (c.readyState !== 1 || r !== active.get(c.uid)) return
+    const data = r ? await r.call('scene', c.uid) : waitingScene
+    if (!data || c.readyState !== 1 || ticket !== c.generation || r !== active.get(c.uid)) return
     c.send(JSON.stringify({ ...data, arena: r?.id }))
     c.ready = true
-    c.ore = 0
     watch()
   }
   function attach(c, key) {
-    Object.assign(c, { uid: key, seq: 0, skip: 0 })
+    Object.assign(c, { uid: key, seq: 0, skip: 0, generation: 0 })
     clients.add(c)
     void refresh(c)
     c.on('close', () => {
@@ -187,6 +196,7 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       try {
         const m = JSON.parse(buf)
         if (m.op === 'visibility') {
+          if (c.hidden && !m.hidden) void refresh(c)
           c.hidden = !!m.hidden
           c.last = null
           watch()
@@ -214,6 +224,8 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
           snap.nextEvent,
         )
         for (const p of snap.people) await db.save(p, r.id)
+        for (const [uid,chart] of snap.charts)
+          await db.q('insert into fog_charts values($1,$2,$3) on conflict(uid,arena) do update set state=excluded.state',uid,r.id,Buffer.from(chart))
         for (const row of snap.events) await db.event(...row)
         await extra?.()
       })
@@ -283,7 +295,8 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
         r = maps.get(entry.id) ?? (await open(entry.id))
       }
       try {
-        const snap = await r.call('deploy', key, { player, version: body.version, count: body.count })
+        const chart = active.has(key) ? undefined : await loadChart(key, r.id)
+        const snap = await r.call('deploy', key, { player, chart, version: body.version, count: body.count })
         await store(r, snap, extra)
       } catch (e) {
         if (!r.owners.some(Boolean) && maps.has(r.id)) await unload(r)

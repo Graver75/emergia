@@ -68,9 +68,10 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(300)
-    // The operator and learning branches expand after their hubs are purchased.
-    assert.equal(await p.locator('[data-tech]').count(), 85 + analysisNodes)
-    assert.equal(await p.locator('[data-tech^="neuro"]').count(), analysisNodes)
+    // Both hubs are folded and the colony has not delivered its first spore.
+    assert.equal(await p.locator('[data-tech]').count(), 67)
+    assert.equal(await p.locator('#toMentor,.sporeLabel,.sporeMark,.assistant-node').count(), 0)
+    assert.equal(await p.locator('#treeCount').innerText(), '0 / 79')
     await p.screenshot({ path: '.tools/tree' + width + '.png' })
     await p.fill('#techSearch', 'Память GRU')
     await p.click('#treeResults button')
@@ -80,6 +81,14 @@ try {
   }
   const svg = p.locator('#netTech')
   const tip = p.locator('#researchTip')
+  const reveal = async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), migoDiscovered: true } })
+  }
+  await p.route('**/api/me', reveal)
+  await p.waitForSelector('#toMentor')
+  assert.equal(await p.locator('[data-tech]').count(), 85 + analysisNodes)
+  assert.equal(await p.locator('[data-tech^="neuro"]').count(), analysisNodes)
   await p.hover('[data-tech=diagnose] circle.halo')
   await tip.waitFor({ state: 'visible' })
   assert.equal(await tip.locator('.tipTitle').innerText(), 'Ассистент')
@@ -109,7 +118,7 @@ try {
   let bank = 60
   const intercept = async (route) => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), bank } })
+    await route.fulfill({ response, json: { ...(await response.json()), bank, migoDiscovered: true } })
   }
   await p.route('**/api/me', intercept)
   await p.waitForSelector('[data-tech=r1].can')
@@ -125,6 +134,7 @@ try {
   )
   await p.click('#fitTech')
   await p.unroute('**/api/me', intercept)
+  await p.unroute('**/api/me', reveal)
   await p.click('[data-tech=r1]')
   await p.click('#pinTech')
   await p.waitForFunction(() => document.querySelector('#pinTech').innerText.includes('Снять'))

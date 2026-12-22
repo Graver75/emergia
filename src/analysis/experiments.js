@@ -7,6 +7,7 @@ import { world, spawn } from '../engine/state'
 import { wallScene } from '../engine/wallScene'
 import { visible } from '../engine/walls'
 import { simulation } from '../episodes/replay'
+import { observedScene } from '../episodes/sight'
 import { commandError, inspectDecision, recordedVector } from '../assistant/science'
 
 const network = (model) => create(structuredClone(model.spec), { seed: 1 }, model.weights)
@@ -656,7 +657,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
       elapsed = (state.k - start + 1) / 60
       watch.after(elapsed, state.marker)
       if (frames && ((state.k - start) % 6 === 0 || state.k === end || !state.alive))
-        result.frames.push(sim.view(state))
+        result.frames.push(observedScene(c, sim.view(state)))
       if (!disabled && !state.alive && (state.k !== c.end || !c.dead))
         fail('Гибель не совпала с записью', state.k)
       if (!disabled && state.alive && state.k === c.end && c.dead) fail('Гибель не повторилась', state.k)

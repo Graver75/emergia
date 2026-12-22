@@ -19,6 +19,7 @@ import {
 } from './mentorPanel'
 import { analysisOptions, availableModes, describeAnalysis } from '../analysis/chat.js'
 import { research } from '../beta/tree'
+import { migoDiscovered } from './discovery'
 import { mapContext } from '../assistant/mapCommands'
 import { mapTools, missingMapTech } from '../assistant/lessonMap'
 import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
@@ -70,6 +71,7 @@ const states = {
 }
 const goals = { delivery: 'Доставка', pickup: 'Подбор без базы', wall: 'Обход стены', ore: 'Рудное поле' }
 export function setupScience(index, colony) {
+  if ((colony && !migoDiscovered) || window.openScience) return
   const device = uuid(),
     local = new Map()
   const dialog = node('dialog')
@@ -871,7 +873,7 @@ export function setupScience(index, colony) {
     chips.replaceChildren()
     panel.replaceChildren()
     if (colony && !tech().includes('diagnose')) {
-      panel.append(node('small','Доставь на базу споры Ми-Го из мира «Чужие земли» и изучи «Ассистент». После этого проверки в лаборатории доступны без ИИ-кредитов.'))
+      panel.append(node('small','Изучи «Ассистент» за споры Ми-Го. После этого проверки в лаборатории доступны без ИИ-кредитов.'))
       return
     }
     if (!refs.length) panel.append(node('small', 'Прикрепи объект через @ или выбери текущую сеть.'))

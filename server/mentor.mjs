@@ -756,7 +756,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         }
       }
       if (b.action === 'manual') {
-        need(tech.includes('diagnose'), 'Сначала изучи «Ассистент» за споры Ми-Го')
+        need(tech.includes('diagnose'), 'Сначала изучи технологию для этой проверки')
         await validate(uid, b.refs, tech)
         return { report: await tool(uid, b, b.name, b.args, tech) }
       }
@@ -792,7 +792,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       need(b.action === 'step' && ident(b.device))
       if (t && (t.state !== 'paused' || t.step !== b.step)) return { ...publicTask(t), duplicate: true }
       need(u.login, 'Привяжи аккаунт для доступа к моделям')
-      need(tech.includes('diagnose'), 'Сначала изучи «Ассистент»')
+      need(tech.includes('diagnose'), 'Сначала изучи технологию для этой проверки')
       const m = models.find((x) => x.id === b.model)
       need(m, 'Модель недоступна')
       if (!t) {

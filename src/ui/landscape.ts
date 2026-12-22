@@ -167,15 +167,33 @@ export function landscapeLayer() {
   let tiles = new Map<string, HTMLCanvasElement>(),
     previous: Region[] | undefined,
     regions: Region[] = [],
+    knownWalls: number[] | undefined,
+    count = 0,
     signature = ''
-  return (ctx: C, areas: Region[], walls: number[], side: number, zoom: number, seamless = false) => {
-    const sig = side + ':' + seamless + ':' + walls.join(',')
-    if (previous !== areas || signature !== sig) {
+  return (ctx: C, areas: Region[], walls: number[], side: number, zoom: number, seamless = false,
+    hasTile?: (x: number,y:number)=>boolean) => {
+    // On the expedition map walls only get appended as new ground is seen.
+    // Don't hash every wall for every frame or invalidate distant cached tiles.
+    const sig = side + ':' + seamless + ':' + (hasTile ? 'survey' : walls.join(','))
+    if (previous !== areas || signature !== sig || (hasTile && knownWalls !== walls)) {
       tiles.clear()
       previous = areas
       regions = seamless ? periodicRegions(areas, side) : areas
       signature = sig
+      knownWalls = walls
+    } else if (hasTile && count < walls.length) {
+      const n = side / 32
+      for (let i=count;i<walls.length;i++) {
+        const k=walls[i], x=(k%n)*32, y=Math.floor(k/n)*32
+        for (const dx of [-32,0,32]) for(const dy of [-32,0,32]) {
+          const a=Math.floor(((x+dx+side)%side)/512)*512
+          const b=Math.floor(((y+dy+side)%side)/512)*512
+          tiles.delete([a,b,1].join())
+          tiles.delete([a,b,0.5].join())
+        }
+      }
     }
+    count = walls.length
     const detail = zoom >= 0.55,
       span = 512,
       scale = detail ? 1 : 0.5
@@ -188,7 +206,8 @@ export function landscapeLayer() {
           x + span < left ||
           y + span < top ||
           x > left + ctx.canvas.width / tr.a ||
-          y > top + ctx.canvas.height / tr.d
+          y > top + ctx.canvas.height / tr.d ||
+          (hasTile && !hasTile(x,y))
         )
           continue
         const key = [x, y, scale].join()

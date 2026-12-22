@@ -1,5 +1,5 @@
 import type { Spec } from '../brain/net'
-import { signalInfo } from '../brain/signals'
+import { migoDiscovered, sampleAmount, signalInfo } from '../ui/discovery'
 import { cosIcon } from '../ui/cosmos'
 import { systemsReadout } from '../ui/livingView'
 import { appearance, type Appearance } from './appearance'
@@ -285,16 +285,21 @@ export function telemetry(d: Report, name: string, spec?: Spec, look?: Appearanc
   first.append(dial, info)
   view.replaceChildren(
     first,
-    line('Груз', d.material.toFixed(1) + ' ◆' + (d.spores ? ' + ' + d.spores + ' ✺' : '') + ' / 12'),
+    line(
+      'Груз',
+      d.material.toFixed(1) + ' ◆' + (d.spores ? ' + ' + sampleAmount(d.spores) : '') + ' / 12',
+    ),
     meter((d.material + (d.spores ?? 0)) / 12),
     line('Ремонт', d.recovery ? d.recovery.price + ' ◆ · ' + d.recovery.seconds + ' с' : '—'),
   )
+  if (!migoDiscovered && d.spores)
+    view.append(element('small', '', 'В мешке неизвестный образец. Доставь его на базу для изучения.'))
   for (const [label, value] of systemsReadout(d, d.sensors.actions)) view.append(line(label, value))
   if (d.contactDecision)
     view.append(
       line(
         'Последнее касание',
-        (d.contactDecision.spore ? 'Спора' : 'Материал') +
+        (d.contactDecision.spore ? (migoDiscovered ? 'Спора' : 'Неизвестный образец') : 'Материал') +
           (d.contactDecision.take ? ' · взять' : ' · пропустить'),
       ),
     )
