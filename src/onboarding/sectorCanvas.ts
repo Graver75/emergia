@@ -4,9 +4,9 @@ import { starter } from '../beta/policy'
 import defaults from '../protocol/defaults.json'
 
 // Only interpolate two acknowledged frames. The client never advances the sector.
-export function sectorCanvas(canvas: HTMLCanvasElement, first: SectorView) {
+export function sectorCanvas(canvas: HTMLCanvasElement, first: SectorView, spec = starter.spec) {
   const ctx = canvas.getContext('2d')!
-  const look = appearance(starter.spec)
+  const look = appearance(spec)
   let current = first,
     previous = first,
     frame = 0,

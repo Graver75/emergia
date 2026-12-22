@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Worker, parentPort, workerData } from 'node:worker_threads'
 import { lessonModel, trainLesson, validateDemo } from '../src/onboarding/lesson.ts'
+import { firstSpecies, paintRGB } from '../src/onboarding/identity.ts'
 import { createSector, sectorView, advanceSector, switchSector } from '../src/onboarding/sector.ts'
 
 export function lessonWorker() {
@@ -253,10 +254,12 @@ export async function onboarding(db, pool, lib, serial, setting = '') {
       if (!s.result?.passed) throw Error('Сначала доставь 2 ◆ за один рейс')
       const name = typeof m.name === 'string' ? m.name.trim() : ''
       if (!name || name.length > 32) throw Error('Имя от 1 до 32 символов')
+      const color = paintRGB(m.paint === undefined ? firstSpecies(uid).paint : m.paint)
       const { nodes } = await lib.command(uid, { action: 'list' })
       const factory = nodes.find((x) => x.pub === 0)
       if (!factory) throw Error('Нет заводской версии')
       s.model.spec.name = name
+      s.model.spec.color = color
       s.risk = s.result.single !== 1
       delete s.result
       await lib.command(
@@ -265,6 +268,7 @@ export async function onboarding(db, pool, lib, serial, setting = '') {
           request: randomUUID(),
           action: 'save',
           id: factory.id,
+          newName: name,
           model: s.model,
           origin: 'training',
           training: { risk: s.risk, summary: 'Два за один рейс · первая сдача 2 ◆' },

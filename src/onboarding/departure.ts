@@ -1,4 +1,5 @@
 import { capacity } from '../beta/swarm'
+import { appearance } from '../beta/appearance'
 import { canVisit, worldRules, type ArenaListing } from '../beta/worlds'
 import { stats } from '../engine/design'
 import type { Course, Profile, Request } from './course'
@@ -28,6 +29,7 @@ export function departure(
       <button data-fl="back">Назад в сектор</button>
     </div>`
   find('.fl-lineage strong').textContent = state.model.spec.name
+  find('.fl-lineage strong').style.setProperty('--paint', appearance(state.model.spec).color)
   const submit = find<HTMLButtonElement>('[data-fl=deploy]')
   const quantity = find<HTMLSelectElement>('select')
   const rows = find('.fl-maps')
