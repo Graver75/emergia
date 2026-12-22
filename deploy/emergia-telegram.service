@@ -1,0 +1,26 @@
+[Unit]
+Description=Emergia Telegram monitor
+After=network.target emergia.service
+
+[Service]
+DynamicUser=yes
+StateDirectory=emergia-telegram
+StateDirectoryMode=0700
+EnvironmentFile=/etc/emergia/monitor.env
+EnvironmentFile=/etc/emergia/telegram.env
+ExecStart=/usr/bin/python3 -I -B /srv/emergia/telegram_monitor.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target
