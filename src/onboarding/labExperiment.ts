@@ -1,15 +1,17 @@
 import { limits, unpack } from '../beta/policy'
-import { commands, forward, type Pass } from '../brain/net'
+import { commands, forward, type Net, type Pass } from '../brain/net'
 import { describe, invalidate } from '../engine/design'
 import { mote } from '../engine/physics'
 import { observe } from '../engine/senses'
 import { spawn, world } from '../engine/state'
 import { equipmentRange } from '../ui/equipmentRange'
+import { signalLink } from '../ui/signalLinks'
+import { bindSignalTips, linkTip, nodeTip, type SignalTip } from './signalTips'
+import { networkDetails } from '../protocol/snapshot'
 import type { LabView } from './lab'
 import {
   circle,
   direction,
-  gold,
   ink,
   muted,
   number,
@@ -41,70 +43,145 @@ function preview(model: LabView['state']['model']) {
   function sense(cargo: number) {
     unit.material = cargo
     invalidate(net.s)
-    const f = forward(net, observe(map, unit, 1, false))
+    const obs = observe(map, unit, 1, false)
+    const f = forward(net, obs)
     const [fx, fy] = commands(net, f)
-    return { f, fx, fy, seen: f.input[1] > 0 }
+    return { f, fx, fy, seen: f.input[1] > 0, obs }
   }
   return { net, kit: unit.l.b.s.kit!, sense }
 }
 
 function graph(
   canvas: HTMLCanvasElement,
+  net: Net,
+  obs: Float32Array,
+  tips: SignalTip[],
   f: Pass,
   fx: number,
   fy: number,
-  highlight: number,
-  contribution: number,
   showAll: boolean,
   inputs: string[],
   neuron: number,
 ) {
   const { c, w, h } = start(canvas)
   if (!w || !h) return
+  const details = networkDetails(net, obs, f)
+  const overlay = canvas.parentElement!.querySelector<HTMLElement>('.clab-targets')!
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  tips.length = 0
+  overlay.replaceChildren(svg)
+  function target(x: number, y: number, width: number, height: number, tip: SignalTip) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-label', tip.title)
+    button.dataset.tipId = String(tips.push(tip) - 1)
+    button.style.cssText = `left:${x}px;top:${y - height / 2}px;width:${width}px;height:${height}px`
+    overlay.append(button)
+  }
   const compact = w < 446
   const size = compact ? 11 : 13,
     d = h - 42
-  const left = showAll ? (compact ? 137 : 181) : compact ? 104 : 137,
+  const values = w >= 330 || showAll
+  const left = values ? (compact ? 137 : 181) : 104,
     right = w - (compact ? 70 : 98),
     mid = showAll ? (left + right) / 2 - (compact ? 0 : 20) : (left + right) / 2
   const yi = (i: number) => 21 + (i * d) / (inputs.length - 1),
     yn = (i: number) => 21 + (i * d) / (f.h.length - 1),
     yo = (i: number) => 21 + d * (i ? 0.7 : 0.3)
-  function wire(x1: number, y1: number, x2: number, y2: number, color: string, width = 1) {
+  // Both factory versions have one hidden layer. Draw small contributions
+  // first so inactive wires never cover an active one at a crossing.
+  const wires: { x1: number; y1: number; x2: number; y2: number; tip: SignalTip }[] = []
+  const layer = f.layers[0]
+  f.h.forEach((value, i) => {
+    layer.x.forEach((input, j) => {
+      const tip = linkTip(inputs[j], 'Нейрон № ' + (i + 1), input, details.layers[0].weights[i][j])
+      wires.push({ x1: left, y1: yi(j), x2: mid, y2: yn(i), tip })
+    })
+    for (let j = 0; j < 2; j++) {
+      const tip = linkTip(
+        'Нейрон № ' + (i + 1),
+        j ? 'Тяга Y' : 'Тяга X',
+        value,
+        details.commands[j].weights[i],
+      )
+      wires.push({ x1: mid, y1: yn(i), x2: right, y2: yo(j), tip })
+    }
+  })
+  wires.sort((a, b) => Math.abs(a.tip.value) - Math.abs(b.tip.value))
+  c.save()
+  for (const { x1, y1, x2, y2, tip } of wires) {
+    const style = signalLink(tip.value)
     const m = (x1 + x2) / 2
     c.beginPath()
     c.moveTo(x1, y1)
     c.bezierCurveTo(m, y1, m, y2, x2, y2)
-    c.lineWidth = width
-    c.strokeStyle = color
+    c.globalAlpha = style.opacity
+    c.lineWidth = style.width
+    c.strokeStyle = style.color
     c.stroke()
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`)
+    path.dataset.tipId = String(tips.push(tip) - 1)
+    path.setAttribute('aria-label', tip.title)
+    svg.append(path)
   }
-  f.h.forEach((v, i) => {
-    const color = i === neuron ? '#5597bb88' : '#5487ac44'
-    f.input.forEach((_, j) => wire(left, yi(j), mid, yn(i), color))
-    for (let j = 0; j < 2; j++) wire(mid, yn(i), right, yo(j), color)
-  })
-  wire(left, yi(highlight), mid, yn(neuron), tone(contribution), 2.3)
-  wire(mid, yn(neuron), right, yo(0), tone(f.h[neuron]), 2.8)
+  c.restore()
+  const radius = net.s.kit!.ring
+  const seen = f.input[1] > 0
+  const reasons: Record<number, string> = {
+    55: f.input[0]
+      ? 'В мешке 1 ◆ из 12. Сеть получает долю заполнения, поэтому 1 ÷ 12 ≈ 0,083.'
+      : 'Мешок пуст. Занято 0 из 12 мест, поэтому сигнал равен нулю.',
+    63: seen
+      ? `Материал в 90 единицах справа. При обзоре ${radius} он попадает в круг, и сенсор даёт 1.`
+      : `До материала 90 единиц. Обзор всего ${radius}, поэтому сенсор его пока не видит.`,
+    66: seen
+      ? `Расстояние делится на радиус обзора. Сейчас это 90 ÷ ${radius}.`
+      : 'Материал за пределами обзора, поэтому расстояние до него неизвестно.',
+    67: seen
+      ? 'Материал строго справа от Курьера. Справа сигнал равен +1, слева был бы −1.'
+      : 'Материал за кругом обзора. Сенсор пока не знает, в какую сторону ехать.',
+    68: seen
+      ? 'Материал точно сбоку. Вдоль корпуса смещения нет, поэтому здесь 0.'
+      : 'Материал за кругом обзора. Направление пока неизвестно.',
+    95: 'База строго слева, поэтому X равен −1. Направление на базу известно даже за пределами круга обзора.',
+    96: 'База и Курьер на одной высоте. По вертикали смещения нет, поэтому по этим связям сейчас передаётся ноль.',
+  }
   f.input.forEach((v, i) => {
-    const active = i === highlight
+    const tip = {
+      title: inputs[i],
+      value: v,
+      why: reasons[net.s.wires[i]],
+      detail: 'Вход → ' + f.h.length + ' нейронов',
+    }
+    target(0, yi(i), left + 10, Math.min(40, d / (inputs.length - 1)), tip)
+    const active = signalLink(v).active
     text(
       c,
-      showAll ? (compact ? 6 : 12) : left - 12,
+      values ? (compact ? 6 : 12) : left - 12,
       yi(i),
       inputs[i],
-      active ? gold : Math.abs(v) > 0.001 ? ink : muted,
+      active ? ink : muted,
       size,
-      showAll ? 'left' : 'right',
+      values ? 'left' : 'right',
     )
-    if (showAll)
-      text(c, left - 10, yi(i), number(v, i === 0 ? 3 : 2), tone(v), compact ? 10 : size, 'right', true)
-    circle(c, left, yi(i), 5, v ? tone(v) : '#0a1c2b', active ? gold : '#698ea3', active ? 2 : 1)
+    if (values) {
+      const precision = compact && Number.isInteger(v) ? 0 : i === 0 ? 3 : 2
+      text(c, left - 10, yi(i), number(v, precision), tone(v), compact ? 10 : size, 'right', true)
+    }
+    circle(c, left, yi(i), 5, active ? tone(v) : '#0a1c2b', '#698ea3', 1)
   })
   f.h.forEach((v, i) => {
     const y = yn(i),
       r = Math.min(16, d / (2.5 * (f.h.length - 1))),
       color = tone(v)
+    target(
+      mid - 19,
+      y,
+      showAll && !compact ? 92 : 38,
+      Math.min(40, d / (f.h.length - 1)),
+      nodeTip(details.layers[0].units[i], 'Нейрон № ' + (i + 1), inputs, details.inputs),
+    )
     if (i === neuron) circle(c, mid, y, r + 3, '#0b192c', ink, 1.3)
     circle(c, mid, y, r, '#0b192c', '#354e64', 1.8)
     c.beginPath()
@@ -122,7 +199,14 @@ function graph(
   ;[fx, fy].forEach((v, i) => {
     const y = yo(i),
       axis = i ? 'Y' : 'X'
-    circle(c, right, y, 8, '#0b192c', i ? muted : ink, 1.5)
+    target(
+      right - 13,
+      y,
+      w - right + 13,
+      52,
+      nodeTip(details.commands[i], 'Тяга ' + axis, inputs, details.inputs),
+    )
+    circle(c, right, y, 8, '#0b192c', ink, 1.5)
     circle(c, right, y, 4, tone(v))
     text(c, right + 14, y - 16, 'Тяга ' + axis, i ? '#c9aeff' : '#8ed3ff', size, 'left')
     text(c, right + 14, y, number(v, Math.abs(v) < 0.01 ? 3 : 2), tone(v), size + 1, 'left', true)
@@ -186,8 +270,14 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
             <button data-part="neurons" aria-controls="courierHelp"><b>${empty.length} нейронов</b>Обработка</button>
             <button data-part="outputs" aria-controls="courierHelp"><b>2 выхода</b>Команды</button>
           </div>
-          <canvas role="img"></canvas>
-          <div class="clab-legend"><span class="clab-plus">+ Плюс</span><span class="clab-minus">− Минус</span><span>○ Ноль</span></div>
+          <div class="clab-plot">
+            <canvas role="img"></canvas>
+            <div class="clab-targets"></div>
+          </div>
+          <div class="clab-legend clab-links">
+            <span class="clab-plus">+ Плюс</span><span class="clab-minus">− Минус</span><span>○ Ноль</span>
+            <span>Чем толще и ярче линия, тем больше вклад</span>
+          </div>
         </div>
       </div>
       <div id="courierHelp" hidden class="clab-help">
@@ -213,6 +303,12 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
   const field = find<HTMLCanvasElement>('.clab-radar canvas'),
     network = find<HTMLCanvasElement>('.clab-graph canvas')
   const go = find<HTMLButtonElement>('.clab-main')
+  const tips: SignalTip[] = []
+  const inspector = bindSignalTips(
+    find('.clab-plot'),
+    (el) => tips[Number(el.getAttribute('data-tip-id'))],
+    signal,
+  )
   const slider = equipmentRange(kit, 'ring', 'Радиус круга', draw, range)
   find('.clab-range').append(slider.line)
   const numbers = find<HTMLDetailsElement>('.clab-numbers')
@@ -231,14 +327,15 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
     showPart('')
   }
   function draw() {
-    const { f, fx, fy, seen } = sense(cargo)
+    const { f, fx, fy, seen, obs } = sense(cargo)
     const full = kit.ring === max
     const { load, core } = describe(net.s, kit)
     const params = net.p
-    // Keep the focus on the same connection while toggling the bag.
-    const x = seen || cargo ? 0 : 1
+    // The worked example follows the bag when loaded, the material when
+    // visible, and the home direction when neither signal is present.
+    const x = net.s.wires.indexOf(cargo ? 55 : seen ? 63 : 95)
     const weight = params['hidden.0.weight'][neuron * f.input.length + x],
-      contribution = weight * f.input[x]
+      contribution = weight * f.layers[0].x[x]
     const outputWeight = params['policy_mean.weight'][neuron]
     const selected = f.h[neuron]
     help.hidden = !part
@@ -252,7 +349,7 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
         ],
         neurons: [
           'Как нейрон получает свой ответ',
-          `Нейрон складывает сигналы с учётом веса каждой связи. Вес задаёт силу и знак вклада. ${seen ? (cargo ? `У № ${id} ответ сменился с плюса на минус, когда в мешке появился груз.` : `У № ${id} в белом кольце сейчас плюс. Добавь 1 ◆ и проследи за цветом кольца.`) : 'Поставь обзор 120, чтобы Курьер заметил материал.'}`,
+          `Каждая линия передаёт вклад в следующий узел. Это сигнал, умноженный на вес связи. Белое кольцо отмечает нейрон для примера. ${seen ? (cargo ? `У № ${id} ответ сменился с плюса на минус, когда в мешке появился груз.` : `У № ${id} сейчас плюс. Добавь 1 ◆ и проследи за цветом кольца.`) : 'Поставь обзор 120, чтобы Курьер заметил материал.'}`,
         ],
         outputs: [
           'Выходы управляют тягой',
@@ -274,7 +371,8 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
       'aria-label',
       `База слева, Курьер в центре, материал в 90 единицах справа. Обзор ${kit.ring}. Кусочек ${seen ? 'виден' : 'вне обзора'}. Тяга X ${number(fx)} ${direction(fx, 'x')}, Y ${number(fy)} ${direction(fy, 'y')}`,
     )
-    graph(network, f, fx, fy, x, contribution, numbers.open && explain.open, inputs, neuron)
+    inspector.hide()
+    graph(network, net, obs, tips, f, fx, fy, numbers.open && explain.open, inputs, neuron)
     find('[data-seen]').textContent = seen ? 'Материал в поле зрения' : 'Материал за пределами обзора'
     find('[data-core]').textContent = `Нагрузка на ядро · ${load} из ${core}`
     find('[data-reading]').textContent =
@@ -295,7 +393,7 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
         ? 'Курьер везёт груз домой. Опустоши мешок и посмотри, куда повернётся стрелка.'
         : !cargo
           ? `Теперь Курьер видит кусочек. Добавь в мешок 1 ◆ и следи за стрелкой и нейроном № ${id} в белом кольце.`
-          : 'Кусочек всё ещё виден. Изменился только сигнал мешка. Курьера учили возвращаться уже с 1 ◆. Покажи, как забрать второй.'
+          : 'База прямо слева (X = −1, Y = 0). Курьер всё ещё видит материал, но с 1 ◆ уже едет домой. Покажи, как забрать второй.'
     go.textContent = !full
       ? 'Обзор 120 →'
       : !compared && cargo
@@ -307,7 +405,7 @@ export function experiment({ root, find, signal, state, submit }: LabView) {
     find('[data-math]').innerHTML = `
       <div class="clab-chain">
         <div><span>${inputs[x]}</span><strong>${number(f.input[x], 3)}</strong>
-          <p>${x ? (seen ? 'Сенсор заметил кусочек.' : 'Сенсор пока ничего не видит.') : cargo ? 'В мешке 1 из 12 ◆.' : 'Мешок пуст.'}</p></div>
+          <p>${cargo ? 'В мешке 1 из 12 ◆.' : seen ? 'Сенсор заметил кусочек.' : 'База прямо слева.'}</p></div>
         <div><span>Нейрон № ${id}</span><strong style="color:${tone(selected)}">${number(selected, 3)}</strong>
           <p>${selected * outputWeight < 0 ? 'Вклад влево.' : 'Вклад вправо.'} Чем полнее кольцо, тем сильнее ответ.</p></div>
         <div><span>Тяга X</span><strong style="color:${tone(fx)}">${number(fx)} ${direction(fx, 'x')}</strong>

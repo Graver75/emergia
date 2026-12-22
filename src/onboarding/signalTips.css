@@ -1,0 +1,45 @@
+.clab .net-tip {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 9999;
+  width: min(335px, calc(100vw - 16px));
+  border: 1px solid #39637b;
+  border-top: 2px solid var(--tip-color);
+  border-radius: 12px;
+  padding: 13px 15px;
+  color: #d3e6f4;
+  background: linear-gradient(120deg, #123043, #0b1c2d 80%);
+  box-shadow: 0 8px 26px #020812a6;
+  pointer-events: none;
+  font:
+    14px/1.45 'Segoe UI',
+    sans-serif;
+  text-align: left;
+}
+.net-tip[hidden] {
+  display: none;
+}
+.net-tip-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: #f0f8ff;
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.net-tip b {
+  font:
+    700 16px Consolas,
+    monospace;
+  color: var(--tip-color);
+}
+.net-tip-detail {
+  border-top: 1px solid #385369;
+  margin-top: 10px;
+  padding-top: 9px;
+  color: #a2dafe;
+  font:
+    600 13px/1.4 Consolas,
+    monospace;
+}

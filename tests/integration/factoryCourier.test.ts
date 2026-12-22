@@ -1,12 +1,42 @@
 import { test, expect } from 'vitest'
 import { candidate, isPersonal } from '../../src/beta/arena'
 import { starter, unpack } from '../../src/beta/policy'
-import { catalogBase, deterministic } from '../../src/brain/net'
+import { catalogBase, deterministic, forward } from '../../src/brain/net'
 import { signals, signalInfo } from '../../src/brain/signals'
 import { stats } from '../../src/engine/design'
 import { runLesson } from '../../src/onboarding/lesson'
+import { networkDetails } from '../../src/protocol/snapshot'
+import { signalLink } from '../../src/ui/signalLinks'
 import original from '../../src/protocol/courier-v1.json'
 import defaults from '../../src/protocol/defaults.json'
+
+test('connection intensity follows the signed contribution after sensor gain', () => {
+  const net = unpack(starter, [])
+  const home = net.s.wires.indexOf(95)
+  net.s.gains = net.s.wires.map((id) => (id === 95 ? 2 : 1))
+  const obs = new Float32Array(124)
+  obs[95] = -1
+  const details = networkDetails(net, obs, forward(net, obs))
+  const input = details.inputs[home]
+  expect(input.value).toBe(-1)
+  expect(details.effectiveInputs?.[home]).toBe(-2)
+  const layer = details.layers[0]
+  for (const [i, unit] of layer.units.entries()) {
+    expect(unit.top[0].product).toBe(details.effectiveInputs![home] * layer.weights[i][home])
+  }
+  const zero = signalLink(0)
+  expect(signalLink(Math.cos(Math.PI / 2))).toEqual(zero)
+  expect(zero.active).toBe(false)
+  const weak = signalLink(-0.02),
+    strong = signalLink(3)
+  expect(weak.active).toBe(true)
+  expect(weak.color).not.toBe(strong.color)
+  for (const prop of ['opacity', 'width'] as const) {
+    expect(weak[prop]).toBeGreaterThan(zero[prop])
+    expect(strong[prop]).toBeGreaterThan(weak[prop])
+    expect(strong[prop]).toBe(signalLink(-3)[prop])
+  }
+})
 
 test('each input has a human explanation while the sensor indices stay compatible', () => {
   expect(signals).toHaveLength(124)

@@ -177,6 +177,8 @@ export function networkDetails(
     lidar: b.s.kit?.lidar ?? 256,
     arc: b.s.kit?.arc ?? 67,
     inputs,
+    // Keep the gauge readings raw. Links use the same scaled signals as top().
+    effectiveInputs: b.s.gains ? Array.from(f.layers[0].x) : undefined,
     layers,
     commands,
     value: f.value,

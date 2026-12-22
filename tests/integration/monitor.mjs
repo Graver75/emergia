@@ -30,8 +30,34 @@ try {
   await p.waitForSelector('#monitor .neuron')
   assert.equal(await p.locator('#mon-net .neuron[data-kind=in]').count(), 6)
   assert.match(await p.innerText('#mon-net'), /К базе по X/)
-  await p.waitForTimeout(300)
+  const scope = p.locator('#mon-net .mon-link-mode')
+  const paths = p.locator('.mon-layers svg path')
+  const all = p.getByRole('button', { name: 'Все связи', exact: true })
+  await scope.filter({ hasText: /Активные · \d+ из 40/ }).waitFor()
+  const active = await paths.count()
+  assert(active > 0 && active < 40)
+  assert.equal(await scope.innerText(), 'Активные · ' + active + ' из 40')
   await p.screenshot({ path: '.tools/monitor.png' })
+  await p.locator('#mon-net .neuron[data-kind=out]').first().hover()
+  assert.equal(await p.locator('#monitor [role=tooltip]').count(), 0)
+  await p.locator('#mon-net .neuron[data-kind=in][data-index="4"]').click()
+  await scope.filter({ hasText: 'Выбран узел · 5 из 40' }).waitFor()
+  const inputs = await paths.evaluateAll((items) =>
+    items.map((path) => ['stroke-width', 'stroke-opacity'].map((k) => Number(path.getAttribute(k)))),
+  )
+  assert.equal(inputs.length, 5)
+  assert(inputs[0][0] < inputs[4][0] && inputs[0][1] < inputs[4][1])
+  await all.click()
+  await scope.filter({ hasText: 'Все · 40 из 40' }).waitFor()
+  assert.equal(await paths.count(), 40)
+  assert.equal(
+    await paths.evaluateAll(
+      (items) => items.filter((path) => path.getAttribute('stroke') === '#5487ac').length,
+    ),
+    40 - active,
+  )
+  await all.click()
+  await scope.filter({ hasText: /Активные/ }).waitFor()
   await p.click('#mon-inputs [data-sensor=point]')
   await p.waitForSelector('#mon-inputs canvas[data-gauge=point]')
   await p.locator('#mon-net .neuron[data-kind=hid]').first().click()

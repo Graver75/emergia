@@ -1,5 +1,6 @@
 import { catalogBase } from '../brain/net'
 import { field } from '../episodes/field'
+import { signalLink } from '../ui/signalLinks'
 import { targets } from './experiments'
 import { explainCommand } from './influence'
 import {
@@ -252,8 +253,10 @@ function drawLinks(layers, ts, key) {
       'd',
       'M' + a + ' ' + b + ' C' + m + ' ' + b + ' ' + m + ' ' + y + ' ' + x + ' ' + y,
     )
-    path.setAttribute('stroke', t.weight >= 0 ? '#4ed9c1' : '#fb877c')
-    path.setAttribute('stroke-width', String(0.9 + Math.min(1.7, Math.abs(t.weight))))
+    const style = signalLink(t.weight)
+    path.setAttribute('stroke', style.color)
+    path.setAttribute('stroke-opacity', String(style.opacity))
+    path.setAttribute('stroke-width', String(style.width))
     svg.append(path)
   }
   svg.setAttribute('width', layers.scrollWidth)
@@ -297,7 +300,7 @@ function graph(ts, spec, state, choose) {
   layers.append(ports('Исходящие', names(right, 1), choose))
   wrap.append(
     layers,
-    small('По краям — самые сильные связи выбранного нейрона по весу. Нажми на связь для разбора.'),
+    small('С каждой стороны показано до четырёх самых сильных связей. Чем толще и ярче линия, тем больше вес по модулю. Нажми на связь для разбора.'),
   )
   requestAnimationFrame(() => drawLinks(layers, ts, selected))
   if (meta.mode === 'express') return wrap
