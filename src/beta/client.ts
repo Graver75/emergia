@@ -498,6 +498,8 @@ async function action(path: string, body: unknown = {}) {
       void publicationPicker()
     }
     if (path === 'deploy' && p.queue) note('Ожидание свободной базы')
+    else if (path === 'deploy' && p.baseRelocated)
+      note('Прежняя база занята. Рой стартовал с другой базы на этой карте.')
     else if (path === 'deploy' && el('deliveryHint').hidden) {
       note('Экспедиция запущена на 2 часа')
       el('toast').dataset.deployed = 'true'

@@ -257,6 +257,7 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
   }
   async function command(key, path, body, id, after) {
     let r = active.get(key)
+    let result
     const extra = async () => {
       if (id) await db.q('insert into operations values($1,$2)', key, id)
       if (path === 'deploy') await catalog.cancel(key)
@@ -298,6 +299,7 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
         const chart = active.has(key) ? undefined : await loadChart(key, r.id)
         const snap = await r.call('deploy', key, { player, chart, version: body.version, count: body.count })
         await store(r, snap, extra)
+        if (snap.baseRelocated) result = { baseRelocated: true }
       } catch (e) {
         if (!r.owners.some(Boolean) && maps.has(r.id)) await unload(r)
         throw e
@@ -324,6 +326,7 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       })
     }
     await offer()
+    return result
   }
   let tick = 0
   const timer = setInterval(

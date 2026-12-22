@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { serialize } from 'node:v8'
 import { newArena, join, deploy, frame } from '../src/beta/arena'
 import { coverage, unitSight } from '../src/beta/visibility'
 import { Survey, project, visibleLoot } from '../server/fog.mjs'
@@ -74,6 +75,43 @@ test('the chart remembers only seen crystals, walls, nests and base names, indep
   expect(fresh.nests[0].stock).toBe(8)
   expect(fresh.bases[1].name).toBe('Смена')
   expect(fresh.veins[0].chunks).toEqual([{x:2316,y:2300}])
+})
+
+test('a legacy chart forgets a former home without revealing its new occupant through fog', () => {
+  const { a, p, other, unit, survey } = setup()
+  survey.observe(a, p)
+  const old = { ...a.map.bases[1], name: p.name }
+  const neighbor = { ...a.map.bases[2], name: 'Earlier sighting' }
+  const legacy = { ...survey.chart, bases: [null, old, neighbor] }
+  delete legacy.homeIndex
+  const chart = new Survey(a, serialize(legacy))
+  expect(chart.previousBase(p)).toBe(1)
+  chart.observe(a, p)
+  const bases = chart.scene(a).map.bases
+  expect(bases[0].name).toBe(p.name)
+  expect(bases[1]).toBeNull()
+  expect(bases[2]).toEqual(neighbor)
+  expect(chart.delta().bases).toEqual(bases)
+  const restored = new Survey(a, chart.save())
+  expect(restored.previousBase(p)).toBe(0)
+  expect(restored.scene(a).map.bases[1]).toBeNull()
+  Object.assign(unit, a.map.bases[1])
+  restored.observe(a, p)
+  expect(restored.delta().bases[1].name).toBe(other.name)
+})
+
+test('reconnecting with two self markers keeps only the active base and all exploration', () => {
+  const { a, p, survey } = setup()
+  survey.observe(a, p)
+  const before = survey.scene(a)
+  const chart = new Survey(a, serialize({
+    ...survey.chart,
+    bases: [before.map.bases[0], { ...a.map.bases[1], name: p.name }],
+  }))
+  chart.observe(a, p)
+  const restored = new Survey(a, chart.save()).scene(a)
+  expect(restored.map.bases).toEqual([before.map.bases[0], null])
+  expect(restored.fog.mask).toBe(before.fog.mask)
 })
 
 test('current visibility filters other players, projectiles, organisms, meteors and moving spores',()=>{

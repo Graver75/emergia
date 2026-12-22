@@ -198,22 +198,29 @@ function request({ op, map, key, data }) {
     return survey.scene(a)
   }
   if (op === 'deploy') {
-    const slot = a.players.findIndex((x) => !x.key)
-    if (!p && slot < 0) throw Error('Карта заполнена')
-    const fresh = !p
-    if (fresh) a.players[slot] = p = data.player
+    const survey = p ? null : new Survey(a, data.chart)
+    const previous = survey?.previousBase(data.player) ?? -1
+    // A recall frees the site for others. Prefer returning to it if still free.
+    const slot = a.players[previous] && !a.players[previous].key
+      ? previous
+      : a.players.findIndex((x) => !x.key)
+    if (survey && slot < 0) throw Error('Карта заполнена')
+    if (survey) a.players[slot] = p = data.player
     try {
       deploy(a, p, data.version, data.count)
     } catch (e) {
-      if (fresh) a.players[slot] = empty()
+      if (survey) a.players[slot] = empty()
       throw e
     }
-    if (fresh) {
-      r.surveys.set(key, new Survey(a, data.chart))
+    if (survey) {
+      r.surveys.set(key, survey)
       p.expeditionStartedAt = Date.now()
     }
     p.lastArena = map
     r.events.push([key, 'deploy', { version: data.version, count: data.count }])
+    const snap = snapshot(r)
+    if (previous >= 0 && previous !== slot) snap.baseRelocated = true
+    return snap
   } else if (!p) return null
   else if (op === 'model') return p.models.at(-1)
   else if (op === 'report') return expeditionReport(p)

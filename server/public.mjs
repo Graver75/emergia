@@ -347,6 +347,7 @@ from firsts group by mobile`,
         let uid = user?.id,
           login = user?.login,
           code,
+          baseRelocated,
           target
         if (!post) {
           if (!uid) return send({ error: 'Войди в колонию' }, 401)
@@ -513,7 +514,8 @@ from firsts group by mobile`,
             if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')
             if (op === 'model') await lib.canPublish(uid)
             if (op === 'deploy') await lib.checkActive(uid, body.version)
-            await pool.command(uid, op, proof || body, id)
+            const result = await pool.command(uid, op, proof || body, id)
+            baseRelocated = result?.baseRelocated
             if (op === 'model') await lib.migrate(uid)
             if (op === 'trial' && proof)
               await q(
@@ -528,7 +530,7 @@ from firsts group by mobile`,
         const profile = await pool.info(uid)
         const invitation = pool.catalog.destination(target)
         if (invitation) invitation.locked = !canVisit(profile, invitation.worldId)
-        send({ ...profile, login, code, target, invitation, onboarding: await course.required(uid) })
+        send({ ...profile, login, code, target, invitation, baseRelocated, onboarding: await course.required(uid) })
       })
     } catch (e) {
       if (!res.headersSent)

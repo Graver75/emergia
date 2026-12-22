@@ -43,6 +43,11 @@ export class Survey {
     return serialize(this.chart)
   }
 
+  // Saved per colony and map. Older surveys only recorded the colony's unique name.
+  previousBase(player) {
+    return this.chart.homeIndex ?? this.chart.bases.findIndex(base => base?.name === player.name)
+  }
+
   reveal({x, y, r}) {
     const { n, chart, pending } = this
     const radius = r / fogCell
@@ -117,10 +122,18 @@ export class Survey {
       this.minerals(w, sees)
       this.revision = w.terrain?.revision
     }
+    const home = a.players.indexOf(p)
+    if (chart.homeIndex !== home) {
+      chart.homeIndex = home
+      this.dirty = true
+    }
     map.bases.forEach(({x,y}, i) => {
-      if (!sees(x,y)) return
-      const name = a.players[i]?.key ? a.players[i].name : undefined
       const old = chart.bases[i]
+      const visible = sees(x,y)
+      // We know we left this site even through fog. Never reveal its new occupant
+      // until it is in sight, and keep everyone else's last known positions.
+      if (!visible && old?.name !== p.name) return
+      const name = visible && a.players[i]?.key ? a.players[i].name : undefined
       if (old?.name === name && (!old || (old.x === x && old.y === y))) return
       chart.bases[i] = name ? {x,y,name} : null
       pending.bases = chart.bases
