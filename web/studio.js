@@ -198,8 +198,15 @@
     stage.append(layers);
     const toolbar=el("div","signal-toolbar");
     const toggle=el("button","","Все связи");
-    toggle.title="По умолчанию виден самый сильный вклад в каждый нейрон";
-    toggle.onclick=()=>{ const all=net.classList.toggle("show-all");toggle.setAttribute("aria-pressed",String(all));paintNet(held); };
+    toggle.title="Показать все связи, включая нулевые. Толщина и яркость показывают величину текущего вклада.";
+    toggle.setAttribute("aria-pressed","false");
+    toggle.onclick=()=>{
+      const selected=net.querySelector('.neuron[aria-pressed="true"]');
+      if(selected) selected.click();
+      const all=net.classList.toggle("show-all",!!selected || !net.classList.contains("show-all"));
+      toggle.setAttribute("aria-pressed",String(all));
+      paintNet(held);
+    };
     toggle.insertAdjacentHTML("afterbegin",icon("net",16));
     const expand=el("button","");
     const labelExpand = (wide) => {
@@ -213,10 +220,12 @@
       labelExpand(root.classList.toggle("wide-net"));
       paintNet(held);
     };
-    toolbar.append(heading("net","Нейросеть"),toggle,expand);
+    const netHeading=heading("net","Нейросеть");
+    netHeading.append(el("span","mon-link-mode"));
+    toolbar.append(netHeading,toggle,expand);
     const summary=el("div","mon-summary");
     summary.insertAdjacentHTML("afterbegin",icon("pulse"));
-    summary.append(el("p","mon-note"),el("span","pos","＋ сигнал"),el("span","neg","− сигнал"));
+    summary.append(el("p","mon-note"),el("span","pos","＋ вклад"),el("span","neg","− вклад"));
     net.append(toolbar,stage,summary);
     const commands = el("section", "mon-panel");
     commands.id = "mon-commands";
@@ -828,8 +837,13 @@
         const {kind,index,layer}=chosen.dataset;
         const data=kind==="hid"?inspect.layers[layer].units[index]:kind==="out"?inspect.commands[index]:inspect.inputs[index];
         const desc=kind==="hid"?"Слой "+(+layer+1)+" · нейрон "+(+index+1):data.name;
-        note.textContent=desc+"  "+chosen.dataset.value+"    "+(data.top?.map(t=>t.name+"  "+signedFine(t.product)).join("    ·    ")||chosen.title);
-      }else note.textContent=chainText(inspect)||"Нажмите на нейрон, чтобы увидеть его связи";
+        const effective=kind==="in"?inspect.effectiveInputs?.[index]:undefined;
+        const gain=effective!=null && effective!==data.value?" · после настройки "+signedFine(effective):"";
+        note.textContent=desc+"  "+chosen.dataset.value+gain+"    "+(data.top?.map(t=>t.name+"  "+signedFine(t.product)).join("    ·    ")||chosen.title);
+      }else{
+        const example=chainText(inspect);
+        note.textContent=inspect.empty||"Чем толще и ярче линия, тем больше вклад."+(example?" Пример · "+example:"");
+      }
     }
     layoutNeurons();
     const token = ++linkFrame;
@@ -838,30 +852,6 @@
       layoutNeurons();
       drawLinks(inspect);
     });
-  }
-
-  function pickStrong(rows) {
-    const champs = [];
-    (rows || []).forEach((row, neuron) => {
-      if (!Array.isArray(row)) return;
-      let best = null;
-      row.forEach((value, src) => {
-        const mag = Math.abs(Number(value) || 0);
-        if (!best || mag > best.mag) best = { neuron: neuron, src: src, value: Number(value) || 0, mag: mag };
-      });
-      if (best && best.mag >= 0.02) champs.push(best);
-    });
-    champs.sort((a, b) => b.mag - a.mag);
-    if (!champs.length) return [];
-    const cap = Math.min(4, champs.length);
-    const floor = champs[0].mag * 0.34;
-    const kept = [];
-    champs.forEach((item) => {
-      if (kept.length >= cap) return;
-      if (kept.length >= 2 && item.mag < floor) return;
-      kept.push(item);
-    });
-    return kept;
   }
 
   function drawLinks(inspect) {
@@ -897,14 +887,19 @@
       if (index >= 0) return { kind: "in", index: index };
       return null;
     }
+    // Measure each node once, before inserting any paths into the live SVG.
+    const centers = new Map();
+    const nodeKey = spec => spec.kind + "/" + (spec.layer || 0) + "/" + spec.index;
     function centerOf(spec) {
-      return dotCenter(findDot(spec));
+      const key = nodeKey(spec);
+      if (!centers.has(key)) centers.set(key, dotCenter(findDot(spec)));
+      return centers.get(key);
     }
     function signalAt(spec) {
       if (!spec) return 0;
       if (spec.kind === "in") {
         const item = (inspect.inputs || [])[spec.index];
-        return item ? Number(item.value) || 0 : 0;
+        return item ? Number(inspect.effectiveInputs?.[spec.index] ?? item.value) || 0 : 0;
       }
       if (spec.kind === "out") {
         const command = (inspect.commands || [])[spec.index];
@@ -917,8 +912,9 @@
     const edges = [];
     function pushEdge(from, to, weight) {
       const value = Number(weight) || 0;
-      if (!from || Math.abs(value) < 0.0005) return;
-      edges.push({ from: from, to: to, weight: value, product: signalAt(from) * value });
+      if (!from) return;
+      const product = signalAt(from) * value;
+      edges.push({ from, to, product, style: window.signalLink(product) });
     }
     (inspect.layers || []).forEach((layer, layerIndex) => {
       (layer.weights || []).forEach((row, neuron) => {
@@ -943,18 +939,37 @@
         pushEdge(locate(part.name), { kind: "out", index: index }, part.weight);
       });
     });
-    let peak = 0;
-    edges.forEach((edge) => { peak = Math.max(peak, Math.abs(edge.product)); });
-    const floor = Math.max(0.008, peak * 0.22);
     const pick=host.querySelector('.neuron[aria-pressed="true"]')?.dataset;
     const matchesPick=p=>pick&&p.kind===pick.kind&&p.index===Number(pick.index)&&(p.kind!=="hid"||p.layer===Number(pick.layer));
     const all=host.closest(".show-all");
-    const strongest=new Map();
-    for(const edge of edges){
-      const key=[edge.to.kind,edge.to.layer,edge.to.index].join("/");
-      if(Math.abs(edge.product)>Math.abs(strongest.get(key)?.product||0))strongest.set(key,edge)
+    let visible;
+    let mode;
+    if(pick){
+      visible=edges.filter(edge=>matchesPick(edge.from)||matchesPick(edge.to));
+      mode="Выбран узел";
+    }else if(all){
+      visible=edges;
+      mode="Все";
+    }else{
+      visible=edges.filter(edge=>edge.style.active);
+      mode="Активные";
+      if(visible.length>96){
+        // Keep a representative edge at both ends. An input may matter
+        // without ever being the largest input of any one hidden unit.
+        const strongest=new Map();
+        for(const edge of visible){
+          for(const key of ["from/"+nodeKey(edge.from),"to/"+nodeKey(edge.to)]){
+            if(Math.abs(edge.product)>Math.abs(strongest.get(key)?.product||0))strongest.set(key,edge);
+          }
+        }
+        visible=[...new Set(strongest.values())];
+        mode="Сильнейшие";
+      }
     }
-    const featured=new Set(strongest.values());
+    const scope=host.closest("#mon-net").querySelector(".mon-link-mode");
+    scope.textContent=mode+" · "+visible.length+" из "+edges.length;
+    scope.title=mode==="Сильнейшие"?"Для каждого узла оставлены самые сильные входящий и исходящий вклады. Нажми «Все связи», чтобы увидеть остальные.":"Цвет линии показывает знак вклада, толщина и яркость — его величину. Вклад равен сигналу, умноженному на вес связи.";
+    const paths=document.createDocumentFragment();
     const labeled = new Map();
     function curve(edge) {
       const a = centerOf(edge.from);
@@ -967,35 +982,24 @@
         y: (a.y + b.y) / 2 - 6,
       };
     }
-    function stroke(edge, active) {
-      if(pick && !matchesPick(edge.from) && !matchesPick(edge.to))return;
-      if(!pick&&!all&&(!featured.has(edge)||Math.abs(edge.product)<.008))return;
-      if(!all&&!pick)active=true;
+    function stroke(edge) {
       const line = curve(edge);
       if (!line) return;
-      const warm = edge.product >= 0;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", line.d);
       path.setAttribute("fill", "none");
-      path.setAttribute("stroke", active
-        ? (warm ? "rgba(83,224,202,0.64)" : "rgba(252,128,115,0.68)")
-        : "rgba(186, 198, 210, 0.16)");
-      path.setAttribute("stroke-width", active ? "2.4" : "0.9");
+      path.setAttribute("stroke", edge.style.color);
+      path.setAttribute("stroke-opacity", String(edge.style.opacity));
+      path.setAttribute("stroke-width", String(edge.style.width));
       path.setAttribute("stroke-linecap", "round");
-      svg.append(path);
-      if (!active) return;
+      paths.append(path);
+      if (!pick || !edge.style.active) return;
       const key = edge.to.kind + ":" + (edge.to.layer || 0) + ":" + edge.to.index;
       const prev = labeled.get(key);
       if (!prev || Math.abs(edge.product) > Math.abs(prev.product)) labeled.set(key, { edge: edge, line: line });
     }
-    edges.forEach((edge) => {
-      if (Math.abs(edge.product) >= floor) return;
-      stroke(edge, false);
-    });
-    edges.forEach((edge) => {
-      if (Math.abs(edge.product) < floor) return;
-      stroke(edge, true);
-    });
+    visible.sort((a,b)=>Math.abs(a.product)-Math.abs(b.product)).forEach(stroke);
+    svg.append(paths);
     if(pick)labeled.forEach((item) => {
       const warm = item.edge.product >= 0;
       const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -1021,14 +1025,14 @@
       if (!best || mag > best.mag) best = { command: command, mag: mag };
     });
     const push = best && best.command.top && best.command.top[0];
-    if (!push) return inspect.empty || "";
+    if (!push || !window.signalLink(push.product).active) return "";
     const hidden = /слой\s+(\d+)\s*·\s*(\d+)/.exec(String(push.name || ""));
     let sensor = "";
     if (hidden) {
       const layer = inspect.layers[Number(hidden[1]) - 1];
       const unit = layer && layer.units[Number(hidden[2]) - 1];
       const ear = unit && unit.top && unit.top[0];
-      if (ear && ear.name) sensor = ear.name + " (" + signedFine(ear.product) + ") → ";
+      if (ear && ear.name && window.signalLink(ear.product).active) sensor = ear.name + " (" + signedFine(ear.product) + ") → ";
     }
     const neuron = hidden ? ("нейрон " + hidden[2]) : String(push.name || "скрытый");
     return sensor + neuron + " (" + signedFine(push.product) + ") → " + (best.command.name || best.command.key);

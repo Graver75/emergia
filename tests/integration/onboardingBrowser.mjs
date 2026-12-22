@@ -117,7 +117,59 @@ async function fly(width, mode) {
     assert.match(await p.innerText('[data-reading]'), /к материалу/)
     await snap('seen')
     await click('[data-part="neurons"]')
+    // Capture the real strokes of the next frame, including the sign of
+    // the outgoing contribution when a negative weight reverses a signal.
+    const graph = p.locator('.clab-graph canvas')
+    await graph.evaluate((canvas) => {
+      const ctx = canvas.getContext('2d')
+      const edges = []
+      canvas.edges = edges
+      let segment
+      const bezier = ctx.bezierCurveTo.bind(ctx)
+      const stroke = ctx.stroke.bind(ctx)
+      ctx.bezierCurveTo = (...args) => {
+        segment = [args[1], args[4], args[5]]
+        bezier(...args)
+      }
+      ctx.stroke = (...args) => {
+        if (segment) edges.push([...segment, ctx.strokeStyle, ctx.lineWidth, ctx.globalAlpha])
+        segment = undefined
+        stroke(...args)
+      }
+    })
     await click('[data-cargo="1"]')
+    const edges = await graph.evaluate((canvas) => canvas.edges.slice(-40))
+    assert.equal(edges.length, 40)
+    const middle = Math.min(...edges.map((e) => e[1]))
+    const incoming = edges.filter((e) => e[1] === middle)
+    const levels = [...new Set(incoming.map((e) => e[0]))].sort((a, b) => a - b)
+    const baseX = incoming.filter((e) => e[0] === levels[4])
+    const baseY = incoming.filter((e) => e[0] === levels[5])
+    assert.equal(baseX.length, 5)
+    assert.equal(baseY.length, 5)
+    assert.equal(new Set(baseX.map((e) => e[3])).size, 2)
+    assert(baseX.every((e) => e[4] > baseY[0][4] && e[5] > baseY[0][5]))
+    assert(baseY.every((e) => e[3] === '#5487ac'))
+    assert.equal(edges.filter((e) => e[1] !== middle && e[3] !== '#5487ac').length, 10)
+    const tip = p.locator('#lessonSignalTip')
+    async function explain(label, expected) {
+      const target = p.locator('.clab-targets button[aria-label="' + label + '"]')
+      if (mobile) await target.tap()
+      else await target.hover()
+      await tip.waitFor({ state: 'visible', timeout: 2500 })
+      assert.match(await tip.innerText(), expected)
+      const r = await tip.boundingBox()
+      assert(r.x >= 0 && r.x + r.width <= width)
+    }
+    await explain('К базе по Y', /на одной высоте/)
+    await explain('К базе по X', /строго слева/)
+    await snap('input-tip')
+    await explain('Груз в мешке', /1 ÷ 12/)
+    await explain('Нейрон № 3', /Груз в мешке/)
+    await snap('neuron-tip')
+    await explain('Тяга X', /влево/)
+    await p.keyboard.press('Escape')
+    assert(await tip.isHidden())
     assert.match(await p.innerText('#courierHelp p'), /с плюса на минус/)
     assert.match(await p.innerText('[data-reading]'), /к базе/)
     await snap('neurons')

@@ -391,6 +391,13 @@ body #monitor.wide-net .mon-body {
 }
 #monitor .mon-body .signal-toolbar h3 {
   margin-right: auto;
+  flex-wrap: wrap;
+}
+#monitor .signal-toolbar .mon-link-mode {
+  color: #a4c4d7;
+  font: 500 12px/1.3 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 #monitor .mon-body .gauge-tabs button {
   color: #b4cad8;

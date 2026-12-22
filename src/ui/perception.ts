@@ -1,5 +1,6 @@
 import { ringFilters, type RingFilter } from '../engine/design'
 import { signalInfo } from '../brain/signals'
+import { signalLink } from './signalLinks'
 
 export interface Reading {
   index: number
@@ -300,4 +301,4 @@ export function paintSensor(
   canvas.dataset.caption = caption
   return caption
 }
-if (typeof window !== 'undefined') Object.assign(window, { paintSensor, signalInfo })
+if (typeof window !== 'undefined') Object.assign(window, { paintSensor, signalInfo, signalLink })
