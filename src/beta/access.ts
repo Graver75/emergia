@@ -29,10 +29,11 @@ export function attach(
   note: (text: string) => void,
 ) {
   const mobile = matchMedia('(max-width: 800px)').matches
-  const invite = new URLSearchParams(location.hash.slice(1)).get('invite')
+  let invite = new URLSearchParams(location.hash.slice(1)).get('invite')?.trim()
+  let byInvitation = false
   if (invite) {
     field('invite').value = invite
-    history.replaceState(null, '', location.pathname)
+    history.replaceState(null, '', location.pathname + location.search)
   }
   function handler(id: string, fn: () => Promise<any>) {
     el(id).onclick = (e) => {
@@ -70,13 +71,31 @@ export function attach(
       document.body.classList.add('public')
       field('handle').hidden = el('lost').hidden = el('rules').hidden = false
       field('secret').placeholder = 'Пароль'
-      field('invite').placeholder = 'Код от друга'
-      field('invite').closest('label')!.hidden = status.mode === 'open' || !!invite
+      const code = field('invite')
+      byInvitation = status.mode === 'closed'
+      if (byInvitation) {
+        code.placeholder = 'Код от друга'
+        code.closest('label')!.hidden = !!invite
+      } else {
+        // Old bookmarks and password managers must not affect public signup.
+        invite = undefined
+        code.closest('label')!.remove()
+      }
       el('enter').onsubmit = (e) => {
         e.preventDefault()
-        void request('join', { name: field('name').value, invite: field('invite').value, mobile })
+        const registration = { name: field('name').value, mobile }
+        void request(
+          'join',
+          byInvitation ? { ...registration, invite: invite || code.value.trim() } : registration,
+        )
           .then(profile)
-          .catch((e) => note(String(e)))
+          .catch((e) => {
+            if (byInvitation && e.status === 400) {
+              invite = undefined
+              code.closest('label')!.hidden = false
+            }
+            note(e.message)
+          })
       }
       el('login').onsubmit = (e) => {
         e.preventDefault()
@@ -201,7 +220,7 @@ export function attach(
     latest = p
     if (!p.uid) return
     el('identity').hidden = el('report').hidden = false
-    el('share').hidden = !p.arena
+    el('share').hidden = !byInvitation || !p.arena
     el('identity').textContent = p.login ? 'Аккаунт' : 'Сохранить доступ к колонии'
     el('queue').hidden = !p.queue
     if (p.queue) {
