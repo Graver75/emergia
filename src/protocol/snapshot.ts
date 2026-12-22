@@ -308,6 +308,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
         comparison: comparisons.get(g),
         cost: timings.get(g),
         count: g.demo.count,
+        recorded: g.demo.recording?.count ?? 0,
         version: g.demo.version,
         sent: g.demo.sent,
         backup: !!g.demo.backup,

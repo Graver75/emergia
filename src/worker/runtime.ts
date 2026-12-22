@@ -548,7 +548,7 @@ function receive(m: Request) {
         (m.op === 'practice' &&
           ((m.mirror !== undefined && locked('mirror')) ||
             (m.augment !== undefined && locked('rotate')) ||
-            (m.remaining && m.remaining !== 2400 && locked('repeat')))) ||
+            ((m.remaining || m.options?.steps != null) && locked('repeat')))) ||
         (m.op === 'lesson' && m.interval !== undefined && locked('interval')) ||
         (m.op === 'env' &&
           ((m.enabled === true && locked('parallel') && m.key !== s.runs[s.active].id) ||
@@ -645,20 +645,7 @@ function receive(m: Request) {
             : undefined
       let g = index == null ? undefined : w.groups[index]
       const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
-      if (g && m.op === 'practice') {
-        if (m.options)
-          g.demo.options = {
-            ...g.demo.options,
-            ...m.options,
-            mode: m.options.mode,
-            steps: m.options.steps,
-            keep: m.options.keep,
-            rate: m.options.rate,
-          }
-        if (m.augment !== undefined) g.demo.options = { ...g.demo.options, rotate: m.augment }
-        if (m.mirror !== undefined) g.demo.options = { ...g.demo.options, mirror: m.mirror }
-      }
-      command(s, m)
+      command(s, m, m.op === 'practice' ? accessIds() : undefined)
       const active = s.runs[s.active]
       if (m.op === 'wallLab' || m.op === 'drill') {
         const source = w.groups[m.index]
@@ -677,17 +664,13 @@ function receive(m: Request) {
         active.teacher != null &&
         active.lessonSettings.record &&
         ['teach', 'lesson', 'drill', 'wallLab'].includes(m.op)
-      if (g && (recording || (m.op === 'practice' && m.remaining && g.demo.practice.remaining))) {
-        const d = g.demo,
-          manual = m.op === 'practice'
-        const opts = { ...d.options }
-        if (manual && m.remaining !== 2400) opts.steps = m.remaining
-        begin(g, opts, accessIds(), manual || d.trained || !!d.count || !!g.merges)
-        if (manual) d.practice.remaining = d.method!.steps
+      const manual = m.op === 'practice' && (m.review || m.remaining) && g?.demo.practice.remaining
+      if (g && (recording || manual)) {
+        const d = g.demo
+        if (recording) begin(g, d.options ?? {}, accessIds(), d.trained || !!d.count || !!g.merges)
         d.audit = undefined
         d.training = { risk: true, summary: 'Навыки не проверены' }
-        if (d.report) sent.add(d.report)
-        if (manual && d.report) sent.delete(d.report)
+        if (recording && d.report) sent.add(d.report)
       }
       if (m.op === 'release' && typeof (m as any).parentIndex === 'number') {
         const groups = s.runs[s.active].groups

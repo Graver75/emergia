@@ -214,11 +214,53 @@ body:has(#sensors.compact:not([hidden])) #stats {
   margin: 6px 0;
   font-variant-numeric: tabular-nums;
 }
+#repeatPlan {
+  margin: 9px 0;
+  padding: 9px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: linear-gradient(110deg, #12343d, #0d1d2c);
+  font-variant-numeric: tabular-nums;
+}
+#repeatMode {
+  display: block;
+  color: var(--mint);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#repeatEditor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#repeatEditor label {
+  flex: 1;
+}
+#lessonTools #repeatCount {
+  width: 70px;
+  text-align: center;
+  color: var(--mint);
+  font-weight: 600;
+}
+#repeatCount::placeholder {
+  color: var(--sub);
+}
+#repeatPlan button {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+#lessonTools #repeatHint {
+  margin: 3px 0 0;
+}
 #replayLive {
   flex-wrap: wrap;
   justify-content: space-between;
   color: var(--mint);
-  margin: 7px 0;
+  margin: 5px 0 0;
+}
+#replayText {
+  color: var(--text);
+  font-weight: 600;
 }
 #replayLive progress {
   width: 100%;

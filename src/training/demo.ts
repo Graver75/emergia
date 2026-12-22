@@ -15,7 +15,7 @@ import {
   type Net,
   type Params,
 } from '../brain/net'
-import { mix, bound, frozen } from './method'
+import { mix, bound, frozen, replaySteps } from './method'
 import { apply } from '../brain/ppo'
 import { symmetry, worldPairs, coneAngles, ringPairs } from './symmetry'
 
@@ -168,8 +168,13 @@ export function finishShowing(w: World, t: Tank) {
   processLessons(w, t, true)
   const d = w.groups[t.species].demo
   // Only a recorded demonstration may start a new round of replay.
-  if (d.practice.auto && d.practice.samples[d.practice.serial])
+  const examples = d.practice.samples[d.practice.serial]
+  if (d.practice.auto && examples) {
+    // Only the current live recording determines the automatic budget. Old
+    // lessons must not turn a short correction into a full replay.
+    if (d.method && d.recording) d.method.steps = replaySteps(d.method, examples)
     d.practice.remaining = d.method?.steps ?? 2400
+  }
   finishReport(w, w.groups[t.species])
 }
 export function processLessons(w: World, source: Tank | Group, finish = false) {
@@ -385,6 +390,7 @@ export function collectSuccess(w: World, t: Tank) {
     t.trail.filter((x) => (x.time ?? 0) >= w.time - 3),
   )
   t.trail = []
-  if (g.demo.practice.auto && g.demo.practice.selected <= 0)
-    g.demo.practice.remaining = Math.max(64, g.demo.practice.remaining)
+  // Background practice must not extend or restart a running lesson.
+  const k = g.demo.practice
+  if (k.auto && k.selected <= 0 && !k.remaining) k.remaining = 64
 }

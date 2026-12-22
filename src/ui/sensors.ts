@@ -3,7 +3,7 @@ import { cosIcon } from './cosmos'
 import { systemsReadout } from './livingView'
 import { filterName, sampleAmount } from './discovery'
 import { symmetry, symmetryHint } from '../training/symmetry'
-import { plan } from '../training/method'
+import { methods as trainingMethods, plan, replaySteps, selectedExamples } from '../training/method'
 import { controls, auditCards } from './learning'
 import { research } from '../beta/tree'
 import { attachTankHelp, counterHints } from './tankHelp'
@@ -63,8 +63,14 @@ panel.innerHTML = `
 <label><input type="checkbox" id="autoReview">Повторять после показа</label>
 <label><input id="protect" type="checkbox">Бессмертие</label>
 <div id="lessonCount"></div>
+<section id="repeatPlan">
+<b id="repeatMode"></b>
+<div id="repeatEditor"><label>Обновлений<input type="number" min="1" max="5000" inputmode="numeric" placeholder="Авто" id="repeatCount" aria-describedby="repeatHint"></label>
+<button id="repeatAuto" aria-label="Вернуть автоматическое число обновлений">Авто</button></div>
+<small id="repeatHint"></small>
+<div id="replayLive" hidden><span id="replayText"></span><button id="stopReplay">Остановить</button><progress id="replayBar" aria-label="Выполнено обновлений сети"></progress></div>
+</section>
 <details id="methodSettings"><summary>Настроить обучение</summary><div id="methodControls"></div></details><small id="correctHint">Удерживай C для короткой поправки</small>
-<div id="replayLive" hidden><span id="replayText"></span><button id="stopReplay">Остановить</button><progress max="2400" id="replayBar"></progress></div>
 <section id="trainingReport" hidden>
 <div class="reportHead"><b id="reportTitle"></b><span id="reportGain"></span></div>
 <div id="reportStages"></div><small>Показывает, насколько близко сеть повторила твои команды. Доставки считаются отдельно.</small>
@@ -93,7 +99,7 @@ panel.innerHTML = `
 </details>
 <details id="practice"><summary>История показов <span id="historySize"></span></summary>
 <select id="lessonList" aria-label="Записи вида"></select>
-<label>Повторов<input type="number" min="1" max="5000" value="2400" id="repeatCount"></label><button id="review"></button><small id="reviewProgress"></small>
+<button id="review"></button><small id="reviewProgress"></small>
 <div id="copyPanel"><select id="copySource" aria-label="Совместимый вид"></select><button id="copyLessons">Скопировать уроки</button></div>
 <button id="undoLesson" hidden>Вернуть веса до показа</button>
 </details>
@@ -175,12 +181,20 @@ for (const [id, key] of [
 field('memoryLimit').onchange = () => configure({ limit: Number(field('memoryLimit').value) })
 field('lessonList').onchange = () => configure({ selected: Number(field('lessonList').value) })
 get('#stopReplay').onclick = () => configure({ remaining: 0 })
+const repeatCount = field('repeatCount')
+function setRepeatCount(steps?: number) {
+  const group = currentGroup()
+  if (!group) return
+  repeatCount.value = steps == null ? '' : String(steps)
+  window.arena.send({ op: 'practice', index: group.index, options: { steps } })
+}
+repeatCount.onchange = () => {
+  const n = repeatCount.valueAsNumber
+  setRepeatCount(Number.isFinite(n) ? Math.min(5000, Math.max(1, Math.round(n))) : undefined)
+}
+get('#repeatAuto').onclick = () => setRepeatCount()
 get('#review').onclick = () =>
-  configure({
-    remaining: currentGroup()?.demo.practice.remaining
-      ? 0
-      : Math.min(5000, Math.max(1, Math.round(Number(field('repeatCount').value) || 2400))),
-  })
+  configure(currentGroup()?.demo.practice.remaining ? { remaining: 0 } : { review: true })
 get('#wallLab').onclick = () => {
   const g = currentGroup()
   if (g) window.arena.send({ op: 'wallLab', index: g.index })
@@ -512,9 +526,15 @@ export function showSensors(s: Snapshot) {
       ids,
       group.body.hidden,
       d.options,
-      (options) => window.arena.send({ op: 'practice', index: group.index, options }),
+      ({ mode, keep, rate, frozen, lessons }) =>
+        window.arena.send({
+          op: 'practice',
+          index: group.index,
+          options: { mode, keep, rate, frozen, lessons },
+        }),
       d.practice.samples,
       d.trained,
+      true,
     )
   }
   methods.hidden = teaching || !!d.practice.remaining
@@ -556,14 +576,40 @@ export function showSensors(s: Snapshot) {
   get('#copyPanel').hidden = teaching || !sources.length
   const practice = d.practice,
     drill = s.drill
+  const next = plan(d.options ?? {}, ids, d.trained)
+  const active = teaching || !!practice.remaining
+  const method = active && d.method ? d.method : next
+  const running = d.report?.state === 'running'
+  const done = running ? d.report!.steps : Math.max(0, 64 - practice.remaining)
+  const total = done + practice.remaining
+  const progress = done + ' / ' + total
+  const custom = ids.includes('repeat') && Number.isFinite(d.options?.steps)
+  get('#repeatPlan').hidden = teaching && !k.record && !d.recorded
+  get('#repeatMode').textContent =
+    practice.remaining && !running
+      ? 'Удачная доставка'
+      : (method.adaptive ? 'Авто · ' : '') + trainingMethods[method.mode].name
+  get('#repeatEditor').hidden = !!practice.remaining || !ids.includes('repeat')
+  if (changed || document.activeElement !== repeatCount)
+    repeatCount.value = custom ? String(next.steps) : ''
+  get('#repeatAuto').hidden = !custom
+  const hint = get('#repeatHint')
+  hint.hidden = !!practice.remaining
+  hint.textContent = teaching
+    ? practice.auto
+      ? 'После показа · ' + replaySteps(method, Math.min(d.recorded, practice.limit)) + ' обновл.'
+      : 'Автоповтор выключен'
+    : custom
+      ? 'Для показа и повтора из истории'
+      : method.adaptive
+        ? '64–2400 обновлений по числу примеров'
+        : 'По умолчанию · ' + method.steps + ' обновл.'
   get('#correctHint').hidden = teaching || s.mode !== 'train'
   get('#practice').hidden = s.mode !== 'train'
   const lidar = group.body.wires.some((i) => i >= 97 && i <= 106)
   const rules = symmetry(group.body)
   const options =
-    practice.remaining || teaching
-      ? { rotate: practice.augment, mirror: practice.mirror }
-      : plan(d.options ?? {}, ids, d.trained)
+    practice.remaining || teaching ? { rotate: practice.augment, mirror: practice.mirror } : next
   field('augment').disabled = !!rules.rotationBlock || !ids.includes('rotate')
   field('mirror').disabled = !!rules.mirrorBlock || !ids.includes('mirror')
   field('augment').checked = !rules.rotationBlock && options.rotate
@@ -594,8 +640,12 @@ export function showSensors(s: Snapshot) {
   repeat.disabled = teaching || !entries.length
   repeat.textContent = practice.remaining ? 'Остановить повторение' : 'Повторить урок'
   get('#reviewProgress').textContent = practice.remaining
-    ? 'Осталось обновлений ' + practice.remaining + (s.paused ? ' · на паузе' : '')
-    : 'Обновлений по памяти ' + practice.steps
+    ? 'Выполнено ' + progress + (s.paused ? ' · на паузе' : '')
+    : (entries.length
+        ? 'К повтору · ' + replaySteps(next, selectedExamples(practice)) + ' обновл. · '
+        : '') +
+      'Всего выполнено ' +
+      practice.steps
   get('#sceneCard').hidden = !drill
   showSeries(s)
   if (drill) {
@@ -613,7 +663,7 @@ export function showSensors(s: Snapshot) {
         ' с сценариев · ' +
         (drill.attempts >= 240 ? 'Можно завершить показ' : 'Удерживайте направление 0,5 с')
       : practice.remaining
-        ? 'Повторение · осталось ' + practice.remaining
+        ? 'Повторение · ' + progress
         : 'Доставлено ' + fmt(s.delivered)
   }
   get('#drillProgress').textContent = drill?.flash
@@ -662,10 +712,12 @@ export function showSensors(s: Snapshot) {
     ? 'Удерживай C для короткой поправки'
     : 'Запись выключена. Управление без обучения.'
   get('#replayLive').hidden = !practice.remaining
-  get('#replayText').textContent = (s.paused ? 'Пауза · ' : '') + 'Осталось ' + practice.remaining
-  const bar = get('#replayBar') as HTMLProgressElement
-  bar.max = d.method?.steps ?? 2400
-  bar.value = bar.max - practice.remaining
+  if (practice.remaining) {
+    get('#replayText').textContent = (s.paused ? 'Пауза · ' : 'Выполнено ') + progress
+    const bar = get('#replayBar') as HTMLProgressElement
+    bar.max = total
+    bar.value = done
+  }
   get('#undoLesson').hidden = !d.backup || teaching
   field('protect').checked = k.immortal
   field('recordLesson').checked = k.record

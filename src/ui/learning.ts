@@ -8,6 +8,7 @@ export function controls(
   change: (o: Options) => void,
   samples: Record<string, number> = {},
   trained = true,
+  live = false,
 ) {
   let o = { ...opts }
   const has = (id: string) => tech.includes(id)
@@ -30,9 +31,7 @@ export function controls(
         .join('') +
       '</select></label><small style="display:block;color:#81dace">' +
       methods[p.mode].name +
-      ' · ' +
-      p.steps +
-      ' обновлений сети' +
+      (live ? '' : ' · ' + p.steps + ' обновлений сети') +
       (p.keep ? ' · доля прежних примеров ' + p.keep + '%' : '') +
       '</small>' +
       (p.mode === 'retrain' && trained
@@ -71,7 +70,7 @@ export function controls(
     }
     if (has('plastic')) number('rate', 'Шаг обучения ', 0.00005, 0.005, 0.00005)
     if (has('stability') && trained) number('keep', 'Прежний опыт, % ', 0, 90, 1)
-    if (has('repeat')) number('steps', 'Обновлений ', 1, 5000, 1)
+    if (!live && has('repeat')) number('steps', 'Обновлений ', 1, 5000, 1)
     function checks(key: 'lessons' | 'frozen', ids: number[], label: string) {
       for (const id of ids) {
         const l = document.createElement('label'),

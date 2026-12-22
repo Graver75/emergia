@@ -321,7 +321,7 @@ if (colony != null) {
     if (t) {
       window.arena.followTank(t.id)
       document.querySelectorAll<HTMLDetailsElement>('#sensors details').forEach((d) => {
-        if (d.querySelector('#mirror,#interval,#repeatCount')) d.open = true
+        if (d.querySelector('#mirror,#interval,#lessonList,#methodControls')) d.open = true
       })
     } else status('Выбери вид и выпусти юнита для показа', true)
   })

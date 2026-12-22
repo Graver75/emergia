@@ -15,6 +15,13 @@ export type Options = {
   mirror?: boolean
   rotate?: boolean
 }
+export function replayBudget(mode: keyof typeof methods, o: Options, tech: string[]) {
+  const explicit = tech.includes('repeat') && Number.isFinite(o.steps)
+  return {
+    steps: explicit ? Math.round(Math.max(1, Math.min(5000, o.steps!))) : methods[mode].steps,
+    adaptive: mode === 'correct' && (!o.mode || o.mode === 'auto') && !explicit,
+  }
+}
 export function plan(o: Options, tech: string[], trained = true) {
   const m = o.mode
   const mode =
@@ -30,7 +37,7 @@ export function plan(o: Options, tech: string[], trained = true) {
   return {
     mode,
     rate: has('plastic') ? amount(o.rate, defaults.rate, 0.00005, 0.005) : defaults.rate,
-    steps: has('repeat') ? Math.round(amount(o.steps, defaults.steps, 1, 5000)) : defaults.steps,
+    ...replayBudget(mode, o, tech),
     keep:
       !has('retain') || (!trained && m !== 'retrain')
         ? 0
@@ -44,6 +51,19 @@ export function plan(o: Options, tech: string[], trained = true) {
   }
 }
 export type Method = ReturnType<typeof plan>
+// Scale only the replay budget. A long demonstration must not silently switch
+// an existing network to unrestricted retraining or change its learning rate.
+export function replaySteps(method: Method, examples: number) {
+  if (!method.adaptive) return method.steps
+  const max = methods.retrain.steps
+  return Math.max(methods.correct.steps, Math.min(max, Math.round((examples * max) / 1000)))
+}
+
+export function selectedExamples(practice: Group['demo']['practice']) {
+  return practice.selected < 0
+    ? Object.values(practice.samples).reduce((sum, count) => sum + count, 0)
+    : (practice.samples[practice.selected] ?? 0)
+}
 export function frozen(key: string, m?: Method) {
   if (!key.startsWith('hidden.') || !m?.frozen.length) return false
   const i = Number(key.split('.')[1])

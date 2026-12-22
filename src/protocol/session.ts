@@ -2,6 +2,7 @@ import { seriesFinished } from '../engine/drills'
 import { inherit } from '../brain/inherit'
 import { wallScene } from '../engine/wallScene'
 import { recording, closeReport, manualReport } from '../training/results'
+import { begin, replayBudget, replaySteps, selectedExamples } from '../training/method'
 import { addWall, tileAt, contact } from '../engine/walls'
 import { geometry } from '../engine/geometry'
 import {
@@ -47,6 +48,7 @@ export type Command =
       success?: boolean
       limit?: number
       selected?: number
+      review?: boolean
       remaining?: number
     }
   | { op: 'series'; limited: boolean }
@@ -165,7 +167,7 @@ export function replace(w: World, i: number, b: Net) {
     }
   for (const s of w.shots) if (s.species === i) delete s.decision
 }
-export function command(s: Session, m: Command) {
+export function command(s: Session, m: Command, tech?: string[]) {
   const w = s.runs[s.active]
   const { wrap, dist, delta } = geometry(w.side)
   switch (m.op) {
@@ -209,7 +211,17 @@ export function command(s: Session, m: Command) {
     case 'practice': {
       const g = w.groups[m.index]
       if (!g || g.b.s.removed) break
-      const k = g.demo.practice
+      const d = g.demo,
+        k = d.practice
+      if (m.options) {
+        d.options = { ...d.options, ...m.options }
+        // During a showing only the future replay length can change. Keep the
+        // learning method chosen before the first recorded action.
+        if ('steps' in m.options && d.recording && d.method && tech?.includes('repeat'))
+          Object.assign(d.method, replayBudget(d.method.mode, d.options, tech))
+      }
+      if (m.augment !== undefined) d.options = { ...d.options, rotate: m.augment }
+      if (m.mirror !== undefined) d.options = { ...d.options, mirror: m.mirror }
       for (const field of ['auto', 'augment', 'mirror', 'success'] as const)
         if (typeof m[field] === 'boolean') k[field] = m[field]
       if (m.success === false) for (const t of w.tanks) if (t.species === m.index) delete t.trail
@@ -219,9 +231,17 @@ export function command(s: Session, m: Command) {
       }
       if (k.selected >= 0 && !k.samples[k.selected]) k.selected = -1
       if (m.selected != null && (m.selected === -1 || k.samples[m.selected])) k.selected = m.selected
-      if (m.remaining != null && Number.isInteger(m.remaining)) {
+      if (m.review || (m.remaining != null && Number.isInteger(m.remaining))) {
         closeReport(w, g, true)
-        k.remaining = g.demo.replay.length ? clamp(m.remaining, 0, 5000) : 0
+        const examples = selectedExamples(k)
+        k.remaining = examples ? clamp(m.remaining ?? 0, 0, 5000) : 0
+        if (examples && (m.review || (tech && k.remaining))) {
+          const opts = m.review ? (d.options ?? {}) : { ...d.options, steps: m.remaining }
+          begin(g, opts, tech ?? [], d.trained || !!d.count || !!g.merges)
+          const method = d.method!
+          method.steps = replaySteps(method, examples)
+          k.remaining = method.steps
+        }
         if (k.remaining) manualReport(g)
       }
       if (!k.remaining) closeReport(w, g, true)
