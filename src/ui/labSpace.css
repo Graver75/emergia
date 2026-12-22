@@ -1223,6 +1223,34 @@ body #editor .schema .signal-panel {
   background: #0e2131f5;
   padding: 13px;
 }
+body #editor .schema .signal-name {
+  min-width: 0;
+  padding: 4px 0;
+  background: none;
+  color: #d5e4f0;
+  text-align: left;
+  border: none;
+  font: inherit;
+  line-height: 1.3;
+  cursor: help;
+}
+body #editor .schema .signal-name::after {
+  content: ' ⓘ';
+  color: #78b1c9;
+  font-size: 11px;
+}
+body #editor .schema .signal-name[aria-expanded='true'] {
+  color: #5af0d4;
+}
+body #editor .schema .wire-tip {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  color: #cce4f7;
+  background: #071622;
+  border-left: 2px solid #5af0d4;
+  font-size: 12px;
+  line-height: 1.45;
+}
 body #editor .schema .col.sensor-bank {
   margin-left: 10px;
 }

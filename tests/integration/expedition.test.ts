@@ -88,7 +88,7 @@ test('server validates limits, assigns deposits exactly once and isolates accoun
 test('research controls the builder and preserves the exact starter design', () => {
   const s = structuredClone(starter.spec)
   expect(validateSpecies(s, 0)).toBeTruthy()
-  s.hidden[0]++
+  s.hidden[0] = limits(0).width + 1
   expect(() => validateSpecies(s, 0)).toThrow()
   Object.assign(s, { inputs: ['ring'], wires: [63, 66, 67, 68], hidden: [4], activations: ['tanh'] })
   Object.assign(s.kit!, { core: 1000, ring: 64 })

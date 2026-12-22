@@ -157,7 +157,7 @@ export function paintRadar(
   const { c, w, h } = start(canvas)
   if (!w || !h) return
   const p = { x: w / 2, y: h / 2 },
-    s = Math.min((w - 32) / 240, h / 189)
+    s = Math.min((w - 28) / 240, h / 188)
   const base = p.x - 100 * s,
     loot = p.x + 90 * s,
     font = w < 350 ? 11 : 13
@@ -168,14 +168,16 @@ export function paintRadar(
   c.setLineDash([])
   text(c, p.x, 19, '↑ −Y вверх', violet, font)
   text(c, p.x, h - 17, '↓ +Y вниз', violet, font)
-  text(c, Math.max(46, base), p.y - 42, '← −X влево', blue, font)
-  text(c, Math.min(w - 50, loot), p.y - 42, '+X вправо →', blue, font)
+  text(c, Math.max(49, base), p.y - 42, '← −X влево', blue, font)
+  text(c, Math.min(w - 52, loot), p.y - 42, '+X вправо →', blue, font)
   home(c, base, p.y, Math.min(25, s * 19))
   text(c, Math.max(24, base), p.y + 39, 'База', mint, font)
   crystal(c, loot, p.y, 10, seen)
   text(c, Math.min(w - 44, loot), p.y + 39, 'Материал', gold, font)
   text(c, Math.min(w - 44, loot), p.y + 55, '90 ед.', muted, font - 1)
-  arrow(c, p, Math.atan2(fy, fx), Math.min(s * 57, h / 2 - 39), ink, 3)
+  const angle = Math.atan2(fy, fx)
+  const length = Math.min(s * 62, (h / 2 - 37) / Math.abs(Math.sin(angle)))
+  arrow(c, p, angle, length, ink, 3)
   courier(c, p, Math.min(21, s * 18), cargo)
   text(c, p.x, p.y + 44, cargo ? '1 из 12 ◆' : 'Пусто', ink, font)
 }

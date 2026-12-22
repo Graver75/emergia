@@ -71,7 +71,7 @@ export function inspectDesign(spec, tech) {
   const report = {}
   if (tech.includes('mentorKit')) {
     const checklist = [
-      ['Сбор рядом', [63, 66, 67, 68]],
+      ['Сбор рядом', [63, 67, 68]],
       ['Возврат с грузом', [55, 95, 96]],
       ['К метке', [87, 89, 90]],
     ]

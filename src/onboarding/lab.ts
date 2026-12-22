@@ -29,7 +29,7 @@ export type LabView = {
   state: LabState
   signal: AbortSignal
   find: <T extends HTMLElement = HTMLElement>(selector: string) => T
-  submit: (action: LabAction) => void
+  submit: (action: LabAction, saved?: () => void) => void
 }
 
 export function mountLab(
@@ -55,22 +55,26 @@ export function mountLab(
   shell.append(alert)
   root.replaceChildren(shell)
 
-  async function submit(action: LabAction) {
+  async function submit(action: LabAction, saved?: () => void) {
     if (life.signal.aborted || body.inert) return
     body.inert = true
     alert.hidden = true
-    wait.hidden = false
+    wait.hidden = action.op === 'radius'
     wait.textContent =
       action.op === 'train' ? 'Курьер повторяет показ и проходит проверку…' : 'Сохраняем…'
     try {
       await send(action)
+      if (!life.signal.aborted && action.op === 'radius') {
+        shell.dataset.step = 'cargo'
+        saved?.()
+      }
     } catch (e) {
       if (life.signal.aborted) return
       const again = document.createElement('button')
       again.textContent = 'Повторить отправку'
       again.onclick = () => {
         body.inert = false
-        submit(action)
+        submit(action, saved)
       }
       const close = document.createElement('button')
       close.textContent = 'Закрыть'

@@ -45,7 +45,7 @@ const fmt = (n: number) => String(+n.toFixed(2))
 function equipment(
   host: HTMLElement,
   spec: Spec,
-  draft: { kit?: Kit; editing: number | null; reference?: string },
+  draft: { kit?: Kit; editing: number | null; reference?: string; wantWeights?: boolean },
   snap: Snapshot,
   refresh: (toggle?: string) => void,
   advisor: HTMLElement,
@@ -97,7 +97,13 @@ function equipment(
     balance.classList.toggle('warn', !!kit.battery && d.peak > recharge)
     const old = !draft.kit || !!draft.kit.classic
     const hz = old ? 10 : d.hz
-    showAdvice(advisor, spec, kit, old, draft.editing != null, apply)
+    const factory =
+      draft.reference === 'courier' &&
+      !!draft.wantWeights &&
+      spec.wires.length === snap.courier.wires.length &&
+      spec.outputs.length === snap.courier.outputs.length &&
+      canInherit(snap.courier as Spec, spec)
+    showAdvice(advisor, spec, kit, old, draft.editing != null, apply, factory)
 
     summary.replaceChildren()
     const repair = repairQuote(d)

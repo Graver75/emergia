@@ -1,4 +1,5 @@
 import { switches, compatible, validateKit, type Kit } from '../engine/design'
+import { signals } from './signals'
 import defaults from '../protocol/defaults.json'
 export type Spec = {
   kit?: Kit
@@ -26,50 +27,22 @@ export function random(r: RNG) {
 export function normal(r: RNG) {
   return Math.sqrt(-2 * Math.log(1 - random(r))) * Math.cos(2 * Math.PI * random(r))
 }
-const directions = [
-  'Вперёд',
-  'Вперёд вправо',
-  'Вправо',
-  'Назад вправо',
-  'Назад',
-  'Назад влево',
-  'Влево',
-  'Вперёд влево',
-  'Касание стены',
-  'Застревание',
-]
-const fieldSignals = [
-  'Мешок · материал',
-  'Мешок · споры',
-  'Касание материала',
-  'Касание спор',
-  'Нагрев бура',
-  'Бур заблокирован',
-  'Руда под буром',
-  'Нагрев пушки',
-  'Пушка заблокирована',
-  'Перезарядка',
-  'Метеорит · угроза',
-  'Метеорит · даль',
-  'Метеорит · X',
-  'Метеорит · Y',
-  'До удара',
-  'Круг 1 · заряд',
-  'Круг 1 · здоровье',
+const wireGroups = [
+  ...defaults.snapshot.catalog.inputs,
+  { key: 'lidar', label: 'Лидар', count: 10, start: 97 },
+  { key: 'field', label: 'Среда и системы', count: 17, start: 107 },
 ]
 export const catalogBase = {
   ...defaults.snapshot.catalog,
   activations: [...defaults.snapshot.catalog.activations, { key: 'gru', label: 'GRU · память' }],
-  inputs: [
-    ...defaults.snapshot.catalog.inputs,
-    { key: 'lidar', label: 'Лидар', count: 10, start: 97 },
-    { key: 'field', label: 'Среда и системы', count: fieldSignals.length, start: 107 },
-  ],
-  wires: [
-    ...defaults.snapshot.catalog.wires,
-    ...directions.map((label, i) => ({ index: 97 + i, group: 'lidar', label })),
-    ...fieldSignals.map((label, i) => ({ index: 107 + i, group: 'field', label })),
-  ],
+  inputs: wireGroups,
+  wires: wireGroups.flatMap(({ key, start, count }) =>
+    Array.from({ length: count }, (_, i) => ({
+      index: start + i,
+      group: key,
+      label: signals[start + i].label,
+    })),
+  ),
 }
 export const outputs = [
   ...defaults.snapshot.catalog.outputs,

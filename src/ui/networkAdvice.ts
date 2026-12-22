@@ -6,8 +6,7 @@ import './networkAdvice.css'
 // before reaching the commands. Prefer a single layer over a narrow bottleneck.
 function startingSizes(inputs: number, outputs: number) {
   const size = inputs + 2 * outputs
-  const width =
-    size <= 6 ? 4 : size <= 12 ? 8 : size <= 20 ? 12 : size <= 32 ? 16 : size <= 48 ? 24 : 32
+  const width = size <= 6 ? 4 : size <= 12 ? 8 : size <= 20 ? 12 : size <= 32 ? 16 : size <= 48 ? 24 : 32
   return size < 16 ? [width] : [width, Math.max(8, Math.ceil(width / 8) * 4, outputs)]
 }
 
@@ -18,6 +17,7 @@ export function showAdvice(
   classic: boolean,
   editing: boolean,
   apply: (layers: number[]) => void,
+  factory = false,
 ) {
   const n = spec.wires.length,
     m = spec.outputs.length
@@ -73,6 +73,17 @@ export function showAdvice(
   const overload = !classic && current.maxHz < kit.hz
   const narrow = spec.hidden.some((w) => w < Math.min(m, 4))
   const same = spec.hidden.join() === recommended.join()
+  button.textContent = same ? 'Подобрано' : 'Автоподбор'
+  button.disabled = same
+  button.onclick = () => apply(recommended)
+  if (factory && !overload) {
+    host.classList.remove('caution')
+    scale.hidden = true
+    title.textContent = 'Курьер · заводская сеть с обученными весами'
+    detail.textContent =
+      'Сеть уже умеет собирать материал и возвращаться. Изменение числа нейронов сбросит веса.'
+    return
+  }
   const compact = target !== recommended
   const deep = spec.hidden.length > recommended.length + 1
   const good = !overload && !compact && !narrow && !deep && ratio >= 0.75 && ratio <= 1.3
@@ -118,7 +129,4 @@ export function showAdvice(
     ' входов и ' +
     m +
     ' команд. Центр — близко к ориентиру. Качество обучения проверяется в игре.'
-  button.textContent = same ? 'Подобрано' : 'Автоподбор'
-  button.disabled = same
-  button.onclick = () => apply(recommended)
 }

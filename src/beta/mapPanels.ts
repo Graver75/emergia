@@ -1,4 +1,5 @@
 import type { Spec } from '../brain/net'
+import { signalInfo } from '../brain/signals'
 import { cosIcon } from '../ui/cosmos'
 import { systemsReadout } from '../ui/livingView'
 import { appearance, type Appearance } from './appearance'
@@ -338,5 +339,12 @@ export function telemetry(d: Report, name: string, spec?: Spec, look?: Appearanc
       line(spec?.kit?.source === 'home' ? 'К базе' : 'К точке', 'X ' + signed(x) + '　Y ' + signed(y)),
     )
   if (card.childElementCount) view.append(card)
-  el('signalList').replaceChildren(...d.inputs.map(([key, n]) => line(key, signed(n))))
+  el('signalList').replaceChildren(
+    ...d.sensors.inputs.map(({ index, name, value }) => {
+      const info = signalInfo(index, spec?.kit?.source)
+      const row = line(info?.label ?? name, signed(value))
+      row.title = info?.hint ?? ''
+      return row
+    }),
+  )
 }

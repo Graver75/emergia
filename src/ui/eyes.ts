@@ -1,5 +1,6 @@
 import type { Snapshot } from '../protocol/snapshot'
 import { axis, instruments, paintSensor } from './perception'
+import { signalInfo } from '../brain/signals'
 import './eyes.css'
 
 type Frame = Pick<
@@ -146,9 +147,9 @@ export function eyes(controls?: Controls) {
           const fields = new Map<string, Map<string, number>>()
           const columns = new Set<string>()
           for (const [i, input] of items.entries()) {
-            const match = /^(?:круг|купол|было|касание) (\d+) (.+)$/.exec(input.name)
-            const label = match?.[2] ?? input.name
-            const col = match?.[1] ?? ''
+            const info = signalInfo(input.index)
+            const label = info.slot ? info.row : input.name
+            const col = info.slot ? String(info.slot) : ''
             columns.add(col)
             if (!fields.has(label)) fields.set(label, new Map())
             fields.get(label)!.set(col, i)
@@ -167,6 +168,8 @@ export function eyes(controls?: Controls) {
           for (const [label, row] of fields) {
             cell(label[0].toUpperCase() + label.slice(1))
             list.lastElementChild!.className = 'label'
+            const first = row.values().next().value!
+            ;(list.lastElementChild as HTMLElement).title = signalInfo(items[first].index).hint
             for (const col of cols) cell('—', row.get(col))
           }
           card.append(list)
@@ -189,7 +192,7 @@ export function eyes(controls?: Controls) {
       let summary = caption
       if (!list) {
         if (key === 'body') {
-          const labels = ['Здоровье', 'Груз', 'Нос X', 'Y', 'Ход X', 'Y']
+          const labels = ['Здоровье', 'Груз', 'Корпус X', 'Y', 'Скорость X', 'Y']
           summary = items
             .map((i) => {
               const n = i.index - 54

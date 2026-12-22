@@ -3,13 +3,14 @@ import { writeFileSync } from 'node:fs'
 import { create, random, forward, backward, zeros } from '../src/brain/net'
 import { adam, apply } from '../src/brain/ppo'
 import { standard } from '../src/engine/design'
-const [width = 6, seed = 753, curve = 0.03, speed = 0.68, steps = 11000] = process.argv
+const [width = 5, seed = 773, curve = 0.06, speed = 0.75, steps = 24000] = process.argv
   .slice(2)
   .map(Number)
 const spec = {
   name: 'Курьер',
   inputs: ['body', 'ring', 'point'],
-  wires: [55, 63, 66, 67, 68, 95, 96],
+  // Keep the material flag: without it the circle reports any nearby object.
+  wires: [55, 63, 67, 68, 95, 96],
   outputs: ['fx', 'fy'],
   hidden: [width],
   activations: ['tanh'],
@@ -33,7 +34,6 @@ for (let step = 0; step < steps; step++) {
     const obs = [
       cargo * 12,
       +seen,
-      seen ? u() : 0,
       seen ? Math.cos(a) : 0,
       seen ? -Math.sin(a) : 0,
       Math.cos(h),
@@ -54,7 +54,7 @@ for (let step = 0; step < steps; step++) {
   if (step === steps - 1) console.log(width, seed, error / 32)
 }
 // Fold training units into the first column. Inference uses the ordinary raw fraction.
-for (let i = 0; i < width; i++) b.p['hidden.0.weight'][i * 7] *= 12
+for (let i = 0; i < width; i++) b.p['hidden.0.weight'][i * spec.wires.length] *= 12
 b.p.log_std.fill(-1.3)
 const weights = Object.fromEntries(Object.entries(b.p).map(([k, v]) => [k, Array.from(v)]))
 writeFileSync(process.env.COURIER_OUT || 'src/protocol/courier.json', JSON.stringify({ spec, weights }))

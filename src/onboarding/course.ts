@@ -162,6 +162,8 @@ export async function startCourse(request: Request, active: (id: string) => void
   async function submit(action: Action) {
     if (action.op === 'save' && !action.name) return render('name')
     await locked(action)
+    // Both experiments share the same controls. Keep the current hint and scroll position.
+    if (action.op === 'radius' && state.step === 'cargo') return
     render()
     if (state.error) message(state.error)
   }
