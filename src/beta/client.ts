@@ -273,7 +273,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
   version.replaceChildren(
     ...p.versions.map((v, i) => new Option((i ? 'v' + i : 'Заводская') + ' · ' + v, String(i))),
   )
-  version.selectedIndex = selected < 0 ? 0 : selected
+  version.selectedIndex = selected < 0 ? (p.slots[0]?.version ?? 0) : selected
   const b = p.budget
   renderPopulation(p)
   clearTimeout(lockTimer)
@@ -346,7 +346,11 @@ function profile(p: typeof me & { onboarding?: boolean }) {
     const published = new URLSearchParams(location.search).get('published')
     if (published && p.versions[Number(published)]) {
       version.selectedIndex = Number(published)
-      note('Выбрана версия v' + published + ' · проверь численность и отправь на карту')
+      const deployed = p.slots.some((slot) => slot.version === Number(published))
+      note(
+        p.versions[Number(published)] +
+          (deployed ? ' · рой уже на карте' : ' · проверь численность и отправь на карту'),
+      )
       history.replaceState(null, '', './')
     }
     tab(published ? 'expedition' : (previous?.view ?? 'expedition'))

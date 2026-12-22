@@ -220,7 +220,27 @@ async function fly(width, mode) {
     await snap('result')
     assert.match(await p.innerText('.clab-main'), /Сохранить/)
     await click('.clab-main')
+    const label = p.locator('#fl-name')
+    const suggested = await label.inputValue()
+    assert.match(suggested, /^[А-Яа-я]+-\d{3}$/)
+    const selected = p.locator('.fl-paints button[aria-pressed=true]')
+    assert.notEqual(await selected.getAttribute('value'), '#f1b546')
+    if (mode === 'touch') {
+      await fl('suggest')
+      assert.notEqual(await label.inputValue(), suggested)
+      await label.fill('Звёздный луч')
+      await p.locator('.fl-paints button[title="Мятный"]').tap()
+      await fl('back')
+      await click('.clab-main')
+      assert.equal(await label.inputValue(), 'Звёздный луч')
+      assert.equal(await selected.getAttribute('value'), '#51e2c2')
+    }
+    const name = await label.inputValue()
+    const paint = await selected.getAttribute('value')
+    assert.equal(await p.locator('.fl-preview canvas').count(), 1)
+    await snap('identity')
     await click('#firstFlight form button[type=submit]')
+    assert.equal(await p.innerText('.fl-lineage strong'), name)
     await fl('publish')
     if (mode === 'stick') {
       await fl('gather')
@@ -233,9 +253,34 @@ async function fly(width, mode) {
     }
     await fl('leave')
     await p.waitForSelector('[data-fl=deploy]:enabled')
+    assert.equal(await p.innerText('.fl-lineage strong'), name)
     await snap('deploy')
+    let costumes
+    p.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload === 'string' && payload.includes('"costumes":'))
+          costumes = JSON.parse(payload).costumes
+      }),
+    )
     await fl('deploy')
     await p.waitForSelector('#game:not([hidden])', { state: 'attached' })
+    await p.waitForFunction(
+      (name) => document.querySelector('#familySelect')?.selectedOptions[0]?.textContent === name,
+      name,
+    )
+    const model = await p.evaluate(async () => (await (await fetch('/api/model/1')).json()).spec)
+    await p.waitForSelector('#population .tank-choice canvas', { state: 'attached' })
+    const [slot] = await p.evaluate(async () => (await (await fetch('/api/me')).json()).slots)
+    assert.equal(costumes[slot.id].color, paint)
+    assert.equal(await p.locator('#population .tank-info strong').textContent(), name + ' · v1')
+    assert.equal(model.name, name)
+    assert.deepEqual(
+      model.color,
+      paint
+        .slice(1)
+        .match(/../g)
+        .map((hex) => parseInt(hex, 16)),
+    )
     assert.equal(await p.isVisible('#share'), false)
     assert.equal(
       await p.evaluate(async () => (await (await fetch('/api/onboarding')).json()).step),

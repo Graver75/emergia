@@ -65,7 +65,7 @@ export function compare({ root, state, signal, find, submit }: LabView) {
         ${result.single !== 1 ? `<p class="clab-minus">В отдельной проверке с одним кусочком Курьер не вернулся. Этот навык стоит потренировать в Лаборатории.</p>` : ''}
       </div>
       <div class="clab-actions">
-        <button class="clab-main">${passed ? 'Сохранить версию' : 'Повторить показ'} →</button>
+        <button class="clab-main">${passed ? 'Сохранить свой вид' : 'Повторить показ'} →</button>
         ${!passed ? `<button data-reset>Вернуть заводские веса</button>` : ''}
       </div>
     </div>`

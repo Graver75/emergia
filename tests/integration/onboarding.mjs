@@ -170,8 +170,8 @@ const training = (n, y, short = false) => ({
     commands: Array.from({ length: n }, (_, i) => [-1, y(i)]),
   },
 })
-const miss = training(128, (i) => (i < 35 ? 0 : i < 65 ? 1 : -1))
-const correction = training(45, (i) => (i < 20 ? 1 : 0), true)
+const miss = training(127, (i) => (i < 35 ? 0 : i < 65 ? 1 : -1))
+const correction = training(47, (i) => (i < 24 ? 1 : 0), true)
 const full = training(127, (i) => (i < 40 ? 0 : i < 80 ? 1 : -1))
 const launch = { count: 1, worldId: 'cradle', confirm: true }
 
@@ -192,12 +192,20 @@ async function fillLibrary(player) {
   }
 }
 
-async function publish(player, name) {
+async function publish(player, name, paint) {
   const checked = structuredClone(player.state.model)
   const versions = player.state.profile.versions.length
-  const { node } = await player.twice('save', { name })
+  const factory = await player.api('model/0')
+  await player.reject('save', { name, paint: '#000000' })
+  await player.reject('save', { name, paint: [42, 17, 0] })
+  const { node } = await player.twice('save', { name, paint })
   assert.equal(player.state.step, 'publish')
   checked.spec.name = name
+  if (paint) checked.spec.color = [81, 226, 194]
+  else {
+    checked.spec.color = player.state.model.spec.color
+    assert.notDeepEqual(checked.spec.color, factory.spec.color)
+  }
   assert.deepEqual(await player.api('library', { action: 'read', id: node }), checked)
   if (versions === 32) {
     const occupied = (await player.api('library')).nodes.find((n) => n.pub === 1)
@@ -213,12 +221,15 @@ async function publish(player, name) {
   const { pub } = player.state
   assert.equal(pub, versions)
   assert.deepEqual(await player.api('model/' + pub), checked)
-  const { nodes } = await player.api('library')
+  assert.deepEqual(await player.api('model/0'), factory)
+  const { nodes, families } = await player.api('library')
   assert.equal(nodes.length, versions + 1)
   assert.equal(nodes.filter((n) => n.active).length, Math.min(32, versions + 1))
   const child = nodes.find((x) => x.pub === pub)
   assert.ok(child.active)
   assert.equal(child.id, node)
+  assert.notEqual(child.family, nodes.find((x) => x.pub === 0).family)
+  assert.equal(families.find((f) => f.id === child.family).name, name)
   assert.deepEqual(child.parents, [nodes.find((x) => x.pub === 0).id])
   assert.equal(child.origin, 'training')
   return pub
@@ -311,7 +322,8 @@ try {
   assert.deepEqual(conflict.sector, paused.sector)
   assert.ok((await guest.api('onboarding', { ...abandoned, rev: conflict.rev })).conflict)
   await second.act('resume')
-  while (second.state.sector.tick < 1350) {
+  // The six-input Courier crosses the 60-material threshold in a batch.
+  while (second.state.sector.tick < 1620) {
     await advance(1500)
     await second.act('tick')
     checkStock(second.state)
@@ -321,16 +333,14 @@ try {
   await second.reject('research')
   await second.act('resume')
   await advance(1500)
-  assert.equal((await second.twice('tick')).bank, 60)
-  for (const ms of [1500, 1500, 1500, 1500, 1000]) {
-    await advance(ms)
-    await second.act('tick')
-  }
-  assert.equal(second.state.bank, 72)
-  assert.equal(second.state.sector.held, 3)
+  assert.equal((await second.twice('tick')).bank, 68)
+  await advance(1500)
+  await second.act('tick')
+  assert.equal(second.state.bank, 68)
+  assert.equal(second.state.sector.held, 5)
   const saved = await second.twice('research')
   assert.equal(saved.step, 'radius')
-  assert.equal(saved.bank, 12)
+  assert.equal(saved.bank, 8)
   assert.deepEqual(saved.profile.tech, ['r1'])
   assert.deepEqual(saved.model.weights, (await second.api('model/0')).weights)
   assert.equal(saved.model.spec.kit.ring, 64)
@@ -390,14 +400,14 @@ try {
   )
   assert.notDeepEqual(second.state.model.weights, previous.weights)
   assert.deepEqual(second.state.sector, saved.sector)
-  assert.equal(second.state.bank, 12)
-  const pub = await publish(second, 'Двойной рейс')
+  assert.equal(second.state.bank, saved.bank)
+  const pub = await publish(second, 'Двойной рейс', '#51e2c2')
   await second.reject('deploy', { ...launch, confirm: false })
   await second.reject('deploy', { ...launch, count: 0 })
   await second.reject('deploy', { ...launch, target: 'unknown-map' })
   await second.act('queue', { target: live.arena, worldId: 'cradle' })
   assert.equal(second.state.step, 'outro')
-  assert.equal(second.state.bank, 12)
+  assert.equal(second.state.bank, saved.bank)
   assert.deepEqual(second.state.sector, saved.sector)
   const done = await second.twice('deploy', { ...launch, version: 0, target: live.arena })
   assert.equal(done.step, 'done')
@@ -435,10 +445,22 @@ try {
   await old.act('switch', { trained: true })
   await old.act('switch', { trained: false })
   await old.act('resume')
+  // After a swap a last piece can be outside the factory's 64-unit ring.
+  // Use the same «Перезапустить заводских» action as the player.
+  let lastDelivery = old.state.sector.tick
   while (old.state.sector.delivered < 100 && old.state.sector.tick < 6000) {
+    const before = old.state.sector.delivered
     await advance(1500)
     await old.act('tick')
     checkStock(old.state)
+    if (old.state.sector.delivered !== before) lastDelivery = old.state.sector.tick
+    if (old.state.sector.tick - lastDelivery >= 600) {
+      await old.act('switch', { trained: false })
+      assert.equal(old.state.sector.delivered, before)
+      checkStock(old.state)
+      await old.act('resume')
+      lastDelivery = old.state.sector.tick
+    }
   }
   assert.equal(old.state.sector.delivered, 100)
   const after = await old.api('me')
@@ -472,7 +494,7 @@ try {
     assert.ok(!closed.sector)
   }
   console.log(
-    'Onboarding API passed: two sessions, 59/60/72 and 100, pending replay after restart, same version published and deployed, existing swarm preserved.',
+    'Onboarding API passed: two sessions, 59/68 and 100, pending replay after restart, custom species published and deployed, existing swarm preserved.',
   )
 } finally {
   await stop()

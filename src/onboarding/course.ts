@@ -1,4 +1,6 @@
 import type { account } from '../beta/arena'
+import { appearance } from '../beta/appearance'
+import { thumbnail } from '../beta/mapPanels'
 import { byId } from '../beta/tree'
 import { setupResearch } from '../ui/research'
 import { cosIcon } from '../ui/cosmos'
@@ -6,6 +8,7 @@ import { mountLab, type LabState } from './lab'
 import { sectorCanvas } from './sectorCanvas'
 import type { SectorView } from './sector'
 import { departure } from './departure'
+import { firstSpecies, paints, paintRGB } from './identity'
 import './course.css'
 
 type Step = LabState['step'] | 'intro' | 'sector' | 'publish' | 'outro' | 'done'
@@ -55,6 +58,8 @@ export async function startCourse(request: Request, active: (id: string) => void
     flashing = 0
   let sending: Promise<void> | undefined
   let screen = ''
+  let draft: { name: string; paint: string } | undefined
+  let variant = 0
   let board: ReturnType<typeof sectorCanvas> | undefined
   const completed = () => location.replace('./?published=' + state.pub)
   if (state.step === 'done') return completed()
@@ -264,9 +269,9 @@ export async function startCourse(request: Request, active: (id: string) => void
         s.delivered === 100 ? 'Весь материал на базе' : 'Осталось ' + (100 - s.delivered) + ' ◆'
       find('[data-fl=hint]').textContent =
         s.delivered === 100
-          ? 'Можно отправлять обученного Курьера в экспедицию.'
+          ? 'Можно отправлять свой рой в экспедицию.'
           : 'Сейчас в секторе ' +
-            (state.trained ? 'твои Курьеры' : 'заводские Курьеры') +
+            (state.trained ? 'твой рой «' + state.model.spec.name + '»' : 'заводские Курьеры') +
             '. При смене версии груз из мешков вернётся на карту.'
     }
   }
@@ -308,7 +313,16 @@ export async function startCourse(request: Request, active: (id: string) => void
       </div>
     </div>`,
     )
-    board = sectorCanvas(find('canvas'), state.sector)
+    if (state.trained) {
+      const legend = find('.fl-legend span:last-child')
+      legend.textContent = '◉ ' + state.model.spec.name
+      legend.style.color = appearance(state.model.spec).color
+      find('canvas').setAttribute(
+        'aria-label',
+        'Рой «' + state.model.spec.name + '» собирает материал вокруг базы',
+      )
+    }
+    board = sectorCanvas(find('canvas'), state.sector, state.trained ? state.model.spec : undefined)
     cleanup = () => board?.close()
     find('[data-fl=pause]').onclick = () => void (playing ? pauseSector() : play()).catch(message)
     if (intro) find('[data-fl=start]').onclick = act({ op: 'start' })
@@ -345,7 +359,7 @@ export async function startCourse(request: Request, active: (id: string) => void
     card(
       5,
       'ВЕРСИЯ ОПУБЛИКОВАНА',
-      'Курьер готов к вылету',
+      'Рой готов к вылету',
       `
       <p>В общем мире у тебя останутся «Круг I», обученная сеть и материал на базе. После отправки роя учебный сектор закроется.</p>
       ${s.held && !state.trained ? '<p class="fl-note">При смене роя груз из мешков вернётся на карту. Можно сначала дождаться разгрузки заводских Курьеров.</p>' : ''}
@@ -356,6 +370,7 @@ export async function startCourse(request: Request, active: (id: string) => void
         <button class="fl-primary" data-fl="leave">Выбрать карту →</button>
       </div>`,
     )
+    find('h1').textContent = 'Рой «' + state.model.spec.name + '» готов к вылету'
     find('[data-fl=leave]').onclick = () => render('departure')
     if (s.held && !state.trained) find('[data-fl=wait]').onclick = () => render('gather')
     if (s.delivered < 100)
@@ -370,20 +385,68 @@ export async function startCourse(request: Request, active: (id: string) => void
   }
   function version() {
     if (screen === 'name') {
+      const design = (draft ??= firstSpecies(state.profile.uid))
       card(
         4,
-        'ДВА ЗА ОДИН РЕЙС  /  2 ◆',
-        'Сохрани своего Курьера',
+        'УРОК ПРОЙДЕН  /  2 ◆ ЗА РЕЙС',
+        'Твой первый вид',
         `
-        <p>Новая версия появится в «Моих видах» рядом с заводским Курьером. Исходная сеть сохранится.</p>
-        <form class="fl-stack"><label>Имя версии<input name="label" maxlength="32" required value="Курьер · Двойной рейс"></label>
-          <button class="fl-primary" type="submit">Сохранить версию</button>
+        <p>Выбери имя и цвет, чтобы узнавать свой рой на общей карте.</p>
+        <form class="fl-stack">
+          <div class="fl-design">
+            <div class="fl-preview" aria-hidden="true"></div>
+            <div>
+              <label for="fl-name">Название вида</label>
+              <input id="fl-name" name="label" maxlength="32" autocomplete="off" required>
+              <button type="button" data-fl="suggest">${cosIcon('history', 15)} Другое имя</button>
+            </div>
+          </div>
+          <div class="fl-caption">Цвет корпуса <strong data-fl="color" aria-live="polite"></strong></div>
+          <div class="fl-paints" role="group" aria-label="Цвет корпуса"></div>
+          <p class="fl-note">Новый вид унаследует обученную сеть. Заводской Курьер сохранится отдельно.</p>
+          <button class="fl-primary" type="submit">Сохранить вид →</button>
           <button type="button" data-fl="back">Назад к проверке</button>
         </form>`,
       )
+      const input = find<HTMLInputElement>('#fl-name')
+      input.value = design.name
+      input.oninput = () => (design.name = input.value)
+      find('[data-fl=suggest]').onclick = () => {
+        design.name = input.value = firstSpecies(state.profile.uid, ++variant).name
+      }
+      const palette = find('.fl-paints')
+      const preview = find('.fl-preview')
+      const colorLabel = find('[data-fl=color]')
+      const choose = (hex: string) => {
+        design.paint = hex
+        preview.style.setProperty('--paint', hex)
+        colorLabel.style.setProperty('--paint', hex)
+        preview.replaceChildren(thumbnail(appearance({ ...state.model.spec, color: paintRGB(hex) })))
+        for (const button of palette.querySelectorAll('button')) {
+          const selected = button.value === hex
+          button.setAttribute('aria-pressed', String(selected))
+          if (selected) colorLabel.textContent = button.title
+        }
+      }
+      for (const [hex, label] of paints) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.title = label
+        button.setAttribute('aria-label', label)
+        button.value = hex
+        button.style.setProperty('--paint', hex)
+        button.onclick = () => choose(hex)
+        palette.append(button)
+      }
+      choose(design.paint)
       find('form').onsubmit = (e) => {
         e.preventDefault()
-        act({ op: 'save', name: find<HTMLInputElement>('input').value })()
+        const name = input.value.trim()
+        if (!name) {
+          input.focus()
+          return message('Введи название вида')
+        }
+        act({ op: 'save', name, paint: design.paint })()
       }
       find('[data-fl=back]').onclick = () => render()
     } else {
@@ -398,6 +461,7 @@ export async function startCourse(request: Request, active: (id: string) => void
         <div class="fl-stack"></div>`,
       )
       find('.fl-lineage strong').textContent = state.model.spec.name
+      find('.fl-lineage strong').style.setProperty('--paint', appearance(state.model.spec).color)
       const box = find('.fl-stack')
       if (state.retirable) {
         box.innerHTML =
