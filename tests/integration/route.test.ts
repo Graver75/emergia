@@ -111,6 +111,50 @@ test('taking the last free space does not penalize contact with the leftover', (
   expect(t.score).toBe(1)
 })
 
+test('full pickup penalty pauses only material shaping until cargo is unloaded', () => {
+  const { w, t, p } = setup()
+  const g = w.groups[t.species]
+  g.overrides = { searchMax: 0, fullPickup: 1, aim: 2, aimAway: 2, approachMaterial: 1, cruise: 1 }
+  t.material = 11
+  t.spores = 1
+  const hp = t.hp
+  mote(w, { x: 40, y: 200 })
+  steering(w, t, p)
+  t.x = 2
+  steering(w, t, p)
+  t.vx = -100
+  steering(w, t, p)
+  expect(t.score).toBe(0)
+  expect(t.hp).toBe(hp)
+  expect(w.loot[0].seenBy).toContain(t.species)
+  t.spores = 0
+  steering(w, t, p)
+  expect(t.score).toBeLessThan(0)
+  expect(t.hp).toBeLessThan(hp)
+  t.vx = 100
+  const before = t.score
+  g.overrides.searchMax = 4
+  steering(w, t, p)
+  expect(t.score).toBe(before)
+  t.material = 3
+  steering(w, t, p)
+  expect(t.score).toBeGreaterThan(before)
+})
+
+test('world penalty respects per-species opt-out and prevents empty-field HP drain', () => {
+  const { w, t, p } = setup()
+  const g = w.groups[t.species]
+  g.overrides = { searchMax: 0, cruise: 1 }
+  p.fullPickup = 0.5
+  t.material = 12
+  const hp = t.hp
+  steering(w, t, p)
+  expect(t.hp).toBe(hp)
+  g.overrides.fullPickup = 0
+  steering(w, t, p)
+  expect(t.hp).toBeLessThan(hp)
+})
+
 test('old saves keep route shaping off', () => {
   const s = session(),
     sheet = s.runs[0].sheet

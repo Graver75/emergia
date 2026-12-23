@@ -395,6 +395,12 @@ export function observe(
   }
   return v
 }
+function stopMaterialSearch(w: World, t: Tank, p: Record<string, number>) {
+  const cargo = load(t)
+  const limit = value(w, t, p, 'searchMax')
+  return (limit > 0 && cargo >= limit) || (cargo >= 12 && value(w, t, p, 'fullPickup') > 0)
+}
+
 // In a frozen expedition with material-only ring slots, steering can affect
 // health and discovery, but cannot grant rewards. Use the same nearest visible
 // material, tie order, search cutoff and cruise damage without scanning ore,
@@ -424,7 +430,6 @@ function materialSteering(w: World, t: Tank, p: Record<string, number>, index?: 
     nearest.splice(at, 0, { d, x: x / d, y: y / d, m })
     if (nearest.length > slots) nearest.pop()
   }
-  const max = value(w, t, p, 'searchMax')
   const speed = stats(t.l.b.s).speed
   let away = 0
   for (const q of nearest) {
@@ -434,7 +439,7 @@ function materialSteering(w: World, t: Tank, p: Record<string, number>, index?: 
     }
     away += Math.max(0, -(t.vx * q.x + t.vy * q.y) / speed / nearest.length)
   }
-  if (max && load(t) >= max) return
+  if (stopMaterialSearch(w, t, p)) return
   if (!nearest.length) {
     const v = Math.hypot(t.vx, t.vy)
     if (v >= 20) away = v / speed
@@ -495,9 +500,8 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   }
   const next: Record<number, number> = {},
     angles: Record<number, number> = {}
-  const searchMax = rate('searchMax')
   for (const k of [3, 0]) {
-    if (k && searchMax && load(t) >= searchMax) continue
+    if (k && stopMaterialSearch(w, t, p)) continue
     const gain = k ? rate('approachMaterial') : rate('approachOre')
     const nr = [60, 69, 78].filter((i) => wires.includes(i + k)).length,
       nd = [0, 7, 14].filter((i) => wires.includes(i + k)).length
