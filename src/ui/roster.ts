@@ -17,10 +17,11 @@ panel.innerHTML = `
   <div class="shareCounts"><span>Принято <b></b></span><span>Отклонено <b></b></span></div>
   <p class="shareResult"></p>
   <label><input type="checkbox" class="protectDelivery">Не снижать доставку</label>
+  <label class="timedRow"><input type="checkbox" class="timedDelivery">Учитывать время разгрузки</label>
   <p class="shareRule"></p>
   <details><summary>Как проходит отбор</summary>
   <p>Каждые 60 секунд обучения и при гибели юнита проверяем новые веса. Каждая сеть проходит три заезда по 15 секунд с одинаковых стартов на копии карты. Если юнитов несколько, победитель должен обойти прежнюю сеть ещё в двух заездах по 30 секунд в составе группы до пяти юнитов.</p>
-  <p>Побеждает сеть с лучшим суммарным счётом, если прирост больше 1% от модуля прежнего счёта и смертей не стало больше. При равенстве сохраняется текущая сеть.</p></details>
+  <p>Смертей не должно стать больше. Для победы нужно улучшить счёт более чем на 1%. При учёте времени можно выиграть и с прежним счётом, улучшив индекс более чем на 1%. Среди прошедших отбор выбираем лучший индекс, при равенстве — лучший счёт.</p></details>
   <div class="shareFiles"><button data-op="currentNet">Скачать сеть вида</button><button data-op="previousNet">До передачи</button></div>
 </section>
 <div class="facts" hidden></div></div>
@@ -65,6 +66,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !body.hidden && panel.offsetWidth) show(false)
 })
 const protect = get('.protectDelivery') as HTMLInputElement
+const timed = get('.timedDelivery') as HTMLInputElement
+timed.onchange = () =>
+  window.arena.send({
+    op: 'protectDelivery',
+    index: Number(picker.value),
+    on: protect.checked,
+    timed: timed.checked,
+  })
 protect.onchange = () =>
   window.arena.send({ op: 'protectDelivery', index: Number(picker.value), on: protect.checked })
 picker.onchange = () => {
@@ -155,6 +164,8 @@ export function updateRoster(s: Snapshot) {
     const share = group.sharing
     const { progress, last } = share
     protect.checked = share.protectDelivery
+    timed.checked = share.timedDelivery
+    get('.timedRow').hidden = !protect.checked
     text(
       get('.shareTime'),
       progress
@@ -170,7 +181,9 @@ export function updateRoster(s: Snapshot) {
     text(
       get('.shareRule'),
       protect.checked
-        ? 'При награде за доставку сеть должна привезти не меньше груза.'
+        ? timed.checked
+          ? 'При награде за доставку нужно привезти не меньше груза и сохранить индекс. Каждая ◆ получает до +20% за раннюю разгрузку, в середине заезда +10%, в конце 0%.'
+          : 'При награде за доставку сеть должна привезти не меньше груза.'
         : 'Меньше груза допустимо, если общий счёт выше.',
     )
     const result =
@@ -181,7 +194,13 @@ export function updateRoster(s: Snapshot) {
             last.tested +
             (share.winner ? ' · лидер №' + share.winner : '')
           : 'Ждём первых обновлений личных сетей.'
-    text(get('.shareResult'), result)
+    text(
+      get('.shareResult'),
+      result +
+        (last?.indexBefore != null && last.indexAfter != null
+          ? ' · Индекс доставки ' + last.indexBefore.toFixed(2) + ' → ' + last.indexAfter.toFixed(2)
+          : ''),
+    )
     get('[data-op=previousNet]').hidden = !share.previous
     const entries = [
       ['Счёт', group.score.toFixed(2)],

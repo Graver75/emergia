@@ -10,7 +10,13 @@ export const sharingInterval = 3600
 const runs = 3
 const duration = 15 * 60
 type Offer = { id: number; source: Tank['l']; updates: number; weights: Params }
-type Result = { score: number; delivered: number; deaths: number }
+type Result = { score: number; delivered: number; deaths: number; deliveryIndex?: number }
+
+// Integral of delivered cargo over the trial, normalized to its duration.
+// Earlier unloads earn up to 20% extra, regardless of how many trips split the load.
+export function deliveryValue(amount: number, elapsed: number, ticks: number) {
+  return amount * (1 + 0.2 * (1 - Math.min(1, elapsed / ticks)))
+}
 type Job = {
   owner: World
   group: Group
@@ -106,7 +112,7 @@ function scene(w: World, index: number, team: Tank[], round: number, randomStart
   return copy
 }
 function* measure(scenes: World[], weights: Params, ticks = duration): Generator<void, Result> {
-  const result = { score: 0, delivered: 0, deaths: 0 }
+  const result = { score: 0, delivered: 0, deaths: 0, deliveryIndex: 0 }
   for (const scene of scenes) {
     const copy = structuredClone(scene)
     const index = copy.tanks[0].species
@@ -117,7 +123,10 @@ function* measure(scenes: World[], weights: Params, ticks = duration): Generator
       resetMemory(t.l.b)
     }
     observeTransfers(copy, (t, kind, n) => {
-      if (t.species === index && kind === 'delivered') result.delivered += n
+      if (t.species === index && kind === 'delivered') {
+        result.delivered += n
+        result.deliveryIndex += deliveryValue(n, copy.ticks - scene.ticks, ticks)
+      }
     })
     for (let step = 0; step < ticks; step++) {
       tick(copy)
@@ -132,9 +141,15 @@ function* measure(scenes: World[], weights: Params, ticks = duration): Generator
   return result
 }
 
-export function improves(old: Result, next: Result, delivery: boolean) {
+export function improves(old: Result, next: Result, delivery: boolean, timed = false) {
   if (!Number.isFinite(next.score) || next.deaths > old.deaths) return false
   if (delivery && next.delivered < old.delivered - 1e-6) return false
+  if (delivery && timed) {
+    const before = old.deliveryIndex ?? old.delivered
+    const after = next.deliveryIndex ?? next.delivered
+    if (after < before - 1e-6) return false
+    if (after > before * 1.01 + 1e-6 && next.score >= old.score - 1e-6) return true
+  }
   return next.score > old.score + Math.max(0.001, Math.abs(old.score) * 0.01)
 }
 
@@ -147,12 +162,14 @@ function startJob(w: World, index: number, offers: Offer[], starts: Tank[]) {
   const settings = goal()
   const protect = g.protectDelivery !== false
   const delivery = protect && !!(w.home || w.bases) && (g.overrides.delivery ?? rates(w).delivery) > 0
+  const timed = delivery && g.timedDelivery !== false
   const valid = () =>
     w.groups[index] === g &&
     g.sharing === state &&
     g.b === b &&
     b.p === baseline &&
     protect === (g.protectDelivery !== false) &&
+    timed === (delivery && g.timedDelivery !== false) &&
     eligible(w, g)
   function* compare() {
     const scenes = Array.from({ length: runs }, (_, i) =>
@@ -164,7 +181,11 @@ function startJob(w: World, index: number, offers: Offer[], starts: Tank[]) {
       winner: Offer | undefined
     for (const offer of offers) {
       const result = yield* measure(scenes, offer.weights)
-      if (improves(original, result, delivery) && (!winner || result.score > best.score)) {
+      const diff = timed ? result.deliveryIndex! - best.deliveryIndex! : 0
+      if (
+        improves(original, result, delivery, timed) &&
+        (!winner || diff > 1e-6 || (Math.abs(diff) <= 1e-6 && result.score > best.score))
+      ) {
         best = result
         winner = offer
       }
@@ -178,7 +199,7 @@ function startJob(w: World, index: number, offers: Offer[], starts: Tank[]) {
       const trials = [team, second]
       const current = yield* measure(trials, baseline, 30 * 60)
       const challenger = yield* measure(trials, winner.weights, 30 * 60)
-      if (!improves(current, challenger, delivery)) {
+      if (!improves(current, challenger, delivery, timed)) {
         winner = undefined
         best = original
       }
@@ -186,7 +207,13 @@ function startJob(w: World, index: number, offers: Offer[], starts: Tank[]) {
     if (!valid() || goal() !== settings) return false
     for (const { source, updates } of offers) source.tested = updates
     g.rejected += offers.length - Number(!!winner)
-    state.last = { tested: offers.length, before: original.score, after: best.score, unit: winner?.id }
+    state.last = {
+      tested: offers.length,
+      before: original.score,
+      after: best.score,
+      unit: winner?.id,
+      ...(timed && { indexBefore: original.deliveryIndex, indexAfter: best.deliveryIndex }),
+    }
     if (winner) {
       // Promote the exact tested weights, never add a cumulative lifetime delta.
       state.previous = baseline

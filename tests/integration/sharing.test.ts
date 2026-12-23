@@ -6,12 +6,35 @@ import { spawn, world } from '../../src/engine/state'
 import { command, session } from '../../src/protocol/session'
 import { checkpoint, importFile } from '../../src/storage/codec'
 import {
+  deliveryValue,
   improves,
   progressSharing,
   scheduleSharing,
   sharingProgress,
   watchLaboratory,
 } from '../../src/training/sharing'
+
+test('early unloads matter even at the same score, splitting cargo does not', () => {
+  const slow = { score: 10, deaths: 0, delivered: 2, deliveryIndex: deliveryValue(2, 900, 900) }
+  const fast = { ...slow, deliveryIndex: deliveryValue(2, 450, 900) }
+  expect(fast.deliveryIndex).toBeCloseTo(2.2)
+  expect(deliveryValue(1, 450, 900) * 2).toBeCloseTo(fast.deliveryIndex)
+  expect(improves(slow, fast, true, true)).toBe(true)
+  expect(improves(slow, fast, true, false)).toBe(false)
+  expect(improves(fast, { ...slow, score: 20 }, true, true)).toBe(false)
+  expect(improves(fast, { ...slow, score: 20 }, true, false)).toBe(true)
+  expect(improves(slow, { ...fast, delivered: 1.9, score: 20 }, true, true)).toBe(false)
+  expect(improves(slow, { ...fast, score: 9 }, true, true)).toBe(false)
+})
+
+test('timing preference is saved per species and cancels a stale trial', () => {
+  const { s, w, g } = setup()
+  scheduleSharing(w, 3600)
+  command(s, { op: 'protectDelivery', index: 0, on: true, timed: false })
+  expect(progressSharing([w], Infinity)).toBe(false)
+  expect(g.merges).toBe(0)
+  expect(importFile(checkpoint(s), session()).runs[0].groups[0].timedDelivery).toBe(false)
+})
 
 function setup() {
   const s = session()

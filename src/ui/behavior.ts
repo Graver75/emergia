@@ -76,6 +76,22 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
         window.arena.send({ op: 'protectDelivery', index: group.index, on: protect.checked })
       rule.prepend(protect)
       host.append(rule)
+      const speedRule = element('label', 'Учитывать время разгрузки · бонус до 20%')
+      speedRule.className = 'world-reward-toggle'
+      const timed = element('input')
+      timed.type = 'checkbox'
+      timed.dataset.timedDelivery = ''
+      timed.checked = group.sharing.timedDelivery
+      timed.disabled = !protect.checked
+      timed.onchange = () =>
+        window.arena.send({
+          op: 'protectDelivery',
+          index: group.index,
+          on: protect.checked,
+          timed: timed.checked,
+        })
+      speedRule.prepend(timed)
+      host.append(speedRule)
     }
   }
   if (draft && spec && !spec.outputs.includes('turn'))
@@ -286,6 +302,11 @@ function update(host: HTMLElement | null, s: Snapshot) {
   const protect = host.querySelector<HTMLInputElement>('[data-protect-delivery]')
   if (protect)
     protect.checked = s.species.find((g) => g.index === selected)?.sharing.protectDelivery ?? true
+  const timed = host.querySelector<HTMLInputElement>('[data-timed-delivery]')
+  if (timed) {
+    timed.checked = s.species.find((g) => g.index === selected)?.sharing.timedDelivery ?? true
+    timed.disabled = !protect?.checked
+  }
   for (const label of host.querySelectorAll<HTMLElement>('[data-total]')) {
     const key = label.dataset.total!
     let sum = 0,

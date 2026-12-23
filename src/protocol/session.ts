@@ -81,7 +81,7 @@ export type Command =
   | { op: 'release'; spec: Spec; weights?: string; overrides?: Record<string, number> }
   | { op: 'remove'; index: number }
   | { op: 'export'; index: number; previous?: boolean }
-  | { op: 'protectDelivery'; index: number; on: boolean }
+  | { op: 'protectDelivery'; index: number; on: boolean; timed?: boolean }
   | { op: 'retitle'; index: number; name: string; color: number[] }
   | { op: 'quota' | 'cap'; index: number; value: number }
   | { op: 'env'; side?: number; key?: string; enabled?: boolean; add?: string; name?: string }
@@ -404,7 +404,10 @@ export function command(s: Session, m: Command, tech?: string[]) {
     }
     case 'protectDelivery': {
       const g = w.groups[m.index]
-      if (g && !g.b.s.removed) g.protectDelivery = !!m.on
+      if (g && !g.b.s.removed) {
+        g.protectDelivery = !!m.on
+        if (m.timed != null) g.timedDelivery = !!m.timed
+      }
       break
     }
     case 'rules': {

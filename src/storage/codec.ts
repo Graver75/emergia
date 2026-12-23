@@ -169,11 +169,16 @@ export function verify(s: Session) {
         check(key === 'lastDeath' ? typeof g[key] === 'string' : Number.isFinite(g[key]))
       checkNet(g.b, g.teacher)
       check(g.protectDelivery == null || typeof g.protectDelivery === 'boolean')
+      check(g.timedDelivery == null || typeof g.timedDelivery === 'boolean')
       if (g.sharing) {
         const { elapsed, previous, last } = g.sharing
         check(Number.isSafeInteger(elapsed) && elapsed >= 0 && elapsed <= 3600)
         if (previous) checkNet({ ...g.b, p: previous })
-        if (last) check([last.before, last.after, last.tested].every(Number.isFinite))
+        if (last) {
+          check([last.before, last.after, last.tested].every(Number.isFinite))
+          if (last.indexBefore != null || last.indexAfter != null)
+            check([last.indexBefore, last.indexAfter].every(Number.isFinite))
+        }
       }
       check(g.quota >= 0 && g.quota <= g.cap && g.cap <= 24 && g.obs.length <= 512)
       check(Array.isArray(g.held) && Number.isInteger(g.cap) && Number.isInteger(g.quota))

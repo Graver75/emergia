@@ -326,6 +326,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
       merges,
       sharing: {
         protectDelivery: g.protectDelivery !== false,
+        timedDelivery: g.timedDelivery !== false,
         accepted: g.merges,
         rejected: g.rejected,
         previous: !!g.sharing?.previous,

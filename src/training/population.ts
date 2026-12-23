@@ -48,7 +48,14 @@ export type Sharing = {
   elapsed: number
   previous?: Params
   winner?: number
-  last?: { tested: number; before: number; after: number; unit?: number }
+  last?: {
+    tested: number
+    before: number
+    after: number
+    unit?: number
+    indexBefore?: number
+    indexAfter?: number
+  }
 }
 export function group(b: Net) {
   return {
@@ -59,6 +66,7 @@ export function group(b: Net) {
     stats: {} as Record<string, { second: number; sum: number; count: number }[]>,
     demo: demoState(),
     protectDelivery: true,
+    timedDelivery: true,
     sharing: undefined as Sharing | undefined,
     history: {} as Record<string, number[]>,
     obs: [] as Float32Array[],
