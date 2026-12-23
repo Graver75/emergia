@@ -172,12 +172,14 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
     ids.includes('mentorPlan') &&
       ids.includes('mentorMaps') &&
       'Если несколько навыков проще освоить по очереди, за один вызов передай commands=[] и stages из 2–4 самостоятельных упражнений. У каждого title на русском, goal, commands и настройки. Сначала отдельные навыки, затем совместное применение. Для простой задачи или просьбы «всё сразу» создай одну карту без stages.',
-    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Стартовый материал укажи числом cargo: 0..12 для delivery, 0..11 для mining, иначе 0. Не ставь loaded при заданном cargo. Для доставки с пустым мешком на своей карте нужен материал. При запросе прохода в стене сделай два отрезка и зазор ≥96 между краями.',
+    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Стартовый материал укажи числом cargo: 0..12 для delivery, 0..11 для mining, иначе 0. Не ставь loaded при заданном cargo. Для доставки с пустым мешком на своей карте нужен материал. Сохраняй исходные числа задачи.',
     goals.includes('mining') &&
       'goal=mining для поиска и добычи руды пилой (выход drill). По умолчанию пустой мешок. Для доставки после заполнения мешка добавь returnHome=true, иначе базы нет. Стандартный урок с тремя жилами: commands=[], distance=60. Для своей расстановки обязательно добавь ore, если разрешено.',
     goals.includes('mining') &&
       ids.includes('receptor') &&
       'Только для mining можно добавить followMarker=true для движения по метке к жиле.',
+    available.includes('wall') &&
+      'Для прохода в стене используй gate X Y N GAP [v]. X Y центр прохода, N=1..12 клеток по каждую сторону от него, GAP ширина 96..320. Для вертикальной стены с проходом ниже прямого пути подходит gate 0 128 10 128 v, старт слева, база справа. Перекрой прямой путь и проведи юнита через центр зазора.',
     ids.includes('mentorPlan') &&
       'Для проверки на одной карте доступен checks — массив из 1..8 строк, выполняются по порядку одним юнитом без ручного управления. Не путай с commands расстановки. via X Y R — проехать через свободную точку с радиусом 16..120 на своей карте. collect N — подобрать ещё N материала. deliver N — разгрузить не менее N за рейс, в конце доставки. Не используй checks для wall и ore. Для прохода с грузом укажи via в зазоре, затем deliver.',
     ids.includes('mentorPlan') &&
@@ -186,7 +188,7 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
       'Для разведки со снятием сигнала используй goal=delivery, cargo=0, команды базы и одного старта, checks=["beacon X Y","home"]. Сигнал гаснет при подходе, возвращение на базу без груза. Можно добавить via по пути.',
     ids.includes('mentorPlan') &&
       goals.includes('mining') &&
-      'В mining обязательно cut N для распила N фрагментов, затем collect N для сбора, если задан. При followMarker поставь marker перед cut. При returnHome последняя проверка deliver 12. При редактировании без изменения целей не передавай checks повторно.',
+      'В mining один распил даёт от 1 до 3 материалов. Для добычи N единиц задай cut 1, затем collect N. Не путай число фрагментов и объём груза. Другой cut N допустим только при явной просьбе распилить N фрагментов. При followMarker поставь marker перед cut. При returnHome последняя проверка deliver 12. При редактировании без изменения целей не передавай checks повторно.',
     goals.includes('ore') &&
       'goal=ore для наблюдения за рудным биомом без задания на добычу, только commands=[].',
     goals.includes('pickup') &&
@@ -277,7 +279,22 @@ export function compileLesson(
       : same && input.loaded === undefined
         ? previous?.cargo
         : undefined
-  const checks = input.checks === undefined && same ? previous?.checks : input.checks
+  let checks = input.checks === undefined && same ? previous?.checks : input.checks
+  // Material picked up while cutting cannot be picked up twice. A quantity of cargo does
+  // not imply an equal number of cuts (a fragment drops between one and three items).
+  if (
+    effective === 'mining' &&
+    !input.edit &&
+    text &&
+    Array.isArray(checks) &&
+    checks.some((s) => typeof s === 'string' && /^collect /.test(s)) &&
+    !/(?:распил|разруш|среж|пропил|слом|пробур|добуд)[а-яё]*\s+(?:ровно\s+)?(?:\d+|[а-яё]+)\s+(?:фрагмент|куск|кусоч|част|блок|клет)/i.test(
+      text,
+    )
+  )
+    checks = checks.map((s) =>
+      typeof s === 'string' && /^cut [2-9]$|^cut 1[0-8]$/.test(s) ? 'cut 1' : s,
+    )
   if (cargo !== undefined) initialCargo(effective ?? 'delivery', input.loaded ?? false, cargo)
   const options = {
     ...(cargo !== undefined ? { cargo, loaded: cargo === 12 } : {}),
@@ -347,7 +364,11 @@ export function compileMap(
   if (
     !input ||
     !Array.isArray(input.commands) ||
-    (!input.commands.length && !(input.edit && (input.goal || withoutHome(text)))) ||
+    (!input.commands.length &&
+      !(
+        input.edit &&
+        (input.goal || input.cargo !== undefined || input.checks !== undefined || withoutHome(text))
+      )) ||
     (input.goal !== undefined && !['delivery', 'pickup', 'wall', 'mining'].includes(input.goal)) ||
     input.commands.length > 40 ||
     ['loaded', 'edit', 'more'].some(
@@ -379,6 +400,12 @@ export function compileMap(
       if (op === 'del') items[x - 1] = null
       else if (op === 'move') items[x - 1] = { ...item, x: y, y: a }
       else add(item.kind, y, a, item.size, item.vertical)
+    } else if (op === 'gate') {
+      if (parts.length !== 4 || a < 1 || a > 12 || b < 96 || b > 320) fail()
+      // Match the tile centres used by the simulator even when the requested centre is not on-grid.
+      const offset = 16 * a + Math.ceil(b / 64) * 32
+      for (const sign of [-1, 1])
+        add('wall', x + (vertical ? 0 : sign * offset), y + (vertical ? sign * offset : 0), a, vertical)
     } else if (op === 'corridor') {
       if (parts.length !== 4 || b < 96 || b > 1200) fail()
       for (const d of [-1, 1])

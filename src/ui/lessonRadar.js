@@ -17,7 +17,7 @@ function element(tag, text = '') {
   return e
 }
 const targets = {
-  via: ['aim', '#79cdff', 'Войди в подсвеченную зону. Координаты отсчитываются от центра карты.'],
+  via: ['aim', '#79cdff', 'Войди в зону. Координаты от центра карты.'],
   beacon: ['flag', '#c4a4ff', 'Подойди к метке на 40 ед. Она исчезнет, и откроется следующий шаг.'],
   marker: ['flag', '#c4a4ff', 'Подойди к метке на расстояние до 40 ед.'],
   home: ['hex', '#68ead1', 'Вернись к базе на расстояние до 40 ед. Груз не требуется.'],
@@ -51,7 +51,9 @@ export function lessonChecks(checks) {
     root.style.setProperty('--target', step.color)
     count.textContent = 'Цель ' + (index + 1) + ' из ' + steps.length
     heading.textContent = step.name
-    hint.textContent = step.detail
+    const [x, y, radius] = step.args
+    const coordinate = step.kind === 'via' || step.kind === 'beacon'
+    hint.textContent = step.detail + (coordinate ? ' X ' + x + ' · Y ' + y + (radius ? ' · радиус ' + radius : '') : '')
     for (const [i, button] of buttons.entries()) button.setAttribute('aria-pressed', String(i === index))
     highlight?.(step)
   }

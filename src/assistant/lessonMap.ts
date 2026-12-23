@@ -4,7 +4,7 @@ import { mote } from '../engine/physics'
 import { paint } from '../engine/ore'
 import { deliveryPreset, drillPreset } from '../engine/rules'
 import { spawn, type World } from '../engine/state'
-import { addWall } from '../engine/walls'
+import { contact, visible, addWall } from '../engine/walls'
 
 export const kinds = ['spawn', 'home', 'wall', 'ore', 'material', 'ice', 'sand', 'moss'] as const
 export const mapTools = {
@@ -142,6 +142,22 @@ export function initialCargo(goal: string, loaded: boolean, cargo?: number): num
     throw Error('Стартовый груз доступен для доставки и добычи')
   return amount
 }
+// Use the very same snapped wall cells and hull radius as the simulation.
+export function checkRoute(w: World, steps?: string[], detour = false) {
+  const radius = extent(w.groups[0].b.s.kit)
+  for (const s of steps ?? []) {
+    const [kind, x, y] = s.split(' ')
+    if (kind !== 'via' && kind !== 'beacon') continue
+    const point = { x: w.side / 2 + Number(x), y: w.side / 2 + Number(y) }
+    if (contact(w, point, radius))
+      throw Error('Стена мешает юниту пройти через центр цели. Сдвинь её или расширь проход')
+  }
+  if (detour && w.home && w.tanks.length === 1 && visible(w, w.tanks[0], w.home))
+    throw Error(
+      'Стена не перекрывает прямой путь от старта к базе. Используй gate и смести проход в сторону',
+    )
+}
+
 export function arrange(
   w: World,
   layout: Placement[] | undefined,

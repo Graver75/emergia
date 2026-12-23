@@ -40,13 +40,13 @@ export function trackLesson(progress) {
   const step = passed ? count : index + 1
   const done = passed ? '' : steps[index]
   const amount = !passed && value > 0 ? Math.floor(value * 10) / 10 : 0
-  const key = [count, index, done, amount, passed].join(':')
+  const key = [steps.join('|'), index, amount, passed].join(':')
   if (key === lastLesson) return
   lastLesson = key
   lessonBadge.hidden = false
   lessonBadge.classList.toggle('passed', passed)
   const label = passed ? '✓ Урок пройден' : checkLabel(done)
-  const current = amount ? ' · уже ' + amount.toLocaleString('ru-RU') : ''
+  const current = amount ? (done.startsWith('deliver ') ? ' · рекорд ' : ' · уже ') + amount.toLocaleString('ru-RU') : ''
   lessonBadge.firstChild.textContent = step + '/' + count
   lessonBadge.lastChild.textContent = label + current
   lessonBadge.title = steps.map((s, i) => (i + 1) + '. ' + checkLabel(s)).join('\n')

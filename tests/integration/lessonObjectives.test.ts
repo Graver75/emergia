@@ -7,16 +7,18 @@ import { mote } from '../../src/engine/physics'
 import { spawn, world } from '../../src/engine/state'
 import { command, session } from '../../src/protocol/session'
 import { snapshot } from '../../src/protocol/snapshot'
+import { checkpoint, importFile } from '../../src/storage/codec'
 
 function lab(steps?: string[]) {
   const s = session()
   const spec = structuredClone(starter.spec)
   spec.outputs.push('drill')
+  spec.population = 2
+  spec.seeded = 1
   const w = world(1, 'lesson', 'lesson', [create(spec, { seed: 1 })])
   s.runs = [w]
   w.rewardsEnabled = false
   for (const f of w.sheet.factors) f.on = false
-  w.groups[0].cap = 2
   w.home = { x: 360, y: 800 }
   const t = spawn(w, 0, { x: 800, y: 800 })!
   w.course = {
@@ -134,6 +136,21 @@ test('demonstrating the beacon trip switches off its signal, restarts the test a
   expect(snapshot(s).courseResults[0]).toMatchObject({ delivered: 0, passed: true })
 })
 
+test('ending a demonstration at home does not immediately pass the return test', () => {
+  const { s, w, t } = lab(['home'])
+  command(s, { op: 'teach', id: t.id, on: true })
+  Object.assign(t, w.home)
+  physics(w)
+  command(s, { op: 'teach', id: t.id, on: false })
+  physics(w)
+  expect(lessonProgress(w)?.passed).toBe(false)
+  t.x += 60
+  physics(w)
+  t.x -= 60
+  physics(w)
+  expect(lessonProgress(w)?.passed).toBe(true)
+})
+
 test('manual control, random actions and all units during a demonstration are ineligible', () => {
   const { w, t } = lab(['deliver 1'])
   const other = spawn(w, 0, { x: 600, y: 800 })!
@@ -160,4 +177,70 @@ test('ordinary lessons keep the previous completion rule and no objective progre
   Object.assign(t, w.home)
   physics(w)
   expect(snapshot(s).courseResults[0].passed).toBe(true)
+})
+
+test('checkpoint preserves partial progress, completed tests and the return after a demonstration', () => {
+  const { s, w, t } = lab(['collect 2', 'deliver 2'])
+  mote(w, t)
+  physics(w)
+  const saved = importFile(checkpoint(s), session())
+  const next = saved.runs[0]
+  expect(lessonProgress(next)).toMatchObject({ index: 0, value: 1, passed: false })
+  mote(next, next.tanks[0])
+  physics(next)
+  Object.assign(next.tanks[0], next.home)
+  physics(next)
+  expect(snapshot(importFile(checkpoint(saved), session())).lessonProgress).toMatchObject({
+    index: 2,
+    value: 0,
+    passed: true,
+  })
+
+  const scout = lab(['beacon 180 0', 'home'])
+  command(scout.s, { op: 'teach', id: scout.t.id, on: true })
+  scout.t.x = 980
+  physics(scout.w)
+  expect(scout.w.marker.active).toBe(false)
+  const resumed = importFile(checkpoint(scout.s), session()).runs[0]
+  expect(resumed.teacher).toBeNull()
+  expect(resumed.marker).toMatchObject({ active: true, x: 980, y: 800 })
+  physics(resumed)
+  expect(lessonProgress(resumed)).toMatchObject({ index: 0, passed: false })
+})
+
+test('import rejects unknown commands, mismatched checks and invalid per-unit cursors', () => {
+  const { s, w, t } = lab(['collect 2', 'deliver 2'])
+  mote(w, t)
+  physics(w)
+  const data = JSON.parse(checkpoint(s))
+  expect(importFile(JSON.stringify(data), s).runs[0].objectives).toEqual(w.objectives)
+  const o = data.state.runs[0].objectives
+  const invalid = [
+    { steps: [] },
+    { steps: Array(9).fill('home') },
+    { steps: ['collect 2 3'] },
+    { steps: ['collect 13'], checks: [{ kind: 'collect', goal: 13 }] },
+    { steps: ['via 721 0 16'], checks: [{ kind: 'via', x: 721, y: 0, radius: 16 }] },
+    { steps: ['beacon 0 0', 'beacon 50 0'] },
+    { steps: ['unknown'] },
+    { checks: [{ kind: 'collect', goal: 1 }, o.checks[1]] },
+    { checks: [] },
+    { passed: 1 },
+    { showing: 'no' },
+    { units: [] },
+    { units: { '0': { index: 0, value: 0 } } },
+    ...[
+      { index: -1, value: 0 },
+      { index: 0.6, value: 1 },
+      { index: 2, value: 0 },
+      { index: 0, value: 2 },
+      { index: 1, value: -1 },
+      { index: 1, value: null },
+      { index: 0, value: 1, mustLeave: true },
+    ].map((cursor) => ({ units: { [t.id]: cursor } })),
+  ]
+  for (const patch of invalid) {
+    data.state.runs[0].objectives = { ...o, ...patch }
+    expect(() => importFile(JSON.stringify(data), s), JSON.stringify(patch)).toThrow()
+  }
 })

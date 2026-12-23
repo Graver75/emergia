@@ -9,7 +9,7 @@ import {
   withoutHome,
 } from '../src/assistant/mapCommands.ts'
 import { checkSchema, checkLabel, lessonChecks } from '../src/assistant/checks.ts'
-import { initialCargo } from '../src/assistant/lessonMap.ts'
+import { initialCargo, checkRoute } from '../src/assistant/lessonMap.ts'
 import { planCourse, wantsProject } from '../src/assistant/course.ts'
 import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
@@ -486,13 +486,18 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             (seed === 731 || tech.includes('procedural')) &&
             (repeats === 1 || tech.includes('repeat')),
         )
-        const checks = lessonChecks({...args,goal},tech,cargo)
+        const defaults = tech.includes('mentorPlan') && mining && args.returnHome
+          ? [...(args.followMarker ? ['marker'] : []),'cut 1','collect '+(12-cargo),'deliver 12'] : undefined
+        const checks = lessonChecks({...args,checks:args.checks ?? defaults,goal},tech,cargo)
         const patch = type === 'blueprint' && goal === 'delivery' && cargo > 0 ? returnPatch(spec) : {}
         const copy = design(spec, patch, tech).spec
         if (mining || 'layout' in args) {
           need((hasLayout || !('layout' in args)) && goal !== 'ore', 'Проверь цель учебной карты')
           const net = create({ ...copy, color: [1, 2, 3], population: 1 }, { seed: 1 })
-          arrange(world(1, 'lesson', 'Проверка', [net]), args.layout, tech, distance, loaded, goal, args)
+          const scene = world(1,'lesson','Проверка',[net])
+          arrange(scene, args.layout, tech, distance, loaded, goal, args)
+          const detour = goal==='delivery' && /(?:объезд|обогн|обойти|обход|перекр[оы]|преград)/i.test(t.text??'') && /стен/i.test(t.text??'')
+          checkRoute(scene,checks,detour)
         }
         return {
           goal,
@@ -1281,6 +1286,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               } else {
                 t.answer =
                   (report.layout ? describeLayout(report.layout, report.goal, report) : report.criterion) +
+                  (report.layout && report.checks ? '\n\n' + report.criterion : '') +
                   '\n\nПроверь схему и нажми **«Открыть на паузе»**. Показ остаётся за тобой.'
                 state = 'done'
               }

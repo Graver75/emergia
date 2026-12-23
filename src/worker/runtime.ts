@@ -2,7 +2,7 @@ import { watchLaboratory, scheduleSharing, progressSharing } from '../training/s
 import { seriesFinished } from '../engine/drills'
 import { lessonChecks } from '../assistant/checks'
 import { startObjectives, resetObjectives } from '../engine/objectives'
-import { arrange, initialCargo, lessonGoals } from '../assistant/lessonMap'
+import { arrange, initialCargo, lessonGoals, checkRoute } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
@@ -383,6 +383,7 @@ function shelf(data: any) {
       }
       const checks = lessonChecks(data.plan, ids, cargo)
       if (checks) {
+        checkRoute(next,checks)
         next.objectives = startObjectives(checks)
         resetObjectives(next)
       }

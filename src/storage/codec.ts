@@ -2,6 +2,7 @@ import { SERIES_LENGTH } from '../engine/drills'
 import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
+import { resetObjectives, startObjectives } from '../engine/objectives'
 import { exploredMask, recoverSurveyUnits } from '../engine/chart'
 import { upgradePracticeVeins } from '../engine/deposits'
 import { create, type Net, type Params, type Spec } from '../brain/net'
@@ -24,6 +25,37 @@ function check(ok: unknown): asserts ok {
 }
 function floats(a: unknown, n: number) {
   check(a instanceof Float32Array && a.length === n && a.every(Number.isFinite))
+}
+function checkObjectives(w: World) {
+  const o = w.objectives
+  if (o === undefined) return
+  check(o && typeof o.passed === 'boolean' && typeof o.showing === 'boolean')
+  const { checks } = startObjectives(o.steps)
+  check(Array.isArray(o.checks) && o.checks.length === checks.length)
+  for (const [i, step] of checks.entries()) {
+    const saved: Record<string, unknown> = o.checks[i]
+    check(
+      saved &&
+        Object.keys(saved).length === Object.keys(step).length &&
+        Object.entries(step).every(([key, value]) => saved[key] === value),
+    )
+  }
+  check(o.units && typeof o.units === 'object' && !Array.isArray(o.units) && !ArrayBuffer.isView(o.units))
+  for (const [id, cur] of Object.entries(o.units)) {
+    check(/^[1-9]\d*$/.test(id) && Number.isSafeInteger(+id) && +id < w.next && cur)
+    const { index, value, mustLeave } = cur
+    check(
+      Number.isInteger(index) &&
+        index >= 0 &&
+        (index < checks.length || (index === checks.length && o.passed)),
+    )
+    check(Number.isFinite(value) && value >= 0)
+    const step = checks[index]
+    if (step && 'goal' in step) {
+      check(value < step.goal && (step.kind !== 'cut' || Number.isInteger(value)))
+    } else check(value === 0)
+    check(mustLeave === undefined || (mustLeave === true && !index && !('goal' in step)))
+  }
 }
 function pickupLabels(labels: PickupLabel[] | undefined, b: Net) {
   if (labels === undefined) return
@@ -141,6 +173,7 @@ export function verify(s: Session) {
         w.delivered >= 0 &&
         (!w.home || Number.isFinite(w.home.x + w.home.y)),
     )
+    checkObjectives(w)
     check(
       Array.isArray(w.reports) &&
         w.reports.every(
@@ -480,6 +513,7 @@ export function restore(s: Session): Session {
       teacher.action.fill(0)
     }
     w.teacher = null
+    if (w.objectives?.showing) resetObjectives(w)
     for (const b of w.shots)
       if (b.demo) b.demo = w.groups[b.species]?.demo.pending.find((x) => x.time === b.demo?.time)
     // JSON cannot preserve the shared decision object held by a projectile.
