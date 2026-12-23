@@ -111,6 +111,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     pressed: {} as Partial<Control>,
     lessonSettings: { interval: 2, record: true, immortal: false, penalty: 2 },
     objectives: undefined as import('./objectives').Objectives | undefined,
+    escort: undefined as import('./escort').EscortState | undefined,
     course: undefined as {
       id: string; thread: string; index: number; count: number
       goal: string; returnHome: boolean; followMarker: boolean

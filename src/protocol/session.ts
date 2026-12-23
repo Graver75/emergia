@@ -6,7 +6,8 @@ import { recording, closeReport, manualReport } from '../training/results'
 import { begin, replayBudget, replaySteps, selectedExamples } from '../training/method'
 import { addWall, tileAt, contact } from '../engine/walls'
 import { geometry } from '../engine/geometry'
-import { resetObjectives } from '../engine/objectives'
+import { resetEscort, startEscort } from '../engine/escort'
+import { resetObjectives, startObjectives } from '../engine/objectives'
 import {
   commandTypes,
   lessonSignature,
@@ -117,6 +118,7 @@ export function session(seed = 1) {
 }
 export type Session = ReturnType<typeof session>
 export function release(w: World, b: Net) {
+  if (w.escort) throw Error('Урок сопровождения рассчитан на одного юнита. Для выпуска открой свободную карту.')
   w.groups.push(group(b))
   populate(w, w.groups.length - 1)
 }
@@ -181,6 +183,10 @@ export function replace(w: World, i: number, b: Net) {
 export function command(s: Session, m: Command, tech?: string[]) {
   const w = s.runs[s.active]
   const { wrap, dist, delta } = geometry(w.side)
+  if (w.escort && ['operator','marker','place','erase','home','cap','quota','resetWorld'].includes(m.op)) {
+    s.notice = 'На этом полигоне состав, расстановку и сигналы задаёт урок сопровождения'
+    return
+  }
   switch (m.op) {
     case 'forget': {
       const t = w.tanks.find((t) => t.id === m.id)
@@ -613,7 +619,14 @@ export function command(s: Session, m: Command, tech?: string[]) {
         g.held = []
         Object.assign(g, counters())
       }
-      if (w.chart) {
+      if (w.escort && w.objectives) {
+        next.objectives = startObjectives(w.objectives.steps)
+        if (w.course) next.course = {...w.course,picked:0,delivered:0,cuts:0,reached:false}
+        startEscort(next, w.escort.config)
+        spawn(next,0,{x:800,y:800})
+        resetEscort(next,true)
+        s.paused = true
+      } else if (w.chart) {
         applyChart(next, w.chart)
         s.paused = true
       } else if (w.worldId && w.id.startsWith('living-')) {

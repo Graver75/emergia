@@ -31,6 +31,7 @@ const wireGroups = [
   ...defaults.snapshot.catalog.inputs,
   { key: 'lidar', label: 'Лидар', count: 10, start: 97 },
   { key: 'field', label: 'Среда и системы', count: 18, start: 107 },
+  { key: 'operator', label: 'Оператор', count: 6, start: 125 },
 ]
 export const catalogBase = {
   ...defaults.snapshot.catalog,

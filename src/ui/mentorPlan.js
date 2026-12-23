@@ -28,6 +28,15 @@ export function trackCourses(rows) {
     if (changed || card.dataset.task === active?.id) refreshCourse.get(card)?.(changed, active, line)
   }
 }
+function escortStatus(progress) {
+  const { escort, steps, index, value } = progress
+  const kind = steps[index]
+  if (escort.remaining > 0) return 'Метка через ' + Math.ceil(escort.remaining) + ' с'
+  if (kind === 'escort') return 'Рядом ' + escort.min + '–' + escort.max + ' ед. · ' +
+    (Math.floor(value * 10) / 10).toLocaleString('ru-RU') + '/' + escort.hold + ' с'
+  if (kind === 'regroup') return 'К оператору · ' + escort.min + '–' + escort.max + ' ед.'
+  return checkLabel(kind)
+}
 export function trackLesson(progress) {
   if (!lessonBadge) return
   const count = progress?.steps.length
@@ -36,19 +45,27 @@ export function trackLesson(progress) {
     lastLesson = ''
     return
   }
-  const { index, passed, steps, value } = progress
-  const step = passed ? count : index + 1
-  const done = passed ? '' : steps[index]
+  const { passed, steps, escort } = progress
+  const showing = !passed && escort?.showing
+  const { index, value } = showing ? { index: escort.demoIndex, value: escort.demoValue } : progress
+  const step = passed ? count : Math.min(count, index + 1)
+  const done = passed || index === count ? '' : steps[index]
   const amount = !passed && value > 0 ? Math.floor(value * 10) / 10 : 0
-  const key = [steps.join('|'), index, amount, passed].join(':')
+  const status = !passed && escort && (done ? escortStatus({ steps, index, value, escort }) : 'Показ завершён')
+  const key = [steps.join('|'), index, amount, passed, showing, status, escort?.marked].join(':')
   if (key === lastLesson) return
   lastLesson = key
   lessonBadge.hidden = false
   lessonBadge.classList.toggle('passed', passed)
   const label = passed ? '✓ Урок пройден' : checkLabel(done)
   const current = amount ? (done.startsWith('deliver ') ? ' · рекорд ' : ' · уже ') + amount.toLocaleString('ru-RU') : ''
-  lessonBadge.firstChild.textContent = step + '/' + count
-  lessonBadge.lastChild.textContent = label + current
+  lessonBadge.firstChild.textContent = (showing ? 'Показ ' : '') + step + '/' + count
+  lessonBadge.lastChild.textContent = status || label + current
+  if (status) {
+    lessonBadge.dataset.escort = done.startsWith('deliver') ? 'home' : escort.marked ? 'marker' : 'pilot'
+    const fraction = (index + (done === 'escort' ? amount / escort.hold : 0)) / count
+    lessonBadge.style.setProperty('--route-progress', Math.min(1, fraction) * 100 + '%')
+  } else delete lessonBadge.dataset.escort
   lessonBadge.title = steps.map((s, i) => (i + 1) + '. ' + checkLabel(s)).join('\n')
 }
 export function courseShortcut(open, button, resume) {
@@ -198,6 +215,15 @@ export function projectCard(
 }
 function resultLine(r) {
   const parts = [r.seconds + ' с']
+  if (r.escort) {
+    const p = r.progress
+    if (p?.escort?.showing) parts.push('Ручной показ · без зачёта')
+    else if (p?.escort && !p.passed) parts.push((p.index + 1) + '/' + p.steps.length + ' · ' + escortStatus(p))
+    if (r.cuts) parts.push('Распилено ' + r.cuts)
+    if (r.picked > 0) parts.push('Собрано ' + r.picked.toFixed(1) + ' ◆')
+    if (r.delivered > 0) parts.push('Доставлено ' + r.delivered.toFixed(1) + ' ◆')
+    return parts.join(' · ')
+  }
   if (r.goal === 'mining') parts.push('Распилено ' + r.cuts)
   if (r.followMarker || r.goal === 'wall')
     parts.push(r.reached ? 'Метка достигнута' : 'До метки ещё не дошёл')

@@ -1,4 +1,4 @@
-import type { RingFilter } from '../engine/design'
+import { operatorRange, operatorSpeed, type RingFilter } from '../engine/design'
 import { filterName, migoDiscovered, signalInfo } from './discovery'
 import { signalLink } from './signalLinks'
 
@@ -17,11 +17,12 @@ export const instruments: Record<string, string> = {
   touch: 'Касания',
   point: 'Точка',
   marker: 'Маркер',
+  operator: 'Оператор',
   body: 'Тело',
   field: 'Среда и системы',
 }
 export const axis = (key: string) =>
-  ['body', 'point', 'marker'].includes(key)
+  ['body', 'point', 'marker', 'operator'].includes(key)
     ? 'по карте'
     : key === 'touch' || key === 'field'
       ? ''
@@ -33,14 +34,16 @@ const kinds = ['руда', 'свой', 'чужой', 'материал', 'пул
 export function project(key: string, items: Reading[], arc = 67) {
   const v = new Map(items.map((i) => [i.index, i.value]))
   const ring = key === 'ring',
-    beacon = key === 'point' || key === 'marker'
+    beacon = key === 'point' || key === 'marker' || key === 'operator'
   const stride = ring ? 9 : 7
   const results = []
   for (let i = 0; i < (beacon ? 1 : 3); i++) {
     const start = beacon
       ? key === 'point'
         ? 93
-        : 87
+        : key === 'operator'
+          ? 125
+          : 87
       : (ring ? 60 : key === 'memory' ? 21 : 0) + i * stride
     const types = beacon ? 1 : ring ? 6 : 5
     const hits = Array.from({ length: types }, (_, j) => j).filter((j) => v.has(start + j))
@@ -75,7 +78,9 @@ export function project(key: string, items: Reading[], arc = 67) {
         : hit == null
           ? 'объект'
           : beacon
-            ? 'активна'
+            ? key === 'operator'
+              ? 'на связи'
+              : 'активна'
             : !ring && hit === 4
               ? 'юнит'
               : kinds[hit]
@@ -256,9 +261,13 @@ export function paintSensor(
             }
           }
           parts.push(
-            (['point', 'marker'].includes(key) ? '' : s.slot + 1 + ' · ') +
+            (['point', 'marker', 'operator'].includes(key) ? '' : s.slot + 1 + ' · ') +
               s.name +
-              (s.d == null ? '' : ' · ' + fmt(s.d * 100) + '%') +
+              (s.d == null
+                ? ''
+                : key === 'operator'
+                  ? ' · ' + (s.d >= 1 ? '≥' : '') + Math.round(s.d * operatorRange) + ' ед.'
+                  : ' · ' + fmt(s.d * 100) + '%') +
               (s.dirs.length > 1
                 ? ' · два направления'
                 : s.dirs.length === 1
@@ -295,6 +304,18 @@ export function paintSensor(
       if (key === 'marker') {
         vector(91, amber)
         parts.push(...items.filter((i) => i.index >= 91).map((i) => i.name + ' ' + fmt(i.value)))
+      }
+      if (key === 'operator' && values.get(125) !== 0) {
+        vector(129, amber)
+        const speed = items.filter((i) => i.index >= 129)
+        if (speed.length)
+          parts.push(
+            'Скорость ' +
+              speed
+                .map((i) => (i.index === 129 ? 'X ' : 'Y ') + Math.round(i.value * operatorSpeed))
+                .join(' · ') +
+              ' ед/с',
+          )
       }
     }
   }

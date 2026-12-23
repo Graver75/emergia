@@ -1,6 +1,7 @@
 import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
 import { lessonChecks } from '../assistant/checks'
+import { startEscort } from '../engine/escort'
 import { startObjectives, resetObjectives } from '../engine/objectives'
 import { arrange, initialCargo, lessonGoals, checkRoute } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
@@ -385,6 +386,7 @@ function shelf(data: any) {
       if (checks) {
         checkRoute(next,checks)
         next.objectives = startObjectives(checks)
+        if (data.plan.escort) startEscort(next, data.plan.escort)
         resetObjectives(next)
       }
       const course = data.plan.course
@@ -420,6 +422,7 @@ function shelf(data: any) {
         return {
           fresh,
           approval: approve(key, stamp, [data.task, data.plan]),
+          ...(next.escort && {escort: next.escort.config}),
           side: next.side,
           start: point(next.tanks[0]),
           starts: next.tanks.map(point),

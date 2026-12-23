@@ -1,6 +1,7 @@
 import {
   advance,
   operatorHealth,
+  operatorSignal,
   position,
   release,
   resolveImpacts,
@@ -383,7 +384,7 @@ export function step(
     const due = w.ticks % stats(t.l.b.s).period === (t.decisionOffset ?? 0)
     if (!due && t.decisionOffset !== undefined && !t.samples) continue
     if (due || scanDue(w, t)) {
-      const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)), true)
+      const obs = observe(w, t, 1, true, (ix ??= sensingIndex(w)), true, operatorSignal(owner))
       if (due) {
         t.decisionInput = obs
         t.decisionNo = (t.decisionNo ?? 0) + 1

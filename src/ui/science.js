@@ -3,6 +3,7 @@ import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
 import { courseCard, projectCard, courseShortcut } from './mentorPlan'
 import { planCourse, wantsProject } from '../assistant/course'
+import { escortDefaults, escortRequest, escortRequired, escortTitles } from '../assistant/escort'
 import { lessonChecks, lessonRadar } from './lessonRadar'
 import { diagnosticChat } from './diagnosticChat'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
@@ -74,6 +75,7 @@ const states = {
   error: 'Нет ответа',
 }
 const goals = { mining: 'Поиск и добыча руды', delivery: 'Доставка', pickup: 'Подбор без базы', wall: 'Обход стены', ore: 'Рудное поле' }
+const escortExample = 'Научи майнера держаться рядом с оператором, добывать руду возле него и у метки, после снятия метки возвращаться к оператору.'
 const initialCargo = (lesson) => lesson.cargo ?? (lesson.loaded ? 12 : 0)
 export function setupScience(index, colony) {
   if ((colony && !migoDiscovered) || window.openScience) return
@@ -364,13 +366,15 @@ export function setupScience(index, colony) {
     } else if (name === 'planLesson' || name === 'proposeDesign') {
       const fromDraft = name === 'planLesson' && r.type === 'blueprint' && editor?.id === r.id
       const data = fromDraft ? { index: 0 } : local.get(r.id)
-      const chain = v.checks?.length ? lessonChecks(v.checks) : null
+      const escort = v.escort
+      const chain = v.checks?.length ? lessonChecks(v.checks, escort) : null
       if (name === 'planLesson') {
         const homeRoute = v.goal === 'delivery' && v.checks?.includes('home')
         row.append(
           node(
             'h4',
-            v.goal === 'pickup' && v.layout?.some((p) => p.kind === 'wall')
+            escort ? escortTitles[escort.mode]
+              : v.goal === 'pickup' && v.layout?.some((p) => p.kind === 'wall')
               ? 'Объезд стены и подбор без базы'
               : homeRoute ? 'Маршрут с возвратом на базу' : goals[v.goal],
           ),
@@ -384,13 +388,27 @@ export function setupScience(index, colony) {
           line('Старт', 'На паузе'),
         )
         const cargo = initialCargo(v)
-        if (v.layout) row.append(line('Расстановка', 'Своя карта · без автосброса'))
+        if (escort) {
+          const { min, max, hold, speed, delay, mode } = escort
+          row.append(line('Оператор', 'Движется по маршруту · ' + speed + ' ед/с'))
+          if (mode !== 'signal') row.append(line('Сопровождение', min + '–' + max + ' ед. · ' + hold + ' с подряд'))
+          if (mode === 'signal') row.append(line('Метка', 'Активна со старта'))
+          if (mode === 'switch' || mode === 'delivery') {
+            row.append(line('Метка', (delay ? 'Через ' + delay + ' с' : 'Сразу') + ' после подбора у оператора'))
+            row.append(line('Снятие метки', mode === 'delivery' ? 'После разгрузки на базе' : 'После подбора у метки'))
+          }
+          if (mode !== 'signal') row.append(line('Без метки', 'Двигайся рядом с оператором'))
+          if (v.checks.includes('marker')) row.append(line('По метке', 'Езжай к отмеченной жиле и добывай там'))
+          if (v.returnHome) row.append(line('Мешок полон', 'Сдай 12 ◆ на базе'))
+          if (mode !== 'follow') row.append(line('Работа пилы', 'Награда за распил в нужной зоне, штраф за перегрев и холостой ход'))
+          row.append(node('small', 'Зачёт получает только юнит, который сам выполнил цели по порядку. Условия действуют на учебной копии.'))
+        } else if (v.layout) row.append(line('Расстановка', 'Своя карта · без автосброса'))
         else if (v.goal === 'delivery' && !homeRoute) row.append(line('Дистанция', v.distance + ' ед.'))
         if (!chain && (v.layout || v.goal === 'delivery' || v.goal === 'mining')) {
           const scatter = v.goal === 'delivery' && !v.layout && cargo === 12
           row.append(line('Груз на старте', cargo + ' из 12 ◆' + (scatter ? ' · мимо россыпи' : '')))
         }
-        if (v.goal === 'mining') {
+        if (v.goal === 'mining' && !escort) {
           if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
           if (v.followMarker) row.append(line('Метка', 'На первой жиле'))
           if (!chain && v.returnHome) row.append(line('До полного мешка', 'Собрать ещё ' + (12 - cargo) + ' ◆'))
@@ -410,7 +428,8 @@ export function setupScience(index, colony) {
           supply.append(node('span','На старте'),gauge,node('b',cargo+' из 12 ◆'))
           if (v.returnHome) supply.append(node('strong','Собрать ещё '+(12-cargo)+' ◆'))
           else if (homeRoute) supply.append(node('strong','Возврат без груза'))
-          row.append(supply, settings, chain.root)
+          if (escort?.mode !== 'follow') row.append(supply)
+          row.append(settings, chain.root)
         }
         else if (v.goal === 'mining' && v.returnHome) {
           const target = v.followMarker ? 'достичь метки, распилить' : 'распилить'
@@ -548,9 +567,9 @@ export function setupScience(index, colony) {
               const shown = v
               const plan = await window.speciesTree.science({ ...source, plan: shown, preview: true })
               if (!row.isConnected || !dialog.open) return
-              const layout = v.layout ?? (v.goal === 'mining' && tech().includes('mentorResources') && tech().includes('density') ? miningPreset() : undefined)
+              const layout = v.layout ?? (!escort && v.goal === 'mining' && tech().includes('mentorResources') && tech().includes('density') ? miningPreset() : undefined)
               const editable =
-                !building && (v.goal === 'delivery' || layout) && tech().includes('mentorMaps')
+                !building && !escort && (v.goal === 'delivery' || layout) && tech().includes('mentorMaps')
               const update = async (layout) => {
                 if (v.goal !== 'delivery' && !layout.length)
                   throw Error('Для этого урока нужна расстановка')
@@ -576,10 +595,10 @@ export function setupScience(index, colony) {
               stage.append(
                 node(
                   'h4',
-                  building ? '◈  Сборка карты · шаг ' + building : 'Схема карты · согласование',
+                  building ? '◈  Сборка карты · шаг ' + building : escort ? 'Полигон · предпросмотр' : 'Схема карты · согласование',
                 ),
                 map,
-                node(
+                ...(escort ? [] : [node(
                   'small',
                   'Стартов ' +
                     plan.starts.length +
@@ -590,19 +609,19 @@ export function setupScience(index, colony) {
                     ' · материала ' +
                     plan.loot.length,
                 ),
-                node('small', 'Жёлтый — материал · оранжевый — руда · серый — стены'),
+                node('small', 'Жёлтый — материал · оранжевый — руда · серый — стены')]),
                 ...(changed
                   ? [
                       node(
                         'blockquote',
-                        setup ? 'На копии добавим ' + setup.notes.join(', ') + '.' : 'Только на копии настроим мешок, направление на базу и тягу X/Y.',
+                        setup ? 'Изменения в копии · ' + setup.notes.join(', ') + '.' : 'Только на копии настроим мешок, направление на базу и тягу X/Y.',
                       ),
                     ]
                   : []),
                 ...(plan.fresh
                   ? [node('small', 'Копия начнёт с новыми весами. Исходная схема сохранится.')]
                   : []),
-                node(
+                ...(escort ? [] : [node(
                   'small',
                   'Синий — старт · ' +
                     (plan.home ? 'бирюзовая база' : 'без базы') + (plan.marker ? ' · сиреневая метка' : '') +
@@ -610,7 +629,7 @@ export function setupScience(index, colony) {
                     plan.cargo +
                     ' ◆ · зерно ' +
                     plan.seed,
-                ),
+                )]),
                 ...(building
                   ? [node('small', 'Ассистент уточняет схему…')]
                   : [
@@ -942,6 +961,17 @@ export function setupScience(index, colony) {
       const compose = button('Урок по описанию', () => toggleLesson(!lessonMode))
       compose.id = 'sCompose'
       line.append(compose)
+      if (escortRequired(escortDefaults).every(id => tech().includes(id))) {
+        const preset = button('Добыча с оператором', () => {
+          if (text.value.trim() && text.value !== escortExample && !confirm('Заменить текст вопроса примером урока?')) return
+          text.value = escortExample
+          toggleLesson(true)
+        })
+        preset.title = 'Вставить пример запроса. Его можно изменить перед отправкой.'
+        preset.insertAdjacentHTML('afterbegin', cosIcon('pilot', 14))
+        preset.id = 'sEscort'
+        line.append(preset)
+      }
       if (saw(lessonSource())) {
         line.append(button('Поиск и добыча руды', () => manual(lessonSource(), 'planLesson', {
           goal: 'mining', loaded: false, distance: 60, repeats: 1, seed: 731,
@@ -1622,7 +1652,7 @@ export function setupScience(index, colony) {
       $('#sLab').open = false
     }
     if (lesson && miningRequest(text.value) && !saw(lessonSource()) &&
-        !(canProject() && planCourse(text.value,tech())))
+        !(canProject() && (escortRequest(text.value) || planCourse(text.value,tech()))))
       throw Error('Подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.')
     return run({
       lesson,

@@ -1,4 +1,4 @@
-import { deterministic, resetMemory, type Net } from '../brain/net'
+import { catalogBase, deterministic, resetMemory, type Net } from '../brain/net'
 import type { Group, Lesson } from './population'
 export const methods = {
   correct: { name: 'Точечная коррекция', steps: 64, rate: 0.0003, keep: 75, cap: 0.12 },
@@ -86,7 +86,7 @@ export function references(net: Net, history: Lesson[]) {
   }
   for (let i = 0; i < 32; i++)
     for (let j = 0; j < 8; j++) {
-      const o = new Float32Array(125),
+      const o = new Float32Array(catalogBase.wires.length),
         angle = ((i % 8) * Math.PI) / 4 + j * 0.015
       o[54] = 1
       o[55] = [0, 1, 0.08, 0.5][i >> 3]
@@ -96,6 +96,14 @@ export function references(net: Net, history: Lesson[]) {
       o[94] = 0.1
       o[95] = Math.cos(angle)
       o[96] = Math.sin(angle)
+      if (j % 4 >= 2) {
+        o[125] = 1
+        o[126] = j % 4 === 2 ? 0.1 : 0.35
+        o[127] = -o[96]
+        o[128] = o[95]
+        o[129] = 0.5 * o[95]
+        o[130] = 0.5 * o[96]
+      }
       if (j >= 4) {
         o[63] = 1
         o[66] = 0.6

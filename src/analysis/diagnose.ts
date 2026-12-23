@@ -182,6 +182,7 @@ export function diagnose(frame: DecisionFrame, title: string, goal: Goal, histor
         touch: 'Касание',
         lidar: 'Лидар',
         marker: 'Метка',
+        operator: 'Оператор',
       }[key]
       return [{ name, age: (s.tick - last) / 60 }]
     })

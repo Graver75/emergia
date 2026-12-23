@@ -1,6 +1,7 @@
 import { type World, type Tank, type Point, type Ore, damage, dt, rates, reward, tau } from './state'
 import { geometry } from './geometry'
 import { objectiveEvent } from './objectives'
+import { escortTarget } from './escort'
 import { worldRules } from '../beta/worlds'
 import { extent } from './design'
 import { value } from './rules'
@@ -101,8 +102,9 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   const before = chunk.wear ?? 0
   chunk.wear = Math.min(chunkWork, before + power)
   const penalty = scoring ? fullDrillPenalty(w, t, scoring) : 0
+  const credit = scoring && !penalty && escortTarget(w, t, chunk)
   if (penalty > 0) reward(w, t, -penalty * power * dt, 'drillFull', undefined, true)
-  else if (scoring) {
+  else if (credit) {
     // Credit only the remaining work, even for fractional or shared hits.
     const share = (chunk.wear - before) / chunkWork
     reward(w, t, value(w, t, scoring, 'drillProgress') * share, 'drillProgress', undefined, true)
@@ -112,10 +114,10 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
   t.oreHits++
-  if (w.objectives) objectiveEvent(w, t, 'cut', 1)
+  if (w.objectives) objectiveEvent(w, t, 'cut', 1, chunk)
   if (w.course && t.species === 0 && w.teacher !== t.id) w.course.cuts++
   w.groups[t.species].oreHits++
-  if (scoring && !penalty) reward(w, t, value(w, t, scoring, 'ore'), 'руда')
+  if (credit) reward(w, t, value(w, t, scoring, 'ore'), 'руда')
   const count = 1 + below(w.stream, 3),
     start = w.loot.length
   const { delta } = geometry(w.side)

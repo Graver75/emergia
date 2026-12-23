@@ -2,7 +2,7 @@ import type { Spec } from '../brain/net'
 
 // One rigid transform per observation, shared by every tracked object, all
 // memory frames and the control vector. Resource IDs and scalar channels stay put.
-export const worldPairs = [56, 58, 89, 91, 95, 119] as const
+export const worldPairs = [56, 58, 89, 91, 95, 119, 127, 129] as const
 export const ringPairs = [67, 76, 85] as const
 export const coneAngles = [6, 13, 20, 27, 34, 41] as const
 export function symmetry({ wires, outputs, kit }: Pick<Spec, 'kit' | 'wires' | 'outputs'>) {

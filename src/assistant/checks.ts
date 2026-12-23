@@ -1,7 +1,9 @@
+import {validateEscortPlan,type EscortConfig} from './escort'
 import type { Placement } from './lessonMap'
 
 // The model can describe a short, bounded sequence of in-game events, never executable code.
 type Lesson = {
+  escort?: EscortConfig
   goal: string
   layout?: Placement[]
   returnHome?: boolean
@@ -19,6 +21,12 @@ export const checkSchema = {
 export function checkLabel(step: string) {
   const [op, n] = step.split(' ')
   switch (op) {
+    case 'escort': return 'Держаться рядом с оператором'
+    case 'localCut': return 'Распилить руду у оператора'
+    case 'localCollect': return 'Подобрать материал у оператора'
+    case 'remoteCut': return 'Распилить руду у метки'
+    case 'remoteCollect': return 'Подобрать материал у метки'
+    case 'regroup': return 'Вернуться к оператору'
     case 'via':
       return 'Пройти контрольную точку'
     case 'beacon':
@@ -39,6 +47,7 @@ export function checkLabel(step: string) {
 }
 
 export function lessonChecks(p: Lesson, ids: string[], cargo: number) {
+  if(p.escort!==undefined) return validateEscortPlan(p,ids,cargo).checks
   if (p.checks === undefined) return
   if (!ids.includes('mentorPlan') || !ids.includes('mentorMaps'))
     throw Error('Нужно исследование «Планирование»')

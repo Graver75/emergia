@@ -425,6 +425,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     delivered: w.delivered,
     drill: w.drill,
     lessonProgress: lessonProgress(w),
+    ...(w.escort && {escort:w.escort.config}),
     courseResults: s.runs.flatMap(run => {
       const c = run.course
       if (!c || run.groups[0]?.b.s.removed) return []
@@ -434,7 +435,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
         : c.goal === 'pickup' ? c.picked > 0
         : c.goal === 'wall' ? c.reached
         : false
-      return [{ ...c, passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
+      return [{ ...c, ...(run.escort && {escort:true, progress:lessonProgress(run)}), passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
     }),
     lessonSources: s.runs.flatMap((run, from) =>
       run.groups.flatMap((g, species) =>

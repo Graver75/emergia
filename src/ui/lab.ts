@@ -1,3 +1,4 @@
+import { escortTitles } from '../assistant/escort'
 import { visible } from '../engine/walls'
 import type { Snapshot } from '../protocol/snapshot'
 import { geometry } from '../engine/geometry'
@@ -7,6 +8,11 @@ tools.className = 'lab-tools'
 tools.hidden = true
 tools.innerHTML = `
 <div><strong>Оператор</strong><button id="leaveLab" aria-label="Закрыть панель роя">×</button></div>
+<section id="escortPanel" hidden>
+<strong></strong>
+<p>Маршрут оператора и расстановку задаёт урок. Чтобы показать пример, возьми управление юнитом.</p>
+<p id="escortBand"></p><p id="escortSignal"></p>
+</section>
 <div><button id="putOp" draggable="true">Перетащить на арену</button><button id="removeOp">Удалить</button></div>
 <p id="radarNote"></p>
 <canvas id="radar" width="360" height="360" hidden></canvas>
@@ -17,6 +23,7 @@ tools.innerHTML = `
 <fieldset><legend>Получатели сигнала</legend><div id="recipients"></div></fieldset>
 <small>Чтобы юнит реагировал на маркер, подключи его сигналы в Конструкторе и покажи маршрут.</small>`
 hud.append(tools)
+const escortPanel = tools.querySelector<HTMLElement>('#escortPanel')!
 const menu = document.createElement('button')
 menu.id = 'swarm'
 menu.title = 'Оператор и маркер'
@@ -122,6 +129,7 @@ function stop(e: Event) {
 view.addEventListener(
   'pointerdown',
   (e) => {
+    if (current?.escort) return
     if (window.arena.overChrome(e.offsetX, e.offsetY)) return
     if (e.button === 2 && current?.marker.active) {
       stop(e)
@@ -186,6 +194,30 @@ document.addEventListener('click', (e) => {
     show(false)
   }
 })
+function escortPanelState(s: Snapshot) {
+  const c = s.escort
+  if (escortPanel.hidden === !!c) {
+    escortPanel.hidden = !c
+    for (const control of tools.querySelectorAll<HTMLElement>(':scope > :not(:first-child, #escortPanel)'))
+      control.hidden = !!c
+  }
+  if (!c || !s.operator) return
+  escortPanel.querySelector('strong')!.textContent = escortTitles[c.mode]
+  const unit = s.tanks[0]
+  const band = byId('escortBand')
+  const distance = unit ? geometry(s.arena).dist(s.operator, unit) : Infinity
+  band.textContent = unit
+    ? 'До оператора ' + Math.round(distance) + ' ед. · держись в пределах ' + c.min + '–' + c.max
+    : 'Юнит вне карты'
+  band.hidden = c.mode === 'signal' || s.marker.active
+  band.classList.toggle('inside', distance >= c.min && distance <= c.max)
+  const signal = byId('escortSignal')
+  const seconds = s.lessonProgress?.escort?.remaining
+  signal.hidden = c.mode === 'follow' || c.mode === 'local'
+  signal.textContent = s.marker.active
+    ? c.mode === 'delivery' ? 'Метка активна. Наполни мешок и отвези груз на базу.' : 'Метка активна. Добывай у отмеченной жилы.'
+    : seconds ? 'Метка появится через ' + Math.ceil(seconds) + ' с.' : 'Метка выключена.'
+}
 function radar(s: Snapshot) {
   const canvas = document.getElementById('radar') as HTMLCanvasElement
   canvas.hidden = !s.piloting
@@ -228,9 +260,21 @@ export function updateLab(s: Snapshot) {
     (current.env.id !== s.env.id || current.piloting !== s.piloting || current.teacher !== s.teacher)
   )
     choose('')
+  if (s.escort) drag = false
   current = s
   menu.setAttribute('aria-pressed', String(s.piloting || s.marker.active))
   if (tools.hidden) return
+  if (s.escort) {
+    if (escortPanel.hidden || performance.now() - lastRadar > 100) {
+      escortPanelState(s)
+      lastRadar = performance.now()
+    }
+    return
+  }
+  if (!escortPanel.hidden) {
+    escortPanelState(s)
+    lastRadar = 0
+  }
   byId('putOp').textContent = s.piloting
     ? 'Отпустить'
     : s.operator

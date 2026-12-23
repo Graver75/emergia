@@ -10,6 +10,7 @@ import {
 } from '../src/assistant/mapCommands.ts'
 import { checkSchema, checkLabel, lessonChecks } from '../src/assistant/checks.ts'
 import { initialCargo, checkRoute } from '../src/assistant/lessonMap.ts'
+import { escortSchema, escortDefaults, escortRequest, escortRequired, escortStage, validateEscortPlan } from '../src/assistant/escort.ts'
 import { planCourse, wantsProject } from '../src/assistant/course.ts'
 import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
@@ -64,6 +65,7 @@ const analysisHint =
   ' Для вопроса о роли нейрона или влиянии сети на навык один раз вызови analyzeNetwork по нужному вложению. Выбери версию или эпизод. У схемы конструктора весов нет. ' +
   'В сводке номера слоёв и нейронов с единицы. В примере original и changed — тяга X,Y до и после отключения. Изменение команды не доказывает результат заезда. В skills wins означает успех только с нейроном, losses — только без него. Разделяй эпизоды и испытания. Для hypothesis вывод предварительный. Отвечай только по измеренным фактам. Покажи один пример и предложи «Открыть анализ».'
 const fields = {
+  escort: escortSchema,
   mode: { type: 'string', enum: Object.keys(analysisModes) },
   skill: { type: 'string', enum: Object.keys(analysisGoals) },
   start: { type: 'number', minimum: 0, maximum: 30, description: 'Секунды от начала записи' },
@@ -125,7 +127,7 @@ const defs = {
   measureSignal: ['ref', 'kind', 'index', 'layer', 'from', 'start', 'end'],
   compareFrozen: ['ref'],
   previewWorld: ['ref'],
-  planLesson: ['ref', 'goal', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
+  planLesson: ['ref', 'goal', 'escort', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
   proposeDesign: ['ref', 'patch'],
 }
 const tools = Object.entries(defs).map(([name, keys]) => ({
@@ -486,6 +488,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             (seed === 731 || tech.includes('procedural')) &&
             (repeats === 1 || tech.includes('repeat')),
         )
+        const escort = args.escort!==undefined ? validateEscortPlan(args,tech,cargo) : undefined
         const defaults = tech.includes('mentorPlan') && mining && args.returnHome
           ? [...(args.followMarker ? ['marker'] : []),'cut 1','collect '+(12-cargo),'deliver 12'] : undefined
         const checks = lessonChecks({...args,checks:args.checks ?? defaults,goal},tech,cargo)
@@ -507,7 +510,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           distance,
           repeats,
           seed,
-          ...('layout' in args ? { layout: args.layout } : {}),
+          ...(escort ? {escort:escort.config,layout:escort.layout} : 'layout' in args ? { layout: args.layout } : {}),
           ...(Object.keys(patch).length ? { copyReady: true } : {}),
           ...(args.returnHome ? {returnHome:true} : {}),
           ...(args.followMarker ? {followMarker:true} : {}),
@@ -528,7 +531,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                     ? 'Достичь маркера без касаний'
                     : 'Проверить сигнал руды',
           warning: [
-            mining && !oreBearing(spec) && 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.',
+            mining && escort?.config.mode!=='follow' && !oreBearing(spec) && (tech.includes('filters')
+              ? 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.'
+              : 'Пока юнит узнаёт руду под пилой. Для поиска руды на расстоянии изучи «Фильтры круга». Остальные этапы останутся доступны.'),
             goal === 'ore' && !spec.outputs.includes('drill') && 'Без пилы можно только наблюдать за рудой.',
             (args.followMarker || checks?.some(step=>step.startsWith('beacon ')) || (goal === 'wall' && !hasLayout)) && ![89,90].every(i => spec.wires.includes(i)) &&
               'Для движения по метке подключи оба направления к маркеру.',
@@ -965,6 +970,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
+        const escortIntent = !diagnostic && b.project!==true && escortRequest(b.text)
         const project = tech.includes('mentorPlan') && !diagnostic && b.lesson !== true &&
           (b.project === true || wantsProject(b.text, !!previousProject))
         const lesson = !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
@@ -1064,12 +1070,20 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           'Входы 55 — заполнение мешка, 63 — материал, 66 — дальность, 67,68 — направление, 95,96 — направление к точке, 124 — готовность ускорителя.' +
           diagnosticHint
         t.messages[0].content +=
+          ' Оператор и метка — разные источники. Сенсор своего активного оператора открывается с «Оператором». Входы 125 присутствие, 126 дистанция /1024, 127 и 128 направление по карте, 129 и 130 скорость /240. Метка 87–92. Для учебного курса сопровождения, добычи у оператора и переключения на метку нужны Планирование, Учебные карты, Оператор, Пила и Рецептор. В экспедиции для установки метки нужен Маяк.' +
           ' Учитывай список возможностиАссистента даже без вложений. Не предлагай закрытые функции. Если нет нужного вложения, предложи прикрепить его. Не утверждай, что видел игру без данных.'
         if (t.analysis)
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
-        if (project) {
+        const needed = escortIntent && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
+        if (needed) {
+          const label={mentorMaps:'Учебные карты',mentorPlan:'Планирование',operator:'Оператор',receptor:'Рецептор',drill:'Пила'}[needed]
+          t.answer = 'Для урока сопровождения сначала изучи «'+label+'». Кредиты не списаны.'
+          t.researchId=needed
+        } else if (escortIntent && target<0) {
+          t.answer = 'Открой Ассистента из конструктора майнера или прикрепи копию вида с учебной карты. Я подготовлю сигналы для сопровождения на копии. Кредиты не списаны.'
+        } else if (project) {
           const version = b.refs.findIndex(r => r.type === 'version')
           const spec = b.refs[target]?.spec ?? (version < 0 ? undefined :
             (await tool(uid, t, 'inspectSpecies', {ref: version}, tech)).spec)
@@ -1086,12 +1100,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           try {
             t.reports = [await prepareCourse(uid,t,target,course,tech)]
             t.answer = t.reports[0].name === 'planCourse'
-              ? 'Проверь подготовку юнита и начни с первого этапа. Исходная версия останется у тебя.'
+              ? course.stages.some(s=>s.escort)
+                ? 'Подготовил полигон с движущимся оператором. Проверь сигналы на копии и открой первый этап на паузе. Пример за рулём не даёт зачёт, маршрут должен пройти сам юнит.'
+                : 'Проверь подготовку юнита и начни с первого этапа. Исходная версия останется у тебя.'
               : 'Собрал задачи на одной карте. Проверь схему перед запуском.'
           } catch(e) {
             t.answer = 'Не удалось подготовить копию. ' + e.message + '. Проверь схему в конструкторе. Кредиты не списаны.'
           }
-        } else if (lesson && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
+        } else if (lesson && !escortIntent && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
           t.answer = tech.includes('drill')
             ? 'Для добычи подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.'
             : 'Добыча пока недоступна. Кредиты не списаны.'
@@ -1161,6 +1177,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 if (fn.name === 'planLesson') {
                   properties.goal.enum = lessonGoals(tech)
                   if (!tech.includes('mentorPlan')) delete properties.checks
+                  // Scripted lessons are assembled through buildMap → prepareCourse, including setup.
+                  delete properties.escort
                 }
                 return copy
               }),
@@ -1267,8 +1285,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             const ids = await current(uid)
             if (typeof input.unavailable === 'string' && input.unavailable.trim())
               throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 240))
-            if (input.stages !== undefined) {
+            if (input.escort !== undefined && !input.stages) {
+              const stage = compileLesson(input, ids, undefined, t.text)
+              t.reports = [await prepareCourse(uid,t,mode.ref,{stages:[{...stage,title:escortStage(stage.escort).title}]},ids)]
+              t.answer = 'Собрал маршрут сопровождения. Проверь подготовку копии и открой урок на паузе.'
+              state='done'
+            } else if (input.stages !== undefined) {
               const stages = compileStages(input, ids, t.text)
+              if(escortRequest(t.text)) need(stages.some(s=>s.escort),'Нужен этап с оператором')
               t.reports = [await prepareCourse(uid,t,mode.ref,{stages},ids)]
               t.answer = 'Проверь этапы и подготовку копии перед запуском.'
               state = 'done'

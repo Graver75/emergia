@@ -54,8 +54,8 @@
   }
 
   function bucket(item) {
-    if (item.group && /^(dome|memory|touch|body|ring|marker|point|lidar|field)$/.test(item.group)) return item.group;
-    if (item.key && /^(dome|memory|touch|body|ring|marker|point|lidar|field)$/.test(item.key)) return item.key;
+    if (item.group && /^(dome|memory|touch|body|ring|marker|point|lidar|field|operator)$/.test(item.group)) return item.group;
+    if (item.key && /^(dome|memory|touch|body|ring|marker|point|lidar|field|operator)$/.test(item.key)) return item.key;
     const name = String(item.name || "");
     if (name.indexOf("купол") === 0) return "dome";
     if (name.indexOf("было") === 0 || name.indexOf("память") === 0) return "memory";
@@ -809,7 +809,7 @@
 
   const gaugeNames = {
     dome:"Купол", memory:"Память купола", ring:"Ближний круг",
-    touch:"Касания", body:"Тело",marker:"Маркер",point:"Точка",lidar:"Лидар",field:"Среда и системы"
+    touch:"Касания", body:"Тело",marker:"Маркер",point:"Точка",operator:"Оператор",lidar:"Лидар",field:"Среда и системы"
   };
 
   function paintGauges(host,inspect) {
@@ -833,7 +833,7 @@
       for (const [key] of groups) {
         const wrap = el("div", "gauge");
         const label = el("span","",gaugeNames[key]);
-        const hint = key==="body" || key==="marker" || key==="point" ? "по карте" : (key==="touch" || key==="field") ? "" : "нос ↑";
+        const hint = key==="body" || key==="marker" || key==="point" || key==="operator" ? "по карте" : (key==="touch" || key==="field") ? "" : "нос ↑";
         label.append(el("small","",hint));
         const canvas = document.createElement("canvas");
         canvas.dataset.gauge=key;
@@ -1645,7 +1645,7 @@
     dome: "Купол",
     memory: "Память",
     touch: "Касание",
-    ring: "Круг", marker:"Маркер",point:"Точка",lidar:"Лидар",field:"Среда и системы",
+    ring: "Круг", marker:"Маркер",point:"Точка",operator:"Оператор",lidar:"Лидар",field:"Среда и системы",
     body: "Тело",
     fx: "Сила X",
     fy: "Сила Y",
@@ -2916,7 +2916,7 @@
     const groups = [
       ["Обзор", ["ring", "dome", "memory","lidar"]],
       ["Состояние", ["body", "touch", "field"]],
-      ["Навигация", ["marker", "point"]],
+      ["Навигация", ["marker", "operator", "point"]],
     ];
     const extra = sensors.filter(item => !groups.some(([, keys]) => keys.includes(item.key)));
     if (extra.length) groups.push(["Другие", extra.map(item => item.key)]);
@@ -2986,7 +2986,7 @@
           notice = "";
           paintError();
           paint();
-          paintTally(({point:"Точка",marker:"Маркер",dome:"Купол",ring:"Ближний круг",body:"Жизнь"})[key]);
+          paintTally(({point:"Точка",marker:"Маркер",operator:"Оператор",dome:"Купол",ring:"Ближний круг",body:"Жизнь"})[key]);
           refreshLinks();
         }
         all.onclick = () => change(members,true);

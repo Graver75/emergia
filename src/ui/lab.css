@@ -523,3 +523,14 @@ body:has(.lab-tools:not([hidden])) #dock {
     min-height: 44px;
   }
 }
+
+#hud .lab-tools #escortPanel > strong { color: #8ed8ff }
+#hud .lab-tools #escortPanel p { line-height: 1.5 }
+#hud .lab-tools #escortPanel .inside { color: #62ecd1 }
+#hud .lab-tools #escortPanel #escortSignal { color: #d3b6ff }
+@media (max-width: 740px) {
+  .gameLab #hud .lab-tools:has(#escortPanel:not([hidden])) {
+    top: calc(var(--cos-offset) + 48px);
+    max-height: calc(100dvh - var(--cos-offset) - 65px);
+  }
+}

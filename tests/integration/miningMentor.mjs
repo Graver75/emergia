@@ -136,7 +136,7 @@ try {
       return r.fulfill({ status: 400, json: { error: e.message } })
     }
   })
-  async function openMiner(navigation = false) {
+  async function openMiner(navigation = false, core = 1000) {
     await page.goto(url + 'index.html?colony=0')
     await page.waitForFunction(() => !!(window.openScience && window.speciesTree && window.arena))
     await page.evaluate(
@@ -156,7 +156,7 @@ try {
       },
       {
         name: 'miner',
-        kit: navigation ? { ...starter.spec.kit, source: 'home' } : starter.spec.kit,
+        kit: navigation ? { ...starter.spec.kit, core, source: 'home' } : starter.spec.kit,
         inputs: navigation ? ['body', 'ring', 'marker', 'point'] : ['ring'],
         wires: navigation ? [55, 60, 66, 67, 68, 89, 90, 95, 96] : [60, 66, 67, 68],
         outputs: ['fx', 'fy', 'drill'],
@@ -167,6 +167,7 @@ try {
   }
   await openMiner()
   const panel = page.locator('#science')
+  assert.equal(await panel.locator('#sEscort').count(), 0)
   assert.equal(await panel.locator('.lessonPreset select').inputValue(), 'mining')
   await page.click('#sLab summary')
   if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/mining-panel.png' })
@@ -324,9 +325,82 @@ try {
   })
   await page.locator('#labLesson').getByText('Дойти до метки у жилы').waitFor()
   assert.equal(await page.textContent('#labLesson b'), '1/4')
+  // Preset geometry works independently of custom positioning and does not call the model.
+  tech.splice(tech.indexOf('mentorStarts'), 3, 'operator', 'core1')
+  await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), user.id)
+  await page.setViewportSize({ width: 1440, height: 980 })
+  await openMiner(true, 2500)
+  await page.click('#sNew')
+  await panel.getByRole('button', { name: 'Добыча с оператором' }).click()
+  assert.match(await panel.locator('textarea').inputValue(), /рядом с оператором/)
+  assert.match(await page.textContent('#sInfo'), /без списания/)
+  await page.click('#sSend')
+  await project.getByText('Сопровождение оператора').first().waitFor()
+  await project.getByText('Смена цели и возврат к оператору').first().waitFor()
+  await page.waitForSelector('#sSend:enabled')
+  await page.click('#sNew')
+  await page.fill('#science textarea', 'Собери один урок. Майнер держится рядом с оператором, добывает руду возле него, а по метке едет добывать туда. Когда метка исчезает, возвращается к оператору.')
+  assert.equal(await page.textContent('#sSend'), 'Собрать урок')
+  await page.click('#sSend')
+  await project.getByText('Посмотреть первую карту').click()
+  await first.locator('.pilotTrack').waitFor()
+  const route = first.locator('.escortChecks')
+  const steps = route.getByRole('button')
+  assert.equal(await steps.count(), 7)
+  assert.equal(await first.locator('.lessonArrange').count(), 0)
+  await route.getByText(/Дистанция 50–150 ед/).waitFor()
+  const play = first.locator('.pilotTrack button')
+  const slider = first.locator('.pilotTrack input')
+  await play.click()
+  await page.waitForFunction(() => +document.querySelector('.pilotTrack input').value > 5)
+  await slider.press('Home')
+  assert.equal(await play.getAttribute('aria-pressed'), 'false')
+  await steps.nth(2).click()
+  await route.getByText(/Через 2 с появится метка/).waitFor()
+  await steps.nth(4).click()
+  await route.getByText('Распилить руду у метки').waitFor()
+  if (process.env.MENTOR_CAPTURE) {
+    await page.setViewportSize({ width: 1440, height: 1580 })
+    await panel.locator('.mentorGrip').press('Home')
+    for (let i = 0; i < 10; i++) await panel.locator('.mentorGrip').press('ArrowLeft')
+    await first.screenshot({ path: '.tools/escort-steps.png' })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await steps.last().click()
+  await route.getByText('Вернуться к оператору').waitFor()
+  assert.ok(await panel.locator('main').evaluate((e) => e.scrollWidth <= e.clientWidth))
+  if (process.env.MENTOR_CAPTURE) {
+    await page.setViewportSize({ width: 390, height: 1600 })
+    await first.screenshot({ path: '.tools/escort-mobile.png' })
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+  await first.getByText('Открыть на паузе').click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.snap?.lessonProgress?.steps.length === 7)
+  const escort = await page.evaluate(() => {
+    const { paused, lessonProgress, operator, marker, species, ores, courseResults } = window.snap
+    return {
+      paused,
+      active: marker.active,
+      operator: !!operator,
+      sensor: [125, 126, 127, 128, 129, 130].every((id) => species[0].body.wires.includes(id)),
+      first: lessonProgress.steps[lessonProgress.index],
+      ores: ores.length,
+      passed: courseResults.find((r) => r.active).passed,
+    }
+  })
+  assert.deepEqual(escort, { paused: true, active: false, operator: true, sensor: true, first: 'escort', ores: 2, passed: false })
+  assert.equal(await page.textContent('#labLesson b'), '1/7')
+  await page.locator('#labLesson').getByText(/50–150 ед/).waitFor()
+  await page.locator('#swarm').click()
+  await page.locator('#escortPanel').getByText(/Маршрут оператора и расстановку задаёт урок/).waitFor()
+  assert.equal(await page.locator('#moveMark').isVisible(), false)
+  assert.equal(await page.locator('#putOp').isVisible(), false)
+  if (process.env.MENTOR_CAPTURE) await page.screenshot({ path: '.tools/escort-hud.png' })
+  assert.equal(maps, 3)
   assert.deepEqual(errors, [])
   console.log(
-    'OK: ticket handoff, three stages, manual preset, chat tool, 8/12 cargo, four interactive goals and paused lab',
+    'OK: ticket handoff, three stages, manual preset, chat tool, 8/12 cargo, four interactive goals, operator route preview, two veins, seven steps, paused lab and HUD',
   )
 } catch (e) {
   console.error(errors, (await page.locator('body').innerText()).slice(-1400))

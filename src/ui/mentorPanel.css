@@ -1496,7 +1496,80 @@
   gap:6px;
   margin:7px 0;
 }
-#science .lessonStage.withRoute {display:grid;grid-template-columns:minmax(0,1fr)}
+#science :is(#sResults, #sLog) .lessonStage.withRoute {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+#science .lessonStage.withRoute > h4 { margin: 0 0 5px }
+#science .lessonStage.withRoute > .lessonRadar {
+  width: min(100%, 800px);
+  margin-inline: auto;
+}
 #science .lessonLaunch {display:flex;gap:8px;margin-top:5px}
 #science .lessonLaunch button:first-child {flex:1;background:#5ce8ce;color:#05202a;font-weight:700}
 #science .lessonLaunch button:first-child:hover {background:#98ffed}
+
+#science #sQuick #sEscort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #a7deff;
+  background: #10293f;
+  border-color: #376384;
+}
+#science #sQuick #sEscort:hover { color: #eeffff; border-color: #82cefa }
+#science .pilotTrack {
+  padding: 5px;
+  background: #0c2032;
+  border: 1px solid #224961;
+  border-radius: 9px;
+  color: #aad9ff;
+}
+#science .pilotTrack input {
+  padding: 0;
+  flex: 1;
+  min-width: 46px;
+  width: 0;
+  accent-color: #77d7ff;
+  cursor: pointer;
+}
+#science .pilotTrack button {
+  min-width: 88px;
+  color: #8ed8ff;
+}
+#science .pilotTrack button[aria-pressed=true] {
+  background: #76cfff;
+  color: #071724;
+}
+#science .pilotTrack span {
+  padding-right: 5px;
+  font-variant-numeric: tabular-nums;
+}
+#science .pilotTrack + div { padding: 0; background: none }
+#science .pilotTrack + div small { margin-left: auto }
+#science .escortChecks { container-type: inline-size }
+#science .escortChecks .longRoute {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 13px;
+}
+@container (min-width: 418px) {
+  #science .escortChecks .longRoute {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+}
+#science .escortChecks button:focus-visible {
+  outline: 1px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+#hud #context #labLesson[data-escort]:not([hidden]) {
+  --signal: #79d4ff;
+  background: linear-gradient(90deg, var(--signal) var(--route-progress), transparent 0) bottom left / 100% 2px no-repeat, #10243a;
+  border-color: color-mix(in srgb, var(--signal) 45%, transparent);
+  padding-block: 7px;
+}
+#hud #context #labLesson[data-escort=marker]:not([hidden]) { --signal: #c9abff }
+#hud #context #labLesson[data-escort=home]:not([hidden]) { --signal: #69ead4 }
+#hud #labLesson[data-escort] b { color: var(--signal) }

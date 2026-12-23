@@ -6,6 +6,7 @@ import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
 import { geometry } from './geometry'
 import { objectiveEvent } from './objectives'
+import { escortDelivery, escortMotion, escortReward, escortTarget } from './escort'
 import { collectSuccess } from '../training/demo'
 import { pointTarget } from './senses'
 import { capacity, recharge, modules, stats, extent } from './design'
@@ -307,6 +308,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
         ? returning ? w.home : pointTarget(w, t)
         : null
     const before = target ? dist(t, target) : 0
+    const pilotBefore = w.escort && w.operator ? dist(t, w.operator) : 0
     // A boosted small hull can cross the midpoint of a dark cell in one
     // tick. Resolve short steps before crediting progress towards a target.
     const steps = survey ? Math.max(1, Math.ceil(Math.hypot(t.vx, t.vy) * dt / (fogCell / 2))) : 1
@@ -317,6 +319,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     }
     // Only the agent's displacement counts, not a moving target or collision correction.
     if (target) reward(w, t, (gain * (before - dist(t, target))) / 100, 'pointProgress', undefined, true)
+    if (w.escort && w.operator) escortReward(w, t, pilotBefore, dist(t, w.operator))
     t.angle = (t.angle + clamp(t.action[2]) * turn + tau) % tau
     t.age += dt
     if (p.hunger && ++t.hunger >= Math.round(p.hunger * 60)) {
@@ -330,9 +333,12 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   const op = w.operator
   if (op) {
     previous?.set(op, { x: op.x, y: op.y, angle: op.angle })
-    const n = Math.max(1, Math.hypot(w.control.fx, w.control.fy))
-    op.vx = w.piloting ? (w.control.fx * 150) / n : 0
-    op.vy = w.piloting ? (w.control.fy * 150) / n : 0
+    if (w.escort) escortMotion(w)
+    else {
+      const n = Math.max(1, Math.hypot(w.control.fx, w.control.fy))
+      op.vx = w.piloting ? (w.control.fx * 150) / n : 0
+      op.vy = w.piloting ? (w.control.fy * 150) / n : 0
+    }
     if (op.vx || op.vy) op.angle = Math.atan2(op.vy, op.vx)
     op.x = wrap(op.x + op.vx * dt)
     op.y = wrap(op.y + op.vy * dt)
@@ -814,14 +820,15 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
       if (heal) transferEvent(w, t, 'healed', heal)
+      const credit = !penalty && escortTarget(w, t, m)
       t.material += stored
-      if (w.objectives && stored > 0) objectiveEvent(w, t, 'collect', stored)
+      if (w.objectives && stored > 0) objectiveEvent(w, t, 'collect', stored, m)
       if (stored > 0 && w.course && t.species === 0 && w.teacher !== t.id) w.course.picked += stored
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       transferEvent(w, t, 'picked', stored + heal / 15)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
-      if (!penalty) reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
+      if (credit) reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
       if ((w.worldId || m.amount !== undefined) && amount - stored - heal / 15 > 1e-9) {
         // Filling the last space is a successful pickup, not a second attempt.
         if (stored > 0 && value(w, t, p, 'fullPickup') > 0) {
@@ -847,13 +854,13 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       const base = w.bases?.[t.species] ?? w.home
       if (base && t.hp > 0 && load(t) > 0 && dist(t, base) <= 40) {
         const total = load(t)
+        const passed = !w.miningRoute?.returnHome || t.species !== 0 || (total >= 12 && escortDelivery(w, t))
         if (w.objectives) objectiveEvent(w, t, 'deliver', t.material)
         transferEvent(w, t, 'delivered', t.material)
         if (t.spores) transferEvent(w, t, 'deliveredSpores', t.spores)
         unloadSpores(w, t)
         if (w.deposits) w.deposits[t.species] = (w.deposits[t.species] ?? 0) + t.material
         // A short trip still unloads cargo but does not pass the full-bag lesson.
-        const passed = !w.miningRoute?.returnHome || t.species !== 0 || total >= 12
         if (passed && w.course && t.species === 0 && w.teacher !== t.id) w.course.delivered += total
         if (passed && w.mode === 'train') collectSuccess(w, t)
         w.delivered += t.material

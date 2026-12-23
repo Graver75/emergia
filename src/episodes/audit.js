@@ -1,5 +1,5 @@
 import { trial } from './replay'
-import { create, deterministic, resetMemory } from '../brain/net'
+import { catalogBase, create, deterministic, resetMemory } from '../brain/net'
 import { world, spawn } from '../engine/state'
 import { mote } from '../engine/physics'
 import { tick } from '../engine/loop'
@@ -157,7 +157,7 @@ export async function audit({ base, model, tech, clip, settings, family, items =
     let diff = 0
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4,
-        o = new Float32Array(125)
+        o = new Float32Array(catalogBase.wires.length)
       o[54] = o[55] = o[93] = 1
       o[94] = 0.16
       o[95] = Math.cos(angle)

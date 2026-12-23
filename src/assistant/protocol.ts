@@ -13,6 +13,7 @@ export const lessons = {
   },
 }
 export type ScienceLesson = {
+  escort?: import('./escort').EscortConfig
   goal: keyof typeof lessons | 'pickup' | 'mining'
   distance: number
   loaded: boolean

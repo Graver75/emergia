@@ -2,6 +2,7 @@ import { SERIES_LENGTH } from '../engine/drills'
 import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
+import { validEscort } from '../engine/escort'
 import { resetObjectives, startObjectives } from '../engine/objectives'
 import { exploredMask, recoverSurveyUnits } from '../engine/chart'
 import { upgradePracticeVeins } from '../engine/deposits'
@@ -28,6 +29,7 @@ function floats(a: unknown, n: number) {
 }
 function checkObjectives(w: World) {
   const o = w.objectives
+  check(validEscort(w))
   if (o === undefined) return
   check(o && typeof o.passed === 'boolean' && typeof o.showing === 'boolean')
   const { checks } = startObjectives(o.steps)
@@ -53,6 +55,8 @@ function checkObjectives(w: World) {
     const step = checks[index]
     if (step && 'goal' in step) {
       check(value < step.goal && (step.kind !== 'cut' || Number.isInteger(value)))
+    } else if (step?.kind==='escort') {
+      check(w.escort && Number.isInteger(value) && value < w.escort.config.hold*60)
     } else check(value === 0)
     check(mustLeave === undefined || (mustLeave === true && !index && !('goal' in step)))
   }

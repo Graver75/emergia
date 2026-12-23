@@ -41,7 +41,7 @@ export function inspectDecision(b, raw, mem, recorded) {
     !obs ||
     !(
       (obs.length === wires.length && obs.length < 87) ||
-      ([87, 93, 97, 107, 124, 125].includes(obs.length) && wires.every((i) => i < obs.length))
+      ([87, 93, 97, 107, 124, 125, 131].includes(obs.length) && wires.every((i) => i < obs.length))
     )
   )
     return { reason: 'Нет полного набора входов' }
@@ -74,6 +74,7 @@ export function inspectDesign(spec, tech) {
       ['Сбор рядом', [63, 67, 68]],
       ['Возврат с грузом', [55, 95, 96]],
       ['К метке', [87, 89, 90]],
+      ...(tech.includes('operator') ? [['Сопровождение оператора', [125, 126, 127, 128]]] : []),
     ]
     report.audit = checklist.map(([task, ids]) => ({
       task,
@@ -123,6 +124,7 @@ export function courseDesign(spec, stages, tech) {
   const wants = new Set(spec.wires)
   const patch = {}
   const add = (...ids) => ids.forEach(id => wants.add(id))
+  const escort = stages.some(p=>p.escort)
   const home = stages.some(p => p.returnHome || p.goal === 'delivery')
   const mining = stages.some(p => p.goal === 'mining')
   const marker = stages.some(p => p.followMarker || (p.goal === 'wall' && !p.layout))
@@ -135,15 +137,42 @@ export function courseDesign(spec, stages, tech) {
     if (spec.kit.source !== 'home') patch.source = 'home'
   }
   if (marker && tech.includes('receptor')) add(87,89,90)
+  if (escort) {
+    add(125,126,127,128,129,130)
+    if (marker) add(88)
+    if (stages.some(p=>p.escort && p.escort.mode!=='follow')) {
+      add(63,66,67,68,113)
+      if (spec.kit.filters?.[0] && spec.kit.filters[0] !== 'any') {
+        patch.filters = ['any',...spec.kit.filters.slice(1)]
+        notes.push('общий обзор руды и материала в первом слоте')
+      }
+      if (tech.includes('r1') && spec.kit.ring<120) {
+        patch.ring=120
+        notes.push('радиус обзора 120')
+      }
+    }
+  }
   if (mining && tech.includes('filters')) add(60,67,68)
   if (pickup) add(63,67,68)
   if (wants.size !== spec.wires.length) patch.wires = [...wants].sort((a,b)=>a-b)
   const added = [...wants].filter(i => !spec.wires.includes(i))
+  if (escort && added.some(i=>i>=125&&i<=130)) notes.push('положение и скорость оператора')
+  if (added.includes(113)) notes.push('руда под пилой')
   if (added.includes(55)) notes.push('заполнение мешка')
   if (patch.source || added.some(i=>i===95 || i===96)) notes.push('направление к базе')
   if (added.some(i=>i>=87 && i<=90)) notes.push('сигналы метки')
   if (added.some(i=>i>=60 && i<=68)) notes.push('сигналы ближнего круга')
   if (patch.outputs) notes.push('команды движения' + (mining ? ' и пилы' : ''))
+  if (escort) {
+    const proposed={...spec,kit:{...spec.kit,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
+    const limit=tech.includes('core2')?9000:tech.includes('core1')?2500:1000
+    const calc=stats({...proposed,kit:{...proposed.kit,core:limit}})
+    if(calc.load>limit) throw Error(limit<9000?'Для новых входов нужно исследование «Ядро '+(limit===1000?'I':'II')+'» или более лёгкая схема':'Для новых входов требуется более лёгкая схема')
+    if(calc.load>spec.kit.core) {
+      patch.core=Math.min(limit,Math.ceil(calc.load/100)*100)
+      notes.push('ядро до '+patch.core+' ед/с')
+    }
+  }
   const check = design(spec,patch,tech)
   return {patch, notes, ...check}
 }
@@ -152,6 +181,8 @@ export function design(spec, patch, tech) {
   const next = structuredClone(spec)
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'source' && v === 'home') next.kit.source = v
+    else if (k === 'filters' && Array.isArray(v) && v[0] === 'any' && next.kit.filters &&
+      JSON.stringify(v.slice(1)) === JSON.stringify(next.kit.filters.slice(1))) next.kit.filters = [...v]
     else if (['hull', 'radius', 'thrust', 'core', 'hz', 'ring'].includes(k) && Number.isFinite(v))
       next.kit[k] = v
     else if (

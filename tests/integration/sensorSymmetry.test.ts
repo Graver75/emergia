@@ -57,6 +57,8 @@ function scene(turn: boolean, filtered: boolean, cone: boolean, quarters = 0, mi
   unit.angle = turn ? Math.atan2(dy, dx) : north
   ;[unit.vx, unit.vy] = vector(25, -9)
   w.home = at(390, -127)
+  const [vx, vy] = vector(-112, 80)
+  w.operator = { ...at(-220, 100), vx, vy, angle: 0 }
   Object.assign(w.marker, at(-181, 127), { active: true })
   ;[w.marker.vx, w.marker.vy] = vector(0.7, 0.3)
   w.ores.push({ id: w.obj++, chunks: [at(-23, -59)] })

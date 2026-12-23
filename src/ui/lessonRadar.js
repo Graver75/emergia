@@ -1,5 +1,6 @@
 import { availableObjects } from '../assistant/lessonMap'
 import { checkLabel } from '../assistant/checks'
+import { escortPoint } from '../assistant/escort'
 import { cosIcon } from './cosmos'
 const labels = {
   home: 'База',
@@ -25,7 +26,22 @@ const targets = {
   collect: ['box', '#ffda7c', 'Подбери материал. Стартовый груз в зачёт сбора не входит.'],
   deliver: ['hex', '#68ead1', 'Привези нужное количество на базу за один рейс. Несколько разгрузок не складываются.'],
 }
-export function lessonChecks(checks) {
+function escortTargets({ min, max, hold, delay, mode }) {
+  const local = '#72d9ff', remote = '#d1acff'
+  const band = min + '–' + max + ' ед.'
+  const signal = mode === 'local' ? '' : delay ? ' Через ' + delay + ' с появится метка.' : ' Затем появится метка.'
+  const after = mode === 'delivery' ? ' Заполни мешок для рейса на базу.' : mode === 'switch' ? ' Метка погаснет.' : ''
+  return {
+    escort: ['pilot', local, 'Двигайся рядом с оператором ' + hold + ' с подряд. Дистанция ' + band + '. Если выйдешь из кольца, отсчёт начнётся заново.'],
+    localCut: ['drill', local, 'Распили фрагмент ближней жилы. Оператор должен быть рядом.'],
+    localCollect: ['box', local, 'Подбери материал рядом с оператором.' + signal],
+    marker: ['flag', remote, (mode === 'signal' ? 'Сигнал активен со старта.' : 'Как только придёт сигнал, оставь ближнюю жилу.') + ' Подойди к метке на 60 ед.'],
+    remoteCut: ['drill', remote, 'Распили фрагмент отмеченной жилы. Добыча рядом с оператором сейчас не засчитывается.'],
+    remoteCollect: ['box', remote, 'Подбери материал у метки.' + after],
+    regroup: ['pilot', local, 'Сигнал исчез. Вернись к оператору на дистанцию ' + band + '.'],
+  }
+}
+export function lessonChecks(checks, escort) {
   const root = element('div')
   root.className = 'lessonChecks'
   const rail = element('div')
@@ -38,9 +54,12 @@ export function lessonChecks(checks) {
   hint.setAttribute('aria-live', 'polite')
   header.append(element('b', 'Маршрут урока'), count)
   root.append(header, rail, heading, hint)
+  const descriptions = escort ? { ...targets, ...escortTargets(escort) } : targets
+  if (escort) root.classList.add('escortChecks')
+  if (checks.length > 4) rail.classList.add('longRoute')
   const steps = checks.map((step) => {
     const [kind, ...args] = step.split(' ')
-    const [icon, color, detail] = targets[kind] ?? ['aim', '#79cdff', '']
+    const [icon, color, detail] = descriptions[kind] ?? ['aim', '#79cdff', '']
     return { kind, args: args.map(Number), icon, color, detail, name: checkLabel(step) }
   })
   let selected = 0, visible = -1, highlight
@@ -74,7 +93,7 @@ export function lessonChecks(checks) {
   rail.onfocusout = e => { if (!rail.contains(e.relatedTarget)) show(selected) }
   show(0)
   return {
-    root, steps,
+    root, steps, escort,
     connect(fn) {
       highlight = fn
       fn(steps[visible])
@@ -92,14 +111,26 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
   canvas.height = 520
   // Older previews had just one target. A marker is never a substitute for home.
   const home = 'home' in plan ? plan.home : plan.marker ? null : plan.target
+  const escort = chain?.escort
+  const at = (x, y) => {
+    const p = escortPoint(escort, x, y)
+    return [plan.side / 2 + p.x, plan.side / 2 + p.y]
+  }
+  const path = escort ? [at(-180, -80), at(-180, 80)] : null
+  const pilot = escort ? {
+    point: path[0], label: 'Оператор', color: '#72d9ff',
+    icon: new Path2D('M0 -16L13 13L0 7L-13 13Z'),
+  } : null
+  const beacon = plan.marker ?? (escort && chain.steps.some(s => s.kind === 'marker') ? at(240, 0) : null)
   const pins = [
     { point: home, label: 'База', color: '#62f0d7', icon: new Path2D('M0 -14L12 -7V7L0 14L-12 7V-7Z') },
     {
-      point: plan.marker,
+      point: beacon,
       label: 'Метка',
       color: '#cfadff',
       icon: new Path2D('M-4 9V-10M-4 -10L10 -5L-4 1Z'),
     },
+    ...(pilot ? [pilot] : []),
   ].filter((p) => p.point)
   canvas.setAttribute('aria-label', ['Радар учебной карты', ...pins.map((p) => p.label)].join(' · '))
   const ctx = canvas.getContext('2d')
@@ -139,6 +170,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       const r = step.args[2] ?? 40
       return [[x - r, y - r], [x + r, y + r]]
     }),
+    ...(path?.flatMap(([x,y]) => [[x - escort.max,y - escort.max],[x + escort.max,y + escort.max]]) ?? []),
     ...plan.starts,
     ...plan.loot,
     ...plan.ore,
@@ -181,16 +213,27 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       occupied.push([...screen(...p), r, r, 1])
     }
     ctx.save()
-    ctx.font = 'bold 23px system-ui'
+    ctx.font = escort ? 'bold 26px system-ui' : 'bold 23px system-ui'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.lineJoin = 'round'
-    for (const { point, label, color, icon } of pins) {
+    for (const pin of pins) {
+      const { point, label, color, icon } = pin
       const [x, y] = screen(...point)
       if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) continue
       ctx.save()
       ctx.translate(x, y)
-      if (point === home) {
+      if (pin === pilot) {
+        ctx.rotate(Math.atan2(path[1][1] - path[0][1], path[1][0] - path[0][0]) + (backward ? -1 : 1) * Math.PI / 2)
+        ctx.fillStyle = '#091b29'
+        ctx.strokeStyle = '#091b29'
+        ctx.lineWidth = 9
+        ctx.stroke(icon)
+        ctx.strokeStyle = color
+        ctx.lineWidth = 3
+        ctx.fill(icon)
+        ctx.stroke(icon)
+      } else if (point === home) {
         ctx.fillStyle = '#091b29'
         ctx.fill(icon)
         ctx.strokeStyle = color
@@ -213,7 +256,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       ctx.restore()
       // Keep labels clear of one another, the unit, and nearby veins when zooming or panning.
       const w = Math.ceil(ctx.measureText(label).width / 2) + 10
-      const h = 18
+      const h = escort ? 20 : 18
       const candidates = [
         [0, -1],
         [0, 1],
@@ -242,6 +285,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
         py = b
         if (!cost) break
       }
+      if (px === undefined) continue
       occupied.push([px, py, w, h, 1000])
       ctx.fillStyle = '#091b29f2'
       ctx.beginPath()
@@ -252,13 +296,58 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     }
     ctx.restore()
   }
-  let target
+  let target, backward = false
+  function drawEscort() {
+    const { kind } = target
+    const here = kind === 'escort' || kind === 'regroup'
+    const remote = kind === 'marker' || kind.startsWith('remote')
+    const [x,y] = screen(...pilot.point)
+    const [a,b] = path.map(p => screen(...p))
+    ctx.save()
+    ctx.strokeStyle = here ? '#75d9ffaa' : '#75d9ff4d'
+    ctx.lineWidth = 2
+    ctx.setLineDash([6,7])
+    const ring = (radius) => {
+      ctx.moveTo(x + radius * zoom, y)
+      ctx.arc(x, y, radius * zoom, 0, Math.PI * 2)
+    }
+    ctx.beginPath()
+    ring(escort.max)
+    ring(escort.min)
+    ctx.fillStyle = here ? '#68cbff1c' : '#68cbff09'
+    ctx.fill('evenodd')
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(...a)
+    ctx.lineTo(...b)
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#72d9ff'
+    ctx.stroke()
+    ctx.setLineDash([])
+    for (const p of [a,b]) {
+      ctx.beginPath()
+      ctx.arc(...p,5,0,Math.PI*2)
+      ctx.stroke()
+    }
+    ctx.restore()
+    if (beacon) {
+      const flag = pins.find(p => p.point === beacon)
+      const off = kind === 'regroup'
+      flag.color = remote || kind === 'deliver' ? '#d1acff' : '#957fad'
+      flag.label = off ? 'Метка снята' : remote || kind === 'deliver' ? 'Метка' : 'Будущая метка'
+    }
+  }
   function drawTarget() {
     if (!target) return
     const { kind, color, args } = target
+    if (escort && (kind === 'escort' || kind === 'regroup')) return
     const ore = kind === 'cut' || (kind === 'collect' && !plan.loot.length)
-    const objects = ore ? plan.ore : kind === 'collect' ? plan.loot : null
-    const point = ['via', 'beacon'].includes(kind) ? waypoint(target) : kind === 'marker' ? plan.marker : home
+    let objects = ore ? plan.ore : kind === 'collect' ? plan.loot : null
+    if (escort && (kind.startsWith('local') || kind.startsWith('remote'))) {
+      const [x,y] = kind.startsWith('remote') ? beacon : at(-90,0)
+      objects = plan.ore.filter(([u,v]) => Math.hypot(u-x,v-y) < 160)
+    }
+    const point = ['via', 'beacon'].includes(kind) ? waypoint(target) : kind === 'marker' ? beacon : home
     if (!objects && !point) return
     ctx.save()
     ctx.strokeStyle = color
@@ -274,7 +363,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       }
     } else {
       const [x, y] = screen(...point)
-      const r = (kind === 'via' ? args[2] : 40) * zoom
+      const r = (kind === 'via' ? args[2] : escort && kind === 'marker' ? 60 : 40) * zoom
       ctx.beginPath()
       ctx.arc(x, y, r, 0, Math.PI * 2)
       ctx.fill()
@@ -316,6 +405,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     ctx.scale(2, 2)
     window.monitor.paintRadar(ctx, snap, [tanks[focus]], zoom / 2, ox / 2, oy / 2)
     ctx.restore()
+    if (escort) drawEscort()
     drawTarget()
     drawPins()
     const item = layout[selected]
@@ -370,7 +460,59 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
         draw()
       }),
     )
-  root.append(canvas, bar, status)
+  root.append(canvas)
+  if (escort) {
+    const controls = element('div')
+    controls.className = 'pilotTrack'
+    const slider = element('input')
+    slider.type = 'range'
+    slider.setAttribute('aria-label', 'Положение оператора на маршруте')
+    slider.min = '0'
+    slider.max = '160'
+    slider.value = '0'
+    const move = n => {
+      slider.value = n
+      pilot.point = at(-180, -80 + n)
+      draw()
+    }
+    let frame = 0
+    const play = button('▶ Маршрут', () => {
+      if (frame) return stop()
+      play.textContent = 'Ⅱ Пауза'
+      play.setAttribute('aria-pressed','true')
+      const start = performance.now()
+      const origin = backward ? 320 - +slider.value : +slider.value
+      let last = 0
+      function animate(now) {
+        if (!root.isConnected || !root.closest('dialog[open]') || canvas.checkVisibility?.() === false) return stop()
+        if (now - last >= 1000 / 30) {
+          const n = (origin + (now - start) * escort.speed / 1000) % 320
+          backward = n > 160
+          move(backward ? 320 - n : n)
+          last = now
+        }
+        frame = requestAnimationFrame(animate)
+      }
+      frame = requestAnimationFrame(animate)
+    })
+    play.title = 'Движение оператора в предпросмотре'
+    play.setAttribute('aria-pressed','false')
+    function stop() {
+      cancelAnimationFrame(frame)
+      frame = 0
+      play.textContent = '▶ Маршрут'
+      play.setAttribute('aria-pressed','false')
+    }
+    slider.oninput = () => {
+      stop()
+      backward = false
+      move(+slider.value)
+    }
+    controls.append(play, slider, element('span', escort.speed + ' ед/с'))
+    root.append(controls)
+    bar.append(status)
+    root.append(bar, element('small', 'Синий круг — юнит. Голубое кольцо показывает дистанцию сопровождения.'))
+  } else root.append(bar, status)
   const pos = (e) => {
     const b = canvas.getBoundingClientRect()
     return { x: ((e.clientX - b.left) * 800) / b.width, y: ((e.clientY - b.top) * 520) / b.height }

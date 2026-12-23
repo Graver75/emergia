@@ -1,3 +1,4 @@
+import { validateEscortPlan,type EscortConfig } from './escort'
 import { labCapacity } from '../beta/policy'
 import { extent } from '../engine/design'
 import { mote } from '../engine/physics'
@@ -165,7 +166,7 @@ export function arrange(
   distance: number,
   loaded: boolean,
   goal: MapGoal = 'delivery',
-  options: { returnHome?: boolean; followMarker?: boolean; cargo?: number } = {},
+  options: { returnHome?: boolean; followMarker?: boolean; cargo?: number; escort?: EscortConfig; checks?: string[] } = {},
 ) {
   const cargo = initialCargo(goal, loaded, options.cargo)
   const mining = goal === 'mining'
@@ -181,8 +182,9 @@ export function arrange(
     if (followMarker && !ids.includes('receptor')) throw Error('Для метки нужен «Рецептор»')
     if (!w.groups[0].b.s.outputs.includes('drill')) throw Error('Подключи выход «Пила» в конструкторе')
   }
-  const items = mining && layout === undefined ? miningPreset() : checkLayout(layout ?? [], ids)
-  if (mining && !items.some((p) => p.kind === 'ore')) throw Error('Нужна хотя бы одна жила руды')
+  const escort = options.escort !== undefined ? validateEscortPlan({...options,layout,goal}, ids,cargo) : undefined
+  const items = escort?.layout ?? (mining && layout === undefined ? miningPreset() : checkLayout(layout ?? [], ids))
+  if (mining && escort?.config.mode!=='follow' && !items.some((p) => p.kind === 'ore')) throw Error('Нужна хотя бы одна жила руды')
   const noBase = goal !== 'delivery' && !returnHome
   if (noBase && items.some((p) => p.kind === 'home')) throw Error('Для урока без базы убери объект базы')
   if (goal === 'pickup' && (loaded || !items.some((p) => p.kind === 'material')))
@@ -225,7 +227,7 @@ export function arrange(
       w.ores.some((o) => o.chunks.some((c) => Math.hypot(c.x - center.x, c.y - center.y) < 70))
     )
       throw Error('Раздвинь базу и руду, чтобы юнит мог разгрузиться')
-    if (followMarker) {
+    if (followMarker && !escort) {
       const vein = items.find((p) => p.kind === 'ore')!
       w.marker = { ...at(vein), active: true, vx: 0, vy: 0, at: -1, targets: [0] }
     }

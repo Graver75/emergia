@@ -6,6 +6,7 @@ import { spawnSpore } from './cargo'
 import { sensingIndex } from './spatial'
 import { geometry } from './geometry'
 import { objectivePositions, resetObjectives } from './objectives'
+import { resetEscort, retryEscort } from './escort'
 import { actionWidth, isContinuous, deterministic, forward, advanceMemory } from '../brain/net'
 import { stats } from './design'
 import { finishShowing, complete, processLessons, playerAction, review, updateHeld } from '../training/demo'
@@ -21,11 +22,13 @@ export function populate(w: World, i: number) {
   const g = w.groups[i]
   let count = 0
   w.tanks = w.tanks.filter((t) => t.species !== i || ++count <= g.cap)
-  while (count++ < g.quota)
+  while (count++ < g.quota) {
     if (!spawn(w, i)) {
       g.respawn = w.time + 3
       return
     }
+    if (w.escort && i === 0) resetEscort(w, true)
+  }
   g.respawn = 0
 }
 export function init(w: World) {
@@ -93,6 +96,7 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
     for (const t of w.tanks) steering(w, t, p, index)
   }
   objects(w, p, drivers)
+  if (w.escort) retryEscort(w)
   if (w.terrain) replenish(w, w.terrain)
   w.groups.forEach((g, i) => {
     if (g.respawn && g.respawn <= w.time) populate(w, i)

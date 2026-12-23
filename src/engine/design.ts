@@ -10,6 +10,7 @@ export const channels = [
   'point',
   'lidar',
   'field',
+  'operator',
 ] as const
 export type Channel = (typeof channels)[number]
 export const ringFilters = {
@@ -40,6 +41,9 @@ export const sockets = ['Спереди справа', 'Сзади справа'
 export const switches = ['mount1', 'mount2', 'mount3', 'mount4'] as const
 export const recharge = 2,
   capacity = 10
+// A learned escort distance must mean the same thing on maps of different sizes.
+export const operatorRange = 1024,
+  operatorSpeed = 240
 export function compatible(outputs: string[], kit?: Kit) {
   return (
     (!outputs.includes('drillPower') || outputs.includes('drill')) &&
@@ -78,7 +82,7 @@ export type Kit = {
   lidar?: number
   dome: number
   arc: number
-  scans: Record<Exclude<Channel, 'field'>, number> & { field?: number }
+  scans: Record<Exclude<Channel, 'field' | 'operator'>, number> & { field?: number; operator?: number }
 }
 export function standard(scale = 1): Kit {
   return {
@@ -129,7 +133,9 @@ export function validateKit(k: Kit) {
     typeof k.broadcast !== 'boolean' ||
     !freq(k.hz) ||
     channels.some(
-      (x) => !((x === 'lidar' || x === 'field') && k.scans?.[x] === undefined) && !freq(k.scans?.[x]),
+      (x) =>
+        !((x === 'lidar' || x === 'field' || x === 'operator') && k.scans?.[x] === undefined) &&
+        !freq(k.scans?.[x]),
     ) ||
     Object.entries(bounds).some(([key, [lo, hi]]) => {
       if (key === 'lidar' && k.lidar === undefined) return false
@@ -149,6 +155,7 @@ export const spans: Record<Channel, [number, number]> = {
   point: [93, 97],
   lidar: [97, 107],
   field: [107, 125],
+  operator: [125, 131],
 }
 // Miniaturisation saves propulsion power. Sensors, modules and the network
 // still consume the same amount at a given configuration.
@@ -248,6 +255,7 @@ export function invalidate(s: Spec) {
   cache.delete(s)
 }
 export function widthOf(wires: number[]) {
+  if (wires.some((i) => i >= spans.operator[0])) return spans.operator[1]
   if (wires.includes(124)) return spans.field[1]
   if (wires.some((i) => i >= 107)) return 124
   return wires.some((i) => i >= 97)

@@ -1,6 +1,8 @@
+import { escortRequest, escortProposal, escortRequired, type EscortConfig } from './escort'
 import { lessonGoals, miningRequest, pickupPreset, type MapGoal, type Placement } from './lessonMap'
 
 type Stage = {
+  escort?: EscortConfig
   title: string
   goal: MapGoal
   distance: number
@@ -22,6 +24,7 @@ export function oneLesson(text: string) {
 // ordinary questions, map commands or an acknowledgement into a new project.
 export function wantsProject(text: string, previous = false) {
   const q = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
+  if (escortRequest(q)) return false
   // A concrete lesson takes priority over words like «юнит» in its description.
   if (/(?:создай|сделай|построй|подготовь|составь|собери|нарисуй|хочу|нужна?) (?:[а-яё-]+ ){0,3}(?:карту|карта|урок|полигон|упражнение|тренировку)(?:$|[^а-я])/.test(q) &&
       !/(?:план|проект)(?:$|[^а-я])/.test(q)) return false
@@ -68,6 +71,11 @@ export function planCourse(
   text: string,
   ids: string[],
 ): { stages: Stage[]; warning: string } | undefined {
+  if(escortRequest(text)) {
+    const proposal=escortProposal(text,oneLesson(text))
+    if(proposal && proposal.stages.every(stage=>escortRequired(stage.escort).every(id=>ids.includes(id)))) return proposal
+    return
+  }
   const goals = lessonGoals(ids)
   if (
     !goals.length ||

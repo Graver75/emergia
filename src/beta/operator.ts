@@ -23,6 +23,11 @@ type Control = Pilot &
     pressure: Map<Tank | DriverBody, { last: number; start: number }>
   }
 const pilots = new WeakMap<Player, Control>()
+// The simulator passes this signal to the owner's units only, never to the shared world.
+export function operatorSignal(p: Player): (Point & { vx: number; vy: number }) | null {
+  const op = pilots.get(p)
+  return op?.phase === 'active' ? op : null
+}
 export function equipment(tech: string[]) {
   return {
     range: tech.includes('optics2') ? 1152 : tech.includes('optics1') ? 800 : 560,

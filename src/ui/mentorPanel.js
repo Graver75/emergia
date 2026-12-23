@@ -523,7 +523,7 @@ export function signalBoard(before, after) {
     const group = slot ? wire.label.split(' · ')[0] : wire.group
     const caption = slot
       ? group
-      : ({ body: 'Корпус', point: 'Точка', marker: 'Маркер', lidar: 'Лидар', field: 'Среда и системы' }[group] ?? group)
+      : ({ body: 'Корпус', point: 'Точка', operator: 'Оператор', marker: 'Маркер', lidar: 'Лидар', field: 'Среда и системы' }[group] ?? group)
     if (!groups.has(group)) {
       const lane = el('div', 'wireLane')
       const title = el('span', 'wireLabel', caption)

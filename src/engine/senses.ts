@@ -2,9 +2,10 @@ import { hasBarriers, contact, ray, visible } from './walls'
 import type { SensingIndex } from './spatial'
 import { geometry } from './geometry'
 import { drillContact, fullDrillPenalty } from './living'
+import { escortTarget } from './escort'
 import { load } from './cargo'
 import type { RingFilter } from './design'
-import { extent, widthOf, channels, spans, pointSignal, stats } from './design'
+import { extent, widthOf, channels, spans, pointSignal, stats, operatorRange, operatorSpeed } from './design'
 import { value, receives, protectedTank } from './rules'
 import {
   hull,
@@ -224,6 +225,7 @@ export function observe(
   commit = true,
   index?: SensingIndex,
   connectedOnly = false,
+  operator: (Point & { vx: number; vy: number }) | null = w.operator,
 ) {
   const { delta } = geometry(w.side)
   const kit = t.l.b.s.kit,
@@ -235,6 +237,12 @@ export function observe(
   const ringOnly = connectedOnly && !kit?.broadcast && !wires.some((i) => i < 54)
   const { all, dome, ring } = targets(w, t, scale, !ringOnly, index, ringOnly)
   const v = new Float32Array(widthOf(wires))
+  if (operator && v.length >= spans.operator[1]) {
+    const { x, y, vx, vy } = operator
+    v.set(pointSignal(delta(x - t.x), delta(y - t.y), operatorRange), spans.operator[0])
+    v[129] = vx / operatorSpeed
+    v[130] = vy / operatorSpeed
+  }
   if (receives(w, t)) {
     const m = w.marker,
       x = delta(m.x - t.x),
@@ -476,7 +484,9 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   const close = select(ring, wires, 60, 9, false, kit?.filters).filter(valid),
     far = select(dome, wires, 0, 7).filter(valid)
   const sensed = [...close, ...far]
-  const mat = sensed.filter((q) => q.k === 3),
+  const relevant = (q: Target) =>
+    !w.escort || escortTarget(w, t, { x: t.x + q.x * q.d, y: t.y + q.y * q.d })
+  const mat = sensed.filter((q) => q.k === 3 && relevant(q)),
     shots = sensed.filter((q) => q.k === 4 && q.shot!.species !== t.species)
   const drip = (v: number, key: string) => reward(w, t, v, key, undefined, true)
   const rate = (key: string) => value(w, t, p, key)
@@ -523,6 +533,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
             .sort(byDistance)
             .slice(0, list === close ? nr : nd)
       for (const q of visible) {
+        if (!relevant(q)) continue
         if (!(q.id in next) && t.near[q.id] > q.d && q.d < radius)
           drip(
             gain * (t.near[q.id] - q.d) * (2 - (1.65 * q.d) / radius),

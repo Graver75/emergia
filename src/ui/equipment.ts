@@ -37,6 +37,7 @@ const labels: Record<Channel, string> = {
   touch: 'Касания',
   memory: 'Память купола',
   marker: 'Маркер',
+  operator: 'Оператор',
   point: 'Точка',
   lidar: 'Лидар',
   body: 'Тело',
@@ -404,7 +405,7 @@ function equipment(
       for (const [key, name] of [
         ['home', 'База'],
         ['scout', 'Разведчик · руда'],
-        ['marker', 'Оператор'],
+        ['marker', 'Метка оператора'],
       ])
         if (!access || key !== 'scout') select.add(new Option(name, key))
       select.value = kit.source

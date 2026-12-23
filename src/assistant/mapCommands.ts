@@ -10,9 +10,10 @@ import {
 } from './lessonMap'
 import { labCapacity } from '../beta/policy'
 import { checkSchema } from './checks'
+import { escortRequest, escortSchema, escortDefaults, escortStage, validateEscortPlan, type EscortConfig } from './escort'
 import { oneLesson } from './course'
 type Item = Parameters<typeof checkLayout>[0][number]
-type Route = { returnHome?: boolean; followMarker?: boolean; cargo?: number; checks?: string[] }
+type Route = { escort?:Partial<EscortConfig>; returnHome?: boolean; followMarker?: boolean; cargo?: number; checks?: string[] }
 type Plan = Route & { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
 export const mapTool = {
   type: 'function',
@@ -39,6 +40,7 @@ export const mapTool = {
         },
         cargo: { type: 'integer', minimum: 0, maximum: 12 },
         checks: checkSchema,
+        escort: escortSchema,
         returnHome: { type: 'boolean' },
         followMarker: { type: 'boolean' },
         more: { type: 'boolean' },
@@ -50,6 +52,12 @@ export function lessonTool(ids: string[], outputs?: string[], previous?: Plan) {
   const tool = structuredClone(mapTool)
   const props = tool.function.parameters.properties
   props.goal.enum = lessonGoals(ids, outputs)
+  if(!['mentorMaps','mentorPlan','operator','drill'].every(id=>ids.includes(id))) Reflect.deleteProperty(props,'escort')
+  else {
+    if (!ids.includes('receptor')) props.escort.properties.mode.enum=['follow','local']
+    // The course prepares an independent copy with the saw and the missing sensors.
+    if (!props.goal.enum.includes('mining')) props.goal.enum.push('mining')
+  }
   if (!props.goal.enum.includes('mining')) Reflect.deleteProperty(props, 'returnHome')
   if (!props.goal.enum.includes('mining') || !ids.includes('receptor'))
     Reflect.deleteProperty(props, 'followMarker')
@@ -112,6 +120,7 @@ export function simplePickupEdit(text: string, previous?: Plan) {
   }
 }
 export function wantsMap(text: string, previous: boolean) {
+  if(escortRequest(text)) return true
   if (
     /объясни|почему|можно ли|как мне|как (создать|сделать)|как (?:мне )?научить|что такое|не (?:создавай|делай)/i.test(
       text,
@@ -166,6 +175,10 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
   const available = availableObjects(ids)
   const goals = lessonGoals(ids, outputs)
   return [
+    ['mentorMaps','mentorPlan','operator','drill'].every(id=>ids.includes(id)) &&
+      'Для сопровождения своего оператора майнером используй commands=[], goal=mining, escort={mode}. Без layout, checks, cargo и других флагов. Режимы follow — держаться на ходу, local — затем распил и сбор рядом с оператором.'+
+      (ids.includes('receptor')?' signal — только добыча у метки, switch — сопровождение, добыча у оператора, затем добыча у метки и возврат к оператору после выключения сигнала, delivery — как switch, с полной разгрузкой перед возвратом.':'')+
+      ' В escort можно задать min и max дистанции, speed скорости, hold секунд рядом, delay секунд до метки после подбора, axis поворот всей схемы по часовой стрелке от 0 до 3 четвертей. Других объектов и правил в этом режиме нет. Не подменяй оператора меткой.',
     'Сам выбери цель и собери урок по описанию через buildMap за один вызов. Не проси выбрать тему. Выходы схемы: ' +
       outputs.join(', ') +
       '. При ошибке повтори исправленную пачку. Если цель или обязательный объект недоступны, верни commands=[] и unavailable с короткой причиной, без подмены задачи.',
@@ -254,6 +267,17 @@ export function compileLesson(
     (input.loaded && goal && goal !== 'delivery')
   )
     throw Error('Проверь параметры урока')
+  if(input.escort!==undefined){
+    if(!input.escort||typeof input.escort!=='object'||Array.isArray(input.escort)||!input.escort.mode||
+      input.commands.length||input.edit||input.loaded||input.more||input.cargo||input.checks||input.returnHome||input.followMarker||
+      distance!==undefined||repeats!==undefined||goal!=='mining')
+      throw Error('Проверь параметры сопровождения. У него своя расстановка и цели')
+    const config={...escortDefaults,...input.escort}
+    validateEscortPlan({goal, escort:config,followMarker:!['local','follow'].includes(config.mode),returnHome:config.mode==='delivery'},ids,0)
+    const {title,...stage}=escortStage(config)
+    return stage
+  }
+  if(escortRequest(text)) throw Error('Нужен сценарий с оператором. Укажи escort или сообщи, каких условий не хватает')
   if (!previous?.layout?.length) {
     if (input.commands.some((c) => typeof c === 'string' && /^\s*(move|copy|del)\s/i.test(c)))
       throw Error('Нужна новая карта с координатами объектов. Перемещать пока нечего.')

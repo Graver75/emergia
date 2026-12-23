@@ -1,10 +1,18 @@
 import { geometry } from './geometry'
-import type { Tank, World } from './state'
+import {
+  escortBand,
+  escortKinds,
+  escortTransition,
+  escortZone,
+  resetEscort,
+  type EscortKind,
+} from './escort'
+import type { Point, Tank, World } from './state'
 
 type Event = 'cut' | 'collect' | 'deliver'
 type Check =
   | { kind: Event; goal: number }
-  | { kind: 'marker' | 'home' }
+  | { kind: 'marker' | 'home' | EscortKind }
   | { kind: 'via' | 'beacon'; x: number; y: number; radius: number }
 type Cursor = { index: number; value: number; mustLeave?: boolean }
 export type Objectives = {
@@ -24,6 +32,8 @@ export function startObjectives(steps: string[]): Objectives {
   const checks = steps.map((step): Check => {
     if (typeof step !== 'string' || step.length > 36) throw Error(invalid)
     if (step === 'marker' || step === 'home') return { kind: step }
+    const escort = escortKinds.find((kind) => kind === step)
+    if (escort) return { kind: escort }
     const [kind, ...args] = step.split(' ')
     if (!args.every((n) => /^-?\d{1,3}$/.test(n))) throw Error(invalid)
     const [x, y, radius] = args.map(Number)
@@ -78,8 +88,10 @@ function arrived(w: World, t: Tank, step: Check) {
       return (
         w.marker.active &&
         (!w.marker.targets || w.marker.targets.includes(t.species)) &&
-        dist(t, w.marker) <= 40
+        dist(t, w.marker) <= (w.escort ? 60 : 40)
       )
+    case 'regroup':
+      return !!w.escort && !w.marker.active && escortBand(w, t)
     case 'home':
       return w.tanks.length === 1 && !!w.home && dist(t, w.home) <= 40
     default:
@@ -93,6 +105,10 @@ export function resetObjectives(w: World) {
   const wasShowing = o.showing
   o.units = {}
   o.showing = showing(w)
+  if (w.escort) {
+    resetEscort(w, wasShowing !== o.showing || !w.tanks.length)
+    return
+  }
   const beacon = o.checks.find((s) => s.kind === 'beacon')
   if (beacon) lightBeacon(w, beacon)
   // A demonstration ending inside the target is not an autonomous arrival.
@@ -103,19 +119,26 @@ export function resetObjectives(w: World) {
 }
 
 function advance(w: World, o: Objectives, unit: Cursor) {
+  if (w.escort) escortTransition(w, o.checks[unit.index].kind)
   unit.value = 0
   unit.index++
-  if (unit.index === o.steps.length) o.passed = true
+  if (unit.index === o.steps.length) o.passed = !o.showing
   else lightBeacon(w, o.checks[unit.index])
 }
 
 // Called in simulation order: movement, saw, accepted pickups, then unloading.
 // The same frame can finish several distinct steps, never reuse the same event twice.
-export function objectiveEvent(w: World, t: Tank, event: Event, amount: number) {
+export function objectiveEvent(w: World, t: Tank, event: Event, amount: number, where: Point = t) {
   const o = w.objectives
-  if (!o || o.passed || showing(w) || w.mode === 'random' || !eligible(t) || amount <= 0) return
-  const unit = (o.units[t.id] ??= { index: 0, value: 0 })
+  if (!o || o.passed || w.mode === 'random' || !eligible(t) || amount <= 0) return
+  const unit = showing(w) ? w.escort?.demo : (o.units[t.id] ??= { index: 0, value: 0 })
+  if (!unit || unit.index === o.steps.length) return
   const step = o.checks[unit.index]
+  if (w.escort && event !== 'deliver') {
+    const expected = (w.marker.active ? 'remote' : 'local') + (event === 'cut' ? 'Cut' : 'Collect')
+    if (step.kind === expected && escortZone(w, where)) advance(w, o, unit)
+    return
+  }
   if (step.kind !== event) return
   unit.value = event === 'deliver' ? Math.max(unit.value, amount) : unit.value + amount
   if (unit.value + 1e-9 >= step.goal) advance(w, o, unit)
@@ -125,7 +148,7 @@ export function objectivePositions(w: World) {
   const o = w.objectives
   if (!o || o.passed) return
   if (o.showing !== showing(w)) resetObjectives(w)
-  if (o.showing) {
+  if (o.showing && !w.escort) {
     // Let the player demonstrate the return with the beacon off, without granting credit.
     const t = w.tanks[0]
     const beacon = o.checks.find((s) => s.kind === 'beacon')
@@ -135,8 +158,17 @@ export function objectivePositions(w: World) {
   if (w.mode === 'random') return
   for (const t of w.tanks) {
     if (!eligible(t)) continue
-    const unit = (o.units[t.id] ??= { index: 0, value: 0 })
+    const unit: Cursor = o.showing ? w.escort!.demo : (o.units[t.id] ??= { index: 0, value: 0 })
+    if (unit.index === o.steps.length) continue
     const s = o.checks[unit.index]
+    if (s.kind === 'escort' && w.escort) {
+      const { speed, hold } = w.escort.config
+      // The starting point is in range for the whole patrol. A stationary
+      // unit must not pass simply because the operator walks past it.
+      if (!escortBand(w, t)) unit.value = 0
+      else if (Math.hypot(t.vx, t.vy) >= speed * 0.1 && ++unit.value >= hold * 60) advance(w, o, unit)
+      continue
+    }
     if (!arrived(w, t, s)) {
       if (unit.mustLeave) delete unit.mustLeave
       continue
@@ -159,6 +191,26 @@ export function lessonProgress(w: World) {
       index = cur.index
       value = cur.value
     }
+  }
+  if (w.escort) {
+    const {
+      config: { min, max, hold },
+      signalAt,
+    } = w.escort
+    const { index: demoIndex, value: progress } = w.escort.demo
+    const demoValue = o.steps[demoIndex] === 'escort' ? progress / 60 : progress
+    const escort = {
+      min,
+      max,
+      hold,
+      remaining: signalAt === null ? 0 : Math.max(0, signalAt - w.ticks) / 60,
+      marked: w.marker.active,
+      showing: o.showing,
+      demoIndex,
+      demoValue,
+    }
+    if (o.steps[index] === 'escort') value /= 60
+    return { steps: o.steps, index, value, passed: o.passed, escort }
   }
   return { steps: o.steps, index, value, passed: o.passed }
 }
