@@ -326,7 +326,8 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       const local = room === focus ? report : await room.call('report', key)
       if (local?.active == null) continue
       const { active: run, currentTanks, startedAt } = local
-      report.activeMaps[run] = { name: catalog.destination(room.id).name, currentTanks, startedAt }
+      const { name, worldId } = catalog.destination(room.id)
+      report.activeMaps[run] = { name, worldId, currentTanks, startedAt, slots: local.slots, coverage: local.coverage }
       if (room !== focus) {
         Object.assign(report.versions, local.versions)
         report.lives = report.lives.filter(l => l.expedition !== run)

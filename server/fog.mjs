@@ -37,6 +37,18 @@ export class Survey {
     this.dirty = false
   }
 
+  coverage() {
+    const { bits } = this.chart
+    let explored = 0
+    for (let byte of bits) {
+      while (byte) {
+        byte &= byte - 1
+        explored++
+      }
+    }
+    return { explored, cells: this.n * this.n }
+  }
+
   save() {
     if (!this.dirty) return
     this.dirty = false

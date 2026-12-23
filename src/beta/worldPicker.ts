@@ -95,7 +95,7 @@ export function worldPicker(
     const n = latest.detachments?.length ?? 0
     btn.querySelector('span')!.textContent = n > 1 ? 'Карты · ' + n : 'Миры'
     launch.hidden = !split()
-    launch.textContent = 'Куда · ' + display(selected) + '  ›'
+    launch.querySelector('strong')!.textContent = display(selected)
     launch.classList.toggle('away', !!latest.arena && latest.arena !== selected?.arenaId)
     btn.querySelector('strong')!.textContent = display(here)
     if (here && !canVisit(latest, here.worldId)) btn.querySelector('strong')!.append(' · закрыто')

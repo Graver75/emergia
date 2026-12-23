@@ -6,6 +6,7 @@ import type { Player } from './arena'
 import { byId } from './tree'
 import { migoDiscovered, sampleAmount } from '../ui/discovery'
 import './report.css'
+import { worlds } from './worlds'
 import { versionLabel, type VersionNumbers } from './versionLabel'
 
 type Life = NonNullable<Player['lives']>[number]
@@ -42,7 +43,14 @@ type Report = VersionNumbers & {
   stats: Record<number, Stat>
   total: number
   active: number | null
-  activeMaps?: Record<number, { name: string; startedAt?: number; currentTanks: number[] }>
+  activeMaps?: Record<number, {
+    name: string
+    worldId?: string
+    startedAt?: number
+    currentTanks: number[]
+    slots?: number
+    coverage?: { explored: number; cells: number }
+  }>
   startedAt?: number
   currentTanks: number[]
   lives: Life[]
@@ -50,7 +58,7 @@ type Report = VersionNumbers & {
 }
 type Summary = { id: number; seconds: number; income: number; trips: number; versions: number[] }
 type Mission = Summary & { crew: Life[]; startedAt?: number }
-type View = 'runs' | 'versions' | 'events'
+type View = 'overview' | 'runs' | 'versions' | 'events'
 const num = (n: number, precision = 0) => n.toLocaleString('ru-RU', { maximumFractionDigits: precision })
 const plural = new Intl.PluralRules('ru')
 const trips = (n: number) =>
@@ -141,6 +149,51 @@ function metrics(item: Summary) {
 function empty(message: string) {
   return div('rh-empty', icon('history', 30), message)
 }
+function overview(data: Report, open: (id: number) => void) {
+  const panel = div('rh-detail rh-overview')
+  const runs = missions(data).filter(run => data.activeMaps?.[run.id])
+  if (!runs.length) {
+    panel.append(empty('Сейчас нет активных экспедиций. Завершённые рейсы доступны во вкладке «Экспедиции».'))
+    return panel
+  }
+  const total: Summary = { id: 0, income: 0, trips: 0, seconds: 0, versions: [] }
+  let units = 0, repairs = 0, explored = 0, cells = 0
+  const list = div('rh-map-list')
+  const percent = (n: number, all: number) => all ? num(100 * n / all, 1) + '%' : '—'
+  const field = (label: string, value: string) => div('rh-field', text(label,'rh-sub'), element('strong','',value))
+  for (const run of runs) {
+    const map = data.activeMaps![run.id]
+    const count = map.currentTanks.length
+    units += count
+    repairs += Math.max(0, (map.slots ?? count) - count)
+    total.income += run.income
+    total.seconds += run.seconds
+    total.trips += run.trips
+    explored += map.coverage?.explored ?? 0
+    cells += map.coverage?.cells ?? 0
+    const row = button('', '', () => open(run.id), 'rh-map-row')
+    const world = worlds.find(w => w.id === map.worldId)?.title
+    row.append(
+      div('rh-field', text([world, '№' + run.id].filter(Boolean).join(' · '), 'rh-sub'),
+        element('strong','',map.name)),
+      field('Юнитов', num(count)),
+      field('Разведано', map.coverage ? percent(map.coverage.explored, map.coverage.cells) : '—'),
+      field('Доставлено', money(run.income)),
+      field('Разгрузки', num(run.trips)),
+      field('На юнит / мин', run.seconds ? money(rate(run)) : '—'),
+      text('›','rh-arrow'),
+    )
+    list.append(row)
+  }
+  panel.append(
+    div('rh-head', element('h3', '', 'Активные экспедиции'), badge(unitCount(units) + (repairs ? ' · в ремонте ' + repairs : ''), true)),
+    div('rh-sub', 'Карт в работе · ' + runs.length + '   /   Разведано ' + percent(explored, cells) + ' их общей площади'),
+    metrics(total), list,
+    div('rh-sub','Нажми на карту для разбора по юнитам. Темп учитывает время каждого юнита в активных экспедициях. Разведка сохраняется между вылетами.'),
+  )
+  if (data.lives.length >= 128) panel.append(div('rh-sub','Доставка и темп рассчитаны по доступным записям истории.'))
+  return panel
+}
 function missionPanel(data: Report, run: Mission) {
   const map = data.activeMaps?.[run.id]
   const live = !!map || run.id === data.active
@@ -151,7 +204,8 @@ function missionPanel(data: Report, run: Mission) {
   )
   const panel = div('rh-detail', head)
   if (run.startedAt)
-    panel.append(div('rh-sub', 'Старт · ' + day(run.startedAt) + ' в ' + time(run.startedAt)))
+    panel.append(div('rh-sub', 'Старт · ' + day(run.startedAt) + ' в ' + time(run.startedAt) +
+      (map?.coverage?.cells ? ' · Разведано ' + num(100 * map.coverage.explored / map.coverage.cells, 1) + '%' : '')))
   panel.append(metrics(run))
   if (!run.crew.length) {
     panel.append(empty('Рой на старте. Обнови отчёт через несколько секунд.'))
@@ -417,6 +471,7 @@ export function openReport(request: (path: string) => Promise<Report>, uid: stri
     sort = 'number'
   const selected: Partial<Record<View, number>> = {}
   for (const [key, label, glyph] of [
+    ['overview', 'Сводка', 'chart'],
     ['runs', 'Экспедиции', 'pilot'],
     ['versions', 'Версии', 'layer'],
     ['events', 'Журнал', 'clock'],
@@ -432,6 +487,14 @@ export function openReport(request: (path: string) => Promise<Report>, uid: stri
     for (const tab of tabs.querySelectorAll('button'))
       tab.setAttribute('aria-pressed', String(tab.dataset.view === view))
     total.replaceChildren(text('Всего доставлено'), element('strong', '', money(data.total)))
+    if (view === 'overview') {
+      content.replaceChildren(overview(data, id => {
+        selected.runs = id
+        view = 'runs'
+        render()
+      }))
+      return
+    }
     if (view === 'events') {
       content.replaceChildren(journal(data))
       return
@@ -527,7 +590,8 @@ export function openReport(request: (path: string) => Promise<Report>, uid: stri
       choices.scrollTop = current.offsetTop
   }
   function show(next: Report) {
-    if (!data && !next.lives.length && next.active == null && Object.keys(next.stats).length)
+    if (!data && Object.keys(next.activeMaps ?? {}).length > 1) view = 'overview'
+    else if (!data && !next.lives.length && next.active == null && Object.keys(next.stats).length)
       view = 'versions'
     data = next
     render()

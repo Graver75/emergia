@@ -434,6 +434,10 @@ try {
   assert.equal(resumedFleet.revision, upgrade.revision)
   const report = await api(0, 'history/report')
   assert.equal(Object.keys(report.activeMaps).length, 3)
+  for (const map of Object.values(report.activeMaps)) {
+    assert.ok(map.worldId && map.slots > 0)
+    assert.ok(map.coverage.explored > 0 && map.coverage.explored <= map.coverage.cells)
+  }
   assert.equal(report.activeMaps[solo.expeditionNo].name, resumedFleet.location.name)
   assert.equal(report.versionNumbers[1], 6)
   if (browser) {

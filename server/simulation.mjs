@@ -228,7 +228,7 @@ function request({ op, map, key, data }) {
     applyFleetDelta(p, data.delta)
     if (data.model) p.models.push(data.model)
     return
-  } else if (op === 'report') return expeditionReport(p)
+  } else if (op === 'report') return { ...expeditionReport(p), coverage: r.surveys.get(key)?.coverage(), slots: p.slots.length }
   else if (op === 'account') return account(a, p)
   else if (op === 'observe') return read(a, p, data)
   else if (op === 'recover') recover(a, p, data.token, data.price)

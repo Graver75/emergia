@@ -16,7 +16,7 @@ await build({
         b.onLoad({ filter: /server[\\/]public\.mjs$/ }, async ({ path }) => ({
           contents: (await readFile(path, 'utf8')).replace(
             'db.save(guest(uid, name))',
-            "db.save({...guest(uid,name),bank:100000,tech:['pop1','pop2','pop3','pop4','pop5','pop6','mass','energy','compute']})",
+            "db.save({...guest(uid,name),bank:100000,migoDiscovered:true,tech:['diagnose','split','pop1','pop2','pop3','pop4','pop5','pop6','mass','energy','compute']})",
           ),
         }))
       },

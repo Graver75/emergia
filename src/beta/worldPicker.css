@@ -21,13 +21,23 @@
   display: none;
 }
 #game #launchMap:not([hidden]) {
-  display: block;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
   width: 100%;
-  margin: 0 0 8px;
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  background: #0b1c2a;
+  border-color: #284859;
   white-space: normal;
   text-align: left;
   color: #94d9ff;
 }
+#launchMap small { display: block; color: #a0b7c9; font-size: 11px; font-weight: 400; margin-bottom: 3px; }
+#launchMap strong { color: #e2f5ff; font-size: 13px; }
+#launchMap > span:last-child { font-size: 21px; }
+#game #launchMap:hover { border-color: #65cfed; }
 #game #launchMap.away {
   color: #63ffdf;
   background: #0b3537;

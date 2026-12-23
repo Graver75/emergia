@@ -1243,7 +1243,15 @@ body:has(#intro:not([hidden])) #colonyBar {
   color: var(--cos-dim);
   font-size: 12px;
 }
+#game #launcher .launch-count { gap: 5px; }
+#game #launcher .launch-count > .line { gap: 2px; margin: 0; }
+#game #fleetBound { font-size: 12px; color: var(--cos-dim); }
+#launcher .model-picker { margin-top: 12px; }
+#launcher .map-dial { width: 70px; height: 70px; }
+#launcher .map-tank { width: 52px; height: 52px; }
 #game #fillFleet {
+  width: auto;
+  margin: 0;
   color: var(--cos-t);
   background: #102f36;
   border: 1px solid #226361;
@@ -1252,7 +1260,7 @@ body:has(#intro:not([hidden])) #colonyBar {
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   min-height: 32px;
-  padding: 6px 10px;
+  padding: 5px 7px;
   white-space: nowrap;
 }
 #game #fillFleet:hover {

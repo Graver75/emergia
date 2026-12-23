@@ -175,6 +175,9 @@ try {
       assert.equal(await p.locator('#netTech [data-from=drill][data-to=drillPower]').count(), 1)
     if (target.id === 'size6') {
       assert.equal(await p.locator('#netTech .selected .icon').textContent(), '4')
+      for (const [i, cap] of [4,5,8,12,20,32,50].entries())
+        assert.equal(await p.locator('#netTech [data-tech=pop' + (i+1) + '] .icon').textContent(), String(cap))
+      assert.ok(!(await p.locator('#netTech').textContent()).includes('undefined'))
       assert.equal(await p.locator('.tech-impact tr', { hasText: 'Радиус' }).locator('td').nth(1).innerText(), '4.0')
       if (process.env.PREVIEW) await p.screenshot({path: '.tools/size6.png'})
     }

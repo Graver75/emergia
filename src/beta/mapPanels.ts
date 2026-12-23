@@ -116,7 +116,7 @@ export function forecast(p: Profile, spec?: Spec) {
     count.value = String(free)
     count.dispatchEvent(new Event('input'))
   }
-  el('fleetBound').textContent = fit ? 'Лимит · ' + fit.limits.join(', ') : ''
+  const limits = fit?.limits.filter(key => key !== 'места') ?? []
   el('deployText').textContent =
     seats === 0
       ? 'Все места заняты'
@@ -146,7 +146,9 @@ export function forecast(p: Profile, spec?: Spec) {
     budget(el('nextBudget'), b, usage)
   }
   if (mixed && seats) warning = 'Для запуска разных версий вместе изучи «Смешанный рой».'
-  if (valid && count.valueAsNumber > 8) el('fleetBound').textContent += ' · Волны по 8'
+  const hint = [limits.length ? 'Лимит · ' + limits.join(', ') : '', valid && count.valueAsNumber > 8 ? 'Волны по 8' : ''].filter(Boolean).join(' · ')
+  el('fleetBound').textContent = hint
+  el('fleetBound').hidden = !hint || el('fleetFit').hidden
   el('budgetWarning').textContent = warning
   ;(el('deploy') as HTMLButtonElement).disabled = !free || !!warning
 }

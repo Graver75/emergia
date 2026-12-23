@@ -119,6 +119,10 @@ try {
       6: stat(0, 0, 616, 616),
     },
     active: 3,
+    activeMaps: {
+      2: {name: 'Оникс', worldId:'belt', currentTanks:[12,13], coverage:{explored:1,cells:4}},
+      3: {name: 'Лазурь', worldId:'cradle', currentTanks:[17,18,19,20,21], coverage:{explored:5,cells:6}},
+    },
     currentTanks: [17, 18, 19, 20, 21],
     lives: [],
     events: [],
@@ -164,6 +168,12 @@ try {
     demo.events.push({ kind, data, at: t0 + (i < 5 ? 2 : 1) * 86400000 - i * 70000 })
   await p.route('**/api/history/report', (route) => route.fulfill({ json: demo }))
   await open()
+  await tab('overview')
+  assert.match(await p.innerText('.rh-overview'), /60%/)
+  assert.match(await p.innerText('.rh-overview .rh-metric:first-child strong'), /693,76/)
+  assert.match(await p.innerText('.rh-overview .rh-metric:last-child strong'), /2,18/)
+  await shot('overview')
+  await p.click('.rh-map-row:first-child')
   await p.click('.rh-crew-row:first-of-type summary')
   assert.match(await p.innerText('.rh-metric:first-child strong'), /433,6/)
   await shot('runs')
@@ -191,6 +201,8 @@ try {
   await close()
   await p.click('#report')
   await p.waitForSelector('.rh-status:text("Лимит обновлений")')
+  assert.ok(await p.locator('.rh-overview').isVisible())
+  await tab('runs')
   assert.ok(await p.locator('.rh-crew').isVisible())
   assert.equal(calls, 1)
   await p.evaluate(() => { const now = Date.now; Date.now = () => now() + 61000 })
@@ -201,6 +213,7 @@ try {
   await p.setViewportSize({ width: 390, height: 844 })
   await p.getByText('Меню', { exact: true }).click()
   await open()
+  await tab('runs')
   await p.click('.rh-crew-row:first-of-type summary')
   await shot('phone')
   await p.selectOption('.rh-picker', '1')
@@ -210,7 +223,7 @@ try {
   await shot('phone-versions')
   for (const w of [390, 320, 768, 820, 1366]) {
     await p.setViewportSize({ width: w, height: w === 320 ? 640 : 844 })
-    for (const view of ['versions', 'events', 'runs']) {
+    for (const view of ['versions', 'events', 'runs','overview']) {
       await tab(view)
       const overflow = await p
         .locator('#missionHistory, .rh-content, .rh-right, .rh-timeline, .rh-choices, .rh-detail')
