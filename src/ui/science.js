@@ -21,9 +21,9 @@ import {
 import { analysisOptions, availableModes, describeAnalysis } from '../analysis/chat.js'
 import { research } from '../beta/tree'
 import { migoDiscovered } from './discovery'
-import { mapContext } from '../assistant/mapCommands'
-import { asksCapabilities, capabilities, lessonGoals } from '../assistant/capabilities'
-import { missingMapTech } from '../assistant/lessonMap'
+import { mapContext, wantsMap } from '../assistant/mapCommands'
+import { asksCapabilities, capabilities } from '../assistant/capabilities'
+import { missingMapTech, lessonGoals, miningPreset, miningRequest, pickupPreset } from '../assistant/lessonMap'
 import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
@@ -71,7 +71,7 @@ const states = {
   limit: 'Достигнут лимит',
   error: 'Нет ответа',
 }
-const goals = { delivery: 'Доставка', pickup: 'Подбор без базы', wall: 'Обход стены', ore: 'Рудное поле' }
+const goals = { mining: 'Поиск и добыча руды', delivery: 'Доставка', pickup: 'Подбор без базы', wall: 'Обход стены', ore: 'Рудное поле' }
 export function setupScience(index, colony) {
   if ((colony && !migoDiscovered) || window.openScience) return
   const device = uuid(),
@@ -122,6 +122,11 @@ export function setupScience(index, colony) {
   if (index) document.querySelector('#context')?.prepend(open)
   let replay
   let mapDraft
+  let lessonMode = false
+  const lessonSource = () => refs.find(r => r.type === 'blueprint') ?? refs.find(r => r.type === 'local')
+  const canPlan = () => colony && !diagnostic() && tech().includes('mentorMaps') && !!(index || lessonSource())
+  const composing = () => canPlan() && (lessonMode || wantsMap(text.value, !!mapDraft))
+  const saw = r => r?.spec?.outputs.includes('drill') && tech().includes('drill')
   let refs = [],
     editor = null,
     origin = null,
@@ -381,6 +386,12 @@ export function setupScience(index, colony) {
             line('Дистанция', v.distance + ' ед.'),
             line('Груз', v.loaded ? '12 ◆ · мимо россыпи' : 'Пустой мешок'),
           )
+        if (v.goal === 'mining') {
+          if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
+          row.append(line('Награды', 'Подход к руде, распил и добыча'),
+            line('Штрафы', 'Холостой ход пилы, перегрев, полный мешок'),
+            node('small', 'На копии будут действовать только правила «Распил». Исходная сеть и её настройки сохранятся.'))
+        }
         if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
         if (v.criterion) row.append(node('p', v.criterion))
         if (v.warning) row.append(node('blockquote', v.warning))
@@ -515,8 +526,9 @@ export function setupScience(index, colony) {
               const shown = v
               const plan = await window.speciesTree.science({ ...source, plan: shown, preview: true })
               if (!row.isConnected || !dialog.open) return
+              const layout = v.layout ?? (v.goal === 'mining' && tech().includes('mentorResources') && tech().includes('density') ? miningPreset() : undefined)
               const editable =
-                !building && (v.goal === 'delivery' || v.layout) && tech().includes('mentorMaps')
+                !building && (v.goal === 'delivery' || layout) && tech().includes('mentorMaps')
               const update = async (layout) => {
                 if (v.goal !== 'delivery' && !layout.length)
                   throw Error('Для этого урока нужна расстановка')
@@ -531,7 +543,7 @@ export function setupScience(index, colony) {
               const map = lessonRadar(
                 plan,
                 source.blueprint?.spec ?? r.spec,
-                v.layout ?? [],
+                layout ?? [],
                 tech(),
                 button,
                 editable ? update : null,
@@ -798,7 +810,9 @@ export function setupScience(index, colony) {
   async function startCapability(id) {
     reading(false)
     out.textContent = ''
+    if (id === 'map' && canPlan()) return toggleLesson(true)
     if (id === 'research' || id === 'design') {
+      lessonMode = false
       if (text.value.trim() && !confirm('Заменить набранный вопрос?')) return
       text.value = id === 'design'
         ? 'Какие сигналы нужны юниту, чтобы собирать материал и возвращаться на базу?'
@@ -819,12 +833,7 @@ export function setupScience(index, colony) {
       return r.type === 'local' || r.type === 'version'
     }
     const runFor = async r => {
-      if (id === 'map') {
-        $('#sLab').open = true
-        out.textContent = 'Выбери упражнение и нажми «План урока».'
-        $('#sManual select')?.focus()
-        return
-      }
+      if (id === 'map') return toggleLesson(true)
       $('#sLab').open = false
       if (id === 'analysis') return analysis.show(answer, r, analysisOptions(r, tech()), true)
       return manual(r, id === 'stats' ? 'expeditionStats' : id === 'skills' ? 'compareFrozen' : 'inspectSpecies')
@@ -847,6 +856,13 @@ export function setupScience(index, colony) {
     if (!list.childElementCount)
       list.append(node('p', id === 'stats' ? 'Сначала опубликуй версию вида для экспедиции.' : 'Открой Ассистента из лаборатории и прикрепи текущую сеть.'))
     list.scrollIntoView({ block: 'nearest' })
+  }
+  function toggleLesson(on) {
+    lessonMode = on
+    $('#sLab').open = false
+    $('#sList').replaceChildren()
+    price()
+    text.focus()
   }
   function quick() {
     const line = $('#sQuick')
@@ -872,10 +888,20 @@ export function setupScience(index, colony) {
           price()
         }),
       )
+    if (canPlan()) {
+      const compose = button('Урок по описанию', () => toggleLesson(!lessonMode))
+      compose.id = 'sCompose'
+      line.append(compose)
+      if (saw(lessonSource())) {
+        line.append(button('Поиск и добыча руды', () => manual(lessonSource(), 'planLesson', {
+          goal: 'mining', loaded: false, distance: 60, repeats: 1, seed: 731,
+        })))
+      }
+    }
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
     if (editor && refs.some((r) => r.id === editor.id)) {
       line.append(
-        ...(tech().includes('mentorMaps') ? [button('Карта возврата', () =>
+        ...(tech().includes('mentorMaps') && !saw(editor) ? [button('Карта возврата', () =>
               manual(
                 refs.find((r) => r.id === editor.id),
                 'planLesson',
@@ -941,6 +967,7 @@ export function setupScience(index, colony) {
   }
   function render() {
     quick()
+    price()
     const chips = $('#sRefs'),
       panel = $('#sManual')
     chips.replaceChildren()
@@ -995,26 +1022,41 @@ export function setupScience(index, colony) {
           distance = number(200, 90),
           repeats = number(20),
           seed = number(1e6, 731)
-        for (const k of lessonGoals(tech())) goal.add(new Option(goals[k], k))
-        goal.onchange=()=>{
-          loaded.disabled=goal.value==='pickup'
-          if(loaded.disabled)loaded.checked=false
+        const choices = lessonGoals(tech(), r.spec.outputs)
+        goal.setAttribute('aria-label', 'Готовое упражнение')
+        for (const k of choices) goal.add(new Option(goals[k], k))
+        if (saw(r)) goal.value = 'mining'
+        goal.onchange = () => {
+          const mining = goal.value === 'mining'
+          loaded.parentNode.hidden = goal.value !== 'delivery'
+          if (loaded.parentNode.hidden) loaded.checked = false
+          distance.parentNode.hidden = ['ore', 'wall'].includes(goal.value)
+          seed.parentNode.hidden = goal.value !== 'ore'
+          distance.value = mining ? 60 : 90
         }
         loaded.type = 'checkbox'
         distance.min = 60
         const form = node('section')
-        form.append(goal, 'Груз', loaded, 'Дистанция', distance)
-        if (tech().includes('repeat')) form.append('Шаги', repeats)
-        if (tech().includes('procedural')) form.append('Зерно руды', seed)
+        const field = (title, input) => {
+          const label = node('label', title + ' ')
+          label.append(input)
+          return label
+        }
+        form.className = 'lessonPreset'
+        form.append(goal, field('Груз', loaded), field('Дистанция', distance))
+        if (tech().includes('repeat')) form.append(field('Шаги', repeats))
+        const seedField = field('Зерно руды', seed)
+        if (choices.includes('ore')) form.append(seedField)
+        goal.onchange()
         form.append(
           button('План урока', () =>
             manual(r, 'planLesson', {
               goal: goal.value,
-              ...(goal.value==='pickup'?{layout:[{kind:'material',x:-Math.round(+distance.value/3),y:0}]}:{}),
+              ...(goal.value === 'pickup' ? { layout: pickupPreset(+distance.value) } : {}),
               loaded: loaded.checked,
               distance: +distance.value,
               repeats: +repeats.value,
-              seed: +seed.value,
+              seed: goal.value === 'ore' ? +seed.value : 731,
             }),
           ),
         )
@@ -1113,15 +1155,22 @@ export function setupScience(index, colony) {
     dialog.classList.toggle('processing', !!current)
     $('#sPause').hidden = $('#sCancel').hidden = !current
     const help = tech().includes('diagnose') && asksCapabilities(text.value)
+    const compose = composing() && !help
+    $('#sCompose')?.setAttribute('aria-pressed', String(lessonMode))
+    text.placeholder = canPlan()
+      ? saw(lessonSource()) ? 'Например, сделай урок поиска и добычи руды. Начни с близкой жилы.'
+        : lessonMode ? 'Опиши задачу, обстановку и что юнит должен сделать'
+          : 'Опиши урок своими словами или задай вопрос о юните'
+      : 'Почему с полным мешком он не едет домой?'
     $('#sSend').disabled = !!current || (!m && !help)
-    $('#sSend').textContent = help ? 'Показать возможности' : 'Спросить'
+    $('#sSend').textContent = help ? 'Показать возможности' : compose ? 'Собрать урок' : 'Спросить'
     if (help) {
       $('#sInfo').textContent = 'Бесплатно · вопрос не отправляется модели'
       return
     }
     const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
     $('#sInfo').textContent = m
-      ? m.description +
+      ? (compose ? (lessonSource() ? 'Урок · ' + lessonSource().label : 'Прикреплю текущую сеть') : m.description || 'Ответ модели') +
         ' · оценка первого шага до ' +
         Math.ceil((((16000 + extra + text.value.length * 4) * m.input + 900 * m.output) * m.markup) / 1000) +
         ' кр. В Arion уйдут вопрос и сводки вложений. Лимит на весь вопрос.'
@@ -1286,7 +1335,7 @@ export function setupScience(index, colony) {
     current = id
     price()
     try {
-      if (!t.step && tech().includes('skills'))
+      if (!t.step && !t.lesson && tech().includes('skills'))
         for (const ref of t.refs) {
           if (current !== id || token !== epoch) return
           if (['version', 'local'].includes(ref.type) && !ref.check) await manual(ref, 'compareFrozen')
@@ -1314,6 +1363,7 @@ export function setupScience(index, colony) {
                 budget: t.budget,
                 analysis: !!analysisAllowed(),
                 text: t.text,
+                ...(t.lesson ? { lesson: true } : {}),
                 refs: t.refs,
                 thread,
                 ...(mapDraft?.thread === thread &&
@@ -1335,7 +1385,8 @@ export function setupScience(index, colony) {
         if (current !== id || token !== epoch) break
         if (!t.step) {
           if (text.value === t.text) text.value = ''
-          if (!editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
+          lessonMode = false
+          if (!t.lesson && !editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
           answer.replaceChildren()
           render()
           $('#sLab').open = false
@@ -1365,20 +1416,30 @@ export function setupScience(index, colony) {
       if (token === epoch && dialog.open) await sync()
     }
   }
-  $('#sSend').onclick = guard(() => {
+  $('#sSend').onclick = guard(async () => {
     if (tech().includes('diagnose') && asksCapabilities(text.value)) {
       text.value = ''
       price()
       return showCapabilities(true)
     }
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
-    const missing = missingMapTech(text.value, tech())
+    const lesson = composing()
+    const missing = missingMapTech(text.value, tech(), lesson)
     if (missing) {
       out.textContent =
         'Сначала изучи «' + research.find((t) => t.id === missing).name + '». Кредиты не списаны.'
       return manual({ type: 'tech', id: missing }, 'researchPath')
     }
+    if (lesson && !lessonSource()) {
+      if (refs.length) throw Error('Для урока прикрепи текущую сеть или открой Ассистента из конструктора.')
+      await attach({ type: 'local' })
+      if (!dialog.open || !lessonSource()) return
+      $('#sLab').open = false
+    }
+    if (lesson && miningRequest(text.value) && !saw(lessonSource()))
+      throw Error('Подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.')
     return run({
+      lesson,
       id: uuid(),
       model: { id: models.value },
       step: 0,
@@ -1440,6 +1501,7 @@ export function setupScience(index, colony) {
     pause()
     analysis.clear()
     thread = id
+    lessonMode = false
     refs = diagnostic() ? [diagnostic()] : editor
       ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech')
       : replay
@@ -1469,6 +1531,7 @@ export function setupScience(index, colony) {
     }
     reading(false)
     serverTech = undefined
+    lessonMode = false
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
     origin = null

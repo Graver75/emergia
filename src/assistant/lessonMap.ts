@@ -2,6 +2,7 @@ import { labCapacity } from '../beta/policy'
 import { extent } from '../engine/design'
 import { mote } from '../engine/physics'
 import { paint } from '../engine/ore'
+import { drillPreset } from '../engine/rules'
 import { spawn, type World } from '../engine/state'
 import { addWall } from '../engine/walls'
 
@@ -12,16 +13,58 @@ export const mapTools = {
   mentorWalls: ['wall'],
   mentorSurface: ['ice', 'sand', 'moss'],
 }
-export function missingMapTech(text: string, ids: string[]) {
+export function availableObjects(ids: string[]) {
+  if (!ids.includes('mentorMaps')) return []
+  return Object.entries(mapTools).flatMap(([key, objects]) => {
+    if (
+      !ids.includes(key) ||
+      (key === 'mentorResources' && !ids.includes('density')) ||
+      (key === 'mentorWalls' && !ids.includes('walls')) ||
+      (key === 'mentorSurface' && !ids.includes('procedural'))
+    )
+      return []
+    return objects
+  })
+}
+export function lessonGoals(ids: string[], outputs?: string[]) {
+  if (!ids.includes('mentorMaps')) return []
+  const goals = ['delivery']
+  if (ids.includes('drill') && (!outputs || outputs.includes('drill'))) goals.push('mining')
+  if (ids.includes('mentorResources') && ids.includes('density')) goals.push('pickup')
+  if (ids.includes('mentorWalls') && ids.includes('walls')) goals.push('wall')
+  if (['mentorResources', 'procedural', 'walls', 'density', 'geometry'].every((k) => ids.includes(k)))
+    goals.push('ore')
+  return goals
+}
+export function miningRequest(text: string) {
+  return (
+    /(?:^|[^а-яё])(?:руд[аыеуой]|жил(?:[аыуе]|$|\s)|пил[ауыо]|распил|бурен)/i.test(text) &&
+    /добы|искать|иска[лт]|ищ[иеу]|найти|поиск|наход|распил|пилить|пили[лт]|пилой|бурить|разруш/i.test(
+      text,
+    )
+  )
+}
+export function missingMapTech(text: string, ids: string[], lesson = false) {
   if (
-    !/карт|полигон|урок|тренир|расстав|размест/i.test(text) ||
-    !/созда|сдела|собер|подготов|настро|состав|расстав|размест|постро|добав|постав|нарису/i.test(text)
+    !lesson &&
+    (!/карт|полигон|урок|тренир|расстав|размест/i.test(text) ||
+      !/созда|сдела|собер|подготов|настро|состав|расстав|размест|постро|добав|постав|нарису/i.test(text))
   )
     return
   if (!ids.includes('mentorMaps')) return 'mentorMaps'
+  // Removing an object must not require permission to add it.
+  text = text.replace(
+    /(?:без|убери|убрать|не добавляй|не ставь)\s+(?:стен|проход|коридор|руд|россып|текстур|мха|песк|льда)[а-яё]*/gi,
+    '',
+  )
   if (/спавн|точк[аиу] старт|расстав.*(?:танч|юнит)/i.test(text) && !ids.includes('mentorStarts'))
     return 'mentorStarts'
-  if (/руд[уыаойе]|россып|размест.*материал/i.test(text) && !ids.includes('mentorResources'))
+  if (miningRequest(text) && !ids.includes('drill')) return 'drill'
+  if (
+    ((!miningRequest(text) && /руд[уыаойе]/i.test(text)) ||
+      /россып|(?:размест|расстав|постав|добав).*(?:материал|руд|жил)/i.test(text)) &&
+    !ids.includes('mentorResources')
+  )
     return 'mentorResources'
   if (/стен|проход|коридор/i.test(text) && !ids.includes('mentorWalls')) return 'mentorWalls'
   if (/текстур|мох|мха|песок|песк|лёд/i.test(text) && !ids.includes('mentorSurface'))
@@ -38,6 +81,7 @@ export function checkLayout(items: Placement[], ids: string[]) {
   if (!Array.isArray(items) || !items.length || items.length > 40)
     throw Error('На схеме нужно от 1 до 40 объектов')
   if (!ids.includes('mentorMaps')) throw Error('Нужно исследовать «Учебные карты»')
+  const allowed = availableObjects(ids)
   let starts = 0,
     homes = 0
   for (const p of items) {
@@ -50,31 +94,54 @@ export function checkLayout(items: Placement[], ids: string[]) {
       (p.size !== undefined && (!Number.isInteger(p.size) || p.size < 1 || p.size > 12))
     )
       throw Error('Проверь координаты и размеры объектов')
-    if (Object.entries(mapTools).some(([id, kinds]) => kinds.includes(p.kind) && !ids.includes(id)))
+    if (!allowed.includes(p.kind))
       throw Error('Открой расстановку этого объекта в ветке «Учебные карты»')
     if (p.kind === 'spawn' && ++starts > labCapacity(ids))
       throw Error('Проверь лимит численности колонии')
     if (p.kind === 'home' && ++homes > 1) throw Error('На карте одна база')
-    if (p.kind === 'wall' && !ids.includes('walls')) throw Error('Нужно исследовать «Препятствия»')
-    if (['ice', 'sand', 'moss'].includes(p.kind) && !ids.includes('procedural'))
-      throw Error('Для текстур нужны «Биомы»')
-    if (['material', 'ore'].includes(p.kind) && !ids.includes('density'))
-      throw Error('Нужно исследовать «Ресурсы»')
   }
   return items
 }
 
 // Coordinates relative to the centre of a standard 1600 × 1600 lab.
-export type MapGoal = 'delivery' | 'pickup' | 'wall'
+export type MapGoal = 'delivery' | 'pickup' | 'wall' | 'mining'
+export function pickupPreset(distance: number): Placement[] {
+  return [{ kind: 'material', x: -Math.round(distance / 3), y: 0 }]
+}
+// This fixed exercise does not grant permission to place custom objects.
+export function miningPreset(): Placement[] {
+  return [
+    { kind: 'ore', x: 0, y: 0, size: 5, vertical: true },
+    { kind: 'ore', x: -180, y: -160, size: 6 },
+    { kind: 'ore', x: 130, y: 180, size: 7 },
+  ]
+}
+export function oreBearing(spec: { wires: number[]; kit?: { filters?: string[] } }) {
+  const has = (id: number) => spec.wires.includes(id)
+  return (
+    [0, 7, 14].some((i) => has(i) && has(i + 6)) ||
+    [60, 69, 78].some((i, slot) => {
+      const filter = spec.kit?.filters?.[slot] ?? 'any'
+      return (filter === 'any' || filter === 'ore') && has(i) && has(i + 7) && has(i + 8)
+    })
+  )
+}
 export function arrange(
   w: World,
-  items: Placement[],
+  layout: Placement[] | undefined,
   ids: string[],
   distance: number,
   loaded: boolean,
   goal: MapGoal = 'delivery',
 ) {
-  checkLayout(items, ids)
+  const mining = goal === 'mining'
+  if (mining) {
+    if (!lessonGoals(ids).includes('mining')) throw Error('Нужны «Учебные карты» и «Пила»')
+    if (!w.groups[0].b.s.outputs.includes('drill')) throw Error('Подключи выход «Пила» в конструкторе')
+    if (loaded) throw Error('Для поиска и добычи нужен пустой мешок')
+  }
+  const items = mining && layout === undefined ? miningPreset() : checkLayout(layout ?? [], ids)
+  if (mining && !items.some((p) => p.kind === 'ore')) throw Error('Нужна хотя бы одна жила руды')
   const noBase = goal !== 'delivery'
   if (noBase && items.some((p) => p.kind === 'home')) throw Error('Для урока без базы убери объект базы')
   if (goal === 'pickup' && (loaded || !items.some((p) => p.kind === 'material')))
@@ -106,6 +173,12 @@ export function arrange(
     tank.material = loaded ? 12 : 0
   }
   placeObjects(w, items)
+  if (mining) {
+    w.name = 'Поиск и добыча руды · ' + g.b.s.name
+    // Keep the source network and its reward settings untouched.
+    g.overrides = { ...drillPreset }
+    for (const rule of [...w.sheet.rewards, ...w.sheet.penalties]) rule.on = false
+  }
 }
 
 // Shared by mentor maps and per-unit scenario starts. All actors must already exist.

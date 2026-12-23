@@ -1,5 +1,15 @@
 import { test, expect } from 'vitest'
-import { arrange, checkLayout, missingMapTech, mapReply } from '../../src/assistant/lessonMap'
+import {
+  arrange,
+  checkLayout,
+  lessonGoals,
+  miningPreset,
+  missingMapTech,
+  mapReply,
+  oreBearing,
+} from '../../src/assistant/lessonMap'
+import { drill } from '../../src/engine/living'
+import { drillPreset } from '../../src/engine/rules'
 import { world } from '../../src/engine/state'
 import { create } from '../../src/brain/net'
 import { starter } from '../../src/beta/policy'
@@ -81,7 +91,96 @@ test('wall below home is described using the actual map coordinates', () => {
   expect(text).not.toContain('Стена сверху')
 })
 
-import { compileMap, compactMap, wantsMap } from '../../src/assistant/mapCommands'
+import {
+  compileLesson,
+  compileMap,
+  compactMap,
+  lessonTool,
+  wantsMap,
+} from '../../src/assistant/mapCommands'
+const miningIds = ['mentorMaps', 'drill']
+const miningLab = () => {
+  const spec = structuredClone(starter.spec)
+  spec.outputs.push('drill')
+  spec.wires = [60, 66, 67, 68]
+  return world(1, 'lesson', 'miner', [create(spec, { seed: 1 })])
+}
+test('a chat description selects a task without exposing unresearched options', () => {
+  for (const text of [
+    'Поиск и добыча руды',
+    'Сделай урок поиска жил и распила',
+    'Хочу, чтобы юнит искал руду и пилил её',
+    'Урок возврата',
+  ]) {
+    expect(wantsMap(text, false), text).toBe(true)
+    expect(missingMapTech(text, miningIds)).toBeUndefined()
+  }
+  expect(wantsMap('Как научить добыче руды?', false)).toBe(false)
+  expect(lessonGoals(['drill'])).toEqual([])
+  expect(lessonGoals(['mentorMaps'])).toEqual(['delivery'])
+  const props = lessonTool(miningIds).function.parameters.properties
+  expect(props.goal.enum).toEqual(['delivery', 'mining'])
+  expect(props).not.toHaveProperty('repeats')
+  expect(lessonTool(miningIds, ['fx', 'fy']).function.parameters.properties.goal.enum).toEqual([
+    'delivery',
+  ])
+  expect(missingMapTech('Сделай урок поиска руды без стен', miningIds, true)).toBeUndefined()
+  expect(missingMapTech('Сделай урок поиска руды со стеной', miningIds, true)).toBe('mentorWalls')
+  expect(compileLesson({ commands: [], goal: 'pickup' }, ids)).toMatchObject({
+    layout: [{ kind: 'material' }],
+    loaded: false,
+  })
+  const request = { commands: [], goal: 'mining' as const }
+  expect(compileLesson(request, miningIds)).toEqual({ goal: 'mining', distance: 60, loaded: false })
+  expect(() => compileLesson(request, ['mentorMaps'])).toThrow()
+  expect(() => compileLesson({ ...request, repeats: 15 }, miningIds)).toThrow()
+  expect(() => compileLesson({ ...request, distance: 300 }, miningIds)).toThrow()
+  expect(() =>
+    compileLesson({ commands: [], goal: 'delivery' }, miningIds, undefined, 'Поиск и добыча руды'),
+  ).toThrow()
+  expect(() => compileLesson({ ...request, commands: ['ore 0 0 4 v'] }, miningIds)).toThrow()
+  expect(compileLesson({ ...request, commands: ['ore 0 0 4 v'] }, [...miningIds, ...ids])).toMatchObject(
+    {
+      layout: [{ kind: 'ore', size: 4, vertical: true }],
+    },
+  )
+})
+test('the mining preset creates real breakable veins, rewards cutting and penalises idle use', () => {
+  const w = miningLab()
+  arrange(w, undefined, miningIds, 60, false, 'mining')
+  expect(w.home).toBeNull()
+  expect(w.ores.map((o) => o.chunks.length)).toEqual([5, 6, 7])
+  expect(w.loot).toHaveLength(0)
+  expect(w.groups[0].overrides).toEqual(drillPreset)
+  const t = w.tanks[0]
+  expect([t.x, t.y, t.material]).toEqual([740, 800, 0])
+  drill(w, t, 1)
+  expect(t.score).toBeLessThan(0)
+  t.x = 775
+  for (let i = 0; i < 36; i++) drill(w, t, 1)
+  expect(t.oreHits).toBe(1)
+  expect(t.score).toBeGreaterThan(0)
+  expect(w.loot.length).toBeGreaterThan(0)
+  expect(oreBearing(t.l.b.s)).toBe(true)
+  expect(oreBearing({ wires: [60, 76, 77] })).toBe(false)
+  expect(oreBearing({ wires: [60, 67, 68], kit: { filters: ['material'] } })).toBe(false)
+})
+test('preset permission never grants custom placement or missing equipment', () => {
+  expect(() => arrange(lab(), undefined, miningIds, 60, false, 'mining')).toThrow(/Пила/)
+  expect(() => arrange(miningLab(), undefined, ['mentorMaps'], 60, false, 'mining')).toThrow()
+  expect(() => arrange(miningLab(), undefined, miningIds, 60, true, 'mining')).toThrow()
+  expect(() => arrange(miningLab(), miningPreset(), miningIds, 60, false, 'mining')).toThrow()
+  expect(() =>
+    arrange(
+      miningLab(),
+      [{ kind: 'material', x: 0, y: 0 }],
+      [...miningIds, ...ids],
+      60,
+      false,
+      'mining',
+    ),
+  ).toThrow()
+})
 test('compact model tools build, edit and mirror without mutating the previous map', () => {
   const plan = compileMap(
     { commands: ['pair spawn 240 0', 'corridor 0 0 4 200', 'ring material 0 0 300 5'], loaded: true },

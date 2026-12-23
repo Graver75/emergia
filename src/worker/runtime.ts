@@ -1,6 +1,6 @@
 import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
-import { arrange } from '../assistant/lessonMap'
+import { arrange, lessonGoals } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
@@ -331,7 +331,7 @@ function shelf(data: any) {
       const ids = accessIds()
       if (
         !ids.includes('mentorMaps') ||
-        !['delivery', 'wall', 'ore', 'pickup'].includes(goal) ||
+        !lessonGoals(ids).includes(goal) ||
         (goal === 'pickup' && !data.plan.layout) ||
         (goal === 'ore' && data.plan.layout !== undefined) ||
         typeof loaded !== 'boolean' ||
@@ -346,9 +346,6 @@ function shelf(data: any) {
         seed > 1e6 ||
         (seed !== 731 && !ids.includes('procedural')) ||
         (repeats !== 1 && !ids.includes('repeat')) ||
-        (goal === 'wall' && !ids.includes('walls')) ||
-        (goal === 'ore' &&
-          !['procedural', 'walls', 'density', 'geometry'].every((k) => ids.includes(k))) ||
         !['fx', 'fy'].every((k) => g.b.s.outputs.includes(k))
       )
         throw Error('Проверь исследования и параметры урока')
@@ -356,7 +353,7 @@ function shelf(data: any) {
       draft.runs[s.active] = structuredClone(w)
       command(
         draft,
-        goal === 'delivery' || data.plan.layout !== undefined
+        goal === 'delivery' || goal === 'mining' || data.plan.layout !== undefined
           ? { op: 'drill', index: data.index, distance, loaded, auto: true }
           : goal === 'wall'
             ? { op: 'wallLab', index: data.index, prepareOnly: true }
@@ -375,7 +372,7 @@ function shelf(data: any) {
         next.drill.scatter = true
         advanceDrill(next, true)
       }
-      if (data.plan.layout !== undefined) {
+      if (goal === 'mining' || data.plan.layout !== undefined) {
         if (goal === 'ore') throw Error('Для рудного поля нужна генерация')
         arrange(next, data.plan.layout, ids, distance, loaded, goal)
       }

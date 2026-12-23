@@ -801,6 +801,32 @@
   padding: 5px 9px;
   border-radius: 7px;
 }
+#science #sCompose[aria-pressed='true'] {
+  background: #64ebd5;
+  color: #072129;
+  border-color: #64ebd5;
+}
+#science #sManual .lessonPreset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 10px;
+}
+#science .lessonPreset select {
+  flex: 1 1 190px;
+  min-width: 0;
+  max-width: 100%;
+}
+#science .lessonPreset label:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #abc4d8;
+}
+#science .lessonPreset input[type='number'] {
+  width: 68px;
+}
 #science #sLab summary {
   display: flex;
   align-items: center;

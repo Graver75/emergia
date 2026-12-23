@@ -54,9 +54,7 @@ export function inspect(s: Session, index: number, goal: Goal, level?: import('.
       if (!has(55)) warnings.push('Вход «Мешок» поможет отличить возвращение с грузом от поиска.')
       if (!has(95) || !has(96)) warnings.push('Нет полного направления X и Y на базу.')
     } else {
-      if (!spec.outputs.includes('fire'))
-        warnings.push('Для демонстрации выстрела нужна соответствующая команда.')
-      if (!spec.outputs.includes('turn')) warnings.push('Нет команды поворота.')
+      if (!spec.outputs.includes('drill')) warnings.push('Для добычи руды нужен выход «Пила».')
     }
   }
   return {

@@ -1,6 +1,6 @@
 import {
-  mapTool,
-  compileMap,
+  lessonTool,
+  compileLesson,
   mapPrompt,
   wantsMap,
   mapContext,
@@ -9,8 +9,8 @@ import {
 } from '../src/assistant/mapCommands.ts'
 import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
-import { capabilities, lessonGoals } from '../src/assistant/capabilities.js'
-import { arrange, kinds, mapTools, describeLayout, mapReply } from '../src/assistant/lessonMap.ts'
+import { capabilities } from '../src/assistant/capabilities.js'
+import { arrange, kinds, availableObjects, describeLayout, mapReply, lessonGoals, miningRequest, oreBearing } from '../src/assistant/lessonMap.ts'
 import { navigation, playerText } from '../src/assistant/mentorLanguage.js'
 import { analysisOptions, availableModes, chatSummary } from '../src/analysis/chat.js'
 import { ENGINE, goals as analysisGoals, modes as analysisModes } from '../src/analysis/results.js'
@@ -45,6 +45,9 @@ import {
 } from './mentorEquipment.mjs'
 
 const json = JSON.stringify
+const lessonPrompt = (tech, previous, spec) =>
+  mapPrompt(tech, previous, spec.outputs) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
+  '. Учитывай подключённые сенсоры. Составь выполнимое упражнение в рамках доступных инструментов.'
 const need = (v, msg = 'Проверь параметры запроса') => {
   if (!v) throw Error(msg)
 }
@@ -67,7 +70,7 @@ const fields = {
   },
   layer: fixed,
   from: fixed,
-  goal: { type: 'string', enum: ['delivery', 'wall', 'ore', 'pickup'] },
+  goal: { type: 'string', enum: ['delivery', 'wall', 'ore', 'pickup', 'mining'] },
   loaded: { type: 'boolean' },
   distance: fixed,
   repeats: fixed,
@@ -444,7 +447,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       if (name === 'planLesson') {
         need(tech.includes('mentorMaps'), 'Исследуй «Учебные карты»')
         need(
-          ['delivery', 'wall', 'ore', 'pickup'].includes(args.goal) &&
+          lessonGoals(tech).includes(args.goal) &&
             (!('loaded' in args) || typeof args.loaded === 'boolean'),
         )
         need(
@@ -452,13 +455,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             ['fx', 'fy'].every((k) => spec.outputs.includes(k)),
           'Для упражнения нужны тяга X и Y',
         )
-        need(args.goal !== 'wall' || tech.includes('walls'), 'Нужны препятствия')
-        need(
-          args.goal !== 'ore' ||
-            ['procedural', 'walls', 'density', 'geometry'].every((k) => tech.includes(k)),
-          'Нужны биомы',
-        )
-        const { loaded = false, distance = 90, repeats = 1, seed = 731 } = args
+        const mining = args.goal === 'mining'
+        if (mining) need(spec.outputs.includes('drill'), 'Подключи выход «Пила» в конструкторе')
+        const { loaded = false, distance = mining ? 60 : 90, repeats = 1, seed = 731 } = args
         const hasLayout = Array.isArray(args.layout)
         const goal =
           args.goal === 'wall' && hasLayout && args.layout.some((p) => p?.kind === 'material')
@@ -476,8 +475,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         )
         const patch = type === 'blueprint' && goal === 'delivery' && loaded ? returnPatch(spec) : {}
         const copy = design(spec, patch, tech).spec
-        if ('layout' in args) {
-          need(hasLayout && goal !== 'ore', 'Проверь цель учебной карты')
+        if (mining || 'layout' in args) {
+          need((hasLayout || !('layout' in args)) && goal !== 'ore', 'Проверь цель учебной карты')
           const net = create({ ...copy, color: [1, 2, 3], population: 1 }, { seed: 1 })
           arrange(world(1, 'lesson', 'Проверка', [net]), args.layout, tech, distance, loaded, goal)
         }
@@ -489,8 +488,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           seed,
           ...('layout' in args ? { layout: args.layout } : {}),
           ...(Object.keys(patch).length ? { copyReady: true } : {}),
-          criterion:
-            goal === 'pickup'
+          criterion: mining
+            ? 'Найди жилу и распили хотя бы один фрагмент. Включай пилу при контакте и выключай, когда отходишь.'
+            : goal === 'pickup'
               ? args.layout.some((p) => p.kind === 'wall')
                 ? 'Объедь стену и подбери материал. Возвращаться на базу не нужно.'
                 : 'Подбери материал. Возвращаться на базу не нужно.'
@@ -504,8 +504,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                     ? 'Достичь маркера без касаний'
                     : 'Проверить сигнал руды',
           warning:
-            goal === 'ore' && !spec.outputs.includes('fire')
-              ? 'Оружие недоступно, только наблюдение'
+            mining && !oreBearing(spec)
+              ? 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.'
+              : goal === 'ore' && !spec.outputs.includes('drill')
+                ? 'Без пилы можно только наблюдать за рудой.'
               : goal === 'wall' && !hasLayout && !spec.wires.includes(89)
                 ? 'Нет направления к маркеру'
                 : '',
@@ -654,7 +656,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       if (tech.includes('mentorMaps')) actions.push('Открыть в редакторе')
     }
     if (refs.some((r) => r.type === 'blueprint')) actions.push('Настроить возврат')
-    if (!diagnostic && tech.includes('mentorMaps')) actions.push('Карта возврата', 'Открыть на паузе')
+    if (!diagnostic && tech.includes('mentorMaps')) {
+      actions.push('Урок по описанию', 'Открыть на паузе')
+      if (tech.includes('drill') && refs.some(r => r.spec?.outputs?.includes('drill')))
+        actions.push('Поиск и добыча руды')
+    }
     if (tech.includes('skills') && refs.some((r) => ['local', 'version'].includes(r.type)))
       actions.push('Проверить сеть')
     if (refs.some((r) => r.type === 'episode') && refs.length < 8) {
@@ -677,9 +683,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       лидар: lidarStatus(tech),
       вложения: view,
       доступныеКнопки: actions,
-      доступныеОбъекты: Object.entries(mapTools).flatMap(([id, objects]) =>
-        tech.includes(id) ? objects : [],
-      ),
+      доступныеОбъекты: availableObjects(tech),
     }
   }
   const viewRefs = (refs) =>
@@ -870,12 +874,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
+        const lesson = !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          (b.lesson === true || wantsMap(b.text, !!previousMap))
         if (
-          !diagnostic && target >= 0 &&
+          !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
           /домой|возвра|к базе|на базу/i.test(b.text) &&
-          !/стен|препят|руд|материал|текстур|спавн|расстав|постав|пуст|без груз|\d/i.test(b.text)
+          !/стен|препят|руд|жил|пил|добы|материал|текстур|спавн|расстав|постав|пуст|без груз|\d/i.test(b.text)
         ) {
           const args = { ref: target, goal: 'delivery', loaded: true, distance: 120 }
           try {
@@ -887,7 +893,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             note = 'Проверь параметры карты. ' + e.message
           }
         } else if (
-          !requestsLidar(b.text) &&
+          !lesson && !requestsLidar(b.text) &&
           !/карт|урок|тренир|упражнен/i.test(b.text) &&
           ref >= 0 &&
           /сделай|настрой|собери|подготовь|добавь|исправь|переделай/i.test(b.text) &&
@@ -968,7 +974,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
-        if (requestsLidar(b.text) && !tech.includes('lidar')) {
+        if (lesson && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
+          t.answer = tech.includes('drill')
+            ? 'Для добычи подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.'
+            : 'Добыча пока недоступна. Кредиты не списаны.'
+        } else if (requestsLidar(b.text) && !tech.includes('lidar')) {
           t.answer = missingLidarAnswer(tech) + ' Кредиты не списаны.'
           t.researchId = 'lidar'
         } else if (!diagnostic && target >= 0 && simple && !reports.length) {
@@ -993,15 +1003,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           )
           return publicTask(t)
         }
-        if (
-          !diagnostic && target >= 0 &&
-          tech.includes('mentorMaps') &&
-          !reports.length &&
-          wantsMap(b.text, !!previousMap?.layout)
-        ) {
+        if (lesson && !reports.length) {
           t.mapMode = { ref: target, previous: previousMap, errors: 0 }
           t.messages = [
-            { role: 'system', content: mapPrompt(tech, previousMap) },
+            { role: 'system', content: lessonPrompt(tech, previousMap, b.refs[target].spec) },
             { role: 'user', content: b.text },
           ]
         }
@@ -1047,7 +1052,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (payload.tools && !t.noMoreTools) payload.tools = diagnosticTools(fields.layout, tech)
         else delete payload.tools
       } else if (t.mapMode) {
-        payload.tools = [mapTool]
+        payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs)]
         payload.tool_choice = 'required'
       }
       const upper = Buffer.byteLength(json(payload)) + 8192
@@ -1120,19 +1125,21 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             )
             const input = JSON.parse(call.function.arguments)
             const ids = await current(uid)
-            const args = { ref: mode.ref, ...compileMap(input, ids, mode.previous, t.text) }
+            if (typeof input.unavailable === 'string' && input.unavailable.trim())
+              throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 240))
+            const args = { ref: mode.ref, ...compileLesson(input, ids, mode.previous, t.text) }
             const report = await tool(uid, t, 'planLesson', args, ids)
             t.reports = [{ name: 'planLesson', version: 1, args, report }]
             mode.previous = report
             if (input.more === true && t.step < 2 && t.spent < t.budget) {
               t.messages = [
-                { role: 'system', content: mapPrompt(ids, report) },
+                { role: 'system', content: lessonPrompt(ids, report, t.refs[mode.ref].spec) },
                 { role: 'user', content: t.text + '\nДополни схему через edit=true. Заверши сборку.' },
               ]
               state = 'paused'
             } else {
               t.answer =
-                describeLayout(report.layout, report.goal) +
+                (report.layout ? describeLayout(report.layout, report.goal) : report.criterion) +
                 '\n\nПроверь схему и нажми **«Открыть на паузе»**. Показ остаётся за тобой.'
               state = 'done'
             }
@@ -1146,6 +1153,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 : 'Проверь формат расстановки'
             if (t.stop) {
               state = 'cancelled'
+            } else if (e instanceof Error && e.message.startsWith('Урок недоступен.')) {
+              t.answer = e.message
+              state = 'done'
             } else if (++mode.errors < 2 && t.step < 2 && t.spent < t.budget) {
               t.messages.push({
                 role: 'user',

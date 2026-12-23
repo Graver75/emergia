@@ -1,0 +1,185 @@
+import { mentor } from '../../server/mentor.mjs'
+import { connect } from '../../server/store.mjs'
+import { starter } from '../../src/beta/policy'
+import { launch } from './launch.mjs'
+import assert from 'node:assert/strict'
+
+// Bundle with esbuild, as for mentor.mjs. Real planner and worker, no external model.
+if (process.env.DATABASE_URL) throw Error('isolated only')
+process.env.EMERGIA_TEST_DB = 'memory://'
+const db = await connect()
+const user = { id: 'mining-test', login: 'bound' }
+const tech = ['learning', 'orient', 'diagnose', 'mentorMaps', 'drill', 'filters', 'r1']
+await db.q('insert into accounts(id,created) values($1,1)', user.id)
+await db.q('insert into research values($1,$2)', user.id, JSON.stringify(tech))
+let maps = 0
+const ai = await mentor(
+  db,
+  (fn) => fn(),
+  async (p) => {
+    const map = p.tools?.[0]?.function.name === 'buildMap'
+    if (map) {
+      maps++
+      assert.deepEqual(p.tools[0].function.parameters.properties.goal.enum, ['delivery', 'mining'])
+      assert.match(p.messages[0].content, /fx, fy, drill/)
+      assert.equal(
+        p.messages.at(-1).content,
+        maps === 1 ? 'Поиск и добыча руды' : 'Сначала жила в 90 единицах, пустой мешок',
+      )
+      assert.equal(p.tools[0].function.parameters.properties.commands.maxItems, 0)
+    }
+    const message =
+      p.messages.at(-1).role === 'tool'
+        ? { role: 'assistant', content: 'Зелёный' }
+        : {
+            role: 'assistant',
+            tool_calls: [
+              {
+                type: 'function',
+                id: 'test',
+                function: {
+                  name: map ? 'buildMap' : 'inspectSpecies',
+                  arguments: JSON.stringify(
+                    map ? { goal: 'mining', commands: [], distance: maps === 1 ? 60 : 90 } : { ref: 0 },
+                  ),
+                },
+              },
+            ],
+          }
+    return {
+      choices: [{ message }],
+      usage: { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 },
+    }
+  },
+)
+const m = {
+  id: 'test',
+  name: 'test',
+  description: '',
+  currency: 'unit',
+  input: 0.25,
+  output: 1.2,
+  markup: 1,
+  enabled: false,
+}
+const config = {
+  action: 'configure',
+  enabled: true,
+  allow: [user.id],
+  cap: 20,
+  bonus: 55,
+  daily: 100,
+  models: [m],
+}
+await ai.admin(config)
+await ai.admin({ action: 'probe', model: m.id })
+m.enabled = true
+await ai.admin(config)
+const { browser, url, close } = await launch()
+const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
+const errors = []
+try {
+  page.setDefaultTimeout(7500)
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**/api/**', async (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/api/me')
+      return r.fulfill({
+        json: {
+          uid: user.id,
+          owner: 0,
+          name: 'Preview',
+          tech,
+          proofs: [],
+          versions: [starter.spec.name],
+          slots: [],
+          revision: 0,
+          bank: 100,
+          spores: 0,
+          migoDiscovered: true,
+        },
+      })
+    if (path === '/api/model/0') return r.fulfill({ json: { ...starter, version: 1, kind: 'model' } })
+    if (path === '/api/library') return r.fulfill({ json: { nodes: [] } })
+    if (path === '/api/episodes') return r.fulfill({ json: [] })
+    if (path !== '/api/mentor') return r.abort()
+    try {
+      return await r.fulfill({ json: await ai.handle(user, r.request().postDataJSON()) })
+    } catch (e) {
+      errors.push(e.stack)
+      return r.fulfill({ status: 400, json: { error: e.message } })
+    }
+  })
+  await page.goto(url + 'index.html?colony=0')
+  await page.waitForFunction(() => !!(window.openScience && window.speciesTree && window.arena))
+  await page.evaluate(
+    async (spec) => {
+      const ingest = window.arena.ingest
+      window.arena.ingest = (s) => {
+        window.snap = s
+        ingest(s)
+      }
+      await window.openScience({
+        type: 'blueprint',
+        id: crypto.randomUUID(),
+        label: 'Снимок схемы · miner',
+        spec,
+        lessonSource: () => ({ spec: { ...spec, color: [1, 2, 3], population: 1, inputs: ['ring'] } }),
+      })
+    },
+    {
+      name: 'miner',
+      kit: starter.spec.kit,
+      wires: [60, 66, 67, 68],
+      outputs: ['fx', 'fy', 'drill'],
+      hidden: [4],
+      activations: ['tanh'],
+    },
+  )
+  const panel = page.locator('#science')
+  assert.equal(await panel.locator('.lessonPreset select').inputValue(), 'mining')
+  await page.click('#sLab summary')
+  if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/mining-panel.png' })
+  await panel.getByRole('button', { name: 'План урока' }).click()
+  await page.waitForSelector('#sResults .planLesson canvas')
+  assert.equal(maps, 0)
+  await page.fill('#science textarea', 'Поиск и добыча руды')
+  assert.equal(await page.textContent('#sSend'), 'Собрать урок')
+  await page.click('#sSend')
+  const card = page.locator('#sLog .planLesson').last()
+  await card.getByText('Стартов 1 · стен 0 · руды 18 · материала 0').waitFor()
+  assert.equal(maps, 1)
+  if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/mining-chat.png' })
+  await card.getByText('Открыть на паузе').click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.snap?.ores?.length === 3)
+  assert.ok(
+    await page.evaluate(() => window.snap.paused && window.snap.tanks.length === 1 && !window.snap.home),
+  )
+  // A new conversation from the lab has no source or selected topic.
+  await page.evaluate(() => window.openScience())
+  await page.click('#sNew')
+  await page.click('#sCompose')
+  await page.fill('#science textarea', 'Сначала жила в 90 единицах, пустой мешок')
+  assert.equal(await page.textContent('#sSend'), 'Собрать урок')
+  assert.equal(await page.locator('#sRefs button').count(), 0)
+  await page.click('#sSend')
+  await card.getByText('3 · первая в 90 ед.').waitFor()
+  await card.locator('canvas').waitFor()
+  assert.equal(maps, 2)
+  await page.waitForSelector('#sSend:enabled')
+  await page.fill('#science textarea', 'Сделай урок поиска руды с коридором из стен')
+  await page.click('#sSend')
+  await page.waitForFunction(() =>
+    document.querySelector('#science').innerText.includes('Стены полигона'),
+  )
+  assert.equal(maps, 2)
+  assert.deepEqual(errors, [])
+  console.log('OK: manual preset, chat tool, mining preview and paused lab')
+} catch (e) {
+  console.error(errors, (await page.locator('body').innerText()).slice(-1400))
+  throw e
+} finally {
+  await close()
+  await db.close?.()
+}
