@@ -51,19 +51,24 @@ test('all nodes reachable and alternatives work independently', () => {
   }
   expect(p.tech.length).toBe(104 + extra)
 })
+test('each Assistant research costs one spore', () => {
+  const branch = research.filter(t => t.branch === 7)
+  expect(branch.length).toBeGreaterThan(0)
+  for (const t of branch) expect(t).toMatchObject({ currency: 'spores', cost: 1 })
+})
 test('neuron analysis is purchased in stages, never granted by migration', () => {
   const env = (globalThis as { process?: { env: Record<string, string> } }).process?.env
   const enabled =
     import.meta.env.VITE_NEURO_ANALYSIS !== 'off' &&
     env?.VITE_NEURO_ANALYSIS !== 'off' &&
     env?.NEURO_ANALYSIS !== 'off'
-  for (const [id, cost, needs] of [
-    ['neuroMap', 9, ['intervention']],
-    ['neuroTrial', 16, ['neuroMap', 'skills']],
-    ['neuroDeep', 30, ['neuroTrial']],
+  for (const [id, needs] of [
+    ['neuroMap', ['intervention']],
+    ['neuroTrial', ['neuroMap', 'skills']],
+    ['neuroDeep', ['neuroTrial']],
   ] as const) {
     expect(legacy(7)).not.toContain(id)
-    if (enabled) expect(byId.get(id)).toMatchObject({ branch: 7, currency: 'spores', cost, needs })
+    if (enabled) expect(byId.get(id)).toMatchObject({ branch: 7, currency: 'spores', cost: 1, needs })
     else expect(byId.has(id)).toBe(false)
   }
 })
