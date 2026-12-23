@@ -684,6 +684,7 @@ function drawWorld(view) {
   for ([tileX, tileY] of tiles) {
     ctx.save();
     ctx.translate(tileX, tileY);
+    window.paintDemoGuide?.(ctx, snap, visual);
     drawScene(view, tanks, scale, visual, loop);
     ctx.restore();
   }

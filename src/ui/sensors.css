@@ -650,3 +650,16 @@ body:has(#sensors.compact:not([hidden])) #stats {
   outline: 2px solid var(--mint);
   outline-offset: 2px;
 }
+
+#sensors #demoGuide {
+  color:var(--beam);
+  background:#102635;
+  border:1px solid color-mix(in srgb,var(--beam) 42%,#183043);
+  border-radius:9px;
+  min-height:34px;
+  padding:6px 10px;
+  width:100%;
+  line-height:1.35;
+  white-space:normal;
+}
+#sensors #demoGuide:hover { border-color:var(--beam); background:#183745 }

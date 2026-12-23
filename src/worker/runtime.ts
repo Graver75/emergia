@@ -558,6 +558,7 @@ function shelf(data: any) {
           side: next.side,
           start: point(next.tanks[0]),
           starts: next.tanks.map(point),
+          pilots: next.tanks.map(t => ({ radius: t.l.b.s.kit?.radius ?? 16, cargo: t.material, participant: t.species })),
           headings: next.tanks.map((t) => t.angle),
           radius: g.b.s.kit?.radius ?? 16,
           ground: next.ground,
@@ -578,6 +579,7 @@ function shelf(data: any) {
         if(course?.retry)next.previousReview = active.review
       }
       sources.delete(key)
+      if (!course) next.demoGuide = {goal, returnHome: !!data.plan.returnHome, followMarker: !!data.plan.followMarker}
       if (course?.index > 0 || course?.retry) active.enabled = false
       s.active = s.runs.push(next) - 1
       s.paused = true

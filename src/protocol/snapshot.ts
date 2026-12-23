@@ -426,6 +426,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     delivered: w.delivered,
     drill: w.drill,
     lessonProgress: lessonProgress(w),
+    ...(w.demoGuide && { demoGuide: w.demoGuide }),
     ...(w.escort && {escort:w.escort.config}),
     courseResults: s.runs.flatMap(run => {
       const c = run.course

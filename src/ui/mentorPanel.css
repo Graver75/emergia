@@ -1645,3 +1645,34 @@
 
 #hud #context #labCourse[data-state="passed"] {background:#123d3b;color:#77f7db;border-color:#358576}
 #hud #context #labCourse:is([data-state="failed"],[data-state="error"]) {background:#372921;color:#ffc48f;border-color:#91633e}
+
+#science :is(#sLog,#sResults) .lessonRadar .demoPlayer {
+  --beam: #65eddb;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  width: 100%;
+  box-sizing: border-box;
+  align-items: stretch;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #30536a;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 4% 0, #205d664d, transparent 70%), #0b1b2a;
+}
+#science .demoPlayer :is(.demoHead, div, b) {display:flex;align-items:center;gap:8px;min-width:0}
+#science .demoPlayer .demoHead {justify-content:space-between;flex-wrap:wrap}
+#science .demoPlayer .demoHead b {color:#ebf9ff;font-size:13px}
+#science .demoPlayer .demoHead svg {color:#71e6db}
+#science .demoPlayer .demoHead button {padding:2px 6px;min-height:26px;color:#a8c9da;border:0;background:transparent}
+#science .demoPlayer .demoHead button:hover {color:white;text-decoration:underline}
+#science .demoPlayer .demoPlayback button {color:#7df9dc;background:#12373e;border-color:#337b7b;font-weight:600;white-space:nowrap;min-width:114px}
+#science .demoPlayer .demoPlayback button:is(:hover,[aria-pressed=true]) {color:#052631;background:#65eddb}
+#science .demoPlayer input {flex:1;min-width:28px;width:0;cursor:pointer;accent-color:var(--beam);padding:0}
+#science .demoPlayer .demoPlayback span {color:var(--beam);font:600 12px monospace;white-space:nowrap}
+#science .demoPlayer strong {font-size:13px;color:var(--beam)}
+#science .demoPlayer p, #science .demoPlayer aside {margin:0;color:#bad2e2;line-height:1.45;font-size:12px}
+#science .demoPlayer aside {color:#ffd291}
+#science .demoPlayer aside:empty, #science .demoPlayer.empty :is(div,strong,p,button),
+#science .demoPlayer.collapsed > :not(.demoHead) {display:none}
+#science .pilotTrack b {padding-left:4px}

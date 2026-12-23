@@ -362,11 +362,11 @@ function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach
       : 'Черновик изменён. Проверь настройки на схеме карты перед открытием.'
   }
   const crew = crewEditor(report.stages, {unit,tech,lead,roster,run:active,changed})
-  const stage = (s,i,retry,revise=false) => {
+  const stage = (s,i,retry,revise=false,routeOnly=false) => {
     // A corrective map keeps the exam that produced the finding. Editing the
     // criteria is a separate action and must not silently change a retry.
     const program = retry?.programStages && !revise ? structuredClone(retry.programStages) : validateProgram(report.stages,tech)
-    return preview(retry && !revise ? structuredClone(s) : program[i], i, retry, program, revise)
+    return preview(retry && !revise ? structuredClone(s) : program[i], i, retry, program, revise, routeOnly)
   }
   const approved = r => r?.review ? r.review.status === 'passed' && !r.outdated : r?.passed && !r.program
   const steps = [
@@ -397,6 +397,7 @@ function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach
     }
     if (run) actions.push([run.active ? 'Вернуться к уроку' : 'Открыть карту этапа', () => back(run)])
     if (run?.active && state !== 'running') {
+      actions.push(['Траектория показа',()=>stage(run.programStages?.[i] ?? s,i,run,false,true)])
       actions.push([state ? 'Проверить ещё раз' : i===report.stages.length-1 ? 'Проверить весь план' : 'Проверить навык',
         () => window.speciesTree.science({exam:run.program ? true : report.stages,task:t.id,env:run.env})])
       actions.push(['Подготовить новую карту',()=>stage(s,i,run,true)])

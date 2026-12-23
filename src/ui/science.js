@@ -290,7 +290,7 @@ export function setupScience(index, colony) {
     panel.append(note,rewardsPanel(v,spec,plan))
     return panel
   }
-  function preview(box, name, v, r, task = uuid(), building = false, auto = true, setup) {
+  function preview(box, name, v, r, task = uuid(), building = false, auto = true, setup, routeOnly = false) {
     const row = panel(name, labels[name], r?.label)
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
@@ -586,7 +586,7 @@ export function setupScience(index, colony) {
               if (!row.isConnected || !dialog.open) return
               const layout = v.layout ?? (!escort && v.goal === 'mining' && tech().includes('mentorResources') && tech().includes('density') ? miningPreset() : undefined)
               const editable =
-                !building && !escort && (v.goal === 'delivery' || layout) && tech().includes('mentorMaps')
+                !building && !routeOnly && !escort && (v.goal === 'delivery' || layout) && tech().includes('mentorMaps')
               const update = async (layout) => {
                 if (v.goal !== 'delivery' && !layout.length)
                   throw Error('Для этого урока нужна расстановка')
@@ -608,8 +608,18 @@ export function setupScience(index, colony) {
                 button,
                 editable ? update : null,
                 chain,
+                v,
               )
               const stage = node('section', '', 'lessonStage')
+              if (routeOnly) {
+                stage.classList.add('withRoute')
+                stage.append(node('h4','Пример со старта · без обучения'), map,
+                  button('Закрыть маршрут', () => row.remove()))
+                row.insertBefore(stage, refresh)
+                refresh.hidden = true
+                map.scrollIntoView({block:'center'})
+                return
+              }
               stage.setAttribute('aria-live', 'polite')
               stage.append(
                 node(
@@ -784,7 +794,19 @@ export function setupScience(index, colony) {
       if (box === answer) row.scrollIntoView({ block: 'start' })
     }
   }
+  function architectureIntro(snapshot) {
+    const intro = node('div', '', 'architectureIntro')
+    intro.dataset.thread = thread
+    intro.dataset.ref = snapshot.id
+    preview(intro, 'inspectSpecies', { spec:snapshot.spec, world:snapshot.world, ...inspectDesign(snapshot.spec,tech()) }, snapshot)
+    return intro
+  }
   const manual = async (r, name, args = {}) => {
+    const intro = log.querySelector('.architectureIntro')
+    if (name === 'inspectSpecies' && intro?.dataset.ref === r.id) {
+      intro.scrollIntoView({block:'start'})
+      return
+    }
     let v
     if (colony && !tech().includes('diagnose') && name !== 'researchPath') {
       out.textContent = 'Для проверок открой «Ассистент» за споры Ми-Го.'
@@ -1384,7 +1406,7 @@ export function setupScience(index, colony) {
         reading(false)
         toggleLesson(false)
       },
-      stage:async (stage,i,retry,stages,revise)=>{
+      stage:async (stage,i,retry,stages,revise,routeOnly)=>{
         if (!index) throw Error('Открой этот диалог из лаборатории')
         if ((i || retry) && editor) throw Error('Заверши редактирование и вернись к учебной карте')
         const id = thread
@@ -1404,7 +1426,7 @@ export function setupScience(index, colony) {
         answer.replaceChildren()
         reading(true)
         preview(answer,'planLesson',{...stage,...(revise && {revise:true}),course:{thread,index:i,count:stages.length,program:stages,...(retry && {retry:retry.env})}},
-          r,t.id,false,true,setup)
+          r,t.id,false,true,setup,routeOnly)
         answer.scrollIntoView({block:'start'})
       },
     })
@@ -1501,12 +1523,19 @@ export function setupScience(index, colony) {
     threads.replaceChildren(...data.threads.map((x) => new Option(x.title, x.id)))
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
+    const intro = log.querySelector('.architectureIntro')
     log.replaceChildren()
     recentProject = data.tasks.findLast(t => t.reports?.some(x=>x.name==='project'))?.id
     hasProject = !!recentProject
     if (!tech().includes('diagnose')) {
       log.append(node('p', 'Изучи «Ассистент» за 1 спору в дереве исследований.'))
       return
+    }
+    // The automatic blueprint belongs to the opening of an empty conversation.
+    // Keep it above messages during refresh, never append it as a new reply.
+    if (editor) {
+      if (intro?.dataset.thread === thread && intro.dataset.ref === editor.id) log.append(intro)
+      else if (!data.tasks.length) log.append(architectureIntro(editor))
     }
     if (!data.tasks.length && diagnostic()) diagnostics.welcome(log,diagnostic())
     else if (!data.tasks.length && tech().includes('diagnose')) showCapabilities(false)
@@ -1954,6 +1983,7 @@ export function setupScience(index, colony) {
       dialog.querySelector('header+section').hidden = true
       for (const x of [text, models.parentNode, $('#sSend').parentNode]) x.hidden = true
       log.textContent = 'Песочница · локальные проверки без отправки данных'
+      $('main').scrollTop = 0
     }
     render()
     if (editor) {
@@ -1973,7 +2003,7 @@ export function setupScience(index, colony) {
         }
       }
       $('#sLab').open = false
-      await manual(snapshot, 'inspectSpecies')
+      if (!colony) log.prepend(architectureIntro(snapshot))
     } else if (ref?.type === 'diagnostic') {
       $('#sLab').open = false
     } else if (ref) {

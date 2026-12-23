@@ -1,6 +1,7 @@
 import { availableObjects } from '../assistant/lessonMap'
 import { checkLabel } from '../assistant/checks'
 import { escortPoint } from '../assistant/escort'
+import { demoPlayer } from './demoPlayer'
 import { cosIcon } from './cosmos'
 const labels = {
   home: 'База',
@@ -94,13 +95,14 @@ export function lessonChecks(checks, escort) {
   show(0)
   return {
     root, steps, escort,
+    select(i) { selected = i; show(i) },
     connect(fn) {
       highlight = fn
       fn(steps[visible])
     },
   }
 }
-export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
+export function lessonRadar(plan, spec, layout, tech, button, update, chain, lesson) {
   const root = element('div')
   root.className = 'lessonRadar'
   const canvas = element('canvas'),
@@ -139,7 +141,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     y,
     id,
     angle: plan.headings[id],
-    r: plan.radius,
+    r: plan.pilots?.[id]?.radius ?? plan.radius,
     species: 0,
   }))
   const snap = {
@@ -407,6 +409,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     ctx.restore()
     if (escort) drawEscort()
     drawTarget()
+    player.paint(ctx,screen)
     drawPins()
     const item = layout[selected]
     if (item) {
@@ -453,6 +456,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     bar.append(
       button('Следующий старт', () => {
         focus = (focus + 1) % tanks.length
+        player.focus(focus)
         selected = -1
         selection.value = '-1'
         cx = tanks[focus].x
@@ -460,7 +464,10 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
         draw()
       }),
     )
-  root.append(canvas)
+  let syncPilot, stopPilot
+  const player = demoPlayer({plan, lesson, chain, canvas, draw,
+    syncPilot: t => syncPilot?.(t), stopPilot: () => stopPilot?.()})
+  root.append(canvas, player.panel)
   if (escort) {
     const controls = element('div')
     controls.className = 'pilotTrack'
@@ -477,6 +484,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     }
     let frame = 0
     const play = button('▶ Маршрут', () => {
+      player.stop()
       if (frame) return stop()
       play.textContent = 'Ⅱ Пауза'
       play.setAttribute('aria-pressed','true')
@@ -503,12 +511,21 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       play.textContent = '▶ Маршрут'
       play.setAttribute('aria-pressed','false')
     }
+    stopPilot = stop
+    syncPilot = t => {
+      const phase = t * escort.speed % 320
+      backward = phase > 160
+      const d = backward ? 320 - phase : phase
+      slider.value = d
+      pilot.point = at(-180,-80 + d)
+    }
     slider.oninput = () => {
+      player.stop()
       stop()
       backward = false
       move(+slider.value)
     }
-    controls.append(play, slider, element('span', escort.speed + ' ед/с'))
+    controls.append(element('b','Оператор'), play, slider, element('span', escort.speed + ' ед/с'))
     root.append(controls)
     bar.append(status)
     root.append(bar, element('small', 'Синий круг — юнит. Голубое кольцо показывает дистанцию сопровождения.'))
@@ -596,6 +613,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     })
     if (tank) {
       focus = tank.id
+      player.focus(focus)
       draw()
     }
   }
@@ -660,7 +678,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
       )
     }
   }
-  chain?.connect(step => { target = step; if (zoom) draw() })
+  chain?.connect(step => { target = step; player.select(step); if (zoom) draw() })
   fit()
   return root
 }

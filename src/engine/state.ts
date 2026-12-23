@@ -121,6 +121,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     previousReview: undefined as import('../assistant/courseReview').Review | undefined,
     objectives: undefined as import('./objectives').Objectives | undefined,
     escort: undefined as import('./escort').EscortState | undefined,
+    demoGuide: undefined as { goal: string; returnHome: boolean; followMarker: boolean } | undefined,
     practiceStage: undefined as import('../assistant/courseReview').Exercise | undefined,
     curriculum: undefined as import('../assistant/courseReview').Exercise[] | undefined,
     review: undefined as import('../assistant/courseReview').Review | undefined,
