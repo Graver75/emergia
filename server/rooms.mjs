@@ -231,6 +231,7 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       try {
         const m = JSON.parse(buf)
         if (m.op === 'visibility') {
+          handle(m)
           if (c.hidden && !m.hidden) void refresh(c)
           c.hidden = !!m.hidden
           c.last = null

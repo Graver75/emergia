@@ -1634,12 +1634,16 @@ document.addEventListener('visibilitychange', () => {
   } else {
     const slept = hiddenAt && Date.now() - hiddenAt > 5000
     hiddenAt = 0
-    if ((slept && ws.readyState !== WebSocket.CONNECTING) || ws.readyState >= WebSocket.CLOSING)
+    // Replacing a live socket releases its Operator. Allow the resumed stream
+    // one normal watchdog interval to deliver the fresh scene.
+    if (pilot && ws.readyState === WebSocket.OPEN) lastFrame = Date.now()
+    if ((!pilot && slept && ws.readyState !== WebSocket.CONNECTING) || ws.readyState >= WebSocket.CLOSING)
       return connect()
     checkStream(true)
   }
   if (ws.readyState === WebSocket.OPEN)
     ws.send(JSON.stringify({ op: 'visibility', hidden: document.hidden }))
+  if (!document.hidden) drive()
 })
 document.addEventListener('pointerdown', (e) => {
   if (e.target === canvas) document.body.dataset.sheet = ''
