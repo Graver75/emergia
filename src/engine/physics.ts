@@ -1,6 +1,7 @@
 import { boostDuration, boostCooldown, boosting } from './boost'
+import { fogCell } from '../beta/visibility'
 import { boostEvent, transferEvent } from '../analysis/telemetry'
-import { contact, slide, ray, visible } from './walls'
+import { hasBarriers, contact, slide, ray, visible } from './walls'
 import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
 import { geometry } from './geometry'
@@ -264,7 +265,11 @@ export function accelerate(body: Body, fx: number, fy: number, acceleration: num
 }
 export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   const { wrap, dist, delta } = geometry(w.side)
+  const survey = w.terrain?.revealed
+  const barriers = hasBarriers(w)
+  const previous = survey ? new Map<Body, Point & { angle: number }>() : undefined
   for (const t of w.tanks) {
+    previous?.set(t, { x: t.x, y: t.y, angle: t.angle })
     const d = stats(t.l.b.s)
     if (t.gunHeat) {
       t.gunHeat = Math.max(0, t.gunHeat - 10 * dt)
@@ -298,10 +303,14 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
         ? pointTarget(w, t)
         : null
     const before = target ? dist(t, target) : 0
-    t.x = wrap(t.x + t.vx * dt)
-    t.y = wrap(t.y + t.vy * dt)
-    // Remove motion into a wall before crediting progress towards a target.
-    if (w.walls.length) slide(w, t, () => hull(t, w.side))
+    // A boosted small hull can cross the midpoint of a dark cell in one
+    // tick. Resolve short steps before crediting progress towards a target.
+    const steps = survey ? Math.max(1, Math.ceil(Math.hypot(t.vx, t.vy) * dt / (fogCell / 2))) : 1
+    for (let i = 0; i < steps; i++) {
+      t.x = wrap(t.x + t.vx * dt / steps)
+      t.y = wrap(t.y + t.vy * dt / steps)
+      if (barriers) slide(w, t, () => hull(t, w.side))
+    }
     // Only the agent's displacement counts, not a moving target or collision correction.
     if (target) reward(w, t, (gain * (before - dist(t, target))) / 100, 'pointProgress', undefined, true)
     t.angle = (t.angle + clamp(t.action[2]) * turn + tau) % tau
@@ -316,6 +325,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   }
   const op = w.operator
   if (op) {
+    previous?.set(op, { x: op.x, y: op.y, angle: op.angle })
     const n = Math.max(1, Math.hypot(w.control.fx, w.control.fy))
     op.vx = w.piloting ? (w.control.fx * 150) / n : 0
     op.vy = w.piloting ? (w.control.fy * 150) / n : 0
@@ -387,7 +397,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     if (!driver.anchored) {
       driver.x = wrap(driver.x + driver.vx * dt)
       driver.y = wrap(driver.y + driver.vy * dt)
-      if (w.walls.length) slide(w, driver, () => circles(driver))
+      if (barriers) slide(w, driver, () => circles(driver))
     }
   }
   const trackContacts = w.deposits || w.worldId || transfers.has(w)
@@ -421,7 +431,7 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (m.spores || dist(driver, m) >= driver.collisionRadius + 6) continue
       const mote = { ...m, collisionRadius: 6, inverseMass: 16 }
       resolve(driver, mote, driver)
-      if (w.walls.length) slide(w, mote, () => circles(mote))
+      if (barriers) slide(w, mote, () => circles(mote))
       m.x = mote.x
       m.y = mote.y
       m.vx = mote.vx
@@ -452,8 +462,19 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       }
       if (closest) resolve(closest, t)
     }
-  if (w.walls.length) {
+  if (barriers) {
     for (const t of bodies) slide(w, t, () => circles(t))
+    // A pile-up can push a unit across an entire strip or pin a rotating
+    // pod between solid cells. Never accept that pose as the next start.
+    if (previous) {
+      for (const [t, start] of previous) {
+        if (
+          (dist(t, start) >= fogCell && !visible(w, start, t)) ||
+          circles(t).some((c) => (contact(w, c, c.r)?.depth ?? 0) > 1e-6)
+        )
+          Object.assign(t, start, { vx: 0, vy: 0 })
+      }
+    }
     for (const t of w.tanks) {
       if (!t.l.b.s.wires.includes(106)) continue
       const stuck =
@@ -732,7 +753,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
     if (!m.spores) {
       m.x = wrap(m.x + m.vx * dt)
       m.y = wrap(m.y + m.vy * dt)
-      if (w.walls.length && (m.vx || m.vy)) slide(w, m, () => [{ ...m, r: 6 }])
+      if (hasBarriers(w) && (m.vx || m.vy)) slide(w, m, () => [{ ...m, r: 6 }])
       m.vx *= 0.975
       m.vy *= 0.975
       if (w.deposits && w.terrain && !p.matPull && Math.abs(m.vx) + Math.abs(m.vy) < 0.3) m.vx = m.vy = 0

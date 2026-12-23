@@ -1,4 +1,4 @@
-import { contact, ray, visible } from './walls'
+import { hasBarriers, contact, ray, visible } from './walls'
 import type { SensingIndex } from './spatial'
 import { geometry } from './geometry'
 import { drillContact } from './living'
@@ -250,7 +250,7 @@ export function observe(
   }
   if (
     v.length >= 107 &&
-    w.walls.length &&
+    hasBarriers(w) &&
     (!kit || w.ticks - (t.samples?.lidar ?? -Infinity) >= 60 / (kit.scans.lidar ?? 10))
   ) {
     const range = kit?.lidar ?? 256

@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest'
 import type { Chart } from '../../src/engine/chart'
-import { type Point, world } from '../../src/engine/state'
+import { type Point, world, rates, spawn } from '../../src/engine/state'
+import { move } from '../../src/engine/physics'
+import { contact, ray, visible } from '../../src/engine/walls'
+import { observe } from '../../src/engine/senses'
+import { standard } from '../../src/engine/design'
 import { fogCell } from '../../src/beta/visibility'
 import { kill, physics, tick } from '../../src/engine/loop'
 import { drill } from '../../src/engine/living'
@@ -114,6 +118,96 @@ test('a recorded release direction survives restart even in the first laboratory
   w.chart!.launchAngles = [Math.PI / 2]
   command(s, { op: 'restart' })
   expect(s.runs[s.active].tanks[0]).toMatchObject({ x: 192, y: 240, vy: 50 })
+})
+
+test('the edge of a survey blocks motion, placement and lidar even on a map without rocks', () => {
+  const { w, s } = copy({ ...chart(), walls: [] })
+  const t = w.tanks[0]
+  const r = t.l.b.s.kit?.radius ?? 16
+  expect(ray(w, t, 1, 0, 256)).toBe(384 - t.x)
+  expect(visible(w, t, { x: 700, y: 700 })).toBe(false)
+  expect(contact(w, { x: 384 - r + 1, y: 200 }, r)?.depth).toBe(1)
+  w.groups[0].cap = 3
+  expect(spawn(w, 0, { x: 648, y: 736 })).toBeUndefined()
+  expect(spawn(w, 0, { x: 710, y: 720 })).toBeDefined()
+  command(s, { op: 'operator', action: 'place', x: 512, y: 512 })
+  expect(w.operator).toBeNull()
+  t.action[0] = 1
+  const p = rates(w)
+  for (let i = 0; i < 240; i++) move(w, p)
+  expect(t.x).toBeCloseTo(384 - r)
+  expect(t.vx).toBeCloseTo(0)
+  t.action[1] = 0.6
+  for (let i = 0; i < 32; i++) move(w, p)
+  expect(t.y).toBeGreaterThan(192)
+  expect(t.x).toBeCloseTo(384 - r)
+  t.angle = 0
+  t.l.b.s.wires.push(97, 105, 106)
+  const signals = observe(w, t, 1, false)
+  expect(signals[97]).toBeCloseTo(1 - r / (t.l.b.s.kit?.lidar ?? 256))
+  expect(signals[105]).toBe(1)
+  expect(w.walls).toEqual([])
+})
+
+test('a seam stays traversable only where both sides are known, even under boost', () => {
+  const map = chart()
+  const n = map.side / fogCell
+  const bits = new Uint8Array((n * n) / 8).fill(255)
+  // A single unknown column at the seam in the bottom half.
+  for (let y = n / 2; y < n; y++) bits[(y * n) >> 3] &= ~1
+  const { w } = copy({ ...map, mask: btoa(String.fromCharCode(...bits)) })
+  const t = w.tanks[0]
+  t.l.b.s.kit = { ...standard(), radius: 4, thrust: 450 }
+  const p = rates(w)
+  Object.assign(t, { x: 1019, y: 320, vx: 900, boostTicks: 330 })
+  move(w, p)
+  expect(t.x).toBeLessThan(16)
+  Object.assign(t, { x: 1019, y: 700, vx: 900, boostTicks: 330 })
+  move(w, p)
+  expect(t.x).toBeCloseTo(1020)
+  expect(t.vx).toBeCloseTo(0)
+  expect(ray(w, t, 1, 0, 100)).toBeCloseTo(4)
+  expect(ray(w, { x: 110, y: 108 }, 1, 0, 128)).toBe(18)
+})
+
+test('a swarm pushing into the dark stays on the survey, while a regular map remains open', () => {
+  const map = chart()
+  map.loot.push({ x: 382, y: 145, ambient: true })
+  const { w } = copy(map)
+  expect(w.loot.at(-1)).toMatchObject(map.loot[1])
+  w.groups[0].cap = 6
+  for (let i = 1; i < 6; i++) expect(spawn(w, 0)).toBeDefined()
+  const p = rates(w)
+  for (let i = 0; i < 600; i++) {
+    for (const t of w.tanks) {
+      t.action[0] = 0.6
+      t.action[1] = 0.8
+    }
+    move(w, p)
+    if (w.tanks.some(t => !known(t))) throw Error('Unit entered the dark at tick ' + i)
+  }
+  expect(w.tanks).toHaveLength(6)
+  expect(w.tanks.every(t => t.x < 384 && t.y < 384)).toBe(true)
+  const plain = { side: w.side, walls: w.walls }
+  expect(visible(plain, { x: 350, y: 350 }, { x: 550, y: 350 })).toBe(true)
+  expect(contact(plain, { x: 420, y: 350 }, 16)).toBeUndefined()
+})
+
+test('legacy units in the dark return near home with the same identity, brain and cargo', () => {
+  const { s, w } = copy()
+  const t = w.tanks[0]
+  Object.assign(t, { x: 550, y: 880, vx: 17, material: 3 })
+  const id = t.id
+  const weights = structuredClone(t.l.b.p)
+  for (const saved of [restore(structuredClone(s)), importFile(checkpoint(s), session())]) {
+    const run = saved.runs[saved.active]
+    const unit = run.tanks[0]
+    expect(unit).toMatchObject({ id, material: 3, vx: 0, vy: 0 })
+    expect(known(unit)).toBe(true)
+    expect(contact(run, unit, unit.l.b.s.kit?.radius ?? 16)).toBeUndefined()
+    expect(unit.l.b.p).toEqual(weights)
+    expect(known(t)).toBe(false)
+  }
 })
 
 test('both browser storage and JSON checkpoints restore the exact mask, source clock and restart data', () => {

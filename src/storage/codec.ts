@@ -2,7 +2,7 @@ import { SERIES_LENGTH } from '../engine/drills'
 import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
-import { exploredMask } from '../engine/chart'
+import { exploredMask, recoverSurveyUnits } from '../engine/chart'
 import { create, type Net, type Params, type Spec } from '../brain/net'
 import { type Session, release } from '../protocol/session'
 import { snapshot } from '../protocol/snapshot'
@@ -455,6 +455,7 @@ export function restore(s: Session): Session {
       t.near = {}
       t.bearings = {}
     }
+    recoverSurveyUnits(w)
     const teacher = w.tanks.find((t) => t.id === w.teacher)
     if (teacher) {
       if (teacher.lesson) w.groups[teacher.species].demo.pending.push(teacher.lesson)

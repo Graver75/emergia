@@ -1,4 +1,4 @@
-import { contact } from './walls'
+import { hasBarriers, contact } from './walls'
 import { geometry } from './geometry'
 import { type World, type Point, type Ore, tau } from './state'
 import { uniform, below, type Stream } from './random'
@@ -88,7 +88,7 @@ function place(w: World, local: Point[], host?: Ore) {
     return o
   }
   function gap(points: Point[]) {
-    if (w.walls.length && points.some((p) => contact(w, p, 10))) return 0
+    if (hasBarriers(w) && points.some((p) => contact(w, p, 10))) return 0
     let d = Infinity
     for (const o of w.ores)
       for (const a of points)
