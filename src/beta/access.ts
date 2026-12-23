@@ -209,7 +209,9 @@ export function attach(
       location.reload()
     })
   })
-  el('report').onclick = () => openReport(request)
+  el('report').onclick = () => {
+    if (latest?.uid) openReport(request, latest.uid)
+  }
   setInterval(() => {
     if (latest?.queue && !document.hidden)
       void request('me')

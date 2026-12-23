@@ -371,8 +371,17 @@ function journal(data: Report) {
     : empty('Здесь появятся выпуски роя, метки и другие события колонии.')
 }
 
-export function openReport(request: (path: string) => Promise<Report>) {
+// Keep only the current colony's last successful report while the page is open.
+let historyState: {
+  uid: string
+  next: number
+  limited?: boolean
+  saved?: { report: Report; at: number }
+}
+export function openReport(request: (path: string) => Promise<Report>, uid: string) {
   if (document.getElementById('missionHistory')) return
+  if (historyState?.uid !== uid) historyState = { uid, next: 0 }
+  const state = historyState
   const dialog = element('dialog', '')
   dialog.id = 'missionHistory'
   dialog.setAttribute('aria-labelledby', 'rh-title')
@@ -390,7 +399,11 @@ export function openReport(request: (path: string) => Promise<Report>) {
   const status = div('rh-status')
   status.setAttribute('role', 'status')
   dialog.append(top, tabs, content, status)
-  dialog.onclose = () => dialog.remove()
+  let timer: number
+  dialog.onclose = () => {
+    window.clearTimeout(timer)
+    dialog.remove()
+  }
   document.body.append(dialog)
   dialog.showModal()
   let data: Report
@@ -507,27 +520,73 @@ export function openReport(request: (path: string) => Promise<Report>) {
     if (current.offsetTop + current.offsetHeight > choices.clientHeight)
       choices.scrollTop = current.offsetTop
   }
+  function show(next: Report) {
+    if (!data && !next.lives.length && next.active == null && Object.keys(next.stats).length)
+      view = 'versions'
+    data = next
+    render()
+    tabs.hidden = false
+  }
+  function countdown(retry: boolean) {
+    if (!dialog.open) return
+    const seconds = Math.ceil((state.next - Date.now()) / 1000)
+    if (seconds <= 0) {
+      refresh.disabled = false
+      if (retry) void load()
+      else status.textContent = 'Данные на ' + time(state.saved!.at, true)
+      return
+    }
+    const stamp = state.limited
+      ? 'Лимит обновлений · '
+      : retry
+        ? ''
+        : 'Данные на ' + time(state.saved!.at, true) + ' · '
+    status.textContent = stamp + (retry ? 'Обновим через ' : 'Можно обновить через ') + seconds + ' с'
+    if (!data && state.limited && !content.childElementCount)
+      content.append(empty('Слишком много обновлений. История откроется автоматически.'))
+    timer = window.setTimeout(() => countdown(retry), 1000)
+  }
   async function load() {
+    if (refresh.disabled || !dialog.open) return
     refresh.disabled = true
     tabs.hidden = !data
+    if (Date.now() < state.next) return countdown(true)
+    state.limited = false
+    if (!data) content.replaceChildren()
+    state.next = Date.now() + 3000
     status.textContent = 'Получаем сводку…'
     try {
       const next = await request('history/report')
       if (!dialog.open) return
-      if (!data && !next.lives.length && next.active == null && Object.keys(next.stats).length)
-        view = 'versions'
-      data = next
-      render()
-      tabs.hidden = false
-      status.textContent = 'Данные на ' + time(Date.now(), true)
-    } catch {
+      show(next)
+      state.saved = { report: next, at: Date.now() }
+      countdown(false)
+    } catch (error) {
+      if (!dialog.open) return
+      if (
+        error instanceof Error &&
+        (('status' in error && error.status === 429) ||
+          error.message.startsWith('Слишком много запросов'))
+      ) {
+        state.limited = true
+        state.next = Date.now() + 60000
+        return countdown(true)
+      }
+      state.next = 0
+      if (!data) content.replaceChildren(empty('Не удалось загрузить историю экспедиций.'))
       status.replaceChildren(
-        'Не удалось обновить отчёт.',
+        state.saved
+          ? 'Сбой обновления. Данные на ' + time(state.saved.at, true)
+          : 'Не удалось обновить отчёт.',
         button('Повторить', '', () => void load()),
       )
-    } finally {
       refresh.disabled = false
     }
+  }
+  if (state.saved) {
+    show(state.saved.report)
+    // Let the new report select the latest expedition unless the player picks one.
+    delete selected[view]
   }
   void load()
 }
