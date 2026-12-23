@@ -27,7 +27,7 @@ export function missingMapTech(text: string, ids: string[]) {
   if (/текстур|мох|мха|песок|песк|лёд/i.test(text) && !ids.includes('mentorSurface'))
     return 'mentorSurface'
 }
-type Placement = {
+export type Placement = {
   kind: (typeof kinds)[number]
   x: number
   y: number
@@ -105,8 +105,13 @@ export function arrange(
     if (!tank) throw Error('Точка старта занята')
     tank.material = loaded ? 12 : 0
   }
+  placeObjects(w, items)
+}
+
+// Shared by mentor maps and per-unit scenario starts. All actors must already exist.
+export function placeObjects(w: World, items: Placement[]) {
   for (const p of items) {
-    const q = at(p),
+    const q = { x: 800 + p.x, y: 800 + p.y },
       n = p.size ?? 1
     if (p.kind === 'ice' || p.kind === 'sand' || p.kind === 'moss')
       w.ground.push({ ...q, kind: p.kind, r: n * 32 })
@@ -119,7 +124,7 @@ export function arrange(
         if (!addWall(w, point)) throw Error('Стена перекрывает базу, старт или ресурс')
       } else {
         if (
-          w.tanks.some((t) => Math.hypot(t.x - point.x, t.y - point.y) < radius + 10) ||
+          w.tanks.some((t) => Math.hypot(t.x - point.x, t.y - point.y) < extent(t.l.b.s.kit) + 10) ||
           w.ores.some((o) => o.chunks.some((c) => Math.hypot(c.x - point.x, c.y - point.y) < 13)) ||
           w.loot.some((c) => Math.hypot(c.x - point.x, c.y - point.y) < 13)
         )

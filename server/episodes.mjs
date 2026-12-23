@@ -45,10 +45,19 @@ export async function episodes({ q }, pool, lib) {
         uid,
       )
       if (+quota.n >= 30) throw Error('В архиве 30 эпизодов. Освободи место в «Эпизодах».')
+      if (m.decisionTick != null && m.arena != null && pool.active.get(uid)?.id !== m.arena)
+        throw Error('Открыта другая экспедиция.')
       const clip = await call('clip')
       if (!clip) throw Error('Экспедиция завершена')
       const { tank, start, end, dead, world } = clip
       const version = clip.actors[tank].version
+      // A diagnostic may have been open longer than the rolling recorder.
+      // Never spend a player's archive slot on a clip without the decision.
+      if (m.decisionTick != null && (
+        !Number.isSafeInteger(m.decisionTick) || m.decisionTick < start || m.decisionTick > end ||
+        m.version !== version ||
+        !clip.frames.some(f => f.k === m.decisionTick && f.commands.some(row => row[0] === tank && row[2]))
+      )) throw Error('Выбранного решения уже нет в записи. Выбери новый момент.')
       const node = (await lib.command(uid, { action: 'list' })).nodes.find((x) => x.pub === version)
       const parent = node?.id
       if (!parent) throw Error('Не найдена версия вида')

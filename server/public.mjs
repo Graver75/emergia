@@ -1,6 +1,7 @@
 import { mentor } from './mentor.mjs'
 import { episodes } from './episodes.mjs'
 import { analysis } from './analysis.mjs'
+import { diagnostics } from './diagnostics.mjs'
 import { analysisAccess } from './analysisGrant.mjs'
 import { library } from './library.mjs'
 import { onboarding, lessonWorker } from './onboarding.mjs'
@@ -49,6 +50,7 @@ async function serve() {
   const course = await onboarding(db, pool, lib, serial, env.EMERGIA_ONBOARDING)
   const archive = await episodes(db, pool, lib)
   const reports = await analysis(db)
+  const diagnoses = await diagnostics(db)
   const ai=await mentor(db,serial)
   const rates = new Map()
   function rate(id, max) {
@@ -184,7 +186,7 @@ async function serve() {
       if (['login', 'join', 'bind', 'recover'].includes(op)) rate(ip + op, 12)
       const chunks = []
       const maxBody =
-        ['model', 'library', 'analysis', 'onboarding'].includes(op) || op.startsWith('mentor') ? 131072 : 4096
+        ['model', 'library', 'analysis', 'diagnostics', 'onboarding'].includes(op) || op.startsWith('mentor') ? 131072 : 4096
       let size = 0
       for await (const buf of req) {
         size += buf.length
@@ -323,6 +325,12 @@ from firsts group by mobile`,
             (op === 'library' && ['unpublish','meta','family','merge'].includes(body.action))) &&
             await course.required(user.id))
           throw Error('Сначала заверши знакомство в учебном секторе')
+        if (op === 'diagnostics') {
+          if (!post) return send({}, 405)
+          if (!user) return send({}, 401)
+          rate(user.id + ':diagnostics', 90)
+          return send(await diagnoses(user.id, body))
+        }
         if (op === 'analysis') {
           if (!post) return send({}, 405)
           if (!user) return send({}, 401)
@@ -352,6 +360,12 @@ from firsts group by mobile`,
         if (!post) {
           if (!uid) return send({ error: 'Войди в колонию' }, 401)
           if (op === 'worlds') return send(await pool.catalog.list(uid))
+          if (op === 'charts' || op.startsWith('charts/')) {
+            rate(uid + ':charts', 30)
+            if (op === 'charts') return send(await pool.charts(uid))
+            const chart = await pool.lessonChart(uid, decodeURIComponent(op.slice(7)))
+            return chart ? send(chart) : send({ error: 'Нет разведанной карты этой колонии' }, 404)
+          }
           if (op === 'sessions')
             return send(
               await q(
@@ -379,12 +393,16 @@ from firsts group by mobile`,
             )
           if (/^model\/\d+$/.test(op))
             return send((await db.load(uid)).models[Number(op.slice(6))] ?? null)
-          if (/^observe\/\d+$/.test(op))
+          if (/^observe\/\d+$/.test(op)) {
+            const id = Number(op.slice(8))
+            const cursor = new URL(req.url, origin).searchParams.get('trace')
+            const target = cursor && /^\d{1,15}$/.test(cursor) ? { id, since: Number(cursor) } : id
             return send(
-              (await pool.active.get(uid)?.call('observe', uid, Number(op.slice(8)))) || {
+              (await pool.active.get(uid)?.call('observe', uid, target)) || {
                 empty: true,
               },
             )
+          }
           if (op !== 'me') return send({}, 404)
         } else if (op === 'join' && !uid) {
           const name = String(body.name || '').trim()

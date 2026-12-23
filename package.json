@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --exclude \".tools/**\"",
     "test:analysis": "node tests/integration/analysisCloud.mjs && node tests/integration/analysisRecovery.mjs && node tests/integration/functionalBrowser.mjs && node tests/integration/functionalColony.mjs",
+    "test:diagnostics": "esbuild tests/integration/diagnosticMentor.mjs --bundle --platform=node --format=esm --packages=external --outfile=.tools/diagnostic-mentor.mjs && node .tools/diagnostic-mentor.mjs && node tests/integration/diagnosticPanel.mjs && node tests/integration/expeditionDiagnosis.mjs && node tests/integration/scenarioBrowser.mjs && node tests/integration/diagnosticMentorBrowser.mjs && node tests/integration/worldCatalog.mjs --chart-ui",
     "preview": "vite preview",
     "browser": "node tests/integration/browser.mjs",
     "start": "node tools/static.mjs",

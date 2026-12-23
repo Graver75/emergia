@@ -52,6 +52,14 @@ export function pickupInput(
   return obs
 }
 
+// A frozen counterfactual also applies to the extra policy read on contact.
+// The binding lives only as long as that isolated actor, never in a save.
+type PickupRead = (input: Float32Array) => ReturnType<typeof forward>
+const pickupReads = new WeakMap<Tank, PickupRead>()
+export function setPickupRead(t: Tank, read: PickupRead) {
+  if (t.l.b.bin.includes(12)) pickupReads.set(t, read)
+}
+
 // One extra read per resource type on contact. It must not advance recurrent
 // memory, change propulsion, or alter the already recorded policy observation.
 export function accepts(w: World, t: Tank, m: Mote) {
@@ -77,7 +85,8 @@ export function accepts(w: World, t: Tank, m: Mote) {
   if (live || t.recordedPickup !== undefined)
     take = t.recordedContacts?.find((d) => d.spore === spore)?.take ?? held
   else if (w.mode !== 'random') {
-    const f = forward(b, pickupInput(b, t.decisionInput ?? t.last, context))
+    const input = pickupInput(b, t.decisionInput ?? t.last, context)
+    const f = pickupReads.get(t)?.(input) ?? forward(b, input)
     const logit = f.logits[b.bin.indexOf(12)]
     const row = w.mode === 'train' ? t.l.rows.at(-1) : undefined
     if (row?.pickups) {

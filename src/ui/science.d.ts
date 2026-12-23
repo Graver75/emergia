@@ -1,1 +1,1 @@
-export function setupScience(index: () => number, colony: boolean): void
+export function setupScience(index: (() => number) | null, colony: boolean): void

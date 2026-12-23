@@ -1,4 +1,5 @@
 import { ATTEMPT_SECONDS, SERIES_LENGTH } from './drills'
+import { activeTargets, afterPhysics, beforeDecision, newLabAttempt, saveStart } from '../analysis/telemetry'
 import { replenish } from './terrain'
 import { drill, stepLiving } from './living'
 import { spawnSpore } from './cargo'
@@ -92,6 +93,7 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   })
   for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
   w.popups = w.popups.filter((x) => w.time - x.time < 1.5)
+  afterPhysics(w)
 }
 export function flush(w: World) {
   if (w.mode === 'frozen') return
@@ -120,6 +122,7 @@ export function tick(
 ) {
   const p = rates(w),
     c = w.control
+  const targets = activeTargets(w)
   if (w.teacher !== null && w.drill?.flash && w.drill.wait) {
     // Require a release between trials. Idle time is never recorded as a lesson.
     const moving = !!(c.fx || c.fy)
@@ -131,8 +134,12 @@ export function tick(
     const { delta } = geometry(w.side)
     const t = w.tanks[0]
     if (t) {
-      if (scanDue(w, t) || w.ticks % stats(t.l.b.s).period === 0)
+      if (scanDue(w, t) || w.ticks % stats(t.l.b.s).period === 0) {
+        const recording = targets?.get(t.id)
+        if (recording) saveStart(w, recording)
         t.decisionInput = observe(w, t, p.sense, true)
+        if (recording) beforeDecision(recording, w, t, t.decisionInput)
+      }
       const turn = c.aim
         ? angle(Math.atan2(delta(c.aim.y - t.y), delta(c.aim.x - t.x)) - t.angle) / 4
         : 0
@@ -151,6 +158,9 @@ export function tick(
       complete(w, teacher)
       processLessons(w, teacher)
     }
+    if (targets) for (const capture of targets.values()) {
+      if (w.ticks % stats(capture.unit.l.b.s).period === 0) saveStart(w, capture)
+    }
     let index: ReturnType<typeof sensingIndex> | null = null
     const sense = (t: Tank) => {
       if (index === null) index = sensingIndex(w)
@@ -166,6 +176,8 @@ export function tick(
         const obs = sense(t),
           g = w.groups[t.species]
         t.decisionInput = obs
+        const recording = targets?.get(t.id)
+        if (recording) beforeDecision(recording, w, t, obs)
         if (w.mode === 'random')
           return [
             t,
@@ -261,6 +273,7 @@ export function advanceDrill(w: World, reset = false) {
   const sight = t.l.b.s.wires.includes(63) ? (t.l.b.s.kit?.ring ?? 64) : Infinity
   if (d.flash && w.teacher === t.id) {
     if (!reset && w.time - d.start < 0.5 - 1e-8) return
+    newLabAttempt(w)
     if (t.lesson) complete(w, t)
     if (!reset) d.attempts++
     d.start = w.time
@@ -294,6 +307,7 @@ export function advanceDrill(w: World, reset = false) {
   }
   const won = w.delivered > d.last
   if (!reset && !won && w.time - d.start < ATTEMPT_SECONDS) return
+  newLabAttempt(w)
   if (!reset) {
     d.attempts++
     if (d.series && d.series.length < SERIES_LENGTH) d.series.push(won)

@@ -92,7 +92,7 @@ function imitate(g: Group, batch: Lesson[], replay = false) {
         prev.time == null ||
         x.time <= prev.time ||
         x.time - prev.time > 0.51)
-    if (boundary) state = new Float32Array(b.s.hidden[0])
+    if (boundary) state = x.prior?.slice() ?? new Float32Array(b.s.hidden[0])
     const f = forward(b, x.obs, state),
       scale = (x.weight ?? 1) / batch.length
     const dm = f.mean.map((m, i) => {

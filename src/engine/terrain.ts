@@ -4,6 +4,7 @@ import { stream, uniform } from './random'
 import { geometry } from './geometry'
 import { contact } from './walls'
 import { mote } from './physics'
+import { fogCell } from '../beta/visibility'
 
 export type ResourceSource = Point & {
   origin?: 'base' | 'oasis' | 'field'
@@ -22,6 +23,8 @@ export type MapDiagnostics = {
   starter: number[]
 }
 export type Terrain = {
+  /** Lab copies can only seed resources in the part seen by their colony. */
+  revealed?: Uint8Array
   /** Protected cells carved for starter routes. Absent in older saves. */
   routes?: number[]
   bases: Point[]
@@ -411,10 +414,19 @@ function enrich(
   }
   for (const [s, f] of freq) s.next = s.period = Math.max(1, Math.round(1 / f))
 }
+export function seedStock(w: World, r: Terrain) {
+  for (const src of r.sources)
+    for (let i = 0; i < (src.local ? 1 : src.capacity); i++)
+      if (!seedMote(w, r, src, () => uniform(w.stream))) break
+}
 function seedMote(w: World, r: Terrain, src: ResourceSource, rand: () => number, transfer = false) {
   const { dist } = geometry(w.side)
   for (let j = 0; j < 24; j++) {
     const p = along(src, rand() * tau, src.r * Math.sqrt(rand()))
+    if (r.revealed) {
+      const k = Math.floor(p.y / fogCell) * (w.side / fogCell) + Math.floor(p.x / fogCell)
+      if (!(r.revealed[k >> 3] & (1 << (k & 7)))) continue
+    }
     if (Math.min(p.x, p.y, w.side - p.x, w.side - p.y) < 10 || contact(w, p, 7)) continue
     const d = Math.min(...r.bases.map((b) => dist(b, p)))
     if (

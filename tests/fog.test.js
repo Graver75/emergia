@@ -100,6 +100,60 @@ test('a legacy chart forgets a former home without revealing its new occupant th
   expect(restored.delta().bases[1].name).toBe(other.name)
 })
 
+test('lesson import remembers observed crystals but never exports unseen sources or foreign data',()=>{
+  const {a,p,survey,unit}=setup()
+  expect(survey.lesson(a,p,true)).toBeNull()
+  const home={x:600,y:600}, away={x:2300,y:2300}, hidden={x:3000,y:3000}
+  a.map.regions=[{...away,kind:4,r:160,secret:'internal'},{...hidden,kind:2,r:64}]
+  a.w.terrain.sources=[away,hidden].map(q=>({...q,local:false,period:510,capacity:8,
+    origin:'oasis',r:120,next:a.w.ticks+310,secret:'internal'}))
+  a.w.ores=[{id:64,chunks:[{...away,core:true,wear:18},hidden]}]
+  a.w.loot=[{...away,ambient:true},{...home,amount:0.2,ambient:false,source:8},
+    {...home,spores:1},{...home,lure:true}]
+  Object.assign(unit,away)
+  survey.observe(a,p)
+  Object.assign(unit,home)
+  a.w.ores=[]
+  a.w.terrain.revision++
+  survey.observe(a,p)
+  const chart=survey.lesson(a,p,true)
+  expect(chart.loot).toEqual([{...home,amount:0.2,ambient:false}])
+  expect(chart.ores).toEqual([{id:64,chunks:[away]}])
+  expect(chart.regions).toEqual([{...away,kind:4,r:160}])
+  expect(chart.sources).toEqual([{...away,local:false,period:510,capacity:8,origin:'oasis',r:120,next:310}])
+  expect(JSON.stringify(chart)).not.toMatch(/internal|wear|key|Сосед|secret|slots|models|seed|recipe|nests|spores/)
+  const restored=new Survey(a,survey.save())
+  a.map.bases[0]=hidden
+  const archived=restored.lesson(a,p)
+  expect(archived.home).toEqual(home)
+  expect(archived.loot).toEqual([])
+  expect(archived.sources).toEqual(chart.sources)
+  expect(archived.ores).toEqual(chart.ores)
+})
+
+test('a surveyed biome keeps its visible edge and a moving resource keeps its velocity',()=>{
+  const {a,p,survey}=setup()
+  const edge={x:1040,y:600,kind:4,r:160}
+  a.map.regions=[edge]
+  const moving={x:670,y:600,ambient:false,vx:3,vy:-2,amount:.5}
+  a.w.loot=[moving]
+  survey.observe(a,p)
+  const chart=survey.lesson(a,p,true)
+  expect(chart.regions).toEqual([edge])
+  expect(chart.loot).toEqual([moving])
+})
+
+test('a later colony keeps its own launch heading on a dormant map',()=>{
+  const {a, other, foreign, survey}=setup()
+  survey.observe(a, other)
+  const live=survey.lesson(a, other, true)
+  expect(live.launchAngles).toHaveLength(1)
+  expect(50*Math.cos(live.launchAngles[0])).toBeCloseTo(foreign.vx,6)
+  expect(50*Math.sin(live.launchAngles[0])).toBeCloseTo(foreign.vy,6)
+  const restored=new Survey(a,survey.save())
+  expect(restored.lesson(a,{name:other.name}).launchAngles).toEqual(live.launchAngles)
+})
+
 test('reconnecting with two self markers keeps only the active base and all exploration', () => {
   const { a, p, survey } = setup()
   survey.observe(a, p)

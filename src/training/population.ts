@@ -143,6 +143,8 @@ export function finish(
 export type PickupLabel = { material: number; spores: number; spore: boolean; take: boolean }
 export type Lesson = {
   obs: Float32Array
+  // Initial GRU state for a bounded scenario sequence starting mid-episode.
+  prior?: Float32Array
   force: number[]
   // Contact decisions branch off a policy step. They never add a time step.
   pickups?: PickupLabel[]

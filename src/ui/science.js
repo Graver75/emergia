@@ -2,6 +2,7 @@ import {cosIcon} from './cosmos'
 import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
 import { lessonRadar } from './lessonRadar'
+import { diagnosticChat } from './diagnosticChat'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import {
   analysisPanel,
@@ -133,7 +134,9 @@ export function setupScience(index, colony) {
     epoch = 0,
     refreshTimer,
     tariffs = []
-  const tech = () => replay?.tech ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
+  const diagnostic = () => refs.find((r) => r.type === 'diagnostic')
+  const tech = () => replay?.tech ?? diagnostics.tech(diagnostic()) ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
+  const diagnostics = diagnosticChat({button,node,dialog,text,answer,tech,price,render,refs:()=>refs})
   let analysisOwner = colony ? null : 'sandbox'
   let freshAnalysis
   const analysisAllowed = () => analysisEnabled && analysisOwner && tech().includes('neuroMap')
@@ -777,6 +780,10 @@ export function setupScience(index, colony) {
   function quick() {
     const line = $('#sQuick')
     line.replaceChildren()
+    if (diagnostic() && tech().includes('diagnose')) {
+      diagnostics.quick(line,diagnostic())
+      return
+    }
     if (replay && refs.some((r) => r.id === replay.id))
       line.append(
         button('Спросить о моменте', () => {
@@ -889,6 +896,10 @@ export function setupScience(index, colony) {
       )
       const line = node('section')
       panel.append(node('small', r.label), line)
+      if (r.type === 'diagnostic') {
+        diagnostics.controls(line,r)
+        continue
+      }
       const add = (name) => line.append(button(labels[name], () => manual(r, name)))
       if (analysisAllowed() && ['version', 'episode', 'local'].includes(r.type)) {
         line.append(
@@ -1066,10 +1077,11 @@ export function setupScience(index, colony) {
     dialog.classList.toggle('processing', !!current)
     $('#sPause').hidden = $('#sCancel').hidden = !current
     $('#sSend').disabled = !m || !!current
+    const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
     $('#sInfo').textContent = m
       ? m.description +
         ' · оценка первого шага до ' +
-        Math.ceil((((16000 + text.value.length * 4) * m.input + 900 * m.output) * m.markup) / 1000) +
+        Math.ceil((((16000 + extra + text.value.length * 4) * m.input + 900 * m.output) * m.markup) / 1000) +
         ' кр. В Arion уйдут вопрос и сводки вложений. Лимит на весь вопрос.'
       : (models.dataset.reason || '') + ' Ручные проверки работают без ИИ-кредитов.'
   }
@@ -1102,7 +1114,8 @@ export function setupScience(index, colony) {
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
     log.replaceChildren()
-    if (!data.tasks.length) {
+    if (!data.tasks.length && diagnostic()) diagnostics.welcome(log,diagnostic())
+    else if (!data.tasks.length) {
       const start = panel('reply', 'Что исследуем?', null)
       start.classList.add('mentorWelcome')
       start.append(
@@ -1157,10 +1170,13 @@ export function setupScience(index, colony) {
         question.append(samples)
       }
       log.append(question)
+      if (t.diagnostic && t.reports?.length && t.state !== 'cancelled')
+        diagnostics.result(log,t)
       const reports = uniqueDesignReports(t.reports, t.refs)
       const episodeCheck = (x) => ['measureSignal', 'episodeSummary'].includes(x.name)
       const attached = new Set()
       for (const x of reports) {
+        if (t.diagnostic) continue
         if (x.name === 'analyzeNetwork') {
           if (
             analysisAllowed() &&
@@ -1263,17 +1279,20 @@ export function setupScience(index, colony) {
       // tab. Training checks, local jobs, actual page exit and explicit pause still stop.
       if (current !== id || token !== epoch) return
       consulting =
-        t.refs.some((r) => r.type === 'episode') &&
+        t.refs.some((r) => r.type === 'episode' || r.type === 'diagnostic') &&
         !t.refs.some((r) => r.type === 'local' || r.type === 'blueprint')
       while (current === id && dialog.open && (!document.hidden || consulting) && epoch === token) {
         out.textContent = 'Шаг ' + (t.step + 1) + ' · анализирую…'
         const step = t.step
+        const probes = t.diagnostic ? await diagnostics.probes(t) : undefined
+        if (current !== id || token !== epoch) break
         const next = await request({
           action: 'step',
           id,
           device,
           model: t.model.id,
           step: t.step,
+          ...(probes ? { probes } : {}),
           ...(!t.step
             ? {
                 budget: t.budget,
@@ -1300,12 +1319,13 @@ export function setupScience(index, colony) {
         if (current !== id || token !== epoch) break
         if (!t.step) {
           if (text.value === t.text) text.value = ''
-          if (!editor && !refs.some((r) => r.type === 'episode')) refs = []
+          if (!editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
           answer.replaceChildren()
           render()
           $('#sLab').open = false
         }
         t = next
+        if (t.diagnostic) diagnostics.ready(t)
         if (
           !t.stop &&
           !t.duplicate &&
@@ -1385,6 +1405,8 @@ export function setupScience(index, colony) {
   dialog.onclose = () => {
     pause()
     replay = null
+    diagnostics.clear()
+    refs = refs.filter((r) => r.type !== 'diagnostic')
   }
   addEventListener('pagehide', () => pause())
   document.addEventListener('visibilitychange', () => {
@@ -1397,7 +1419,7 @@ export function setupScience(index, colony) {
     pause()
     analysis.clear()
     thread = id
-    refs = editor
+    refs = diagnostic() ? [diagnostic()] : editor
       ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech')
       : replay
         ? refs.filter((r) => r.type === 'episode' && r.id === replay.id)
@@ -1432,6 +1454,14 @@ export function setupScience(index, colony) {
     if (editor || wasEditor) {
       refs = []
       answer.replaceChildren()
+    }
+    if (ref?.type === 'diagnostic') {
+      thread = uuid()
+      text.value = ''
+      answer.replaceChildren()
+      refs = [ref]
+      $('header small').textContent = 'EMERGIA　/　РАЗБОР РЕШЕНИЯ'
+      if (!styles.isConnected) document.head.append(styles)
     }
     $('#sLocal').hidden = !!editor || !index
     $('#sList').replaceChildren()
@@ -1498,12 +1528,20 @@ export function setupScience(index, colony) {
       }
       $('#sLab').open = false
       await manual(snapshot, 'inspectSpecies')
+    } else if (ref?.type === 'diagnostic') {
+      $('#sLab').open = false
     } else if (ref) {
       await attach(items.find((x) => x.id === ref.id) ?? ref)
       if (replay && !index) $('#sLab').open = false
     }
   }
   window.openScience = (r, context) => guard(() => show(r, context))()
+  window.openDiagnosticAssistant = async (ctx) => {
+    if (current) throw Error('Дождись завершения текущего вопроса.')
+    if (colony && !(ctx.tech ?? window.colonyLimits?.ids)?.includes('diagnose'))
+      throw Error('Сначала изучи «Ассистент».')
+    return show(await diagnostics.attach(ctx))
+  }
   const clip = new URLSearchParams(location.search).get('discuss')
   if (clip && colony) window.openScience({ type: 'episode', id: clip, label: 'Эпизод' })
 }

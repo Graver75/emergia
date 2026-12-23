@@ -2,6 +2,7 @@ import { serialize, deserialize } from 'node:v8'
 import { colonySight } from '../src/beta/operator.ts'
 import { coverage, fogCell } from '../src/beta/visibility.ts'
 import { geometry } from '../src/engine/geometry.ts'
+import { launchAngle } from '../src/engine/state.ts'
 
 // Each map shares one index across its colonies. Rebuild only on mining or
 // meteor impacts, rather than matching every known crystal against a whole vein.
@@ -135,6 +136,11 @@ export class Survey {
       this.revision = w.terrain?.revision
     }
     const home = a.players.indexOf(p)
+    if (p.slots?.length && (chart.launchAngles?.length !== p.slots.length ||
+        p.slots.some(({id}, i) => chart.launchAngles[i] !== launchAngle(id)))) {
+      chart.launchAngles = p.slots.map(({id}) => launchAngle(id))
+      this.dirty = true
+    }
     if (chart.homeIndex !== home) {
       chart.homeIndex = home
       this.dirty = true
@@ -180,6 +186,45 @@ export class Survey {
       map: {bases, regions: Array.from(regions, i => a.map.regions[i])},
       walls: [...walls], ores: this.veins(ores.keys()),
       fog: {sources: this.sources, mask: Buffer.from(bits).toString('base64'), nests:[...nests.values()]},
+    }
+  }
+
+  // A lesson is a copy of the owner's discoveries. Never hand a browser the
+  // generating recipe, unobserved deposits, player list or dormant world state.
+  lesson(a, player, live = false) {
+    const {w, map} = a
+    const {bits, walls, regions, ores} = this.chart
+    const {side} = w
+    if (bits.length * 8 !== this.n * this.n || !bits.some(Boolean)) return null
+    const {wrap} = geometry(side)
+    const explored = ({x,y}) => {
+      const k = Math.floor(wrap(y) / fogCell) * this.n + Math.floor(wrap(x) / fogCell)
+      return !!(bits[k >> 3] & (1 << (k & 7)))
+    }
+    const index = live ? a.players.indexOf(player) : this.previousBase(player)
+    const base = live ? map.bases[index] : this.chart.bases[index] ?? map.bases[index]
+    if (!base || !explored(base)) return null
+    const point = ({x,y}) => ({x,y})
+    // The survey already shares these outlines with the map. A visible edge
+    // still belongs to the biome even when its centre is beyond the mask.
+    const remembered = Array.from(regions, i => map.regions[i]).filter(Boolean)
+    const sees = live ? coverage(side, colonySight(a, player)) : () => false
+    return {
+      side, live, home: point(base), mask: Buffer.from(bits).toString('base64'),
+      launchAngles: this.chart.launchAngles ?? [],
+      walls: [...walls],
+      ores: this.veins(ores.keys()).map(({id, chunks}) => ({
+        id, chunks: chunks.filter(explored).map(point),
+      })).filter(v => v.chunks.length),
+      regions: remembered.map(({x, y, kind, r, outline}) => ({
+        x, y, kind, r, ...(outline ? {outline: outline.map(point)} : {}),
+      })),
+      sources: (w.terrain?.sources ?? []).filter(explored).map(({x,y,r,origin,period,capacity,local,next}) => ({
+        x, y, r, origin, period, capacity, local, next: Math.max(0, next - w.ticks),
+      })),
+      loot: live ? w.loot.filter(m => !m.spores && !m.lure && explored(m) && sees(m.x,m.y))
+        .map(({x, y, ambient, amount, vx, vy}) => ({x, y, ambient, amount,
+          ...(vx || vy ? {vx, vy} : {})})) : [],
     }
   }
 

@@ -1,4 +1,5 @@
 import { seriesFinished } from '../engine/drills'
+import { watchLab } from '../analysis/telemetry'
 import { inherit } from '../brain/inherit'
 import { wallScene } from '../engine/wallScene'
 import { recording, closeReport, manualReport } from '../training/results'
@@ -28,6 +29,7 @@ import { paint } from '../engine/ore'
 import { fill, mote } from '../engine/physics'
 import { generate, type MapRecipe } from '../engine/maps'
 import { livingLesson } from '../engine/living'
+import { applyChart, type Chart } from '../engine/chart'
 import { worlds, type WorldId } from '../beta/worlds'
 export type Command =
   | { op: 'syncAccess' | 'leaveLab' }
@@ -35,6 +37,7 @@ export type Command =
   | { op: 'publish'; index: number }
   | { op: 'generate'; index: number; side: number; recipe: MapRecipe }
   | { op: 'livingLab'; index: number; worldId: WorldId; chase?: boolean }
+  | { op: 'chartLab'; index: number; chart: Chart }
   | { op: 'compare'; index: number; materials: number; wall?: boolean; longWall?: boolean }
   | { op: 'wallLab'; index: number; prepareOnly?: boolean }
   | { op: 'copyLessons'; index: number; from: number; species: number }
@@ -248,6 +251,32 @@ export function command(s: Session, m: Command, tech?: string[]) {
         if (k.remaining) manualReport(g)
       }
       if (!k.remaining) closeReport(w, g, true)
+      break
+    }
+    case 'chartLab': {
+      const g = w.groups[m.index]
+      if (!g || g.b.s.removed || w.teacher != null) throw Error('Выбери вид и заверши показ')
+      const net = structuredClone(g.b)
+      net.s.population = net.s.seeded = 1
+      const next = world(
+        731,
+        'chart-' + s.runs.length,
+        'Разведка · ' + m.chart.name,
+        [net],
+        m.chart.side,
+      )
+      for (const f of next.sheet.factors) f.on = false
+      next.groups[0].demo.options = structuredClone(g.demo.options)
+      next.groups[0].demo.trained = true
+      next.groups[0].lineage = g.lineage
+      next.groups[0].overrides = { ...g.overrides }
+      next.sheet.rewards = structuredClone(w.sheet.rewards)
+      next.sheet.penalties = structuredClone(w.sheet.penalties)
+      applyChart(next, m.chart)
+      if (!spawn(next, 0)) throw Error('На разведанном участке нет свободного места для выпуска')
+      s.active = s.runs.push(next) - 1
+      s.watch = null
+      s.paused = true
       break
     }
     case 'livingLab':
@@ -523,6 +552,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
     }
     case 'inspect':
       s.watch = m.kind && m.kind !== 'close' ? { kind: m.kind, id: m.id } : null
+      watchLab(s, w, s.watch?.kind === 'tank' ? w.tanks.find((t) => t.id === m.id) : undefined)
       break
     case 'kill': {
       const t = w.tanks.find((t) => t.id === m.id)
@@ -537,7 +567,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       break
     case 'restart': {
       endTeaching(w)
-      const next = world(w.seed + 1 + w.ticks, w.id, w.name, [], w.side)
+      const next = world(w.chart ? w.seed : w.seed + 1 + w.ticks, w.id, w.name, [], w.side)
       next.groups = w.groups
       next.walls = w.walls.slice()
       next.home = w.home
@@ -563,7 +593,10 @@ export function command(s: Session, m: Command, tech?: string[]) {
         g.held = []
         Object.assign(g, counters())
       }
-      if (w.worldId && w.id.startsWith('living-')) {
+      if (w.chart) {
+        applyChart(next, w.chart)
+        s.paused = true
+      } else if (w.worldId && w.id.startsWith('living-')) {
         next.worldId = w.worldId
         next.walls = []
         const start = livingLesson(next, w.living?.chase)

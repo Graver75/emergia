@@ -3,7 +3,9 @@ import { networkDetails } from '../protocol/snapshot'
 import './liveNet.css'
 import { bindMonitor } from '../analysis/monitor'
 import { systemsReadout } from '../ui/livingView'
+import { mergeTrace, nearby, type DecisionTrace } from '../analysis/telemetry'
 type Frame = {
+  trace?: DecisionTrace
   id: number
   version: number
   versionLabel: string
@@ -56,6 +58,7 @@ export function liveNet(
   }
   document.body.append(root)
   let frame: Frame | null = null
+  let history: DecisionTrace | undefined
   let pending: Promise<ReturnType<typeof create>> | undefined,
     version = -1,
     epoch = 0
@@ -69,6 +72,7 @@ export function liveNet(
     iframe?.remove()
     iframe = undefined
     pending = undefined
+    history = undefined
   }
   function mount() {
     if (root.open) return
@@ -97,10 +101,24 @@ export function liveNet(
         return { uid, tech, online: true, pub: target.version, model: await load(target.version) }
       })
       w.leave = close
+      w.openDiagnosticAssistant = async (ctx: any) => {
+        if (!(window as any).openDiagnosticAssistant) {
+          const { setupScience } = await import('../ui/science')
+          setupScience(null, true)
+        }
+        if (!(window as any).openDiagnosticAssistant) throw Error('Ассистент ещё недоступен.')
+        const { uid, tech } = scene()
+        return (window as any).openDiagnosticAssistant({ ...ctx, uid, tech })
+      }
+      w.openDiagnosticScenario = async (ctx: any) => {
+        const { uid, tech } = scene()
+        return (await import('../scenarios/editor')).openScenario({ ...ctx, uid, tech })
+      }
       w.onDecisionLab = (open: boolean) => root.classList.toggle('in-experiment', open)
       w.switchTank = (id: number) => {
         if (frame?.id === id || !scene().tanks.some((t: any) => t.id === id && t.selectable)) return
         frame = null
+        history = undefined
         epoch++
         select(id)
       }
@@ -128,11 +146,18 @@ export function liveNet(
       b.s.wires.forEach((k, i) => (obs[k] = ordered[i]))
       const memory = d.sensors?.memory
       const snap = scene()
+      const trace = history && nearby(history, snap.home, snap.loot)
+      if (trace) trace.arena = snap.arenaId
+      const current = trace?.current
       const inspect = {
         ...networkDetails(b, obs, inspectRecorded(b, ordered, d.layers), !!snap.migoDiscovered),
         decisionCopy:
           b.s.activations[0] !== 'gru' || d.prior?.length === b.s.hidden[0]
-            ? { net: b, prior: d.prior, decision: d.decision, tick: d.tick }
+            ? {
+                net: b, prior: d.prior, decision: d.decision, tick: current?.tick ?? d.tick,
+                telemetry: trace, source: 'expedition', unit: d.id, uid:snap.uid, tech:snap.tech,
+                version: d.version,
+              }
             : undefined,
         title: 'Личная сеть',
         who: String(d.id),
@@ -171,8 +196,13 @@ export function liveNet(
   }
   return {
     open: () => root.open,
+    cursor: (id: number, arena?: string) =>
+      frame?.id === id && history?.arena === arena ? history?.current?.tick ?? 0 : 0,
     show: mount,
     update: (d: Frame | null) => {
+      if (!d || d.id !== frame?.id || d.version !== frame?.version) history = undefined
+      history = d?.trace ? mergeTrace(history, d.trace) : undefined
+      if (history && history.current?.decision !== d?.decision) history = undefined
       frame = d
       if (d) void paint()
       else close()

@@ -14,6 +14,10 @@ import { navigation, playerText } from '../src/assistant/mentorLanguage.js'
 import { analysisOptions, availableModes, chatSummary } from '../src/analysis/chat.js'
 import { ENGINE, goals as analysisGoals, modes as analysisModes } from '../src/analysis/results.js'
 import { analysisEnabled } from './analysis.mjs'
+import {
+  diagnosticHint, diagnosticTools, diagnosticView, validateDiagnosticRef,
+  diagnosticRound, applyDiagnosticResults,
+} from './mentorDiagnostics.mjs'
 import { randomUUID } from 'node:crypto'
 import { gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
@@ -530,7 +534,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   async function validate(uid, refs, tech) {
     need(Array.isArray(refs) && refs.length <= 8)
     need(refs.filter((r) => r?.frame !== undefined).length <= 1)
+    need(refs.filter((r) => r?.type === 'diagnostic').length <= 1)
     for (const ref of refs) {
+      if (ref.type === 'diagnostic') {
+        need(analysisEnabled() && ident(ref.id) && typeof ref.label === 'string' && ref.label.length < 240)
+        validateDiagnosticRef(ref, tech)
+        continue
+      }
       if (ref?.frame !== undefined)
         need(ref.type === 'episode' && natural(ref.frame, 1799) && tech.includes('diagnose'))
       need(
@@ -609,6 +619,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   async function context(uid, refs, tech) {
     const view = viewRefs(refs)
     for (const [i, r] of refs.entries()) {
+      if (r.type === 'diagnostic') view[i].разбор = diagnosticView(r)
       if (r.type === 'episode' && r.frame !== undefined) {
         const [recording] = await q('select tape from episodes where uid=$1 and id=$2', uid, r.id)
         need(recording,'Запись недоступна')
@@ -635,9 +646,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         }
       }
     }
-    const actions = ['Выбрать эпизод']
+    const diagnostic = refs.some((r) => r.type === 'diagnostic')
+    const actions = diagnostic ? ['Объяснить решение','Найти похожие'] : ['Выбрать эпизод']
+    if (diagnostic) {
+      actions.push('Проверить сигнал','План заездов')
+      if (tech.includes('mentorMaps')) actions.push('Открыть в редакторе')
+    }
     if (refs.some((r) => r.type === 'blueprint')) actions.push('Настроить возврат')
-    if (tech.includes('mentorMaps')) actions.push('Карта возврата', 'Открыть на паузе')
+    if (!diagnostic && tech.includes('mentorMaps')) actions.push('Карта возврата', 'Открыть на паузе')
     if (tech.includes('skills') && refs.some((r) => ['local', 'version'].includes(r.type)))
       actions.push('Проверить сеть')
     if (refs.some((r) => r.type === 'episode') && refs.length < 8) {
@@ -672,6 +688,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         local: 'копия сети на учебной карте',
         version: 'сохранённая версия',
         episode: 'запись эпизода',
+        diagnostic: 'разбор решения юнита',
         tech: 'исследование',
       }[type],
       label: String(label).slice(0, 90),
@@ -688,6 +705,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     )
     if (
       t.state !== 'done' ||
+      t.diagnostic ||
       !withoutHome(t.text) ||
       t.reports?.some((r) => r.name === 'planLesson') ||
       !tech.includes('mentorMaps')
@@ -829,7 +847,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           tech.includes('mentorMaps') && mapContext(b.text)
             ? prev
                 .flatMap((x) => x.reports ?? [])
-                .filter((r) => r.name === 'planLesson')
+                .filter((r) => r.name === 'planLesson' && !r.report?.draft)
                 .at(-1)?.report
             : null
         if (b.mapDraft && tech.includes('mentorMaps')) {
@@ -845,11 +863,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           )
         }
         const reports = []
+        const diagnostic = b.refs.some(r => r.type === 'diagnostic')
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
         if (
-          target >= 0 &&
+          !diagnostic && target >= 0 &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
           /домой|возвра|к базе|на базу/i.test(b.text) &&
@@ -889,8 +908,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         }
         t = {
           schema: 1,
+          ...(diagnostic ? { diagnostic: true } : {}),
           analysis:
-            b.analysis !== false &&
+            !diagnostic && b.analysis !== false &&
             analysisEnabled() &&
             tech.includes('neuroMap') &&
             b.refs.some((r) => ['version', 'episode', 'local'].includes(r.type)),
@@ -934,6 +954,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             },
           ],
         }
+        if (diagnostic) t.messages[0].content =
+          'Ты научный ассистент Emergia. Отвечай по-русски кратко и понятно. Сначала опиши главное наблюдение, объясни числа и предложи следующий опыт. ref — индекс вложения с нуля. ' +
+          'Используй только доступные инструменты и объекты. Координаты карты от центра в пределах ±720, вправо и вниз. ' +
+          'Входы 55 — заполнение мешка, 63 — материал, 66 — дальность, 67,68 — направление, 95,96 — направление к точке, 124 — готовность ускорителя.' +
+          diagnosticHint
         if (t.analysis)
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
@@ -941,7 +966,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (requestsLidar(b.text) && !tech.includes('lidar')) {
           t.answer = missingLidarAnswer(tech) + ' Кредиты не списаны.'
           t.researchId = 'lidar'
-        } else if (target >= 0 && simple && !reports.length) {
+        } else if (!diagnostic && target >= 0 && simple && !reports.length) {
           const args = { ref: target, ...simple }
           const report = await tool(uid, t, 'planLesson', args, tech)
           t.reports = [{ name: 'planLesson', version: 1, args, report }]
@@ -964,7 +989,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           return publicTask(t)
         }
         if (
-          target >= 0 &&
+          !diagnostic && target >= 0 &&
           tech.includes('mentorMaps') &&
           !reports.length &&
           wantsMap(b.text, !!previousMap?.layout)
@@ -979,6 +1004,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       } else {
         need(t.budget <= c.cap && json(t.model) === json(m), 'Тариф изменился. Начни новый запрос')
         await validate(uid, t.refs, tech)
+        if (t.diagnostic) applyDiagnosticResults(t, b)
       }
       need(
         !(await q("select id from ai_tasks where uid=$1 and data->>'state'='running'", uid)).length,
@@ -1002,7 +1028,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           : {}),
         max_tokens: 900,
       }
-      if (t.mapMode) {
+      if (t.diagnostic) {
+        if (payload.tools && !t.noMoreTools) payload.tools = diagnosticTools(fields.layout, tech)
+        else delete payload.tools
+      } else if (t.mapMode) {
         payload.tools = [mapTool]
         payload.tool_choice = 'required'
       }
@@ -1116,6 +1145,18 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               state = 'done'
             }
           }
+        } else if (t.diagnostic && Array.isArray(message?.tool_calls) && message.tool_calls.length && t.step < 4) {
+          const calls = message.tool_calls.slice(0,4).filter(c =>
+            typeof c?.id === 'string' && typeof c.function?.arguments === 'string' &&
+            c.function.arguments.length < 4096)
+          if (calls.length && !t.noMoreTools) {
+            t.messages.push({role:'assistant', content:null, tool_calls:calls})
+            diagnosticRound(t, calls, await current(uid))
+            state = t.spent < t.budget ? 'paused' : 'limit'
+          } else {
+            t.answer = 'Новых измерений нет. Проверь результаты в карточке разбора.'
+            state = 'done'
+          }
         } else if (Array.isArray(message?.tool_calls) && message.tool_calls.length && t.step < 4) {
           const previousAnalysis = t.reports.find((r) => r.name === 'analyzeNetwork')
           let analysisError
@@ -1219,7 +1260,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           const failed =
             !lesson &&
             t.messages.some((m) => m.tool_calls?.some((c) => c.function?.name === 'planLesson'))
-          t.answer = failed
+          t.answer = t.diagnostic
+            ? (failed ? 'Не удалось подготовить новый сценарий. Проверь стартовые условия в редакторе.' : answer)
+            : failed
             ? 'Карта не прошла проверку. Предыдущий урок сохранён. Уточни расстановку и повтори запрос.'
             : lesson?.layout && lesson.goal !== 'delivery'
               ? describeLayout(lesson.layout, lesson.goal) +

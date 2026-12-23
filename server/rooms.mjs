@@ -31,6 +31,31 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     const [row] = await db.q('select state from fog_charts where uid=$1 and arena=$2', uid, arena)
     return row?.state
   }
+  function chartInfo(id) {
+    const { title: name, world: worldId } = catalog.get(id)
+    return { id, name, worldId }
+  }
+  async function charts(uid) {
+    const rows = await db.q('select arena from fog_charts where uid=$1 order by arena', uid)
+    const ids = new Set([...deployed(uid).map(r => r.id), ...rows.map(r => r.arena)])
+    return Array.from(ids, chartInfo)
+  }
+  async function lessonChart(uid, id) {
+    const activeMap = maps.get(id)
+    if (activeMap?.records.has(uid)) {
+      const live = await activeMap.call('lessonChart', uid)
+      if (live) return { ...chartInfo(id), ...live }
+    }
+    const [row] = await db.q(
+      'select f.state as chart, a.state as world, c.name from fog_charts f ' +
+      'join arenas a on a.id=f.arena join colonies c on c.uid=f.uid where f.uid=$1 and f.arena=$2',
+      uid, id,
+    )
+    if (!row) return null
+    if (!workers.length) workers.push(thread())
+    const saved = await workers[0](id, 'savedChart', uid, row)
+    return saved && { ...chartInfo(id), ...saved }
+  }
   let seq = 0,
     stopping = false
   function broadcast(r, m) {
@@ -459,6 +484,8 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
   return {
     maps,
     catalog,
+    charts,
+    lessonChart,
     active,
     waiting,
     clients,

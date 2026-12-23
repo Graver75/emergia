@@ -78,6 +78,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     deliveredSpores: 0,
     livingEvents: [] as import('./cargo').LivingEvent[],
     terrain: undefined as import('./terrain').Terrain | undefined,
+    chart: undefined as import('./chart').Chart | undefined,
     mapRecipe: undefined as import('./maps').MapRecipe | undefined,
     walls: [] as number[],
     ground: [] as (Point & { kind: 'sand' | 'moss' | 'ice'; r: number })[],
@@ -239,13 +240,51 @@ type TankData = Point & {
   trail?: Lesson[]
 }
 export type Tank = TankData
+export const launchAngle = (index: number) => index * 2.399963
+// The lab's survey and the shared world use one launch rule, including toroidal clearance.
+export function baseLaunch(
+  w: World,
+  i: number,
+  home: Point,
+  blocked?: (pos: Point, radius: number) => boolean,
+) {
+  const { dist, wrap } = geometry(w.side)
+  const radius = extent(w.groups[i].b.s.kit)
+  // The lab groups identical units together. The arena assigned a separate slot to each.
+  const ordinal = w.chart ? w.tanks.length : i
+  const heading = w.chart?.launchAngles?.[ordinal] ?? launchAngle(ordinal)
+  for (const [r, n] of [
+    [48, 8],
+    [88, 15],
+    [128, 22],
+    [168, 29],
+  ]) {
+    for (let j = 0; j < n; j++) {
+      const angle = heading + (j * Math.PI * 2) / n
+      const pos = { x: wrap(home.x + r * Math.cos(angle)), y: wrap(home.y + r * Math.sin(angle)) }
+      if (
+        w.tanks.some((t) => dist(t, pos) < radius + extent(t.l.b.s.kit) + 1) ||
+        blocked?.(pos, radius) ||
+        w.ores.some((o) => o.chunks.some((c) => dist(c, pos) < radius + 10)) ||
+        contact(w, pos, radius)
+      )
+        continue
+      return { pos, vx: 50 * Math.cos(angle), vy: 50 * Math.sin(angle) }
+    }
+  }
+}
+
 export function spawn(w: World, i: number, pos?: Point, parent?: Tank) {
   const { wrap, dist } = geometry(w.side)
   const g = w.groups[i]
   if (!g || g.b.s.removed || w.tanks.filter((t) => t.species === i).length >= g.cap) return
   const r = extent(g.b.s.kit)
-  if (pos && contact(w, pos, r)) return
   const brush = !!pos
+  const launch = w.chart && w.home && !pos && !parent
+  const exit = launch ? baseLaunch(w, i, w.home!) : undefined
+  if (launch && !exit) return
+  if (exit) pos = exit.pos
+  else if (pos && contact(w, pos, r)) return
   const start = parent ? uniform(w.stream) * tau : 0
   if (!pos)
     for (let k = 0; k < (parent ? 12 : 300); k++) {
@@ -267,6 +306,10 @@ export function spawn(w: World, i: number, pos?: Point, parent?: Tank) {
     }
   if (!pos) return
   const t = tank(w.next++, i, { x: pos.x, y: pos.y }, parent?.l.b ?? g.b, w, parent)
+  if (exit) {
+    t.vx = exit.vx
+    t.vy = exit.vy
+  }
   if (!brush && !parent && g.held.length && w.mode === 'train') {
     const previous = g.held.shift()!
     t.l = previous.l

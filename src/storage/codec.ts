@@ -2,6 +2,7 @@ import { SERIES_LENGTH } from '../engine/drills'
 import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
+import { exploredMask } from '../engine/chart'
 import { create, type Net, type Params, type Spec } from '../brain/net'
 import { type Session, release } from '../protocol/session'
 import { snapshot } from '../protocol/snapshot'
@@ -341,13 +342,17 @@ export function verify(s: Session) {
   return s
 }
 export function checkpoint(s: Session) {
-  return JSON.stringify({ version: 2, kind: 'checkpoint', state: s }, (k, v) =>
-    k === 'updateMs' ? 0 : v instanceof Float32Array ? { $float: Array.from(v) } : v,
-  )
+  return JSON.stringify({ version: 2, kind: 'checkpoint', state: s }, (k, v) => {
+    // The survey already stores this mask in chart.mask. JSON loses the typed array otherwise.
+    if (k === 'revealed' && v instanceof Uint8Array) return undefined
+    return k === 'updateMs' ? 0 : v instanceof Float32Array ? { $float: Array.from(v) } : v
+  })
 }
 export function upgrade(s: Session) {
   const defaults = world(1, '', '', [])
   for (const w of s.runs) {
+    if (w.chart && w.terrain && !(w.terrain.revealed instanceof Uint8Array))
+      w.terrain.revealed = exploredMask(w.chart.mask, w.side)
     if (w.walls === undefined) w.walls = []
     w.ground ??= []
     if (w.side === undefined) w.side = 1600

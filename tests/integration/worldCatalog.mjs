@@ -9,6 +9,7 @@ import { mkdtemp, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { serialize, deserialize } from 'node:v8'
+import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 
 // Run with WORLD_UI=1 and a built BETA_DIST to include desktop and phone checks.
@@ -79,6 +80,43 @@ async function api(i, path, body, status = 200, op = crypto.randomUUID()) {
 }
 const deploy = (i, map, status = 200) =>
   api(i, 'deploy', { count: 1, version: 0, target: map.arenaId, worldId: map.worldId }, status)
+async function chartUI(chart) {
+  const instance = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
+  const errors = []
+  try {
+    const context = await instance.newContext({ viewport: { width: 1366, height: 768 } })
+    await context.addCookies([{ name: 'emergia', value: clients[0].split('=')[1], url }])
+    const page = await context.newPage()
+    page.on('pageerror', e => errors.push(e.message))
+    page.setDefaultTimeout(12000)
+    await page.goto(url + '/index.html?colony=0')
+    await page.locator('#options').click()
+    await page.locator('#chartLesson').click()
+    const dialog = page.locator('dialog.chart-lab[open]')
+    await dialog.locator('canvas:visible').waitFor()
+    assert.match(await dialog.locator('b').innerText(),/4096 × 4096/)
+    assert.equal(await dialog.locator('select').first().inputValue(), chart.id)
+    await dialog.getByText('Открыть на копии вида').click()
+    const env = page.locator('#env')
+    await page.waitForFunction(() => document.querySelector('#env')?.textContent.includes('4096 × 4096'))
+    assert.match(await env.textContent(), /Разведка/)
+    await page.waitForFunction(() => window.arena.camera().id != null)
+    const camera = await page.evaluate(() => window.arena.camera())
+    assert.ok(Math.hypot(camera.x - chart.home.x, camera.y - chart.home.y) < 360)
+    await page.waitForFunction(() => {
+      const {x,y}=window.arena.camera()
+      const [cx,cy]=window.arena.cssToWorld(innerWidth / 2, innerHeight / 2)
+      return Math.hypot(cx-x,cy-y)<100
+    })
+    if (process.env.PREVIEW) await page.screenshot({path:'.tools/chart-lab.png'})
+    await page.locator('#toggle').click()
+    await page.waitForFunction(() => parseInt(document.querySelector('#metrics').title) > 10)
+    await page.locator('#toggle').click()
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('#env')?.textContent.includes('4096 × 4096'))
+    assert.deepEqual(errors, [])
+  } finally { await instance.close() }
+}
 async function ui(neighborMap) {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
   const errors = []
@@ -150,6 +188,8 @@ try {
   await start()
   const owner = await api(0, 'join', { name: 'Cartographer', invite: 'test' })
   assert.equal(owner.migoDiscovered, false)
+  await api(1, 'charts', undefined, 401)
+  assert.deepEqual(await api(0, 'charts'), [])
   const list = await api(0, 'worlds')
   const [a, b] = list.filter((m) => m.worldId === 'cradle')
   const belt = list.find((m) => m.worldId === 'belt')
@@ -169,9 +209,59 @@ try {
   for (let i = 0; i < 2; i++) await api(0, 'favorite', { arenaId: a.arenaId, favorite: true })
   assert.equal((await api(0, 'admin')).arenas.length, 0)
   assert.equal((await deploy(0, a)).arena, a.arenaId)
+  const charts = [{ id:a.arenaId, name:a.name, worldId:a.worldId }]
+  const chartPath = 'charts/' + a.arenaId
+  assert.deepEqual(await api(0,'charts'), charts)
+  await api(0, 'charts/' + b.arenaId, undefined, 404)
+  const liveChart = await api(0, chartPath)
+  assert.equal(liveChart.live,true)
+  assert.equal(liveChart.side,4096)
+  assert.ok(liveChart.sources.length)
+  const mask = Buffer.from(liveChart.mask, 'base64')
+  assert.equal(mask.length,8192)
+  assert.ok(mask.some(b => b !== 255))
+  const seen = ({x,y}) => {
+    const k = Math.floor(y / 16) * 256 + Math.floor(x / 16)
+    return !!(mask[k >> 3] & (1 << (k & 7)))
+  }
+  assert.ok(seen(liveChart.home))
+  assert.ok(liveChart.loot.every(seen))
+  assert.ok(liveChart.sources.every(s => seen(s) && s.period>0 && s.next>=0 && s.next<=s.period))
+  assert.ok(liveChart.ores.every(o => o.chunks.every(seen)))
+  // The edge of a known biome can be visible even when the centre is in fog.
+  // Check these against the colony's recorded regions below.
+  assert.ok(liveChart.regions.length)
+  assert.ok(!/"(?:seed|recipe|bases|player|slots|models|terrain)":/.test(JSON.stringify(liveChart)))
+  const watching = await api(0, 'observe/0?trace=0')
+  assert.ok(watching.trace)
+  await new Promise(resolve => setTimeout(resolve,300))
+  const traced = await api(0, 'observe/' + watching.id + '?trace=0')
+  const sample = traced.trace.history.at(-1)
+  assert.equal(sample.decision, traced.decision)
+  assert.deepEqual(sample.inputs, traced.inputs.map(([,v])=>v))
+  assert.ok(sample.tick < traced.tick && traced.trace.history.length <= 16)
+  assert.equal((await api(0,'observe/'+watching.id)).trace,undefined)
+  const savedMoment = {
+    action: 'save', id: crypto.randomUUID(), tank: watching.id, decisionTick: sample.tick,
+    arena: a.arenaId, version: traced.version,
+  }
+  await api(0, 'episodes', { ...savedMoment, decisionTick: -1 }, 400)
+  await api(0, 'episodes', { ...savedMoment, arena: b.arenaId }, 400)
+  assert.equal((await api(0, 'episodes')).length, 0)
+  await api(0, 'episodes', savedMoment)
+  const {data} = await api(0, 'episodes', {action: 'read', id: savedMoment.id})
+  const clip = JSON.parse(gunzipSync(Buffer.from(data, 'base64')))
+  const row = clip.frames.find(f=>f.k===sample.tick).commands.find(c=>c[0]===watching.id)
+  assert.deepEqual(clip.models[traced.version].spec.wires.map(i=>row[2][i]), sample.inputs)
   await deploy(0, b, 400)
   const invite = new URL((await api(0, 'invite', {})).link).hash.slice('#invite='.length)
   await api(0, 'recall', {})
+  const archived = await api(0, chartPath)
+  assert.deepEqual(archived.home, liveChart.home)
+  assert.equal(archived.live, false)
+  assert.deepEqual(archived.loot, [])
+  assert.ok(archived.sources.length)
+  if (process.env.CHART_UI || process.argv.includes('--chart-ui')) await chartUI(archived)
   assert.equal((await api(0, 'admin')).arenas.length, 0)
   await stop()
   // Only modify the disposable game. Simulate an overnight absence and an
@@ -183,6 +273,16 @@ try {
   await db.query('update research set data=\'["learning","orient"]\'::jsonb where uid=$1', [owner.uid])
   const [{ state }] = (await db.query('select state from arenas where id=$1', [a.arenaId])).rows
   const saved = deserialize(state)
+  const [discovery] = (await db.query('select state from fog_charts where uid=$1 and arena=$2', [
+    owner.uid, a.arenaId,
+  ])).rows
+  const survey = deserialize(discovery.state)
+  const knownRegions = Array.from(survey.regions, i => saved.map.regions[i])
+  assert.deepEqual(archived.regions, knownRegions.map(({ x, y, kind, r, outline }) => ({
+    x, y, kind, r, ...(outline ? {outline: outline.map(({x, y}) => ({x, y}))} : {}),
+  })))
+  for (const z of liveChart.regions)
+    assert.ok(knownRegions.some(r => r.x === z.x && r.y === z.y && r.kind === z.kind))
   saved.w.loot.push({
     id: saved.w.obj++,
     x: 1750,
@@ -225,6 +325,9 @@ try {
   }
   await api(0, 'world', order, 400)
   const friend = await api(1, 'join', { name: 'Responder', invite })
+  assert.deepEqual(await api(1,'charts'),[])
+  await api(1,chartPath,undefined,404)
+  assert.deepEqual((await api(0,chartPath)).sources,archived.sources)
   assert.equal(friend.target, a.arenaId)
   // Let the first periodic save pass before the test run. No other commands
   // should force a save after pickup, including a graceful shutdown.

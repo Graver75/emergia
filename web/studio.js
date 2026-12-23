@@ -569,6 +569,7 @@
       });
     });
     if (fog) shadeRadar(ctx, fog, arena, s, ox, oy);
+    else window.paintChartMask?.(ctx,ox,oy,s);
     for (const item of [lastSnap.home,lastSnap.operator,lastSnap.marker?.active?lastSnap.marker:null]){
       if(!item)continue;
       ctx.strokeStyle=item===lastSnap.operator?"#f4f7f8":"#55dfc8";
@@ -1520,6 +1521,15 @@
     pending = { snap: snap, watch: nextWatch };
     if (scheduled) return;
     scheduled = true;
+    // Keep receiving decisions, but don't redraw the live graph behind a fixed snapshot.
+    const snapshot = document.querySelector("dialog.decision-lab[open]");
+    if (snapshot) {
+      snapshot.addEventListener("close", () => {
+        scheduled = false;
+        if (pending && !root.hidden) sync(pending.snap, pending.watch);
+      }, {once: true});
+      return;
+    }
     requestAnimationFrame(() => {
       scheduled = false;
       const item = pending;

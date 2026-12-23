@@ -9,18 +9,19 @@ import {
   pilotRadius,
 } from './operator'
 import { boosting } from '../engine/boost'
+import { activeTargets, beforeDecision } from '../analysis/telemetry'
 import { capacity, emptyUsage, swarmLimit, usageWith } from './swarm'
 import { geometry } from '../engine/geometry'
 import { repairQuote, secondsLeft, stopped } from './economy'
 import { appearance } from './appearance'
-import { world, spawn, rates, type Point } from '../engine/state'
+import { world, spawn, baseLaunch, rates, type Point } from '../engine/state'
 import { physics } from '../engine/loop'
 import { sensingIndex } from '../engine/spatial'
 import { execute, mote } from '../engine/physics'
 import { observe, scanDue } from '../engine/senses'
 import { deterministic } from '../brain/net'
 import { group } from '../training/population'
-import { stats, extent } from '../engine/design'
+import { stats } from '../engine/design'
 import { generate, recipe } from '../engine/maps'
 import { byId, legacy, ready, type Trial } from './tree'
 import { budget, unpack, starter } from './policy'
@@ -232,39 +233,20 @@ export function unlock(p: Player, id: string, revision: number) {
   p.revision++
 }
 function respawn(a: Arena, id: number) {
-  const w = a.w,
-    b = w.bases![id],
-    { dist, wrap } = geometry(w.side)
-  const radius = extent(w.groups[id].b.s.kit)
+  const { w } = a
+  const { dist } = geometry(w.side)
   const drivers = a.players.map(position)
-  // Search outward, in deterministic order. Explicit spawn points only check walls.
-  for (const [r, n] of [
-    [48, 8],
-    [88, 15],
-    [128, 22],
-    [168, 29],
-  ]) {
-    for (let j = 0; j < n; j++) {
-      const angle = id * 2.399963 + (j * Math.PI * 2) / n
-      const pos = { x: wrap(b.x + r * Math.cos(angle)), y: wrap(b.y + r * Math.sin(angle)) }
-      if (
-        w.tanks.some((t) => dist(t, pos) < radius + extent(t.l.b.s.kit) + 1) ||
-        drivers.some((d) => d && dist(d, pos) < radius + pilotRadius + 1) ||
-        w.ores.some((o) => o.chunks.some((c) => dist(c, pos) < radius + 10))
-      )
-        continue
-      const born = spawn(w, id, pos)
-      if (born) {
-        // Keep old clips on phase zero. New fleets share the same 60 Hz clock
-        // but spread their observations and decisions over the whole period.
-        if (w.groups.length > 8) born.decisionOffset = id % stats(born.l.b.s).period
-        born.vx = 50 * Math.cos(angle)
-        born.vy = 50 * Math.sin(angle)
-        return true
-      }
-    }
-  }
-  return false
+  const exit = baseLaunch(w, id, w.bases![id], (pos, radius) =>
+    drivers.some((d) => d && dist(d, pos) < radius + pilotRadius + 1),
+  )
+  if (!exit) return false
+  const born = spawn(w, id, exit.pos)
+  if (!born) return false
+  // Keep old clips on phase zero. Spread larger fleets over the whole period.
+  if (w.groups.length > 8) born.decisionOffset = id % stats(born.l.b.s).period
+  born.vx = exit.vx
+  born.vy = exit.vy
+  return true
 }
 function drop(w: Arena['w'], t: Arena['w']['tanks'][number]) {
   const cargo = t.material
@@ -390,6 +372,7 @@ export function step(
     }
   }
   const alive = w.tanks.slice()
+  const recording = activeTargets(w)
   if (w.worldId) for (const t of alive) t.colony = a.players.indexOf(owners[t.species])
   for (const t of alive) {
     const owner = owners[t.species]
@@ -403,6 +386,8 @@ export function step(
       if (due) {
         t.decisionInput = obs
         t.decisionNo = (t.decisionNo ?? 0) + 1
+        const capture = recording?.get(t.id)
+        if (capture) beforeDecision(capture, w, t, obs)
         execute(w, t, decide?.(t, obs) ?? deterministic(t.l.b, obs), p)
       }
     }

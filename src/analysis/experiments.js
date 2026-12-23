@@ -250,7 +250,7 @@ function view(w, state) {
 
 // Track transfers on the physical objects themselves, including material
 // picked up and unloaded in one tick. Keep the focal and group results apart.
-function measure(w, goal, focus, member, target) {
+function measure(w, goal, focus, member, target, observe) {
   const rows = new Map(),
     { dist } = geometry(w.side)
   const row = (t) => {
@@ -273,6 +273,7 @@ function measure(w, goal, focus, member, target) {
   }
   const detach = observeTransfers(w, (t, key, amount) => {
     if (member(t)) row(t)[key] += amount
+    observe?.transfer(t, key, amount)
   })
   function before() {
     for (const t of w.tanks) if (member(t)) row(t)
@@ -508,7 +509,7 @@ function scheduled(t, k) {
 
 // Before a step we know the recorded pose. The command written in this frame
 // is applied during the step. Never compare its resulting pose to this sample.
-function* recorded(model, scenario, mask, { frames, samples }) {
+function* recorded(model, scenario, mask, { frames, samples, transform, observe }) {
   const { clip: c, goal, start = c.start, end = c.end } = scenario
   const only = scenario.only !== false
   const actor = c.actors?.[c.tank]
@@ -528,6 +529,9 @@ function* recorded(model, scenario, mask, { frames, samples }) {
     return invalid('Отрезок за пределами записи')
   const b = network(model)
   const disabled = intervention(b, mask)
+  // An input transformation also forks the tape. Its prehistory has to pass
+  // the same full neutral replay as a deleted neuron or connection.
+  const changed = !!(disabled || transform)
   const { dist } = geometry(c.world.side)
   const member = (t) => c.actors[t.id]?.version === actor.version && c.actors[t.id].owner === actor.owner
   const studied = (t) => t.id === c.tank || (!only && member(t))
@@ -540,9 +544,9 @@ function* recorded(model, scenario, mask, { frames, samples }) {
   const fail = (why, k) => {
     reason ??= why + ' · кадр ' + k
   }
-  let saved = disabled && histories.get(scenario)
+  let saved = changed ? histories.get(scenario) : undefined
   if (
-    disabled &&
+    changed &&
     (!saved ||
       saved.start !== start ||
       saved.end !== end ||
@@ -554,19 +558,19 @@ function* recorded(model, scenario, mask, { frames, samples }) {
     if (!baseline.valid) return baseline
     saved = histories.get(scenario)
   }
-  if (!disabled) histories.delete(scenario)
+  if (!changed) histories.delete(scenario)
   if (frames) {
     result.frames = []
     result.scene = scene(c.world, c.tank, c)
   }
-  const decisions = samples && !disabled ? samplesFromTape(c, start, end, b) : null
+  const decisions = samples && !changed ? samplesFromTape(c, start, end, b) : null
   if (decisions) result.samples = [...decisions.values()]
   const hooks = {
     snapshot: saved?.snapshot,
     roster(w, f, previous) {
       // Removal after a recalculated death is already reflected in the world.
       // Never impose a recorded death on a surviving counterfactual actor.
-      if (disabled && f.k >= start) {
+      if (changed && f.k >= start) {
         for (const id of previous) {
           if (f.ids.includes(id) || !w.tanks.some((t) => t.id === id)) continue
           if (saved.lost.has(id)) throw Error('Записанная гибель не повторилась · кадр ' + f.k)
@@ -575,7 +579,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
     },
     before(w, f, focus) {
       if (f.k !== w.ticks) fail('Нарушена нумерация кадров', f.k)
-      const neutral = !disabled || f.k < start
+      const neutral = !changed || f.k < start
       if (neutral) {
         const ids = new Set(f.commands.map((r) => r[0]))
         if (
@@ -604,11 +608,17 @@ function* recorded(model, scenario, mask, { frames, samples }) {
           sample.hp ??= t.hp
         }
       }
-      if (f.k >= start) watch.before()
+      if (f.k >= start) {
+        watch.before()
+        observe?.before(w, focus, f.k)
+      }
     },
     decide(t, obs, row, f) {
       const brain = t.l.b
-      if (disabled && f.k >= start) return deterministic(brain, obs, disabled)
+      if (changed && f.k >= start) {
+        const input = transform ? transform(brain, obs) : obs
+        return deterministic(brain, input, disabled)
+      }
       const logged = recordedVector(row?.[2])
       const recordedCommand = recordedVector(row?.[1])
       const mem = recordedVector(row?.[3])
@@ -641,10 +651,10 @@ function* recorded(model, scenario, mask, { frames, samples }) {
       if (i % 6 === 5) yield
     }
     if (!saved) initial = sim.snapshot()
-    watch = measure(w, goal, c.tank, member, scenario.target)
+    watch = measure(w, goal, c.tank, member, scenario.target, observe)
     for (; i < c.frames.length && c.frames[i].k <= end; i++) {
       const f = c.frames[i]
-      const before = !disabled && w.tanks.map((t) => t.id)
+      const before = !changed && w.tanks.map((t) => t.id)
       const state = sim.next()
       if (!state) {
         fail('Юнит исчез из записи', f.k)
@@ -656,11 +666,12 @@ function* recorded(model, scenario, mask, { frames, samples }) {
         }
       elapsed = (state.k - start + 1) / 60
       watch.after(elapsed, state.marker)
+      observe?.after(w, state)
       if (frames && ((state.k - start) % 6 === 0 || state.k === end || !state.alive))
         result.frames.push(observedScene(c, sim.view(state)))
-      if (!disabled && !state.alive && (state.k !== c.end || !c.dead))
+      if (!changed && !state.alive && (state.k !== c.end || !c.dead))
         fail('Гибель не совпала с записью', state.k)
-      if (!disabled && state.alive && state.k === c.end && c.dead) fail('Гибель не повторилась', state.k)
+      if (!changed && state.alive && state.k === c.end && c.dead) fail('Гибель не повторилась', state.k)
       if (!state.alive) break
       if (i % 6 === 5) yield
     }
@@ -669,7 +680,7 @@ function* recorded(model, scenario, mask, { frames, samples }) {
       reason ??=
         goal === 'detour' ? 'На отрезке нет метки за стеной' : 'На отрезке нет метки для проверки'
     if (reason) Object.assign(result, { reason, valid: false })
-    if (!disabled && result.valid)
+    if (!changed && result.valid)
       histories.set(scenario, { model, clip: c, start, end, only, snapshot: initial, lost })
     return result
   } catch (e) {

@@ -17,6 +17,8 @@ export function createBrushes(host: HTMLElement) {
     <strong class="cos-label">Инструменты</strong>
     <div id="brushGrid"></div>
     <p id="brushHelp"></p>
+    <button id="brushScenario">${cosIcon('adjust', 16)}Редактор сценариев</button>
+    <button id="brushChart" hidden>${cosIcon('map',16)}Создать по разведке</button>
     <button id="brushSettings">${cosIcon('adjust', 16)}Настройки мира</button>`
   host.append(panel)
   const grid = panel.querySelector<HTMLElement>('#brushGrid')!
@@ -24,6 +26,8 @@ export function createBrushes(host: HTMLElement) {
   const power = panel.querySelector('input')!
   const others = panel.querySelector<HTMLElement>('#otherWorlds')!
   const help = panel.querySelector('p')!
+  panel.querySelector<HTMLButtonElement>('#brushScenario')!.onclick = () =>
+    (window as any).openDiagnosticScenario({ title: 'Сценарии' })
   const send = (args: { key?: string; enabled?: boolean; add?: string; name?: string }) =>
     window.arena.send({ op: 'env', ...args })
   select.onchange = () => send({ key: select.value })

@@ -2,6 +2,7 @@ import { appearance } from '../src/beta/appearance.ts'
 import { applyFleetDelta } from './fleet.mjs'
 import { Recorder } from './recorder.mjs'
 import { Survey } from './fog.mjs'
+import { watchExpedition } from '../src/analysis/telemetry.ts'
 import { applyAnalysisGrant } from './analysisGrant.mjs'
 import { repairQuote } from '../src/beta/economy.ts'
 import { stats as specs } from '../src/engine/design.ts'
@@ -39,7 +40,7 @@ const send = (x) => {
 }
 const empty = () => ({ name: 'Свободно', slots: [], total: 0, bank: 0, revision: 0 })
 const maps = new Map()
-function read(a, p, id) {
+function read(a, p, id, since) {
   const t = a.w.tanks.find((t) => (!id || id === t.id) && p.slots.some((s) => s.id === t.species))
   if (!t) return { empty: true }
   const b = t.l.b,
@@ -47,6 +48,7 @@ function read(a, p, id) {
     f = forward(b, obs, b.lastMemory)
   return {
     id: t.id,
+    trace: Number.isSafeInteger(since) ? watchExpedition(a.w, t, p.key, since) : undefined,
     version: p.slots.find((s) => s.id === t.species).version,
     sensors: sensorFrame(t, obs, f, !!p.migoDiscovered),
     material: t.material,
@@ -136,6 +138,12 @@ export function expeditionReport(p) {
 }
 
 function request({ op, map, key, data }) {
+  if (op === 'savedChart') {
+    // Read the persisted snapshot in isolation. Do not fast-forward or start
+    // a simulation for a sleeping arena just to build a lesson.
+    const a = deserialize(data.world)
+    return new Survey(a, data.chart).lesson(a, { name: data.name })
+  }
   if (op === 'open') {
     const a = data.state ? deserialize(data.state) : newArena(data.seed, data.worldId)
     if (data.state && !data.players.some(Boolean)) {
@@ -192,6 +200,10 @@ function request({ op, map, key, data }) {
     return
   }
   if (op === 'clip') return r.tape.extract(key, data)
+  if (op === 'lessonChart') {
+    if (!p?.slots.length) return null
+    return r.surveys.get(key)?.lesson(a, p, true)
+  }
   if (op === 'fallen') return r.tape.fallen(key)
   if (op === 'scene') {
     if (!p) return null
@@ -231,7 +243,9 @@ function request({ op, map, key, data }) {
     return
   } else if (op === 'report') return { ...expeditionReport(p), coverage: r.surveys.get(key)?.coverage(), slots: p.slots.length }
   else if (op === 'account') return account(a, p)
-  else if (op === 'observe') return read(a, p, data)
+  else if (op === 'observe') return typeof data === 'object' && data
+    ? read(a, p, data.id, data.since)
+    : read(a, p, data)
   else if (op === 'recover') recover(a, p, data.token, data.price)
   else if (op === 'change') {
     change(p, data)

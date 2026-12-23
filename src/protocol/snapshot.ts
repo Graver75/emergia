@@ -14,6 +14,7 @@ import { rates, type Tank } from '../engine/state'
 import type { Session } from './session'
 import { supply } from '../engine/physics'
 import { lessonSignature, capacity } from '../engine/design'
+import { nearby, watchLab, type DecisionTrace } from '../analysis/telemetry'
 const catalog = { ...catalogBase, outputs }
 const undiscoveredCatalog = {
   ...catalog,
@@ -102,12 +103,17 @@ export function sensorFrame(
 }
 
 function trace(s: Session, scale: number, discovered: boolean) {
-  if (!s.watch) return null
+  const w = s.runs[s.active]
+  if (!s.watch) {
+    watchLab(s, w)
+    return null
+  }
   const { kind, id } = s.watch,
-    w = s.runs[s.active],
     local = kind === 'tank'
-  const t = w.tanks.find((x) => (local ? x.id === id : x.species === id))
-  const b = local ? t?.l.b : w.groups[id]?.b,
+  const t = w.tanks.find((x) => (local ? x.id === id : x.species === id)),
+    capture = watchLab(s, w, local ? t : undefined),
+    current = capture?.trace.current
+  const b = local ? capture?.net ?? t?.l.b : w.groups[id]?.b,
     title = local ? 'Личная сеть' : 'Сеть вида'
   if (!b)
     return {
@@ -117,16 +123,29 @@ function trace(s: Session, scale: number, discovered: boolean) {
       live: false,
       empty: 'Этой сети уже нет в мире.',
     }
-  const obs = t ? displayObservation(w, t, scale) : new Float32Array(catalog.wires.length),
-    f = forward(b, obs, local ? b.lastMemory : undefined)
+  // Training can update the live policy between the decision and the draw.
+  // Keep the frame internally consistent even if that happened.
+  const obs = t && !current ? displayObservation(w, t, scale) : new Float32Array(catalog.wires.length)
+  if (current) b.s.wires.forEach((wire, i) => obs[wire] = current.inputs[i])
+  const prior = current?.prior ? Float32Array.from(current.prior) : local ? b.lastMemory : undefined
+  const f = forward(b, obs, prior)
+  const history: DecisionTrace = capture?.trace ?? {
+    mode: 'species', side: w.side, history: [], worldId: w.worldId,
+  }
   return {
     ...networkDetails(b, obs, f, discovered),
     decisionCopy: t && {
       net: b,
       prior: f.layers[0]?.cell?.prev,
-      decision: local ? t.decisionNo : undefined,
-      tick: w.ticks,
-      training: w.mode === 'train',
+      decision: current?.decision,
+      tick: current?.tick ?? w.ticks,
+      training: history.mode === 'train',
+      source: local ? 'lab' as const : 'species' as const,
+      unit: t.id,
+      lineage: w.groups[t.species]?.lineage,
+      uid: undefined as string | undefined,
+      tech: undefined as string[] | undefined,
+      telemetry: nearby(history, w.bases?.[t.species] ?? w.home, w.loot),
     },
     title,
     gates: local && t?.l.b.gates ? Array.from(t.l.b.gates) : null,

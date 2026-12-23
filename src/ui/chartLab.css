@@ -1,0 +1,95 @@
+dialog.chart-lab {
+  box-sizing: border-box;
+  width: min(820px, 96vw);
+  max-height: 92dvh;
+  margin: auto;
+  padding: 0;
+  color: #e7f2fe;
+  background: #0b1c2a;
+  border: 1px solid #33586e;
+  border-radius: 16px;
+  font:
+    14px/1.5 'Segoe UI',
+    sans-serif;
+  color-scheme: dark;
+}
+.chart-lab::backdrop {
+  background: #010a14bf;
+  backdrop-filter: blur(4px);
+}
+.chart-lab header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid #234257;
+  font-size: 18px;
+}
+.chart-lab section {
+  display: flex;
+  gap: 22px;
+  padding: 20px;
+  align-items: center;
+}
+.chart-lab canvas {
+  width: 48%;
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid #224255;
+}
+.chart-lab section div {
+  flex: 1;
+  min-width: 0;
+}
+.chart-lab label,
+.chart-lab small,
+.chart-lab p {
+  display: block;
+  color: #a6c1d5;
+  font-size: 13px;
+}
+.chart-lab small {
+  white-space: pre-line;
+  line-height: 1.75;
+  margin-top: 5px;
+}
+.chart-lab select,
+.chart-lab button {
+  background: #132d40;
+  border: 1px solid #345970;
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.chart-lab select {
+  width: 100%;
+  margin: 5px 0 15px;
+  color: #edffff;
+}
+.chart-lab header button {
+  line-height: 1;
+  padding: 8px 12px;
+}
+.chart-lab div button {
+  background: #60ebd2;
+  color: #04161a;
+  font-weight: 700;
+  width: 100%;
+}
+.chart-lab div button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 640px) {
+  .chart-lab section {
+    display: block;
+  }
+  .chart-lab canvas {
+    width: min(100%, 36dvh);
+    margin: 0 auto 10px;
+  }
+  .chart-lab canvas:not([hidden]) {
+    display: block;
+  }
+}

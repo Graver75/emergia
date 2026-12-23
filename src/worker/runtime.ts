@@ -11,6 +11,7 @@ import { research } from '../beta/tree'
 import { replace, command, session, release, type Command } from '../protocol/session'
 import { compareDelivery, compareWalls } from '../training/compare'
 import { comparisons, snapshot } from '../protocol/snapshot'
+import { recordedStart } from '../analysis/telemetry'
 import { tick, flush, advanceDrill } from '../engine/loop'
 import { openDB, load, save } from '../storage/db'
 import { importFile, exportModel, checkpoint } from '../storage/codec'
@@ -18,6 +19,8 @@ import { unpack, validateSpecies, labCapacity } from '../beta/policy'
 import { world, spawn } from '../engine/state'
 const lab = (self as unknown as { name: string }).name?.match(/^colony-(\d+)$/)
 let tech: string[] = []
+let userId = ''
+let lastTrace = '', lastDecision = -1
 let migoDiscovered = !lab
 let s = session(crypto.getRandomValues(new Int32Array(1))[0]),
   db: IDBDatabase | undefined
@@ -90,10 +93,22 @@ function publish() {
   }
   const regions = s.runs[s.active].terrain?.regions
   if (regions !== lastRegions) {
-    postMessage({ type: 'terrain', regions })
+    postMessage({ type: 'terrain', regions, revealed: s.runs[s.active].terrain?.revealed })
     lastRegions = regions
   }
   const data = snapshot(s, drawing ? focused : null, migoDiscovered)
+  const copy = data.inspect?.inputs && data.inspect.decisionCopy
+  if (copy) {
+    copy.uid = userId || undefined
+    copy.tech = accessIds()
+    // Send only new samples and the tail of the previous interval.
+    const trace = copy.telemetry
+    if (trace.run && trace.current) {
+      if (trace.run === lastTrace) trace.history = trace.history.filter(row => row.tick >= lastDecision)
+      lastTrace = trace.run
+      lastDecision = trace.current.tick
+    }
+  }
   postMessage({
     type: 'snapshot',
     data,
@@ -730,8 +745,7 @@ function receive(m: Request) {
 }
 async function boot() {
   try {
-    let name = 'diep-local',
-      userId = ''
+    let name = 'diep-local'
     if (lab) {
       const res = await fetch('/api/me')
       if (!res.ok) throw Error('Войдите в колонию')
@@ -796,8 +810,15 @@ self.onmessage = (
     | { op: 'writerVisibility'; visible: boolean }
     | { op: 'render'; enabled: boolean }
     | { op: 'focus'; id: number | null }
+    | { op: 'diagnosticStart'; run: string; id: number; tick: number; nonce: number }
   >,
 ) => {
+  if (event.data.op === 'diagnosticStart') {
+    const { run, id, tick, nonce } = event.data
+    const start = recordedStart(s.runs[s.active], run, id, tick)
+    postMessage({type:'diagnosticStart', nonce, start})
+    return
+  }
   if (event.data.op === 'writerVisibility') {
     void waitForWriter(event.data.visible)
     return

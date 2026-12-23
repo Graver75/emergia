@@ -197,8 +197,10 @@ function ingest(snap) {
   } else {
     prev = null;
     gap = 50;
-    camX = goalX = snap.arena / 2;
-    camY = goalY = snap.arena / 2;
+    // On a partial survey the map centre is often completely dark. Open at the launch site.
+    const launch = snap.env?.id?.startsWith("chart-") && snap.tanks[0];
+    camX = goalX = launch?.x ?? snap.arena / 2;
+    camY = goalY = launch?.y ?? snap.arena / 2;
   }
   arrived = performance.now();
   const newWorld = !curr || curr.arena!==snap.arena || curr.env?.id !== snap.env?.id;
@@ -654,6 +656,7 @@ function drawGround(snap, visual, loop) {
     }
   }
   if(darkField()) window.paintTerrain?.(ctx,snap.walls,snap.arena,visual,loop);
+  window.paintChartMask?.(ctx);
 }
 
 function drawScene(view, tanks, scale, visual, loop) {
@@ -2701,6 +2704,7 @@ function drawMinimap(snap, viewH) {
     const n=snap.arena/32;
     ctx.fillRect(x+id%n*32*scale,y+Math.floor(id/n)*32*scale,32*scale,32*scale)
   }
+  window.paintChartMask?.(ctx,x,y,scale);
   for(const item of [snap.home,snap.operator,snap.marker?.active?snap.marker:null]){
     if(!item)continue;
     ctx.strokeStyle=item===snap.operator?"#ffffff":"#55dfc8";

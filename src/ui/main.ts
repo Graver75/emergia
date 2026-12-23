@@ -9,6 +9,7 @@ import './panel.css'
 import { cosIcon } from './cosmos'
 import './cosmosMonitor.css'
 import './decisionLab'
+import { chartShade, chooseChart } from './chartLab'
 import './labSpace.css'
 import { lessons, type AssistantMessage, type Goal, type Preview } from '../assistant/protocol'
 import { eyes } from './eyes'
@@ -71,6 +72,7 @@ panel.innerHTML = `
 <label>Без отрисовки<input id="headless" type="checkbox"></label>
 </div><div><strong class="cos-label">Сеть и карты</strong>
 <label>Сеть вида<select id="model"></select></label>
+<button id="chartLesson" hidden>Создать по разведке</button>
 <details id="livingPractice"><summary>Живые миры · практика</summary>
 <label>Сценарий<select id="livingScenario">
 <option value="cradle">Колыбель · бурение</option>
@@ -117,11 +119,49 @@ loading('Готовим лабораторию…')
 import { applyTechnology, setupResearch } from './research'
 let initialView = true
 const colony = new URLSearchParams(location.search).get('colony')
+Object.assign(window, {
+  async openDiagnosticScenario(ctx: Record<string, unknown> & { title: string }) {
+    const { openScenario } = await import('../scenarios/editor')
+    return openScenario({ ...ctx, tech: (window as any).colonyLimits?.ids ?? ctx.tech } as Parameters<
+      typeof openScenario
+    >[0])
+  },
+})
 setDiscovery(colony == null)
 const worker = new Worker(new URL('../worker/runtime.ts', import.meta.url), {
   type: 'module',
   name: colony != null ? 'colony-' + colony : 'sandbox',
 })
+import { mergeTrace, type DecisionTrace } from '../analysis/telemetry'
+let decisionTrace: DecisionTrace | undefined
+let diagnosticOwner: string | undefined
+let startNonce = 0
+;(window as any).readDiagnosticWorld = (copy: any) =>
+  new Promise((resolve, reject) => {
+    const unavailable = () =>
+      reject(Error('Точный старт уже недоступен. Можно создать похожую ситуацию.'))
+    if (!copy?.telemetry?.canReplay || !copy.telemetry.run || copy.source !== 'lab') return unavailable()
+    const nonce = ++startNonce
+    const listener = ({ data }: MessageEvent) => {
+      if (data.type !== 'diagnosticStart' || data.nonce !== nonce) return
+      clearTimeout(timer)
+      worker.removeEventListener('message', listener)
+      if (!data.start) return unavailable()
+      resolve(data.start)
+    }
+    const timer = setTimeout(() => {
+      worker.removeEventListener('message', listener)
+      unavailable()
+    }, 5000)
+    worker.addEventListener('message', listener)
+    worker.postMessage({
+      op: 'diagnosticStart',
+      nonce,
+      run: copy.telemetry.run,
+      id: copy.unit,
+      tick: copy.tick,
+    })
+  })
 function send(m: Command) {
   // A teaching snapshot always follows the teacher. Keep telemetry on the first autonomous frame.
   if (m.op === 'teach' && m.on === false && window.followedTankId === m.id) {
@@ -243,6 +283,19 @@ function describeScenario() {
   el<HTMLButtonElement>('openLiving').disabled = !outputs
 }
 scenario.onchange = describeScenario
+if (colony != null) {
+  for (const key of ['brushChart', 'chartLesson']) {
+    const button = el<HTMLButtonElement>(key)
+    if (!button) continue
+    button.hidden = false
+    button.onclick = () =>
+      chooseChart(model, (chart, index) => {
+        headless(false)
+        send({ op: 'chartLab', chart, index })
+        settings(false)
+      })
+  }
+}
 model.addEventListener('change', describeScenario)
 el('openLiving').onclick = () => {
   const chase = scenario.value === 'chase'
@@ -445,14 +498,15 @@ function render(next: Snapshot, actual: number) {
     cursor = null
   }
   if (snap?.env.id !== next.env.id) resetPreview()
+  const survey = next.env.id.startsWith('chart-')
   if (
-    (next.drill || next.teacher != null || next.env.id.startsWith('living-')) &&
-    snap?.env.id !== next.env.id &&
+    (next.drill || next.teacher != null || survey || next.env.id.startsWith('living-')) &&
+    (snap?.env.id !== next.env.id || (survey && next.ticks === 0 && snap.ticks > 0)) &&
     next.tanks[0]
   )
     window.arena.followTank(
       next.teacher ?? next.tanks[0].id,
-      next.living && next.ores.some((o) => o.chunks.length > 100) ? 920 : undefined,
+      survey || (next.living && next.ores.some((o) => o.chunks.length > 100)) ? 920 : undefined,
     )
   snap = next
   if (cursor && next.teacher != null && !next.paused) {
@@ -481,9 +535,11 @@ function render(next: Snapshot, actual: number) {
           ' · ' +
           Math.max(0, Math.ceil(ATTEMPT_SECONDS - next.time + drill.start)) +
           ' с'
-      : !drill && (next.env.id.startsWith('practice-') || next.env.id.startsWith('living-'))
-        ? 'Свободная карта · без лимита'
-        : ''
+      : survey
+        ? 'Копия разведки · без лимита'
+        : !drill && (next.env.id.startsWith('practice-') || next.env.id.startsWith('living-'))
+          ? 'Свободная карта · без лимита'
+          : ''
   el('metrics').textContent =
     (next.paused
       ? 'Пауза'
@@ -559,9 +615,17 @@ worker.onmessage = ({ data }) => {
     return
   }
   if (data.type === 'terrain') {
+    ;(window as any).paintChartMask = data.revealed ? chartShade(data.revealed) : undefined
     ;(window as any).paintTerrain = data.regions
-      ? (ctx: CanvasRenderingContext2D, walls: number[], side: number, zoom: number, seamless = false) =>
+      ? (
+          ctx: CanvasRenderingContext2D,
+          walls: number[],
+          side: number,
+          zoom: number,
+          seamless = false,
+        ) => {
           ground(ctx, data.regions, walls ?? [], side, zoom, seamless)
+        }
       : null
     return
   }
@@ -601,6 +665,15 @@ worker.onmessage = ({ data }) => {
     return
   }
   if (data.type === 'snapshot') {
+    const copy = data.data.inspect?.decisionCopy
+    if (copy) {
+      copy.uid = diagnosticOwner
+      copy.tech = window.colonyLimits?.ids
+    }
+    if (copy?.telemetry?.run) {
+      decisionTrace = mergeTrace(decisionTrace, copy.telemetry)
+      copy.telemetry = decisionTrace
+    } else decisionTrace = undefined
     shelf.sync(data.data)
     render(data.data, data.actual)
     if (initialView && colony != null && location.hash === '#monitor' && !shelf.online())
@@ -642,6 +715,7 @@ worker.onmessage = ({ data }) => {
       enableScience()
       describeScenario()
     }
+    diagnosticOwner = data.uid
     shelf.access(data.uid)
     if (data.uid) {
       const button = document.getElementById('labEpisodes') ?? document.createElement('button')
@@ -706,7 +780,10 @@ worker.onmessage = ({ data }) => {
           stepButton.onclick = returnToMap
         }
         if (!res.ok) settings(true)
-        status(res.ok ? 'Опубликована версия ' + versionLabel(p, p.versions.length - 1) : p.error, !res.ok)
+        status(
+          res.ok ? 'Опубликована версия ' + versionLabel(p, p.versions.length - 1) : p.error,
+          !res.ok,
+        )
       })
       .catch(() => status('Сервер недоступен', true))
   }

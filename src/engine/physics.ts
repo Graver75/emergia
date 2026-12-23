@@ -1,4 +1,5 @@
 import { boostDuration, boostCooldown, boosting } from './boost'
+import { boostEvent, transferEvent } from '../analysis/telemetry'
 import { contact, slide, ray, visible } from './walls'
 import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
@@ -284,7 +285,10 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     }
     // Held commands also work between decisions, including manual demonstrations.
     if (t.action[14] >= 0.5 && !t.boostTicks && t.l.b.bin.includes(14) &&
-        Math.hypot(t.action[0], t.action[1]) >= 0.1) t.boostTicks = boostDuration + boostCooldown
+        Math.hypot(t.action[0], t.action[1]) >= 0.1) {
+      t.boostTicks = boostDuration + boostCooldown
+      boostEvent(w, t)
+    }
     const active = boosting(t.boostTicks)
     accelerate(t, t.action[0], t.action[1], acceleration * (active ? 6 : 1), speed * (active ? 3 : 1))
     if (t.boostTicks) t.boostTicks--
@@ -759,6 +763,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
         if (room + 1e-9 < m.spores) continue
         t.spores = (t.spores ?? 0) + m.spores
         transfers.get(w)?.(t, 'picked', m.spores, m.id)
+        transferEvent(w, t, 'pickedSpores', m.spores)
         recordLiving(w, { type: 'sporePickup', unit: t.id, object: m.id, amount: m.spores })
         reward(w, t, value(w, t, p, 'material') * m.spores, 'споры')
         return false
@@ -787,8 +792,10 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (stored <= 0 && heal <= 0) continue
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
+      if (heal) transferEvent(w, t, 'healed', heal)
       t.material += stored
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
+      transferEvent(w, t, 'picked', stored + heal / 15)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
       if (!penalty) reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
@@ -817,6 +824,8 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       const base = w.bases?.[t.species] ?? w.home
       if (base && t.hp > 0 && load(t) > 0 && dist(t, base) <= 40) {
         const total = load(t)
+        transferEvent(w, t, 'delivered', t.material)
+        if (t.spores) transferEvent(w, t, 'deliveredSpores', t.spores)
         unloadSpores(w, t)
         if (w.deposits) w.deposits[t.species] = (w.deposits[t.species] ?? 0) + t.material
         if (w.mode === 'train') collectSuccess(w, t)

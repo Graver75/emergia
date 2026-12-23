@@ -137,8 +137,8 @@ try {
     scenarios: [{ id: 'home', goal: 'home', seed: 42, only: true }],
     valid: 1,
     skipped: 0,
-    neurons: 6,
-    links: 54,
+    neurons: 5,
+    links: 40,
     effects: [
       [
         'n0.1',
@@ -200,7 +200,7 @@ try {
     goal: 'home',
     seed: 42 + i,
   }))
-  const keys = ['b', ...Array.from({ length: 54 }, (_, i) => 'l' + i)]
+  const keys = ['b', ...Array.from({ length: report.links }, (_, i) => 'l' + i)]
   const rows = scenarios.flatMap((_, i) =>
     keys.map((k) => [
       k,

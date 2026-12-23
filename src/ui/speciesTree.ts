@@ -278,6 +278,9 @@ export function setupLibrary(
       !confirm('Есть риск потери навыков или проверка ещё не завершена. Сохранить?')
     )
       throw Error('Сохранение отменено')
+    return persistDraft(d, origin, newName)
+  }
+  async function persistDraft(d: Draft, origin: string, newName: string) {
     status.textContent = 'Сохраняется…'
     try {
       const result = await store.api({
@@ -1286,6 +1289,14 @@ export function setupLibrary(
         ]),
       )
       w.speciesTree.science = bridge.science
+      w.speciesTree.scenario = {
+        uid,
+        tech: () => w.colonyLimits?.ids || me.tech,
+        read,
+        // The editor confirms before saving either the source snapshot or its child.
+        save: (model: Model, id: string | undefined, training: Draft['training']) =>
+          persistDraft({ model, id, training, name: model.spec.name }, 'training', ''),
+      }
       w.speciesTree.catalog = () => cat
       w.speciesTree.label = (id: string) => {
         const n = find(id)

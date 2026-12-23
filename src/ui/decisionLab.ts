@@ -6,6 +6,7 @@ import {
   type DecisionFrame,
 } from '../analysis/decision'
 import { cosIcon } from './cosmos'
+import { alterInput } from '../analysis/probes'
 import './decisionLab.css'
 
 const number = (v: number, precision = 3) => {
@@ -121,9 +122,18 @@ function drawLinks(
   })
 }
 
-function openDecisionLab(source: DecisionFrame, name: string, output: number) {
+function openDecisionLab(
+  source: DecisionFrame,
+  name: string,
+  output: number,
+  initialProbe?: import('../analysis/probes').Probe,
+) {
   if (document.querySelector('dialog.decision-lab[open]')) return
   const frame = structuredClone(source)
+  const start =
+    frame.decisionCopy.source === 'lab'
+      ? (window as any).readDiagnosticWorld?.(frame.decisionCopy)?.catch(() => undefined)
+      : undefined
   const { net, tick, decision, training } = frame.decisionCopy
   const experiment = decisionExperiment(frame)
   const { before, muted, values } = experiment
@@ -141,7 +151,8 @@ function openDecisionLab(source: DecisionFrame, name: string, output: number) {
     <div class="dl-body">
       <section class="dl-main">
         <div class="dl-guide">${cosIcon('net', 19)}<div><strong>Измени вход или нажми на нейрон, чтобы отключить его.</strong>
-        <span>Сравни команды на одном снимке. Эксперимент не влияет на игру и обучение.</span></div></div>
+        <span>Сравни команды на одном снимке. Эксперимент не влияет на игру и обучение.</span></div>
+        <button class="dl-diagnose">Найти причину ↗</button></div>
         <nav class="dl-jump" aria-label="Перейти по схеме" hidden><button>Входы</button><button>Команды</button><button>Разбор ↓</button></nav>
         <div class="dl-scroll"><div class="dl-graph"><canvas aria-hidden="true"></canvas></div></div>
         <div class="dl-foot"><span class="dl-count"></span><span class="dl-pos">+ вклад</span><span class="dl-neg">− вклад</span>Толще линия — сильнее вклад</div>
@@ -166,9 +177,26 @@ function openDecisionLab(source: DecisionFrame, name: string, output: number) {
   const reset = q<HTMLButtonElement>('.dl-reset')
   reset.onclick = () => {
     experiment.reset()
+    // Disabling the focused reset button would send the next Escape to the monitor.
+    if (document.activeElement === reset) q('.dl-return').focus({ preventScroll: true })
     update()
   }
   q('.dl-return').onclick = () => dialog.close()
+  q('.dl-diagnose').onclick = async () => {
+    const { openDiagnostics } = await import('./diagnosticPanel')
+    if (!dialog.open) return
+    openDiagnostics(frame, name, await start, (p, at) => {
+      if (at !== frame) {
+        dialog.addEventListener('close', () => openDecisionLab(at, name, selected, p), { once: true })
+        dialog.close()
+        return
+      }
+      experiment.reset()
+      values.set(alterInput(net, before.obs, p))
+      if (p.kind === 'neuron') muted[p.layer ?? 0].add(p.index ?? 0)
+      update()
+    })
+  }
   const graph = q('.dl-graph')
   const canvas = q<HTMLCanvasElement>('canvas')
   const columns: HTMLElement[][] = []
@@ -318,9 +346,11 @@ function openDecisionLab(source: DecisionFrame, name: string, output: number) {
                 ? 'Сеть запрашивает рывок. Датчик готовности не подключён.'
                 : ready
                   ? 'Сеть запрашивает рывок. По сигналу ускоритель готов.'
-                  : 'Сеть запрашивает рывок, но по сигналу ускоритель недоступен.',
+                  : 'Датчик не показывает готовность. Возможны рывок или перезарядка.',
         ),
       )
+      if (request >= 0.5 && current.thrust < 0.1)
+        status.append(' Для старта нужна тяга от 0,1. Сейчас ' + level(current.thrust) + '.')
     }
   }
 
@@ -407,7 +437,14 @@ function openDecisionLab(source: DecisionFrame, name: string, output: number) {
     draw()
   })
   function onKey(e: KeyboardEvent) {
-    if (!dialog.open) return
+    if (!dialog.open || !(e.target instanceof Node)) return
+    if (e.target === document.body) {
+      // Re-rendering a nested modal can clear focus. Keep game hotkeys out and
+      // let the browser dismiss only its topmost modal on Escape.
+      e.stopPropagation()
+      return
+    }
+    if (!dialog.contains(e.target)) return
     e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -425,6 +462,10 @@ function openDecisionLab(source: DecisionFrame, name: string, output: number) {
   dialog.showModal()
   host.onDecisionLab?.(true)
   window.addEventListener('keydown', onKey, true)
+  if (initialProbe) {
+    values.set(alterInput(net, before.obs, initialProbe))
+    if (initialProbe.kind === 'neuron') muted[initialProbe.layer ?? 0].add(initialProbe.index ?? 0)
+  }
   update()
   resize.observe(graph)
   resize.observe(scroll)

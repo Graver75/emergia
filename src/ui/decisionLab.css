@@ -36,8 +36,7 @@ dialog.decision-lab[open] {
   flex-direction: column;
 }
 dialog.decision-lab::backdrop {
-  background: #030b14d9;
-  backdrop-filter: blur(4px);
+  background: #030b14f2;
 }
 .decision-lab {
   * {
@@ -161,6 +160,26 @@ dialog.decision-lab::backdrop {
     color: var(--dl-muted);
     margin-top: 3px;
     font-size: 13px;
+  }
+  button.dl-diagnose {
+    margin-left: auto;
+    background: #103c40;
+    border-color: #287e7d;
+    color: #76fce2;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  @media (max-width: 720px) {
+    .dl-guide {
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .dl-guide span {
+      display: none;
+    }
+    button.dl-diagnose {
+      margin-left: 0;
+    }
   }
   .dl-jump {
     display: flex;

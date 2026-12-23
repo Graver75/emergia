@@ -600,6 +600,8 @@ const net = liveNet(
       uid: (me as any).uid,
       tech: me.tech,
       arena: scene?.side,
+      arenaId: (me as any).arena,
+      worldId: live?.worldId,
       fog: exploration?.radar(),
       migoDiscovered: !!me.migoDiscovered,
       home: scene?.map.bases[me.owner],
@@ -801,7 +803,8 @@ async function observe() {
     arena = (me as any).arena,
     view = el('telemetry')
   try {
-    const d = await request('observe/' + id)
+    const d = await request('observe/' + id + (net.open() ? '?trace=' + net.cursor(id, arena) : ''))
+    if (d.trace) d.trace.arena = arena
     if (!d.empty) d.versionLabel = versionLabel(me, d.version)
     if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
     if (observed !== id || monitor.hidden || arena !== (me as any).arena) return
