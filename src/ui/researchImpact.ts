@@ -46,6 +46,20 @@ for (const id of ['turn', 'gun', 'drill', 'drillPower', 'pickup', 'heal']) {
   }
 }
 
+function percentChange(before: number, after: number) {
+  if (before === after) return 0
+  return before ? ((after - before) / before) * 100 : null
+}
+
+function deltaMeter(delta: number | null, scale: number) {
+  if (delta === null) return '<span title="При исходном нуле процент не определён">—</span>'
+  if (!delta) return '0%'
+  const magnitude = Math.abs(delta).toFixed(1)
+  const value = magnitude === '0.0' ? '&lt;0,1' : magnitude.replace('.', ',')
+  const width = (Math.abs(delta) / scale) * 50
+  return `<span class="impact-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value}%<i aria-hidden="true" style="--extent:${width}%"></i></span>`
+}
+
 function comparison(id: string, source: Spec) {
   const spec = structuredClone(source)
   changes[id](spec)
@@ -61,6 +75,8 @@ function comparison(id: string, source: Spec) {
   ]
   const field = fields.find((k) => Object.hasOwn(settings[k], id))
   if (field && field !== 'hz') rows.push([labels[field], source.kit![field], spec.kit![field]])
+  const deltas = rows.map(([, a, b]) => percentChange(a, b))
+  const scale = Math.max(10, ...deltas.map((d) => Math.abs(d ?? 0)))
   const changed = rows.some(([, a, b]) => a !== b)
   const note =
     /^r[1-4]$/.test(id) && !before.sensors.some((s) => s.key === 'ring' && s.count)
@@ -73,11 +89,11 @@ function comparison(id: string, source: Spec) {
             ? 'Расчётные показатели останутся прежними.'
             : ''
   return `<table class="tech-impact">
-    <thead><tr><th scope="col">Параметр</th><th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
+    <thead><tr><th scope="col">Параметр</th><th scope="col">Было</th><th scope="col">Станет</th><th scope="col" title="Изменение относительно исходного значения">± %</th></tr></thead>
     <tbody>${rows
       .map(
-        ([label, a, b]) => `<tr><th scope="row">${label}</th><td>${a.toFixed(1)}</td>
-      <td class="${a.toFixed(1) === b.toFixed(1) ? '' : 'changed'}">${b.toFixed(1)}</td></tr>`,
+        ([label, a, b], i) => `<tr><th scope="row">${label}</th><td>${a.toFixed(1)}</td>
+      <td class="${a === b ? '' : 'changed'}">${b.toFixed(1)}</td><td>${deltaMeter(deltas[i], scale)}</td></tr>`,
       )
       .join('')}</tbody>
   </table>${note ? '<small>' + note + '</small>' : ''}`

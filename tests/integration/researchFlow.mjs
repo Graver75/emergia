@@ -101,7 +101,15 @@ try {
   await p.locator('[data-tech=size1] circle.halo').click()
   const smaller = structuredClone(first)
   smaller.kit.radius = 14
-  assert.deepEqual(await speed.allInnerTexts(), [stats(first).speed.toFixed(1), stats(smaller).speed.toFixed(1)])
+  const before = stats(first).speed
+  const after = stats(smaller).speed
+  assert.deepEqual(await speed.allInnerTexts(), [
+    before.toFixed(1), after.toFixed(1), '+' + (((after - before) / before) * 100).toFixed(1).replace('.', ',') + '%',
+  ])
+  const percentages = await p.locator('.tech-impact tbody td:last-child').allInnerTexts()
+  assert.equal(percentages.at(-1), '−12,5%')
+  assert.ok(percentages.includes('0%'))
+  assert.ok(await p.locator('.impact-preview').evaluate(el => el.scrollWidth <= el.clientWidth))
   if (process.env.PREVIEW) await p.locator('#labTech aside').screenshot({path: '.tools/example.png'})
   await p.reload()
   await p.waitForSelector('#impactVersion:enabled')
