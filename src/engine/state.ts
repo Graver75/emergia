@@ -10,6 +10,7 @@ export const dt = 1 / 60,
   turn = (4 * Math.PI) / 180,
   half = (33.5 * Math.PI) / 180,
   tau = Math.PI * 2
+export const sporeSpeed = 24
 export const north = (3 * Math.PI) / 2
 // Consume the usual random draw even for fixed hulls to preserve seeded world layouts.
 export const initialHeading = (b: Net, sampled: number) => (b.cont.includes(2) ? sampled : north)

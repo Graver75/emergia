@@ -285,22 +285,23 @@ test('gun heat blocks shooting, cooling and recoil are independent of HP', () =>
   expect(t.shots).toBe(5)
 })
 
-test('spores flee gently at close range, stop when left alone, and a courier can catch one', () => {
+test('spores flee at 24 units/s at close range, stop when left alone, and a courier can catch one', () => {
   const { w, t, a } = setup('frontier')
   const p = rates(w)
-  spawnSpore(w, { x: t.x + 42, y: t.y })
+  spawnSpore(w, { x: t.x + 40, y: t.y })
   const [m] = w.loot
+  const start = m.x
   for (let i = 0; i < 60; i++) objects(w, p)
-  expect(m.x).toBeCloseTo(254)
+  expect(m.x - start).toBeCloseTo(24)
   expect(m.y).toBeCloseTo(t.y)
-  expect(frame(a).sporeLoot[0].slice(2)).toEqual([12, 0])
+  expect(frame(a).sporeLoot[0].slice(2)).toEqual([24, 0])
   const previous = m.x
   t.x = 600
   objects(w, p)
   expect(m.x).toBe(previous)
   expect(m.vx).toBe(0)
   t.x = 200
-  for (let i = 0; i < 60 && !t.spores; i++) {
+  for (let i = 0; i < 90 && !t.spores; i++) {
     t.x += 1
     objects(w, p)
   }
@@ -315,7 +316,7 @@ test('spore escape uses the seam, respects walls, ore and live operators', () =>
   spawnSpore(w, { x: 2, y: t.y })
   const [m] = w.loot
   objects(w, p)
-  expect(m.x).toBeCloseTo(2.2)
+  expect(m.x).toBeCloseTo(2.4)
   t.x = 200
   m.x = 249.95
   w.walls = [8 + 12 * (w.side / 32)]
@@ -328,7 +329,7 @@ test('spore escape uses the seam, respects walls, ore and live operators', () =>
   w.ores = []
   t.hp = 0
   objects(w, p, [{ x: 290, y: t.y, hp: 100 }])
-  expect(m.x).toBeCloseTo(249.75)
+  expect(m.x).toBeCloseTo(249.55)
 })
 
 test('recorded spore motion matches a deterministic re-simulation', () => {

@@ -21,7 +21,7 @@ import { updateLab } from './lab'
 import { showSensors } from './sensors'
 import type { Command } from '../protocol/session'
 import type { Snapshot } from '../protocol/snapshot'
-import type { Mode, Control } from '../engine/state'
+import { sporeSpeed, type Mode, type Control } from '../engine/state'
 declare global {
   interface Window {
     localArena: boolean
@@ -263,7 +263,7 @@ function describeScenario() {
   const tasks: Record<WorldId | 'chase', string> = {
     chase:
       (migoDiscovered ? 'Поймай три розовые споры' : 'Собери три розовых образца') +
-      ' и отвези их на базу внизу. Они убегают со скоростью до 12 ед/с. ' +
+      ` и отвези их на базу внизу. Они убегают со скоростью до ${sporeSpeed} ед/с. ` +
       (outputs?.includes('pickup') ? 'Удерживай G при касании.' : 'Для подбора достаточно касания.') +
       ' Здесь нет врагов и метеоритов.',
     cradle: outputs?.includes('drill')

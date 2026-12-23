@@ -29,6 +29,7 @@ import {
   tau,
   point,
   spawn,
+  sporeSpeed,
   dt,
   turn,
   reward,
@@ -626,7 +627,6 @@ function advance(w: World, b: Projectile, p: Rates, drivers: DriverBody[]) {
 // don't drift in an empty world.
 type Loot = World['loot']
 const sporeRange = 112
-const sporeSpeed = 12
 function flee(w: World, m: Loot[number], units: Tank[], drivers: DriverBody[]) {
   const { wrap, delta, dist } = geometry(w.side)
   let nearest = sporeRange
