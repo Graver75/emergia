@@ -513,14 +513,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                   : goal === 'wall'
                     ? 'Достичь маркера без касаний'
                     : 'Проверить сигнал руды',
-          warning:
-            mining && !oreBearing(spec)
-              ? 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.'
-              : goal === 'ore' && !spec.outputs.includes('drill')
-                ? 'Без пилы можно только наблюдать за рудой.'
-              : goal === 'wall' && !hasLayout && !spec.wires.includes(89)
-                ? 'Нет направления к маркеру'
-                : '',
+          warning: [
+            mining && !oreBearing(spec) && 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.',
+            goal === 'ore' && !spec.outputs.includes('drill') && 'Без пилы можно только наблюдать за рудой.',
+            (args.followMarker || (goal === 'wall' && !hasLayout)) && ![89,90].every(i => spec.wires.includes(i)) &&
+              'Для движения по метке подключи оба направления к маркеру.',
+            args.returnHome && (!spec.wires.includes(55) || ![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') &&
+              'Для возврата с полным мешком подключи заполнение мешка и оба направления к базе.',
+          ].filter(Boolean).join(' '),
         }
       }
       need(name === 'inspectSpecies')
@@ -568,6 +568,16 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     return {name:'project', version:1, args:{}, report}
   }
   const current = async (uid) => (await q('select data from research where uid=$1', uid))[0].data
+  async function planningResources(uid) {
+    // Only the two in-game research currencies and passed trials. Never send account data or weights.
+    const [row] = await q(
+      "select c.data->>'bank' bank, c.data->>'spores' spores, p.data proofs from colonies c left join proofs p using(uid) where c.uid=$1",
+      uid,
+    )
+    if (!row) return
+    const passed = (row.proofs ?? []).filter(r => r.scenario === 1).flatMap(r => r.passed)
+    return {bank: Math.floor((+row.bank || 0) * 100) / 100, spores: +row.spores || 0, passed: [...new Set(passed)]}
+  }
   async function validate(uid, refs, tech) {
     need(Array.isArray(refs) && refs.length <= 8)
     need(refs.filter((r) => r?.frame !== undefined).length <= 1)
@@ -809,6 +819,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           analysisOwner: analysisEnabled() ? uid : null,
           needsResearch: !tech.includes('diagnose'),
           researchIds: tech,
+          ...(tech.includes('mentorPlan') ? {resources: await planningResources(uid)} : {}),
           balance,
           cap: c.cap,
           login: !!u.login,
@@ -904,9 +915,16 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             b.thread,
           )
         ).reverse()
-        const previousProject = tech.includes('mentorPlan')
+        let previousProject = tech.includes('mentorPlan')
           ? prev.flatMap(x => x.reports ?? []).filter(r => r.name === 'project').at(-1)?.report
           : undefined
+        if (b.project === true && b.projectId && tech.includes('mentorPlan')) {
+          need(ident(b.projectId))
+          const original = await get(uid,b.projectId)
+          need(original?.thread === b.thread && original?.state === 'done', 'План недоступен')
+          previousProject = original.reports.find(x => x.name === 'project')?.report
+          need(previousProject, 'Выбери план ещё раз')
+        }
         let previousMap =
           tech.includes('mentorMaps') && mapContext(b.text)
             ? prev
@@ -1035,16 +1053,17 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
         if (project) {
-          const spec = b.refs[target]?.spec
+          const version = b.refs.findIndex(r => r.type === 'version')
+          const spec = b.refs[target]?.spec ?? (version < 0 ? undefined :
+            (await tool(uid, t, 'inspectSpecies', {ref: version}, tech)).spec)
           if (!previousProject && /^(?:хочу |давай |помоги |мне |нужен |создать |создай |сделать |сделай |спроектировать |собрать |план для )*боев[а-яё]* (?:юнит|танк|танчик)[а-яё]*[.! ]*$/i.test(b.text.trim())) {
             t.reports = [projectReport(combatProject(tech,spec))]
             t.answer = 'План готов. Можно уточнить цель или изменить этапы в этом диалоге.'
           } else {
             t.projectMode = {ref:target,completed:previousProject?.steps.filter(s=>s.done)}
-            t.messages = [
-              {role:'system',content:projectPrompt(tech,spec,previousProject)},
-              {role:'user',content:b.text},
-            ]
+            // Preserve recent dialogue and the same scoped attachment data the chat sees.
+            const prompt = projectPrompt(tech,spec,previousProject,tech.includes('diagnose'),await planningResources(uid))
+            t.messages[0] = { role:'system', content:prompt }
           }
         } else if (course) {
           try {
@@ -1135,13 +1154,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       } else if (t.projectMode) {
         need(tech.includes('mentorPlan'))
         payload.tools = [projectTool]
+        payload.max_tokens = 1800
         payload.tool_choice = 'required'
       } else if (t.mapMode) {
         payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs, t.mapMode.previous)]
         payload.tool_choice = 'required'
       }
       const upper = Buffer.byteLength(json(payload)) + 8192
-      const max = Math.min(900, Math.floor(((left * 1000) / m.markup - upper * m.input) / m.output))
+      const max = Math.min(payload.max_tokens, Math.floor(((left * 1000) / m.markup - upper * m.input) / m.output))
       if (max < 100 && t.step) {
         t.state = 'limit'
         await save(uid, t)

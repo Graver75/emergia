@@ -145,7 +145,7 @@ export function setupScience(index, colony) {
     refreshTimer,
     tariffs = []
   const diagnostic = () => refs.find((r) => r.type === 'diagnostic')
-  let serverTech
+  let serverTech, resources, selectedProject, recentProject
   const tech = () => serverTech ?? replay?.tech ?? diagnostics.tech(diagnostic()) ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
   const diagnostics = diagnosticChat({button,node,dialog,text,answer,tech,price,render,refs:()=>refs})
   let analysisOwner = colony ? null : 'sandbox'
@@ -867,6 +867,7 @@ export function setupScience(index, colony) {
     list.scrollIntoView({ block: 'nearest' })
   }
   function toggleProject(on) {
+    selectedProject = undefined
     projectMode = on
     lessonMode = false
     reading(false)
@@ -1177,7 +1178,10 @@ export function setupScience(index, colony) {
   function planPanel(t,x) {
     const report = x.report
     const edit = () => {
-      if (x.name === 'project') toggleProject(true)
+      if (x.name === 'project') {
+        toggleProject(true)
+        selectedProject = t.id
+      }
       else {
         if (!text.value.trim()) text.value = t.text
         toggleLesson(true)
@@ -1188,7 +1192,7 @@ export function setupScience(index, colony) {
       window.dispatchEvent(new CustomEvent('science-tech', {detail:id}))
     }
     if (x.name==='project') return projectCard(t,report,{
-      button,tech:tech(),edit,study:showTech,
+      button,tech:tech(),resources,edit,study:showTech,
       toggle:async (i,done)=>{
         const id = thread
         await request({action:'projectStep',id:t.id,thread:id,index:i,done})
@@ -1289,6 +1293,10 @@ export function setupScience(index, colony) {
       $('#sInfo').textContent = 'Готовые упражнения · без списания ИИ-кредитов'
       return
     }
+    if (plan) {
+      $('#sInfo').textContent = 'План · не более ' + limit.value + ' кр. В Arion могут уйти цель, контекст диалога, сводки вложений, исследования и запасы колонии.'
+      return
+    }
     const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
     $('#sInfo').textContent = m
       ? (compose ? (lessonSource() ? 'Урок · ' + lessonSource().label : 'Прикреплю текущую сеть') : m.description || 'Ответ модели') +
@@ -1305,6 +1313,7 @@ export function setupScience(index, colony) {
     const data = await request({ action: 'list', thread })
     if (token !== epoch || selected !== thread || !dialog.open) return
     serverTech = data.researchIds
+    resources = data.resources
     dialog.classList.toggle('mentorLocked', !tech().includes('diagnose'))
     if (analysisOwner !== data.analysisOwner) {
       analysis.clear()
@@ -1328,7 +1337,8 @@ export function setupScience(index, colony) {
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
     log.replaceChildren()
-    hasProject = data.tasks.some(t => t.reports?.some(x=>x.name==='project'))
+    recentProject = data.tasks.findLast(t => t.reports?.some(x=>x.name==='project'))?.id
+    hasProject = !!recentProject
     if (!tech().includes('diagnose')) {
       log.append(node('p', 'Изучи «Ассистент» за 1 спору в дереве исследований.'))
       return
@@ -1493,7 +1503,7 @@ export function setupScience(index, colony) {
                 analysis: !!analysisAllowed(),
                 text: t.text,
                 ...(t.lesson ? { lesson: true } : {}),
-                ...(t.project ? { project: true } : {}),
+                ...(t.project ? { project: true, projectId: t.projectId } : {}),
                 refs: t.refs,
                 thread,
                 ...(mapDraft?.thread === thread &&
@@ -1516,6 +1526,7 @@ export function setupScience(index, colony) {
         if (!t.step) {
           if (text.value === t.text) text.value = ''
           lessonMode = projectMode = false
+          selectedProject = undefined
           if (!t.project && !t.lesson && !editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
           answer.replaceChildren()
           render()
@@ -1573,6 +1584,7 @@ export function setupScience(index, colony) {
     return run({
       lesson,
       project,
+      projectId: selectedProject ?? recentProject,
       id: uuid(),
       model: { id: models.value },
       step: 0,
@@ -1634,8 +1646,10 @@ export function setupScience(index, colony) {
     pause()
     analysis.clear()
     thread = id
+    recentProject = undefined
     hasProject = false
     lessonMode = projectMode = false
+    selectedProject = undefined
     refs = diagnostic() ? [diagnostic()] : editor
       ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech')
       : replay
@@ -1666,6 +1680,7 @@ export function setupScience(index, colony) {
     reading(false)
     serverTech = undefined
     lessonMode = projectMode = false
+    selectedProject = undefined
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
     origin = null

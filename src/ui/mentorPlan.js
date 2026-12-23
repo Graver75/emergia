@@ -1,15 +1,28 @@
 import { cosIcon } from './cosmos'
+import { routeCost } from '../assistant/science'
+import { research, tests } from '../beta/tree'
 
 let results = []
 let lastActive = ''
 let updateBadge
+let lastResult = ''
+const refreshCourse = new WeakMap()
 export function trackCourses(rows) {
   results = rows
   const active = rows.find((x) => x.active)
-  const key = active ? [active.id, active.index, active.passed].join(':') : ''
-  if (key !== lastActive) {
+  const key = active ? [active.id, active.index, active.env, active.passed].join(':') : ''
+  const changed = key !== lastActive
+  if (changed) {
     lastActive = key
     updateBadge?.(active)
+  }
+  const line = active ? resultLine(active) : ''
+  if (!changed && line === lastResult) return
+  lastResult = line
+  const dialog = document.getElementById('science')
+  if (!dialog?.open) return
+  for (const card of dialog.querySelectorAll('.mentorPlan')) {
+    if (changed || card.dataset.task === active?.id) refreshCourse.get(card)?.(changed, active, line)
   }
 }
 export function courseShortcut(open, button, resume) {
@@ -85,7 +98,53 @@ function shell(t, title, steps, button, edit) {
   card.append(head, el('h3', '', title), bar, list, foot)
   return card
 }
-export function projectCard(t, project, { button, tech, edit, toggle, study, draft, build, train }) {
+function price(material, spores) {
+  const parts = []
+  if (material > 0)
+    parts.push(
+      material.toLocaleString('ru-RU', { maximumFractionDigits: 2, roundingMode: 'ceil' }) + ' ◆',
+    )
+  if (spores > 0) {
+    const form = new Intl.PluralRules('ru').select(spores)
+    parts.push(spores + (form === 'one' ? ' спора' : form === 'few' ? ' споры' : ' спор'))
+  }
+  return parts.join(' · ')
+}
+function researchBudget(card, ids, tech, resources) {
+  // An older saved plan may reference a technology that no longer exists.
+  if (!ids.length || ids.some((id) => !research.some((t) => t.id === id))) return
+  const { steps, total, spores } = routeCost(ids, tech)
+  const box = el('div', 'mpBudget')
+  const line = el('div', '')
+  line.append(el('span', '', 'На исследования'), el('b', '', price(total, spores) || 'Бесплатно'))
+  box.append(line)
+  if (resources) {
+    const need = price(total - resources.bank, spores - resources.spores)
+    if (need) box.append(el('span', 'mpShort', 'Не хватает в банке · ' + need))
+  }
+  const passed = new Set(resources?.passed?.map((key) => tests[key]))
+  const trials = new Map()
+  for (const { name, oneOf } of steps) {
+    if (!oneOf.length || oneOf.some((test) => passed.has(test))) continue
+    const key = oneOf.join(' · ')
+    if (!trials.has(key)) trials.set(key, [])
+    trials.get(key).push(name)
+  }
+  if (trials.size) {
+    const detail = el('details', '')
+    detail.append(el('summary', '', resources ? 'Нужны испытания' : 'Условия испытаний'))
+    for (const [options, names] of trials) {
+      detail.append(el('strong', '', names.join(', ') + ' · одно из условий'), el('div', '', options))
+    }
+    box.append(detail)
+  }
+  card.querySelector('.mpBar').after(box)
+}
+export function projectCard(
+  t,
+  project,
+  { button, tech, edit, toggle, study, draft, build, train, resources },
+) {
   const combat = project.title === 'Боевой юнит с курсовой пушкой'
   const steps = project.steps.map((s, i) => {
     const studyStep = s.kind === 'research'
@@ -101,7 +160,10 @@ export function projectCard(t, project, { button, tech, edit, toggle, study, dra
     }
     return { ...s, done, actions, status: done ? (studyStep ? 'изучено' : 'твоя отметка') : '' }
   })
-  return shell(t, project.title, steps, button, edit)
+  const card = shell(t, project.title, steps, button, edit)
+  const pending = steps.filter((s) => s.kind === 'research' && !s.done).map((s) => s.tech)
+  researchBudget(card, pending, tech, resources)
+  return card
 }
 function resultLine(r) {
   const parts = [r.seconds + ' с']
@@ -113,7 +175,28 @@ function resultLine(r) {
     parts.push((r.returnHome ? 'Полным мешком ' : 'Доставлено ') + r.delivered.toFixed(1) + ' ◆')
   return parts.join(' · ')
 }
-export function courseCard(t, report, { button, edit, stage, back, unit }) {
+export function courseCard(t, report, options) {
+  const card = buildCourse(t, report, options)
+  refreshCourse.set(card, (changed, active, line) => {
+    // The timer and counters change much more often than the steps or their actions.
+    if (!changed) {
+      const step = card.querySelector('.mpList').children[active.index + 1]
+      const result = step?.querySelector('.mpResult')
+      if (result && result.textContent !== line) result.textContent = line
+      return
+    }
+    const updated = buildCourse(t, report, options)
+    const previous = card.querySelectorAll('.mpList details')
+    updated.querySelectorAll('.mpList details').forEach((details, i) => {
+      const old = previous[i]
+      const next = details.parentNode.className === 'now' && old.parentNode.className !== 'now'
+      details.open = old.open || next
+    })
+    card.replaceChildren(...updated.childNodes)
+  })
+  return card
+}
+function buildCourse(t, report, { button, edit, stage, back, unit }) {
   const runs = results.filter((x) => x.id === t.id)
   const steps = [
     {

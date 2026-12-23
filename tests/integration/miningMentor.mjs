@@ -214,8 +214,45 @@ try {
   await page.locator('#labCourse').evaluate((b) => b.click())
   await project.getByText('Распилено 0', { exact: false }).waitFor()
   assert.equal(maps, 2)
+  // Exercise the real preview/confirmation boundary separately from the autonomous goal tests.
+  const transitions = await page.evaluate(async () => {
+    const run = window.snap.courseResults.find((x) => x.active)
+    const result = []
+    const science = (args) => window.speciesTree.science({ index: 0, ...args })
+    for (const [i, stage] of [
+      { goal: 'delivery', distance: 120, loaded: true },
+      { goal: 'mining', distance: 60, loaded: false, followMarker: true, returnHome: true },
+    ].entries()) {
+      const current = await science({})
+      const source = {
+        ticket: current.ticket,
+        task: run.id,
+        plan: { ...stage, course: { index: i + 1, thread: run.thread, count: 3 } },
+      }
+      const preview = await science({ ...source, preview: true })
+      await science({ ...source, approval: preview.approval })
+      const next = await science({})
+      result.push({
+        same:
+          Object.keys(current.model.weights).length > 0 &&
+          JSON.stringify(current.model.weights) === JSON.stringify(next.model.weights),
+        home: !!preview.home,
+        cargo: preview.cargo,
+        marker: !!preview.marker,
+        ore: preview.ore.length,
+      })
+    }
+    return result
+  })
+  assert.deepEqual(transitions, [
+    { same: true, home: true, cargo: 12, marker: false, ore: 0 },
+    { same: true, home: true, cargo: 0, marker: true, ore: 18 },
+  ])
+  await page.waitForFunction(() => window.snap.courseResults.some((x) => x.active && x.index === 2))
   assert.deepEqual(errors, [])
-  console.log('OK: manual preset, chat tool, mining preview and paused lab')
+  console.log(
+    'OK: ticket handoff, three stages, manual preset, chat tool, mining preview and paused lab',
+  )
 } catch (e) {
   console.error(errors, (await page.locator('body').innerText()).slice(-1400))
   throw e

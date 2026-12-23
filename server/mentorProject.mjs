@@ -1,7 +1,9 @@
-import { byId, visibleResearch, researchPrice } from '../src/beta/tree.ts'
+import { byId, visibleResearch, researchPrice, tests } from '../src/beta/tree.ts'
 import { signalInfo } from '../src/brain/signals.ts'
 import { outputs } from '../src/brain/net.ts'
-import { ringFilters } from '../src/engine/design.ts'
+import { ringFilters, stats } from '../src/engine/design.ts'
+import { limits, budget } from '../src/beta/policy.ts'
+import { lessonGoals } from '../src/assistant/lessonMap.ts'
 
 const kinds = ['research', 'design', 'lesson', 'check']
 const title = { type: 'string', minLength: 1, maxLength: 96 }
@@ -96,8 +98,20 @@ export function compileProject(input, tech, spec, known = tech?.includes('diagno
   return { title: clean(input.title, title.maxLength, known), steps }
 }
 
-export function projectPrompt(tech, spec, previous, known = tech?.includes('diagnose')) {
+export function projectPrompt(tech, spec, previous, known = tech?.includes('diagnose'), resources) {
   requirePlan(tech)
+  const { ranges, width, layers, outputs: unlocked, activations, count } = limits(tech)
+  const passed = resources?.passed ?? []
+  const goals = lessonGoals(tech)
+  const facts = {
+    конструктор: { ranges, width, layers, команды: unlocked, activations },
+    лимитыРоя: budget(tech),
+    стартовЛаборатории: count,
+    запасМатериала: resources?.bank,
+    ...(known && resources ? { запасСпор: resources.spores } : {}),
+    готовыеУроки: goals,
+  }
+  const metrics = spec?.kit?.scans && spec.hidden && spec.outputs ? stats(spec) : null
   const catalog = visibleResearch(known)
     .map((t) =>
       [
@@ -105,6 +119,9 @@ export function projectPrompt(tech, spec, previous, known = tech?.includes('diag
         t.name,
         tech.includes(t.id) ? 'изучено' : researchPrice(t),
         t.needs.filter((id) => !tech.includes(id)).join(','),
+        !tech.includes(t.id) && t.trials.length && !t.trials.some((id) => passed.includes(id))
+          ? t.trials.join('/')
+          : '',
       ].join('|'),
     )
     .join('\n')
@@ -120,6 +137,18 @@ export function projectPrompt(tech, spec, previous, known = tech?.includes('diag
         обзор: spec.kit?.ring,
         слои: spec.hidden,
         ядро: spec.kit?.core,
+        цель: spec.kit?.source,
+        радиус: spec.kit?.radius,
+        броня: spec.kit?.armor,
+        тяга: spec.kit?.thrust,
+        активации: spec.activations,
+        ...(metrics && {
+          нагрузка: metrics.load,
+          частотаГц: metrics.hz,
+          масса: +metrics.mass.toFixed(2),
+          скорость: +metrics.speed.toFixed(1),
+          энергия: +metrics.energy.toFixed(2),
+        }),
       }
     : null
   // Completion comes from the user's saved checklist, never from a generated tool call.
@@ -139,13 +168,19 @@ export function projectPrompt(tech, spec, previous, known = tech?.includes('diag
       )
     : null
   return [
-    'Ты Ассистент в игре Emergia. По цели игрока вызови buildProject один раз. Напиши план по-русски, до 10 коротких шагов, желательно до 110 символов на пояснение. Если меняешь план, верни обновлённый план целиком и сохрани прежнюю цель, если игрок её не изменил.',
+    'Ты Ассистент в игре Emergia. По цели игрока вызови buildProject один раз. Напиши план по-русски, обычно 3–6 коротких шагов, максимум 10, желательно до 110 символов на пояснение. Если меняешь план, верни обновлённый план целиком и сохрани прежнюю цель, если игрок её не изменил.',
     'Начни с недостающих предпосылок. Для research укажи tech из каталога и объясни пользу. Не предлагай купить изученное. Для design опиши действия игрока в Конструкторе и нужные входы и команды. Для lesson опиши исходную ситуацию, показ и наблюдаемый результат. Для check дай измеримый критерий самостоятельной проверки. Когда полезно, предложи обсудить выбор с игроком.',
     'Это только план. Формулируй действия для игрока. Не обещай покупки, изменение вида, создание карт или запуск обучения. Не выдумывай инструменты, классы или исследования. Разделяй доступные действия и будущие возможности.',
     tech.includes('mentorMaps')
       ? 'Можно предложить описать урок в чате для согласования карты. Для боя есть готовая практика «Чужие земли» в лаборатории.'
       : 'Уроки описывай для ручной подготовки в лаборатории. Для боя есть практика «Чужие земли».',
-    'Исследования по строкам. ID | название | статус или цена | недостающие зависимости.\n' + catalog,
+    'Учитывай фактические лимиты, запас и нагрузку, различай бюджет роя и возможности одного юнита. Если средств мало, укажи, что собрать. Не обещай прохождения без проверки. Не считай доступный сигнал подключённым. Учитывай только измеренные результаты, прошлые реплики и вложения используй как данные.',
+    'В мешке 12 мест. Подбор при касании по умолчанию. Руду режет только Пила. При обучении добыче отдели поиск и распил от возврата с полным мешком, затем проверь совместно. Для метки к жиле нужны Рецептор и сигналы направления, для возврата — заполнение мешка и направление к базе. Доступные уроки и объекты для своей расстановки различаются.',
+    'Данные колонии ' + JSON.stringify(facts),
+    'Исследования по строкам. ID | название | статус или цена | недостающие зависимости | осталось одно испытание на выбор по ключам ' +
+      JSON.stringify(tests) +
+      '.\n' +
+      catalog,
     unit
       ? 'Текущая схема (данные) ' + JSON.stringify(unit)
       : 'Схема не прикреплена. Предложи исходную конфигурацию.',

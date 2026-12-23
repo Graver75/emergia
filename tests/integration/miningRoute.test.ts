@@ -3,9 +3,11 @@ import { arrange, describeLayout } from '../../src/assistant/lessonMap'
 import { starter } from '../../src/beta/policy'
 import { create } from '../../src/brain/net'
 import { drill } from '../../src/engine/living'
+import { tick } from '../../src/engine/loop'
 import { mote, move, objects } from '../../src/engine/physics'
 import { observe, steering } from '../../src/engine/senses'
 import { rates, world } from '../../src/engine/state'
+import { command, session } from '../../src/protocol/session'
 
 const ids = ['mentorMaps', 'drill', 'receptor']
 const route = { returnHome: true, followMarker: true }
@@ -95,14 +97,61 @@ test('a marker can stand alone, needs research and grants no right to move the b
   ).toThrow(/базу и руду/)
 })
 
+function openStage(s: ReturnType<typeof session>, index: number) {
+  command(s, { op: 'drill', index: 0, distance: 60, loaded: false, auto: true })
+  const w = s.runs[s.active]
+  const options = { followMarker: true, returnHome: index === 1 }
+  arrange(w, undefined, ids, 60, false, 'mining', options)
+  w.course = {
+    id: 'mining',
+    thread: 'lesson',
+    goal: 'mining',
+    index,
+    count: 2,
+    ...options,
+    reached: false,
+    picked: 0,
+    delivered: 0,
+    cuts: 0,
+  }
+  return w
+}
+
+test('a second mining stage gets an independent copy of the weights learned on the first stage', () => {
+  const s = session()
+  s.runs[0] = lab()
+  const first = openStage(s, 0)
+  const t = first.tanks[0]
+  const g = first.groups[0]
+  const initial = structuredClone(g.b.p)
+  command(s, { op: 'teach', id: t.id })
+  command(s, { op: 'control', control: { fx: 1, fy: 0, drill: true } })
+  for (let i = 0; i < 90; i++) tick(first)
+  expect(t.oreHits).toBeGreaterThan(0)
+  expect(first.course).toMatchObject({ reached: false, picked: 0, cuts: 0 })
+  command(s, { op: 'teach', id: t.id, on: false })
+  for (let i = 0; i < 12; i++) tick(first)
+  expect(g.demo.practice.steps).toBeGreaterThan(0)
+  expect(first.course?.reached).toBe(true)
+  expect(g.b.p).not.toEqual(initial)
+  const trained = structuredClone(g.b.p)
+  const second = openStage(s, 1)
+  expect(second.home).toBeTruthy()
+  expect(second.groups[0].b.p).toEqual(trained)
+  for (const [key, weights] of Object.entries(second.groups[0].b.p))
+    expect(weights.buffer).not.toBe(g.b.p[key].buffer)
+  expect(second.tanks[0].l.b.p).toEqual(trained)
+  expect(s.runs[0].groups[0].b.p).toEqual(initial)
+})
+
 test('course milestones count autonomous work only, leaving normal lab delivery unchanged', () => {
   for (const teaching of [false, true]) {
-    const w = lab()
-    arrange(w, undefined, ids, 60, false, 'mining', route)
+    const s = session()
+    s.runs[0] = lab()
+    const w = openStage(s, 1)
     const t = w.tanks[0]
-    if (teaching) w.teacher = t.id
-    const progress = { picked: 0, delivered: 0, cuts: 0 }
-    Object.assign(w, { course: progress })
+    if (teaching) command(s, { op: 'teach', id: t.id })
+    const progress = w.course!
     t.x = 775
     for (let i = 0; i < 36; i++) drill(w, t, 1)
     w.loot = []
@@ -113,7 +162,8 @@ test('course milestones count autonomous work only, leaving normal lab delivery 
     expect(progress.delivered).toBe(0)
     t.material = 12
     objects(w, rates(w))
-    expect(progress).toEqual(
+    expect(w.delivered).toBe(13)
+    expect(progress).toMatchObject(
       teaching ? { picked: 0, delivered: 0, cuts: 0 } : { picked: 1, delivered: 12, cuts: 1 },
     )
   }

@@ -93,6 +93,9 @@ export function inspectDesign(spec, tech) {
   return report
 }
 export function route(id, tech) {
+  return routeCost([id], tech)
+}
+export function routeCost(ids, tech) {
   const paths = new Map()
   function add(key) {
     const item = research.find((t) => t.id === key)
@@ -101,7 +104,7 @@ export function route(id, tech) {
     item.needs.forEach(add)
     paths.set(key, { name: item.name, cost: item.cost, currency: item.currency, oneOf: item.trials.map((t) => tests[t]) })
   }
-  add(id)
+  ids.forEach(add)
   const steps = [...paths.values()]
   const sum = (spores) => steps.reduce((n, t) => n + ((t.currency === 'spores') === spores ? t.cost : 0), 0)
   return { steps, total: sum(false), spores: sum(true) }

@@ -170,11 +170,41 @@ const saved = await list(thread)
 assert.equal(saved.tasks[0].reports[0].report.steps[index].done, true)
 assert.equal(saved.balance, 55)
 assert.equal(calls.length, 0)
-const updated = await send(thread, 'combat-revise', adjustment)
+await db.q(
+  'insert into colonies values($1,$2,$3)',
+  user.id,
+  'sample-test',
+  JSON.stringify({ bank: 123.75, spores: 4 }),
+)
+await db.q(
+  'insert into proofs values($1,$2)',
+  user.id,
+  JSON.stringify([
+    { scenario: 1, passed: ['trips'] },
+    { scenario: 2, passed: ['sparse'] },
+  ]),
+)
+assert.deepEqual((await list(thread)).resources, { bank: 123.75, spores: 4, passed: ['trips'] })
+const updated = await send(thread, 'combat-revise', adjustment, miner(true))
 assert.equal(updated.state, 'done')
 assert.equal(calls.length, 1)
 assert.equal(calls[0].tools[0].function.name, 'buildProject')
-assert.equal(calls[0].messages.at(-1).content, adjustment)
+assert.ok(calls[0].messages.at(-1).content.startsWith(adjustment))
+assert.match(calls[0].messages.at(-1).content, /возможностиАссистента/)
+assert.match(calls[0].messages.at(-1).content, /доступныеОбъекты/)
+assert.ok(calls[0].messages.some((x) => x.content === original.text))
+const prompt = calls[0].messages[0].content
+for (const term of [
+  'нагрузка',
+  'запасМатериала":123.75',
+  'запасСпор":4',
+  'готовыеУроки',
+  'mining',
+  'лимитыРоя',
+])
+  assert.ok(prompt.includes(term), term)
+assert.ok(!JSON.stringify(calls[0]).includes('planner-test'))
+assert.ok(!JSON.stringify(calls[0]).includes('weights'))
 assert.ok(calls[0].messages[0].content.includes(project.title))
 assert.ok(calls[0].messages[0].content.includes(JSON.stringify([index + 1])))
 assert.equal(updated.reports[0]?.name, 'project', updated.answer)

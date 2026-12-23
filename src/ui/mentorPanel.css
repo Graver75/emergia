@@ -1093,6 +1093,33 @@
 #science .mpBar .now {
   background: #b7a0fa;
 }
+#science .mpBudget {
+  color: #b3cde0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+#science .mpBudget > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+}
+#science .mpBudget b {
+  color: #e6f4ff;
+}
+#science .mpBudget .mpShort {
+  color: #ffd797;
+}
+#science .mpBudget summary {
+  cursor: pointer;
+  color: #cbbaff;
+  padding: 4px 0;
+}
+#science .mpBudget strong {
+  display: block;
+  margin: 4px 0;
+  color: #d3e2ef;
+}
 #science .mentorPlan .mpWarn {
   color: #ffd797;
   font-size: 13px;
