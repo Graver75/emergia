@@ -1,6 +1,6 @@
 import './research.css'
 import { cosIcon } from './cosmos'
-import { limits, starter } from '../beta/policy'
+import { limits } from '../beta/policy'
 import {
   research,
   visibleResearch,
@@ -15,7 +15,7 @@ import {
   ready,
   type Tech,
 } from '../beta/tree'
-import { stats } from '../engine/design'
+import { setupImpact } from './researchImpact'
 import type { account } from '../beta/arena'
 declare global {
   interface Window {
@@ -178,53 +178,6 @@ function sporeMark(hub: boolean, mentor: boolean, selected: boolean) {
     <text x="-${d}" y="${d + 6}">✺</text>
   </g>`
 }
-function impact(t: Tech) {
-  const patch: Record<string, number[]> = {
-    turn: [],
-    mass1: [8],
-    mass2: [6],
-    bio: [5],
-    heavy: [24],
-    size1: [14],
-    size2: [12],
-    thrust1: [375],
-    thrust2: [450],
-    core1: [2500],
-    core2: [9000],
-  }
-  if (!patch[t.id]) return ''
-  const spec = structuredClone(starter.spec)
-  const key = t.id.startsWith('size')
-    ? 'radius'
-    : t.id.startsWith('core')
-      ? 'core'
-      : t.id.startsWith('thrust')
-        ? 'thrust'
-        : 'hull'
-  spec.kit!.core = 5000
-  if (key === 'core') spec.kit!.core = t.id === 'core1' ? 1000 : 2500
-  if (t.id === 'bio') spec.kit!.hull = 6
-  if (t.id === 'mass2') spec.kit!.hull = 8
-  if (t.id === 'size2') spec.kit!.radius = 14
-  if (t.id === 'thrust2') spec.kit!.thrust = 375
-  const a = stats(structuredClone(spec))
-  if (t.id === 'turn') spec.outputs.push('turn')
-  else spec.kit![key] = patch[t.id][0]
-  const b = stats(spec)
-  const rows = (['speed', 'acceleration', 'energy', 'mass', 'load'] as const)
-    .map((k, i) => {
-      const label = ['Скорость', 'Ускорение', 'Энергия', 'Масса', 'Вычисления'][i]
-      const before = a[k].toFixed(1)
-      const after = b[k].toFixed(1)
-      return `<tr><th scope="row">${label}</th><td>${before}</td>
-        <td class="${before === after ? '' : 'changed'}">${after}</td></tr>`
-    })
-    .join('')
-  return `<table class="tech-impact">
-    <thead><tr><th scope="col">${cosIcon('chart', 15)} Пример Курьера</th>
-      <th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
-    <tbody>${rows}</tbody></table>`
-}
 function trialPanel(t: Tech, profile: Profile, onboarding: boolean) {
   const proofs = profile.proofs.filter((r) => r.scenario === 1)
   const passed = proofs.some((r) => t.trials.some((id) => r.passed.includes(id)))
@@ -304,6 +257,7 @@ export function setupResearch(
   },
 ) {
   const launch = document.getElementById('openTech')!
+  const impact = setupImpact()
   const panel = document.createElement('dialog')
   panel.id = 'labTech'
   panel.innerHTML = `<header>
@@ -1058,7 +1012,7 @@ export function setupResearch(
           t.needs.map((k) => linkButton(byId.get(k)!, true)).join('')
         : '') +
       (!done && t.trials.length ? trialPanel(t, p, !!map?.firstResearch) : '') +
-      impact(t) +
+      '<div class="impact-slot"></div>' +
       (catalog.some((n) => n.needs.includes(t.id))
         ? '<h4>Откроет путь</h4>' +
           catalog
@@ -1078,6 +1032,7 @@ export function setupResearch(
           (p.pin === chosen ? 'Снять цель' : 'Закрепить на карте') +
           '</button>') +
       '</div>'
+    if (!map?.firstResearch) impact.display(get('.impact-slot'), t.id, (p as Profile & { uid?: string }).uid ?? key)
     for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-need]')) {
       const id = btn.dataset.need!
       const trace = () => {
@@ -1527,6 +1482,8 @@ export function setupResearch(
     if (!panel.open) return
     tip.hidden = true
     panel.close()
+    impact.reset()
+    last = ''
     targets().forEach((n) => (n.inert = false))
     clearInterval(timer)
     active(map ? 'openMap' : 'openLab')

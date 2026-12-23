@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { newArena, join, account, unlock } from '../../src/beta/arena.ts'
 import { research, ready, visibleResearch } from '../../src/beta/tree.ts'
+import { stats } from '../../src/engine/design.ts'
 const a = newArena(),
   player = join(a, 'fixture', 'Preview')
 const total = (spores) =>
@@ -41,11 +42,27 @@ const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = []
+  const first = structuredClone(player.models[0].spec)
+  first.kit.thrust = 375
+  first.name = 'Искра'
+  const second = structuredClone(first)
+  second.kit.hull = 8
+  const library = {
+    families: [{ id: 'base', name: 'Курьер' }, { id: 'custom', name: 'Искра' }],
+    nodes: [
+      { id: 'starter', family: 'base', num: 1, pub: 0, spec: player.models[0].spec },
+      { id: 'older', family: 'custom', num: 1, spec: first },
+      { id: 'latest', family: 'custom', num: 2, spec: second },
+    ],
+  }
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(9000)
   await p.route('**/api/**', async (route) => {
     const req = route.request()
     switch (new URL(req.url()).pathname) {
+      case '/api/library':
+        assert.equal(req.method(), 'GET')
+        return route.fulfill({ json: library })
       case '/api/model/0':
         return route.fulfill({ json: player.models[0] })
       case '/api/me':
@@ -76,9 +93,24 @@ try {
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('science-tech', { detail: 'diagnose' })))
   assert.equal(await p.locator('.syn.selected').getAttribute('data-tech'), 'r1')
   await checkConnections(p)
+  await p.selectOption('#impactFamily', 'custom')
+  assert.equal(await p.inputValue('#impactVersion'), 'latest')
+  const speed = p.locator('.tech-impact tbody tr:first-child td')
+  assert.equal(await speed.first().innerText(), stats(second).speed.toFixed(1))
+  await p.selectOption('#impactVersion', 'older')
+  await p.locator('[data-tech=size1] circle.halo').click()
+  const smaller = structuredClone(first)
+  smaller.kit.radius = 14
+  assert.deepEqual(await speed.allInnerTexts(), [stats(first).speed.toFixed(1), stats(smaller).speed.toFixed(1)])
+  if (process.env.PREVIEW) await p.locator('#labTech aside').screenshot({path: '.tools/example.png'})
+  await p.reload()
+  await p.waitForSelector('#impactVersion:enabled')
+  assert.equal(await p.inputValue('#impactFamily'), 'custom')
+  assert.equal(await p.inputValue('#impactVersion'), 'older')
   for (const id of ['drill', 'heal', 'orient', 'learning', 'r3', 'scan', 'mass2', 'gun']) {
     await p.locator('[data-tech=' + id + '] circle.halo').click()
     if (id === 'r3') {
+      assert.equal(await p.inputValue('#impactVersion'), 'older')
       // The colony earned credit on v1, while the latest version is untested.
       assert.equal(await p.locator('.tech-trials.cleared li.cleared').count(), 1)
       assert.equal(await p.locator('.tech-trials [data-goal=lean] b').innerText(), 'v1')
