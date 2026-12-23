@@ -32,6 +32,7 @@ export function init(w: World) {
   fill(w, rates(w))
   return w
 }
+export const retirementChecks = new WeakMap<World, (w: World, t: Tank) => void>()
 export function kill(w: World, t: Tank) {
   const p = rates(w),
     g = w.groups[t.species]
@@ -58,7 +59,8 @@ export function kill(w: World, t: Tank) {
   }
   if (w.mode === 'train') {
     const steps = t.l.updates
-    finish(g, t.l, t.origin, t.score, !count, t.rng)
+    const check = retirementChecks.get(w)
+    finish(g, t.l, t.origin, t.score, !count, t.rng, check && (() => check(w, t)))
     w.updates += t.l.updates - steps
   }
 }

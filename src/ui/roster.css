@@ -193,6 +193,65 @@ body:has(:is(#dock, #editor, #monitor, .lab-tools):not([hidden])) #roster,
   background: #233b50;
   filter: brightness(1.16);
 }
+#roster .sharing {
+  padding: 12px;
+  margin-bottom: 8px;
+  background: linear-gradient(130deg, #12343a, #102133 80%);
+  border: 1px solid #285260;
+  border-radius: 12px;
+}
+#roster .sharing > div,
+#roster .sharing label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#roster .sharing > div {
+  justify-content: space-between;
+}
+#roster .sharing p {
+  color: #b6cadd;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 6px 0;
+}
+#roster .sharing .shareTime,
+#roster .sharing summary {
+  color: var(--mint);
+  font-size: 12px;
+}
+#roster .shareCounts {
+  margin: 12px 0 6px;
+  font-size: 12px;
+}
+#roster .shareCounts b {
+  color: #74f6d9;
+  font-size: 15px;
+  margin-left: 3px;
+}
+#roster .shareCounts span:last-child b {
+  color: #c0d2e8;
+}
+#roster .sharing label {
+  padding-top: 10px;
+  border-top: 1px solid #2a4557;
+  margin-top: 10px;
+}
+#roster .sharing input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mint);
+  margin: 0;
+}
+#roster .sharing :is(label, summary) {
+  cursor: pointer;
+}
+#roster .shareFiles {
+  margin-top: 10px;
+}
+#roster .shareFiles button {
+  flex: auto;
+}
 #roster .facts div {
   display: flex;
   justify-content: space-between;

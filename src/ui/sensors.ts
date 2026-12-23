@@ -89,7 +89,7 @@ panel.innerHTML = `
 <label><input id="longWall" type="checkbox">Удлинить стену со 160 до 288 ед.</label><button id="wallCompare">Проверить обход</button><small id="wallScore" aria-live="polite"></small></div>
 </details>
 <details id="lessonSettings"><summary>Настройки показа</summary>
-<label>Передача опыта, с<input id="interval" type="number" min=".5" max="30" step=".5"></label>
+<label>Передача примеров показа, с<input id="interval" type="number" min=".5" max="30" step=".5"></label>
 <label>Штраф за смерть<input id="lessonPenalty" type="number" step=".5" min="0" max="20"></label>
 <label><input type="checkbox" id="augment">Повороты при повторе</label>
 <label><input type="checkbox" id="mirror">Зеркальные отражения</label>

@@ -1,10 +1,27 @@
 import type { recording, Report } from './results'
-import { type Net, type RNG, type Step, forward, sigmoid, act, resetMemory } from '../brain/net'
+import {
+  type Net,
+  type Params,
+  type RNG,
+  type Step,
+  forward,
+  sigmoid,
+  act,
+  resetMemory,
+} from '../brain/net'
 import { adam, teach, update } from '../brain/ppo'
 export function life(net: Net) {
   const b = structuredClone(net)
   resetMemory(b)
-  return { b, base: structuredClone(b.p), opt: adam(b), rows: [] as Step[], updates: 0, loss: 0 }
+  return {
+    b,
+    base: structuredClone(b.p),
+    opt: adam(b),
+    rows: [] as Step[],
+    updates: 0,
+    loss: 0,
+    tested: 0,
+  }
 }
 export function counters() {
   return {
@@ -27,6 +44,12 @@ export function counters() {
     lastDeath: '',
   }
 }
+export type Sharing = {
+  elapsed: number
+  previous?: Params
+  winner?: number
+  last?: { tested: number; before: number; after: number; unit?: number }
+}
 export function group(b: Net) {
   return {
     b,
@@ -35,6 +58,8 @@ export function group(b: Net) {
     overrides: {} as Record<string, number>,
     stats: {} as Record<string, { second: number; sum: number; count: number }[]>,
     demo: demoState(),
+    protectDelivery: true,
+    sharing: undefined as Sharing | undefined,
     history: {} as Record<string, number[]>,
     obs: [] as Float32Array[],
     held: [] as { l: ReturnType<typeof life>; rng: RNG }[],
@@ -70,12 +95,23 @@ export function kl(a: Net, b: Net, obs: Float32Array[]) {
   }
   return sum / Math.max(1, obs.length)
 }
-export function finish(g: Group, l: Life, origin: string, score: number, last: boolean, r: RNG) {
+export function finish(
+  g: Group,
+  l: Life,
+  origin: string,
+  score: number,
+  last: boolean,
+  r: RNG,
+  propose?: () => void,
+) {
   if (l.rows.length) {
     l.rows.at(-1)!.done = true
     if (last) g.held.push({ l, rng: r })
     else train(l, r)
   }
+  // Interactive laboratories evaluate complete policies off the physics path.
+  // Standalone simulations without a scheduler retain their synchronous learner.
+  if (propose) return propose()
   const h = (g.history[origin] ??= []),
     sorted = h.slice().sort((a, b) => a - b),
     mid = h.length >> 1

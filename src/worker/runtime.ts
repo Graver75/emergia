@@ -1,3 +1,4 @@
+import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
 import { arrange } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
@@ -116,6 +117,11 @@ function loop() {
   last = now
   try {
     progressComparison()
+    const activeWorlds = runningWorlds().filter((w) => w.enabled)
+    const starts = activeWorlds.map((w) => {
+      watchLaboratory(w)
+      return w.ticks
+    })
     if (!s.paused) {
       const target = speed() * 0.06
       acc = Math.min(acc + elapsed * target, Math.max(1, 100 * target))
@@ -137,6 +143,11 @@ function loop() {
       for (const w of runningWorlds()) if (w.enabled && w.queue.length) flush(w)
       dirty = true
       if (now - savedAt >= 30000) void persist()
+    }
+    activeWorlds.forEach((w, i) => scheduleSharing(w, w.ticks - starts[i]))
+    if (progressSharing(activeWorlds, performance.now() + (s.paused ? 6 : 1.6))) {
+      dirty = true
+      queueSave()
     }
     if (now - measured >= 1000) {
       actual = steps / ((now - measured) * 0.06)
@@ -452,8 +463,15 @@ function shelf(data: any) {
       ? inherit(source, m.spec)
       : create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] })
     if (lab) validateSpecies(b.s, tech)
-    const extended = transfer && (source.s.wires.length !== b.s.wires.length || source.s.outputs.length !== b.s.outputs.length)
-    return { model: JSON.parse(exportModel(b)), id: g?.lineage ?? data.parent?.id, fresh: !transfer, extended }
+    const extended =
+      transfer &&
+      (source.s.wires.length !== b.s.wires.length || source.s.outputs.length !== b.s.outputs.length)
+    return {
+      model: JSON.parse(exportModel(b)),
+      id: g?.lineage ?? data.parent?.id,
+      fresh: !transfer,
+      extended,
+    }
   } else if (data.action === 'recover') {
     return w.groups.filter((g) => g.b.s.removed).map(fromGroup)
   }
@@ -628,10 +646,13 @@ function receive(m: Request) {
       return
     }
     if (m.op === 'export' || m.op === 'checkpoint') {
-      const b = m.op === 'export' ? s.runs[s.active].groups[m.index].b : null
+      const g = m.op === 'export' ? s.runs[s.active].groups[m.index] : null
+      const previous = m.op === 'export' && m.previous
+      if (previous && !g?.sharing?.previous) throw Error('Нет предыдущей сети')
+      const b = g && previous ? { ...g.b, p: g.sharing!.previous! } : g?.b
       postMessage({
         type: 'download',
-        name: b ? b.s.name + '.model.json' : 'diep.checkpoint.json',
+        name: b ? b.s.name + (previous ? '-previous' : '') + '.model.json' : 'diep.checkpoint.json',
         text: b ? exportModel(b) : checkpoint(s),
       })
       return
@@ -649,6 +670,7 @@ function receive(m: Request) {
             ? w.tanks.find((t) => t.id === m.id)?.species
             : undefined
       let g = index == null ? undefined : w.groups[index]
+      watchLaboratory(w)
       const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
       command(s, m, m.op === 'practice' ? accessIds() : undefined)
       const active = s.runs[s.active]

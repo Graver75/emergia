@@ -65,6 +65,18 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
     toggle.onchange = () => window.arena.send({ op: 'rewardsEnabled', on: toggle.checked })
     label.prepend(toggle)
     host.append(label)
+    if (group) {
+      const rule = element('label', 'Не снижать доставку при передаче опыта')
+      rule.className = 'world-reward-toggle'
+      const protect = element('input')
+      protect.type = 'checkbox'
+      protect.dataset.protectDelivery = ''
+      protect.checked = group.sharing.protectDelivery
+      protect.onchange = () =>
+        window.arena.send({ op: 'protectDelivery', index: group.index, on: protect.checked })
+      rule.prepend(protect)
+      host.append(rule)
+    }
   }
   if (draft && spec && !spec.outputs.includes('turn'))
     host.append(element('small', 'Без команды «Поворот» нос всегда направлен вверх карты (270°).'))
@@ -271,6 +283,9 @@ function update(host: HTMLElement | null, s: Snapshot) {
   const warning = host.querySelector<HTMLElement>('[data-missing-base]')
   if (warning) warning.hidden = !!s.home
   const selected = Number(host.dataset.selected ?? -1)
+  const protect = host.querySelector<HTMLInputElement>('[data-protect-delivery]')
+  if (protect)
+    protect.checked = s.species.find((g) => g.index === selected)?.sharing.protectDelivery ?? true
   for (const label of host.querySelectorAll<HTMLElement>('[data-total]')) {
     const key = label.dataset.total!
     let sum = 0,

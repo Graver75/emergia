@@ -1,3 +1,4 @@
+import { eligible, sharingProgress, sharingInterval } from '../training/sharing'
 import { timings } from '../training/demo'
 import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
@@ -323,6 +324,17 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
       lineage: g.lineage,
       score: g.retiredScore + sum('score'),
       merges,
+      sharing: {
+        protectDelivery: g.protectDelivery !== false,
+        accepted: g.merges,
+        rejected: g.rejected,
+        previous: !!g.sharing?.previous,
+        winner: g.sharing?.winner,
+        last: g.sharing?.last,
+        seconds: Math.ceil((sharingInterval - (g.sharing?.elapsed ?? 0)) / 60),
+        progress: sharingProgress(g),
+        enabled: eligible(w, g),
+      },
       rows,
       lines,
       deaths: g.deaths,

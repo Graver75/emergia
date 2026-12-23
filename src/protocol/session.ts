@@ -79,7 +79,9 @@ export type Command =
   | { op: 'mode'; mode: Mode }
   | { op: 'speed' | 'budget'; speed: number }
   | { op: 'release'; spec: Spec; weights?: string; overrides?: Record<string, number> }
-  | { op: 'remove' | 'export'; index: number }
+  | { op: 'remove'; index: number }
+  | { op: 'export'; index: number; previous?: boolean }
+  | { op: 'protectDelivery'; index: number; on: boolean }
   | { op: 'retitle'; index: number; name: string; color: number[] }
   | { op: 'quota' | 'cap'; index: number; value: number }
   | { op: 'env'; side?: number; key?: string; enabled?: boolean; add?: string; name?: string }
@@ -155,6 +157,7 @@ export function replace(w: World, i: number, b: Net) {
     held: [],
     obs: [],
     history: {},
+    sharing: undefined,
     merges: 0,
     rejected: 0,
   })
@@ -399,6 +402,11 @@ export function command(s: Session, m: Command, tech?: string[]) {
       if (t && !k.immortal && t.hp <= 0) kill(w, t)
       break
     }
+    case 'protectDelivery': {
+      const g = w.groups[m.index]
+      if (g && !g.b.s.removed) g.protectDelivery = !!m.on
+      break
+    }
     case 'rules': {
       const g = w.groups[m.index]
       const row = [...w.sheet.rewards, ...w.sheet.penalties].find((r) => r.key === m.key)
@@ -547,6 +555,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       for (const g of next.groups) {
         g.respawn = 0
         g.stats = {}
+        g.sharing = undefined
         g.demo.pending = []
         g.held = []
         Object.assign(g, counters())

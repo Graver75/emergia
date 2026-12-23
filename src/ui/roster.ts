@@ -11,7 +11,19 @@ panel.innerHTML = `
 <div id="rosterBody" hidden>
 <div class="speciesPick"><i></i><select aria-label="Выбрать вид"></select><button data-op="species">Монитор вида</button></div>
 <div class="switcher"><button data-op="list">Юниты</button><button data-op="stats">Статистика</button></div>
-<div class="scroll"><div class="cards"></div><div class="facts" hidden></div></div>
+<div class="scroll"><div class="cards"></div>
+<section class="sharing" hidden>
+  <div><strong>Опыт вида</strong><span class="shareTime"></span></div>
+  <div class="shareCounts"><span>Принято <b></b></span><span>Отклонено <b></b></span></div>
+  <p class="shareResult"></p>
+  <label><input type="checkbox" class="protectDelivery">Не снижать доставку</label>
+  <p class="shareRule"></p>
+  <details><summary>Как проходит отбор</summary>
+  <p>Каждые 60 секунд обучения и при гибели юнита проверяем новые веса. Каждая сеть проходит три заезда по 15 секунд с одинаковых стартов на копии карты. Если юнитов несколько, победитель должен обойти прежнюю сеть ещё в двух заездах по 30 секунд в составе группы до пяти юнитов.</p>
+  <p>Побеждает сеть с лучшим суммарным счётом, если прирост больше 1% от модуля прежнего счёта и смертей не стало больше. При равенстве сохраняется текущая сеть.</p></details>
+  <div class="shareFiles"><button data-op="currentNet">Скачать сеть вида</button><button data-op="previousNet">До передачи</button></div>
+</section>
+<div class="facts" hidden></div></div>
 <button data-op="wipe">Убить всех юнитов вида</button>
 </div>`
 document.querySelector('#hud')!.append(panel)
@@ -52,6 +64,9 @@ body.onpointerdown = () => {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !body.hidden && panel.offsetWidth) show(false)
 })
+const protect = get('.protectDelivery') as HTMLInputElement
+protect.onchange = () =>
+  window.arena.send({ op: 'protectDelivery', index: Number(picker.value), on: protect.checked })
 picker.onchange = () => {
   scroll.scrollTop = 0
   updateRoster(latest)
@@ -62,6 +77,10 @@ body.onclick = (e) => {
   const id = Number(btn.closest('article')?.dataset.id)
   const index = Number(picker.value)
   switch (btn.dataset.op) {
+    case 'currentNet':
+    case 'previousNet':
+      window.arena.send({ op: 'export', index, previous: btn.dataset.op === 'previousNet' })
+      break
     case 'list':
     case 'stats':
       stats = btn.dataset.op === 'stats'
@@ -131,10 +150,42 @@ export function updateRoster(s: Snapshot) {
   cards.hidden = stats
   facts.hidden = !stats
   get('[data-op=wipe]').hidden = !stats || !group.alive
+  get('.sharing').hidden = !stats
   if (stats) {
+    const share = group.sharing
+    const { progress, last } = share
+    protect.checked = share.protectDelivery
+    text(
+      get('.shareTime'),
+      progress
+        ? progress.done === progress.total
+          ? 'Проверка в группе'
+          : 'Проверка · ' + progress.done + '/' + progress.total
+        : !share.enabled || s.paused
+          ? 'Пауза'
+          : 'Отбор через ' + share.seconds + ' с',
+    )
+    text(get('.shareCounts span:first-child b'), String(share.accepted))
+    text(get('.shareCounts span:last-child b'), String(share.rejected))
+    text(
+      get('.shareRule'),
+      protect.checked
+        ? 'При награде за доставку сеть должна привезти не меньше груза.'
+        : 'Меньше груза допустимо, если общий счёт выше.',
+    )
+    const result =
+      last?.unit != null
+        ? 'Выбран №' + last.unit + ' · счёт ' + last.before.toFixed(2) + ' → ' + last.after.toFixed(2)
+        : last
+          ? 'Сеть сохранена · проверено ' +
+            last.tested +
+            (share.winner ? ' · лидер №' + share.winner : '')
+          : 'Ждём первых обновлений личных сетей.'
+    text(get('.shareResult'), result)
+    get('[data-op=previousNet]').hidden = !share.previous
     const entries = [
       ['Счёт', group.score.toFixed(2)],
-      ...info.grid,
+      ...info.grid.filter(([name]) => name !== 'Принято / отклонено'),
       ...info.wide,
       ...info.notes,
       ['Примеры показа', String(group.demo.count)],

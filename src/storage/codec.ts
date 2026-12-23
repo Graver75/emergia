@@ -27,10 +27,13 @@ function pickupLabels(labels: PickupLabel[] | undefined, b: Net) {
   check(b.bin.includes(12) && Array.isArray(labels) && labels.length <= 60)
   for (const x of labels)
     check(
-      typeof x.spore === 'boolean' && typeof x.take === 'boolean' &&
-      Number.isFinite(x.material) && x.material >= 0 &&
-      Number.isInteger(x.spores) && x.spores >= 0 &&
-      x.material + x.spores <= 12 + 1e-8,
+      typeof x.spore === 'boolean' &&
+        typeof x.take === 'boolean' &&
+        Number.isFinite(x.material) &&
+        x.material >= 0 &&
+        Number.isInteger(x.spores) &&
+        x.spores >= 0 &&
+        x.material + x.spores <= 12 + 1e-8,
     )
 }
 function checkNet(b: Net, opt?: Adam, base?: Params) {
@@ -77,10 +80,17 @@ export function verify(s: Session) {
     const maxCells = (w.side / tile) ** 2
     if (w.ground !== undefined)
       check(
-        Array.isArray(w.ground) && w.ground.length <= 40 &&
-        w.ground.every(p => p && ['ice','sand','moss'].includes(p.kind) &&
-          Number.isInteger(p.r) && p.r > 0 && p.r <= 384 &&
-          [p.x,p.y].every(n => Number.isInteger(n) && n >= 0 && n < w.side)),
+        Array.isArray(w.ground) &&
+          w.ground.length <= 40 &&
+          w.ground.every(
+            (p) =>
+              p &&
+              ['ice', 'sand', 'moss'].includes(p.kind) &&
+              Number.isInteger(p.r) &&
+              p.r > 0 &&
+              p.r <= 384 &&
+              [p.x, p.y].every((n) => Number.isInteger(n) && n >= 0 && n < w.side),
+          ),
       )
     check(
       Array.isArray(w.walls) &&
@@ -158,6 +168,13 @@ export function verify(s: Session) {
       for (const key of Object.keys(counters()) as (keyof ReturnType<typeof counters>)[])
         check(key === 'lastDeath' ? typeof g[key] === 'string' : Number.isFinite(g[key]))
       checkNet(g.b, g.teacher)
+      check(g.protectDelivery == null || typeof g.protectDelivery === 'boolean')
+      if (g.sharing) {
+        const { elapsed, previous, last } = g.sharing
+        check(Number.isSafeInteger(elapsed) && elapsed >= 0 && elapsed <= 3600)
+        if (previous) checkNet({ ...g.b, p: previous })
+        if (last) check([last.before, last.after, last.tested].every(Number.isFinite))
+      }
       check(g.quota >= 0 && g.quota <= g.cap && g.cap <= 24 && g.obs.length <= 512)
       check(Array.isArray(g.held) && Number.isInteger(g.cap) && Number.isInteger(g.quota))
       const width = widthOf(g.b.s.wires)
@@ -257,6 +274,8 @@ export function verify(s: Session) {
     }
     for (const l of [...w.groups.flatMap((g) => g.held.map((x) => x.l)), ...w.tanks.map((t) => t.l)]) {
       checkNet(l.b, l.opt, l.base)
+      if (l.tested != null)
+        check(Number.isSafeInteger(l.tested) && l.tested >= 0 && l.tested <= l.updates)
       for (const x of l.rows) {
         if (x.pickups !== undefined) {
           check(l.b.bin.includes(12) && Array.isArray(x.pickups) && x.pickups.length <= 60)
@@ -271,7 +290,7 @@ export function verify(s: Session) {
         floats(x.binary, l.b.bin.length)
         check(
           x.duration === undefined ||
-            (Number.isFinite(x.duration) && x.duration >= 1/30 && x.duration <= 0.5),
+            (Number.isFinite(x.duration) && x.duration >= 1 / 30 && x.duration <= 0.5),
         )
         check(Number.isFinite(x.reward + x.logp + x.value + x.time))
       }

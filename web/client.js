@@ -2306,7 +2306,7 @@ function speciesFacts(row, snap) {
     ["Живые", life[0] || String(row.alive)],
     ["Рождения", piece(life, "рожд")],
     ["Смерти", piece(life, "см")],
-    ["Слияния", piece(life, "сл")],
+    ["Принято / отклонено", piece(life, "сл")],
   ];
   if (flags.fire) {
     grid.push(["Выстрелы", piece(combat, "выстр")]);
