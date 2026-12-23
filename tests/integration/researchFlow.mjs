@@ -106,9 +106,16 @@ try {
   assert.deepEqual(await speed.allInnerTexts(), [
     before.toFixed(1), after.toFixed(1), '+' + (((after - before) / before) * 100).toFixed(1).replace('.', ',') + '%',
   ])
+  const toggle = p.locator('.impact-toggle')
+  const visible = p.locator('.tech-impact tbody tr:visible')
+  assert.equal(await visible.count(), 4)
+  await toggle.click()
+  assert.equal(await visible.count(), 7)
   const percentages = await p.locator('.tech-impact tbody td:last-child').allInnerTexts()
   assert.equal(percentages.at(-1), '−12,5%')
   assert.ok(percentages.includes('0%'))
+  await toggle.click()
+  assert.equal(await visible.count(), 4)
   assert.ok(await p.locator('.impact-preview').evaluate(el => el.scrollWidth <= el.clientWidth))
   if (process.env.PREVIEW) await p.locator('#labTech aside').screenshot({path: '.tools/example.png'})
   await p.reload()

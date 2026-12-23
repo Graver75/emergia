@@ -51,13 +51,12 @@ function percentChange(before: number, after: number) {
   return before ? ((after - before) / before) * 100 : null
 }
 
-function deltaMeter(delta: number | null, scale: number) {
+function deltaLabel(delta: number | null) {
   if (delta === null) return '<span title="При исходном нуле процент не определён">—</span>'
   if (!delta) return '0%'
   const magnitude = Math.abs(delta).toFixed(1)
   const value = magnitude === '0.0' ? '&lt;0,1' : magnitude.replace('.', ',')
-  const width = (Math.abs(delta) / scale) * 50
-  return `<span class="impact-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value}%<i aria-hidden="true" style="--extent:${width}%"></i></span>`
+  return `<span class="impact-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value}%</span>`
 }
 
 function comparison(id: string, source: Spec) {
@@ -75,8 +74,6 @@ function comparison(id: string, source: Spec) {
   ]
   const field = fields.find((k) => Object.hasOwn(settings[k], id))
   if (field && field !== 'hz') rows.push([labels[field], source.kit![field], spec.kit![field]])
-  const deltas = rows.map(([, a, b]) => percentChange(a, b))
-  const scale = Math.max(10, ...deltas.map((d) => Math.abs(d ?? 0)))
   const changed = rows.some(([, a, b]) => a !== b)
   const note =
     /^r[1-4]$/.test(id) && !before.sensors.some((s) => s.key === 'ring' && s.count)
@@ -88,12 +85,12 @@ function comparison(id: string, source: Spec) {
           : !changed
             ? 'Расчётные показатели останутся прежними.'
             : ''
-  return `<table class="tech-impact">
+  return `<table class="tech-impact${changed ? '' : ' same'}">
     <thead><tr><th scope="col">Параметр</th><th scope="col">Было</th><th scope="col">Станет</th><th scope="col" title="Изменение относительно исходного значения">± %</th></tr></thead>
     <tbody>${rows
       .map(
-        ([label, a, b], i) => `<tr><th scope="row">${label}</th><td>${a.toFixed(1)}</td>
-      <td class="${a === b ? '' : 'changed'}">${b.toFixed(1)}</td><td>${deltaMeter(deltas[i], scale)}</td></tr>`,
+        ([label, a, b]) => `<tr class="${a === b ? 'same' : ''}"><th scope="row">${label}</th><td>${a.toFixed(1)}</td>
+      <td class="${a === b ? '' : 'changed'}">${b.toFixed(1)}</td><td>${deltaLabel(percentChange(a, b))}</td></tr>`,
       )
       .join('')}</tbody>
   </table>${note ? '<small>' + note + '</small>' : ''}`
@@ -102,11 +99,17 @@ function comparison(id: string, source: Spec) {
 export function setupImpact() {
   const root = document.createElement('div')
   root.className = 'impact-preview'
-  root.innerHTML = `<strong>${cosIcon('chart', 15)} Пример для вида</strong>
+  root.innerHTML = `<strong>${cosIcon('chart', 15)} Эффект для вида<button type="button" class="impact-toggle" aria-expanded="false">Все параметры</button></strong>
     <div class="impact-source">
       <label>Вид<select id="impactFamily"></select></label>
       <label>Версия<select id="impactVersion"></select></label>
     </div><div class="impact-values" aria-live="polite"></div>`
+  const toggle = root.querySelector<HTMLButtonElement>('.impact-toggle')!
+  toggle.onclick = () => {
+    const expanded = root.classList.toggle('show-all')
+    toggle.setAttribute('aria-expanded', String(expanded))
+    toggle.textContent = expanded ? 'Только изменения' : 'Все параметры'
+  }
   const families = root.querySelector<HTMLSelectElement>('#impactFamily')!
   const versions = root.querySelector<HTMLSelectElement>('#impactVersion')!
   const output = root.querySelector<HTMLElement>('.impact-values')!
@@ -204,7 +207,7 @@ export function setupImpact() {
     reset() {
       revision++
       key = ''
-      root.querySelector('button')?.remove()
+      root.querySelector(':scope > button')?.remove()
     },
     display(host: HTMLElement, id: string, scope: string) {
       if (!changes[id]) return
