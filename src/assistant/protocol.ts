@@ -13,6 +13,9 @@ export const lessons = {
   },
 }
 export type ScienceLesson = {
+  adaptive?: import('./adaptive').Adaptive
+  crew?: import('../engine/crew').Crew
+  shows?: number
   escort?: import('./escort').EscortConfig
   goal: keyof typeof lessons | 'pickup' | 'mining'
   distance: number

@@ -170,8 +170,12 @@ export function finishShowing(w: World, t: Tank) {
   processLessons(w, t, true)
   const d = w.groups[t.species].demo
   // Only a recorded demonstration may start a new round of replay.
-  if (w.course && t.species === 0 && d.recording?.count)
-    w.course.demonstrations = (w.course.demonstrations ?? 0) + 1
+  if (d.recording?.count) {
+    const member = w.crewState?.members[t.species]
+    if (member) member.demonstrations++
+    if (w.course && (t.species === 0 || member))
+      w.course.demonstrations = (w.course.demonstrations ?? 0) + 1
+  }
   const examples = d.practice.samples[d.practice.serial]
   if (d.practice.auto && examples) {
     // Only the current live recording determines the automatic budget. Old

@@ -1298,6 +1298,13 @@ export function setupLibrary(
           persistDraft({ model, id, training, name: model.spec.name }, 'training', ''),
       }
       w.speciesTree.catalog = () => cat
+      w.speciesTree.lessonRoster = () =>
+        lastSnap?.species.filter((member) => !member.gone).map(({ index, name, lineage, body }) => ({
+          index,
+          name,
+          version: lineage && find(lineage)?.num,
+          spec: body,
+        })) ?? []
       w.speciesTree.label = (id: string) => {
         const n = find(id)
         return n ? family(n).name + ' · v' + n.num + ' · копия' : 'Черновик на устройстве'

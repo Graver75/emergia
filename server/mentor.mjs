@@ -1,7 +1,11 @@
+import {defaultAdaptive, validateAdaptive} from '../src/assistant/adaptive.ts'
+import { lessonFacts } from '../src/assistant/lessonFacts.ts'
 import { coachTool, prepareCoach, coachReport } from './mentorCoach.mjs'
 import { checkedScoring, scoringSchema } from '../src/assistant/lessonRules.ts'
 import {
   lessonTool,
+  crewRequest,
+  checkedCrew,
   compileLesson,
   compileStages,
   mapPrompt,
@@ -54,9 +58,14 @@ import {
 } from './mentorEquipment.mjs'
 
 const json = JSON.stringify
-const lessonPrompt = (tech, previous, spec) =>
-  mapPrompt(tech, previous, spec.outputs) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
+const lessonPrompt = (tech, previous, spec, roster) =>
+  mapPrompt(tech, previous, spec.outputs, roster) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
   '. Учитывай подключённые сенсоры. Составь выполнимое упражнение в рамках доступных инструментов.'
+const lessonMessages = (tech, previous, spec, facts, text) => [
+  { role:'system', content:lessonPrompt(tech, previous, spec, facts?.roster) },
+  ...(facts ? [{role:'user',content:'Данные текущей лаборатории. roster содержит доступных напарников, check — результаты экзамена, recentEvents — последние события урока. При outdated=true проверка устарела.\n'+json(facts)}] : []),
+  { role:'user', content:text },
+]
 const need = (v, msg = 'Проверь параметры запроса') => {
   if (!v) throw Error(msg)
 }
@@ -85,6 +94,9 @@ const fields = {
   followMarker: { type: 'boolean' },
   loaded: { type: 'boolean' },
   cargo: {type:'integer', minimum:0,maximum:12},
+  adaptive:{type:'object'},
+  crew:{type:'object'},
+  shows:fixed,
   checks: checkSchema,
   distance: fixed,
   repeats: fixed,
@@ -132,7 +144,7 @@ const defs = {
   measureSignal: ['ref', 'kind', 'index', 'layer', 'from', 'start', 'end'],
   compareFrozen: ['ref'],
   previewWorld: ['ref'],
-  planLesson: ['ref', 'demoOnly', 'scoring', 'turns', 'goal', 'escort', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
+  planLesson: ['ref','goal','adaptive','crew','shows', 'demoOnly', 'scoring', 'turns', 'escort', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
   proposeDesign: ['ref', 'patch'],
 }
 const tools = Object.entries(defs).map(([name, keys]) => ({
@@ -467,6 +479,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           lessonGoals(tech).includes(args.goal) &&
             (!('loaded' in args) || typeof args.loaded === 'boolean'),
         )
+        const adaptive=args.adaptive===undefined?undefined:validateAdaptive(args.adaptive,tech)
+        const crew=checkedCrew(args.crew,tech,t.mapMode?.facts?.roster)
+        if(crew)need((args.layout?.filter(p=>p.kind==='spawn').length??0)<=crew.members.length+1,
+          'Проверь состав роя. На карте больше стартов, чем участников.')
+        if(args.shows!==undefined)need(tech.includes('mentorPlan')&&natural(args.shows,20)&&(!args.demoOnly||args.shows>0),'Проверь число показов')
         const cargo = initialCargo(args.goal, args.loaded ?? false, args.cargo)
         need(
           (type === 'blueprint' && args.goal === 'delivery' && cargo > 0) ||
@@ -510,6 +527,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         return {
           goal,
           loaded,
+          ...(adaptive && {adaptive}),
+          ...(crew && {crew}),
+          ...(args.shows!==undefined && {shows:args.shows}),
           ...(args.demoOnly === true && {demoOnly:true}),
           ...(args.turns !== undefined && tech.includes('mentorPlan') ? {turns:examTurns(args.turns)} : {}),
           ...(args.scoring !== undefined ? { scoring: checkedScoring(args.scoring, copy, !!args.escort) } : {}),
@@ -522,7 +542,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           ...(Object.keys(patch).length ? { copyReady: true } : {}),
           ...(args.returnHome ? {returnHome:true} : {}),
           ...(args.followMarker ? {followMarker:true} : {}),
-          criterion: checks ? checks.map(checkLabel).join(' → ') : mining
+          criterion: adaptive?.replace ? adaptive.rules.filter(r=>r.required).map(r=>r.title).join(' · ') : checks ? checks.map(checkLabel).join(' → ') : mining
             ? (args.followMarker ? 'Дойди до метки у жилы' : 'Найди жилу') + ' и распили хотя бы один фрагмент.' +
               (args.returnHome ? ' Собери 12 ◆ и вернись на базу с полным мешком.' : ' Выключай пилу, когда отходишь.')
             : goal === 'pickup'
@@ -584,12 +604,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       return {name:'planLesson', version:1, args, report}
     }
     const {spec, patch, notes, reset} = courseDesign(original.spec, stages, tech)
-    const source = {refs: [{...original,spec}]}
+    const source = {refs: [{...original,spec}],mapMode:t.mapMode}
     const validated = []
     for (const {title, ...stage} of stages) {
       need(stage.goal !== 'ore' && !(stage.goal === 'wall' && stage.layout), 'Нужен измеримый результат этапа')
       const report = await tool(uid,source,'planLesson',{...stage,ref:0},tech)
-      validated.push({...report, title: title || ({mining:'Добыча руды', delivery:'Доставка на базу', wall:'Обход стены', pickup:'Сбор материала'})[report.goal]})
+      validated.push({...report, adaptive:report.adaptive??defaultAdaptive(), shows:report.shows??(report.demoOnly?1:0), title: title || ({mining:'Добыча руды', delivery:'Доставка на базу', wall:'Обход стены', pickup:'Сбор материала'})[report.goal]})
     }
     return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset}}}
   }
@@ -984,9 +1004,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           (b.project === true || wantsProject(b.text, !!previousProject))
         const lesson = !coach && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           (b.lesson === true || wantsMap(b.text, !!previousMap))
-        const course = lesson && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
+        const team = lesson && crewRequest(b.text)
+        const facts = lesson && b.lessonFacts && tech.includes('mentorPlan') ? lessonFacts(b.lessonFacts) : undefined
+        const course = lesson && !team && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
         if (
-          !coach && !course && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          !coach && !course && !team && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           !/сигнал|метк|маркер|маяк|исчез|наград|штраф|поощр|коэффициент/i.test(b.text) &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
@@ -1089,6 +1111,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (coach) {
           t.coachMode = coach.scope
           t.messages = coach.messages
+        } else if (team && !facts?.roster.length) {
+          t.answer = !tech.includes('mentorPlan')
+            ? 'Для совместного урока изучи «Планирование». Кредиты не списаны.'
+            : 'Урок роя недоступен. Добавь в лабораторию ещё одну версию юнита и повтори запрос. Кредиты не списаны.'
         } else if (needed) {
           const label={mentorMaps:'Учебные карты',mentorPlan:'Планирование',operator:'Оператор',receptor:'Рецептор',drill:'Пила'}[needed]
           t.answer = 'Для урока сопровождения сначала изучи «'+label+'». Кредиты не списаны.'
@@ -1119,7 +1145,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           } catch(e) {
             t.answer = 'Не удалось подготовить копию. ' + e.message + '. Проверь схему в конструкторе. Кредиты не списаны.'
           }
-        } else if (lesson && !escortIntent && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
+        } else if (lesson && !escortIntent && miningRequest(b.text) && (!tech.includes('drill') || (!tech.includes('mentorPlan')&&!b.refs[target].spec.outputs.includes('drill')))) {
           t.answer = tech.includes('drill')
             ? 'Для добычи подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.'
             : 'Добыча пока недоступна. Кредиты не списаны.'
@@ -1149,11 +1175,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           return publicTask(t)
         }
         if (lesson && !reports.length) {
-          t.mapMode = { ref: target, previous: previousMap, errors: 0 }
-          t.messages = [
-            { role: 'system', content: lessonPrompt(tech, previousMap, b.refs[target].spec) },
-            { role: 'user', content: b.text },
-          ]
+          t.mapMode = { ref: target, previous: previousMap, errors: 0, facts, team }
+          t.messages = lessonMessages(tech,previousMap,b.refs[target].spec,facts,b.text)
         }
         await q('insert into ai_tasks values($1,$2,$3,$4,$5)', uid, t.id, t.thread, Date.now(), json(t))
       } else {
@@ -1188,6 +1211,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                   properties.kind.enum = ['input', 'material']
                 if (fn.name === 'planLesson') {
                   properties.goal.enum = lessonGoals(tech)
+                  delete properties.adaptive
+                  delete properties.crew
+                  delete properties.shows
                   if (!tech.includes('mentorPlan')) delete properties.checks
                   // Scripted lessons are assembled through buildMap → prepareCourse, including setup.
                   delete properties.escort
@@ -1211,7 +1237,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         payload.max_tokens = 1800
         payload.tool_choice = 'required'
       } else if (t.mapMode) {
-        payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs, t.mapMode.previous)]
+        payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs, t.mapMode.previous,t.mapMode.facts?.roster)]
         payload.tool_choice = 'required'
       }
       const upper = Buffer.byteLength(json(payload)) + 8192
@@ -1305,34 +1331,39 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               !t.stop &&
                 message?.tool_calls?.length === 1 &&
                 call.function.name === 'buildMap' &&
-                call.function.arguments.length < 4096,
+                call.function.arguments.length < 24000,
               'Нужен один buildMap',
             )
             const input = JSON.parse(call.function.arguments)
             const ids = await current(uid)
             if (typeof input.unavailable === 'string' && input.unavailable.trim())
               throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 240))
-            if (input.escort !== undefined && !input.stages) {
-              const stage = compileLesson(input, ids, undefined, t.text)
+            const roster = mode.facts?.roster
+            if(mode.team && !input.crew && !input.stages?.some(s=>s?.crew))
+              throw Error('Проверь состав роя. Для совместного урока укажи crew.members из roster.')
+            if (!input.stages && !input.more && !input.escort && (input.crew||input.adaptive!==undefined||input.shows!==undefined||input.demoOnly|| (ids.includes('mentorPlan')&&input.goal==='mining'&&!t.refs[mode.ref].spec.outputs.includes('drill')))) {
+              const stage=compileLesson(input,ids,mode.previous,t.text,roster)
+              t.reports=[await prepareCourse(uid,t,mode.ref,{stages:[stage]},ids)]
+              t.answer='Урок готов. Проверь условия зачёта, награды и состав учебной копии. Запуск обучения за тобой.'
+              state='done'
+            } else if (input.escort !== undefined && !input.stages) {
+              const stage = compileLesson(input, ids, undefined, t.text,roster)
               t.reports = [await prepareCourse(uid,t,mode.ref,{stages:[{...stage,title:escortStage(stage.escort).title}]},ids)]
               t.answer = 'Собрал маршрут сопровождения. Проверь подготовку копии и открой урок на паузе.'
               state='done'
             } else if (input.stages !== undefined) {
-              const stages = compileStages(input, ids, t.text)
+              const stages = compileStages(input, ids, t.text,roster)
               if(escortRequest(t.text)) need(stages.some(s=>s.escort),'Нужен этап с оператором')
               t.reports = [await prepareCourse(uid,t,mode.ref,{stages},ids)]
               t.answer = 'Проверь этапы и подготовку копии перед запуском.'
               state = 'done'
             } else {
-              const args = { ref: mode.ref, ...compileLesson(input, ids, mode.previous, t.text) }
+              const args = { ref: mode.ref, ...compileLesson(input, ids, mode.previous, t.text,roster) }
               const report = await tool(uid, t, 'planLesson', args, ids)
               t.reports = [{ name: 'planLesson', version: 1, args, report }]
               mode.previous = report
               if (input.more === true && report.layout && t.step < 2 && t.spent < t.budget) {
-                t.messages = [
-                  { role: 'system', content: lessonPrompt(ids, report, t.refs[mode.ref].spec) },
-                  { role: 'user', content: t.text + '\nДополни схему через edit=true. Заверши сборку.' },
-                ]
+                t.messages = lessonMessages(ids,report,t.refs[mode.ref].spec,mode.facts,t.text+'\nДополни схему через edit=true. Заверши сборку.')
                 state = 'paused'
               } else {
                 t.answer =
@@ -1341,6 +1372,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                   '\n\nПроверь схему и нажми **«Открыть на паузе»**. Можешь показать пример или запустить самообучение.'
                 state = 'done'
               }
+            }
+            const crew = t.reports[0]?.report?.stages?.[0]?.crew
+            if (crew) {
+              const names = crew.members.map(i=>roster.find(r=>r.index===i).name)
+              t.answer += ' Предлагаю добавить к ведущему юниту ' + names.map(n=>'«'+n+'»').join(', ') +
+                '. Общая доля награды первого этапа — '+Math.round(crew.share*100)+'%.'
             }
           } catch (e) {
             const why =

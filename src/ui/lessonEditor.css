@@ -1,0 +1,638 @@
+/* The editor shares the narrow, resizable Assistant drawer with the course timeline. */
+#science .mentorPlan:has(.mpObjective) {
+  background:
+    radial-gradient(ellipse at 86% 0, #5645a833, transparent 330px),
+    radial-gradient(ellipse at 4% 0, #1d7f8938, transparent 285px), #0a1929;
+  border-color: #37576c;
+}
+#science .mpObjective {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 14px 82px 14px 14px;
+  color: #e4faff;
+  border: 1px solid #536a9477;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 92% 18%, #daf7ff 1px, transparent 1.5px),
+    radial-gradient(circle at 80% 82%, #9db8fa 1px, transparent 1.5px),
+    radial-gradient(circle at 76% 34%, #70d7f3 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 50%, #6349ab9e, transparent 26%),
+    linear-gradient(110deg, #123746, #222647 88%);
+}
+#science .mpPlanet {
+  position: absolute;
+  width: 47px;
+  aspect-ratio: 1;
+  right: 21px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 29% 15%,
+    #d2f3ff 0,
+    #9fb6ff 16%,
+    #725fc6 43%,
+    #312f70 68%,
+    #171a39 85%
+  );
+  box-shadow:
+    inset 1px 1px 1px #e6f4ff96,
+    0 0 24px #a196ff70;
+  transform: rotate(-26deg);
+  z-index: -1;
+}
+#science .mpPlanet::before,
+#science .mpPlanet::after {
+  content: '';
+  position: absolute;
+  inset: 31% -40%;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #deeaff81,
+    0 0 0 3px #cbd6ff77,
+    0 0 0 5px #9fb6ff44;
+  clip-path: polygon(0 -35%, 23% -35%, 23% 60%, 77% 60%, 77% -35%, 100% -35%, 112% 145%, -10% 145%);
+}
+#science .mpPlanet::after {
+  inset: 23% -72%;
+  box-shadow: 0 0 0 1px #b1dbff47;
+}
+#science .mpPlanet i {
+  position: absolute;
+  top: 67%;
+  left: -55%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #96ffec;
+  box-shadow: 0 0 7px #65e7e8;
+}
+#science .mpObjective small {
+  color: #91dbec;
+  font: 600 10px/1.6 system-ui;
+  letter-spacing: 0.14em;
+}
+#science .mpObjective b {
+  color: #f3f5ff;
+  font-size: 15px;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px #10192c;
+}
+#science .mpOrbit {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  background: #14394b;
+  border: 1px solid #4d9d9f;
+  box-shadow:
+    0 0 0 4px #7ce0fb10,
+    0 0 18px #3ad2d329;
+  border-radius: 50%;
+  color: #75f5da;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold {
+  min-width: 0;
+  width: auto;
+  padding: 0 10px;
+  border: 1px solid #35516b;
+  border-radius: 10px;
+  margin: 7px 0;
+  background: #102335;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold[open] {
+  padding-bottom: 10px;
+  background: linear-gradient(130deg, #12293b, #0d1c30);
+  border-color: #49708b;
+}
+#science .mpList :is(.mpEditor, .mpCompare, .mpTelemetry) {
+  margin: 8px 12px 12px 44px;
+}
+#science .mpList .mpEditor[open] {
+  margin-left: 10px;
+}
+#science .mpFold .mpFold {
+  border-color: #314a61;
+  background: #0b1c2a;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 4px 0;
+  color: #c8dfef;
+  list-style: none;
+  cursor: pointer;
+  line-height: 1.4;
+}
+#science .mpFold > summary > svg {
+  color: #81d9d5;
+  flex: none;
+}
+#science .mpFold > summary > span {
+  flex: 1;
+}
+#science .mpFold > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold:not([open]) > summary::after {
+  transform: rotate(45deg);
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold[open] > summary::after {
+  transform: rotate(225deg);
+  margin-top: 5px;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold[open] > summary {
+  color: #7aeadc;
+}
+#science .mpFold > summary:hover {
+  color: #ddfaff;
+}
+#science .mentorPlan .mpFold small,
+#science .mpTelemetry small {
+  color: #acc4d7;
+  font: 400 12px/1.45 system-ui;
+  margin-block: 3px;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #bcd3e6;
+  font-size: 12px;
+  margin: 6px 0;
+}
+#science :is(.mentorPlan, .lessonStage) .mpFold :is(input:not([type='checkbox']), select),
+#science .mpPresets select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: 35px;
+  padding: 5px 7px;
+  font-size: 13px;
+  color: #e4f5ff;
+  background: #071725;
+  border: 1px solid #33546a;
+  border-radius: 7px;
+  text-overflow: ellipsis;
+}
+#science .mpFold :is(input, select, button, summary):focus-visible {
+  outline: 2px solid #70dddb;
+  outline-offset: 1px;
+}
+#science .mpFold input:invalid {
+  box-shadow: 0 0 0 1px #ffbd94;
+}
+#science .mpFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#science .mpFields[hidden],
+#science .mpFold[hidden] {
+  display: none;
+}
+#science .mpPresets,
+#science .mpSensor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+#science .mpPresets select {
+  flex: 1 1 124px;
+}
+#science .mpPresets button {
+  flex: 1 1 auto;
+  color: #79e7d2;
+  border-color: #35857f;
+}
+#science .mentorPlan .mpFold label.mpToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  color: #d4e6f4;
+}
+#science .mpToggle input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: #66edce;
+  flex: none;
+}
+#science .mpCrewList {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+}
+#science .mentorPlan .mpCondition {
+  border-left: 2px solid #a48fef;
+}
+#science .mpCompareLine,
+#science :is(.mentorPlan, .lessonStage) .mpRateTable label.mpRate {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #294457;
+  font-size: 12px;
+  color: #b1c7d7;
+  text-align: right;
+}
+#science :is(.mpCompareLine, .mpRate) > :first-child {
+  text-align: left;
+}
+#science .mpRate .mpPositive {
+  color: #b6dfcf;
+}
+#science .mpRate .mpNegative {
+  color: #f2bfaf;
+}
+#science .mpNew {
+  color: #64e8ca;
+}
+#science .mpFold .mpChanged input[type='number'] {
+  border-color: #62ceb6;
+}
+#science .mpRate input[type='number'] {
+  appearance: textfield;
+  text-align: right;
+}
+#science .mpRate input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#science .mpList .mpReview .mpSkill > summary {
+  grid-template-columns: minmax(0, 1fr) auto 10px;
+}
+#science .mpReview .mpMarks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 5px 0 0;
+}
+#science .mpReview .mpMarks i {
+  display: block;
+  width: 16px;
+}
+#science .mpReview .mpPolicy {
+  margin: 5px 10px 9px;
+}
+#science .mpReview .mpExamMeter {
+  margin: 2px 10px 10px;
+  border-radius: 4px;
+  height: 5px;
+  background: linear-gradient(to right, #64e3ca var(--score), #31455b var(--score));
+}
+#science .mpExamMeter i {
+  display: block;
+  position: relative;
+  left: var(--threshold);
+  top: -3px;
+  height: 11px;
+  width: 2px;
+  border-radius: 2px;
+  background: #e2c6ff;
+  box-shadow: 0 0 6px #cb90ff98;
+}
+#science .mpReview .mpCorrection {
+  color: #bcffef;
+  background: linear-gradient(115deg, #15494b, #183b50);
+  border-color: #4fade0a3;
+}
+#science .mpReview .mpCorrection:hover {
+  background: #235257;
+}
+#science .mpList .mpReview .mpTrial {
+  display: block;
+  border: 0;
+  border-top: 1px solid #2a4357;
+  padding: 0;
+  border-radius: 0 0 8px 8px;
+  container-type: inline-size;
+}
+#science .mpList .mpReview .mpTrial[open] {
+  background: linear-gradient(150deg, #102439, #081623 66%);
+}
+#science .mpList .mpReview .mpTrial > summary {
+  grid-template-columns: minmax(0, 1fr) auto auto 10px;
+  gap: 9px;
+  padding: 12px;
+}
+#science .mpList .mpReview .mpTrial > summary b {
+  margin: 0;
+  color: #e4f4ff;
+  font-size: 13px;
+}
+#science .mpList .mpReview .mpTrial > summary span {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: #154443;
+}
+#science .mpList .mpReview .mpTrial > summary span.bad {
+  background: #443137;
+}
+#science .mpList .mpReview .mpTrial > summary small {
+  grid-column: 3;
+  white-space: nowrap;
+}
+#science .mpList .mpReview .mpTrial:not([open]) > summary:after {
+  transform: rotate(45deg);
+}
+#science .mpTrialBody {
+  padding: 0 12px 12px;
+}
+#science .mpTrialReason {
+  padding: 2px 8px 2px 10px;
+  border-left: 2px solid #fdad78;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+#science .mpTrialReason strong {
+  color: #ffe0cc;
+}
+#science .mpTrialReason small {
+  font-size: 13px;
+  color: #c1d9e8;
+  margin-top: 3px;
+}
+#science .mpReview .mpIncident {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at 30% 50%, #17445970, transparent 75%), #0a1a2c;
+  border: 1px solid #28485f;
+  border-radius: 10px;
+  padding: 8px;
+}
+#science .mpIncident svg {
+  display: block;
+  width: 40%;
+  border-radius: 7px;
+  background:
+    radial-gradient(#426481 1px, transparent 1px) 0 0 / 11px 11px,
+    radial-gradient(ellipse at 50% 50%, #133445, #061523 90%);
+}
+#science .mpIncident strong {
+  display: block;
+  color: #f0f9ff;
+  font: 600 16px/1.5 system-ui;
+}
+#science .mpIncident span {
+  color: #b4cfdf;
+  font: 400 12px/1.4 system-ui;
+}
+#science .mpReview.unclear .mpExamHead strong {
+  color: #ffc795;
+}
+#science .mpList .mpReview .mpAttemptLog {
+  background: none;
+  border: 0;
+}
+#science .mpList .mpReview .mpAttemptLog > summary {
+  grid-template-columns: minmax(0, 1fr) auto 10px;
+  padding: 10px 2px;
+  font-size: 12px;
+}
+#science .mpList .mpReview .mpAttemptLog > small {
+  margin: 0 0 6px;
+}
+#science .mpTrial .mpEyebrow,
+#science .mpReview .mpTrial small.mpEyebrow {
+  text-transform: uppercase;
+  color: #9dd7e0;
+  letter-spacing: 0.11em;
+  font: 600 10px/1.5 system-ui;
+}
+#science .mpTrialBody > small.mpEyebrow {
+  padding: 8px 0;
+}
+#science .mpTrialMembers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+#science .mpList .mpReview .mpMember {
+  --tone: #69e3cd;
+  background: linear-gradient(130deg, #133a43, #112337);
+  border: 1px solid #306064;
+  border-radius: 10px;
+  padding: 0 10px;
+}
+#science .mpList .mpReview .mpMember:nth-child(even) {
+  --tone: #cdbeff;
+  background: linear-gradient(130deg, #28274a, #19233c);
+  border-color: #4b527a;
+}
+#science .mpList .mpReview .mpMember > :first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  font-size: 13px;
+}
+#science .mpMember .mpMemberName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #f4faff;
+}
+#science .mpMember .mpMemberName b {
+  color: var(--tone);
+  font-size: 12px;
+  margin: 0;
+}
+#science .mpMember summary:after {
+  grid-row: 1;
+  grid-column: 2;
+}
+#science .mpMember .mpMemberStats {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+#science .mpMember .mpMemberStats strong {
+  display: block;
+  font: 600 16px/1.3 system-ui;
+  color: var(--tone);
+}
+#science .mpMemberStats small {
+  font-weight: 400;
+}
+#science .mpMetric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #6286a245;
+  padding: 5px 0;
+  font-size: 12px;
+}
+#science .mpMetric strong {
+  white-space: nowrap;
+}
+#science .mpCompareExam {
+  padding: 10px;
+  border: 1px solid #304f65;
+  border-radius: 10px;
+  background: #0b1c2d;
+  margin-top: 12px;
+}
+#science .mpCompareExam table {
+  width: 100%;
+  font-size: 13px;
+  text-align: right;
+  border-collapse: collapse;
+}
+#science .mpCompareExam caption {
+  text-align: left;
+  margin-bottom: 4px;
+}
+#science .mpCompareExam :is(th, td) {
+  padding: 7px 4px;
+  border-bottom: 1px solid #38566c80;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+#science .mpCompareExam tr:last-child > * {
+  border-bottom: none;
+}
+#science .mpCompareExam th:first-child {
+  text-align: left;
+}
+#science .mpCompareExam tr:first-of-type th {
+  color: #abd2df;
+  font-size: 12px;
+}
+#science .mpList .mpReview .mpCompareExam th small {
+  display: inline;
+  color: #d9e8f4;
+  margin-left: 5px;
+}
+#science .mpCompareExam .mpCurrentRow {
+  background: #1b4446a0;
+  color: #7bf1d6;
+}
+#science .mpCompareExam .mpCurrentRow td {
+  font-weight: 700;
+}
+#science .mpCompareExam > small {
+  margin-top: 5px;
+}
+@container (max-width:350px) {
+  #science .mpTrialBody {
+    padding-inline: 7px;
+  }
+  #science .mpCompareExam {
+    padding: 8px 5px;
+  }
+  #science .mpCompareExam :is(th, td) {
+    padding: 6px 2px;
+    font-size: 12px;
+  }
+  #science .mpCompareExam tr:first-of-type th {
+    font-size: 11px;
+  }
+  #science .mpList .mpReview .mpTrial > summary {
+    padding: 10px 7px;
+    gap: 5px;
+  }
+  #science .mpList .mpReview .mpMember {
+    padding: 0 7px;
+  }
+  #science .mpTrialMembers {
+    grid-template-columns: 1fr;
+  }
+  #science .mpList .mpReview .mpMember > :first-child {
+    grid-template-columns: 1fr 1.4fr auto;
+  }
+  #science .mpMember .mpMemberStats {
+    grid-column: 2;
+  }
+  #science .mpMember summary:after {
+    grid-column: 3;
+  }
+  #science .mpReview .mpIncident {
+    gap: 8px;
+  }
+}
+@container (max-width:280px) {
+  #science .mpList .mpReview .mpMember > :first-child {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #science .mpMember .mpMemberStats {
+    grid-column: 1/-1;
+  }
+  #science .mpMember summary:after {
+    grid-column: 2;
+  }
+  #science .mpList .mpReview .mpTrial > summary span {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  #science .mpCompareExam th:first-child {
+    max-width: 65px;
+  }
+  #science .mpCompareExam :is(th, td) {
+    font-size: 11px;
+  }
+}
+@container (max-width:395px) {
+  #science .mpList :is(.mpEditor, .mpCompare, .mpTelemetry, .mpEditor[open]) {
+    margin-inline: 6px;
+  }
+  #science :is(.mentorPlan, .lessonStage) .mpFold {
+    padding-inline: 7px;
+  }
+  #science .mpList .mpReview {
+    margin-inline: 5px;
+    padding: 6px;
+  }
+  #science :is(.mentorPlan, .lessonStage) .mpRateTable label.mpRate {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #science .mpRate > span:first-child {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:300px) {
+  #science .mpFields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  #science .mpObjective {
+    padding: 10px 74px 10px 10px;
+    gap: 9px;
+  }
+  #science .mpPlanet {
+    right: 10px;
+    transform: rotate(-26deg) scale(0.8);
+  }
+  #science .mpObjective .mpOrbit {
+    display: none;
+  }
+}

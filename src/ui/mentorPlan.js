@@ -1,3 +1,4 @@
+import { copyComparison, crewEditor, lessonEditor, lessonTelemetry, normalizeStage, validateProgram } from './lessonEditor'
 import { reviewPanel } from './courseExam'
 import { courseFeedback } from './courseFeedback'
 import { scoringSummary } from '../assistant/lessonRules'
@@ -90,7 +91,7 @@ export function courseShortcut(open, button, resume) {
     b.dataset.state = active.outdated ? 'old' : state ?? ''
     b.textContent = state === 'running' ? 'Проверка · '+r.done+'/'+r.total
       : state === 'error' ? 'Ошибка проверки'
-      : state ? (active.outdated ? 'Прошлый итог' : state==='passed' ? '✓ Зачёт' : 'Разбор')+' · '+wins+'/'+r.total
+      : state ? (active.outdated ? 'Прошлый итог' : state==='passed' ? '✓ Зачёт' : state==='unclear' ? 'Пока неясно' : 'Разбор')+' · '+wins+'/'+r.total
       : 'План ' + (active.index + 1) + '/' + active.count
     b.title = active.review ? 'Посмотреть проверку навыков' : 'Показать ход обучения'
   }
@@ -112,14 +113,15 @@ const labels = {
 const targets = new Map()
 function demonstrationGoal(id, index, step) {
   const key = 'emergia:plan:demos:' + id + ':' + index
-  const min = step.demoOnly ? 1 : 0
+  let min = step.demoOnly ? 1 : 0
+  const max = step.draft ? 20 : 99
   let saved = targets.get(key)
   try { saved ??= localStorage.getItem(key) } catch {}
   const row = el('div', 'mpDemos')
   const field = el('input', '')
   field.type = 'number'
   field.min = String(min)
-  field.max = '99'
+  field.max = String(max)
   field.inputMode = 'numeric'
   field.setAttribute('aria-label', 'План показов · ' + step.title)
   const status = el('small', '')
@@ -128,13 +130,16 @@ function demonstrationGoal(id, index, step) {
   less.setAttribute('aria-label', 'Уменьшить число показов')
   more.setAttribute('aria-label', 'Увеличить число показов')
   function set(value, store = true) {
-    const n = Math.min(99, Math.max(min, Math.round(Number(value) || 0)))
+    const n = Math.min(max, Math.max(min, Math.round(Number(value) || 0)))
     field.value = String(n)
     less.disabled = n === min
-    more.disabled = n === 99
+    more.disabled = n === max
     status.textContent = step.demonstrations == null ? 'План' :
       n ? 'Записано ' + step.demonstrations + ' из ' + n : 'Без обязательных показов'
-    if (store) {
+    if (step.draft) {
+      step.draft.shows = n
+      if (store) step.changed()
+    } else if (store) {
       targets.set(key, n)
       try { localStorage.setItem(key, String(n)) } catch {}
     }
@@ -142,7 +147,12 @@ function demonstrationGoal(id, index, step) {
   less.onclick = () => set(+field.value - 1)
   more.onclick = () => set(+field.value + 1)
   field.onchange = () => set(field.value)
-  set(saved ?? 1, false)
+  row.mode = draft => {
+    min = draft.demoOnly ? 1 : 0
+    field.min = String(min)
+    set(draft.shows, false)
+  }
+  set(step.draft?.shows ?? saved ?? 1, false)
   const label = el('div', '')
   label.append(el('b', '', 'Ручные показы'), status)
   row.append(label, less, field, more)
@@ -183,6 +193,8 @@ function shell(t, title, steps, button, edit) {
     }
     settings.append(el('p', 'mpRoute', s.detail))
     if (s.kind === 'lesson') settings.append(demonstrationGoal(t.id, i, s))
+    if (s.editor) details.append(s.editor)
+    if (s.telemetry) details.append(s.telemetry)
     if (s.panel) details.append(s.panel)
     if (s.actions?.length) {
       const actions = el('div', 'mpActions')
@@ -292,20 +304,29 @@ function resultLine(r) {
   return parts.join(' · ')
 }
 export function courseCard(t, report, options) {
-  const card = buildCourse(t, report, options)
+  const latest = results.find(r=>r.id===t.id && r.active) ?? results.findLast(r=>r.id===t.id)
+  const draft = { ...report, stages:(latest?.programStages ?? report.stages).map(normalizeStage) }
+  const card = buildCourse(t, draft, options)
   refreshCourse.set(card, (changed, active, line) => {
     // The timer and counters change much more often than the steps or their actions.
     if (!changed) {
       const step = card.querySelector('.mpList').children[active.index + 1]
       step?.querySelector('.mpFeedback')?.refresh?.(active)
+      step?.querySelector('.mpTelemetry')?.refresh?.(active)
       const result = step?.querySelector('.mpResult')
       if (result && result.textContent !== line) result.textContent = line
       return
     }
-    const updated = buildCourse(t, report, options)
+    const updated = buildCourse(t, draft, options, card)
+    for (const selector of ['.mpCrew','.mpCompare']) {
+      const current = card.querySelector(selector)
+      if (current?.open) updated.querySelector(selector)?.replaceWith(current)
+    }
     const previous = card.querySelectorAll('.mpList > li > details')
     updated.querySelectorAll('.mpList > li > details').forEach((details, i) => {
       const old = previous[i]
+      const editor = old?.querySelector('.mpEditor')
+      if (editor?.open) details.querySelector('.mpEditor')?.replaceWith(editor)
       const opts = details.querySelector('.mpPracticeOptions')
       if (opts) opts.open = !!old?.querySelector('.mpPracticeOptions')?.open
       const next = details.parentNode.className === 'now' && old?.parentNode.className !== 'now'
@@ -315,14 +336,44 @@ export function courseCard(t, report, options) {
   })
   return card
 }
-function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
+function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach, tech, source, lead, roster, show, dirty }, host) {
   const runs = results.filter((x) => x.id === t.id)
   const final = runs.findLast(r => r.review?.final || r.finalRetry)
+  const active = runs.find(r=>r.active) ?? runs.at(-1)
+  const current = report.stages[active?.index ?? 0]
+  const goal = () => {
+    const goals = new Map()
+    if (!current.adaptive.replace) goals.set('base',[current.criterion || current.title])
+    for (const [i,r] of current.adaptive.rules.entries()) {
+      if (!r.required) continue
+      const key = r.either ? 'group:'+r.either : i
+      if (!goals.has(key)) goals.set(key,[])
+      goals.get(key).push(r.title)
+    }
+    return [...goals.values()].map(options=>options.join(' или ')).join(' · ') || 'Добавь обязательное условие'
+  }
+  const changed = (rosterChanged=false) => {
+    dirty?.()
+    const root = host ?? card
+    if (rosterChanged) for (const field of root.querySelectorAll('.mpWho')) field.update()
+    root.querySelector('.mpObjective b').textContent = goal()
+    root.querySelector('.mpHint').textContent = active
+      ? 'Черновик изменён. Для применения подготовь новую карту. В текущем заезде действуют прежние условия.'
+      : 'Черновик изменён. Проверь настройки на схеме карты перед открытием.'
+  }
+  const crew = crewEditor(report.stages, {unit,tech,lead,roster,run:active,changed})
+  const stage = (s,i,retry,revise=false) => {
+    // A corrective map keeps the exam that produced the finding. Editing the
+    // criteria is a separate action and must not silently change a retry.
+    const program = retry?.programStages && !revise ? structuredClone(retry.programStages) : validateProgram(report.stages,tech)
+    return preview(retry && !revise ? structuredClone(s) : program[i], i, retry, program, revise)
+  }
   const approved = r => r?.review ? r.review.status === 'passed' && !r.outdated : r?.passed && !r.program
   const steps = [
     {
       title: 'Подготовить копию · ' + unit,
       kind: 'prep',
+      panel: source && report.setup.spec ? copyComparison(source,report.setup) : null,
       done: !!runs.length,
       status: runs.length ? 'копия создана' : 'перед стартом',
       detail:
@@ -348,6 +399,7 @@ function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
     if (run?.active && state !== 'running') {
       actions.push([state ? 'Проверить ещё раз' : i===report.stages.length-1 ? 'Проверить весь план' : 'Проверить навык',
         () => window.speciesTree.science({exam:run.program ? true : report.stages,task:t.id,env:run.env})])
+      actions.push(['Подготовить новую карту',()=>stage(s,i,run,true)])
       actions.push(['Разобрать с ИИ',()=>coach(run)])
       if (run.rules?.fullPickup || run.rules?.drillFull) {
         actions.push(['Убрать штрафы за полный мешок',async ()=>{
@@ -359,7 +411,7 @@ function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
       }
     }
     const mining = s.goal === 'mining' && s.escort?.mode !== 'follow'
-    const demoOnly = run ? run.rewardsEnabled === false : !!s.demoOnly
+    const demoOnly = !!s.demoOnly
     const method = run?.training === false ? 'Обучение выключено'
       : demoOnly ? 'Только показ · награды выключены'
       : 'Показ + самообучение'
@@ -371,14 +423,16 @@ function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
           (fees?.awayOre === 0 ? 'без штрафа.' : 'снимает очки.')
     steps.push({
       title: s.title,
-      method, demoOnly,
+      method, demoOnly, draft:s, changed,
+      editor: lessonEditor(s,{button,spec:report.setup.spec ?? source,labels:crew.labels,changed,run,tech}),
+      telemetry:run && (run.crewState || run.adaptive?.rules?.length) && lessonTelemetry(run,button,show),
       demonstrations: run?.demonstrations ?? 0,
       kind: 'lesson',
       done: !!done,
       feedback: run && (run.passed || run.review) && courseFeedback(run,s),
-      panel: run?.review && reviewPanel(run,report.stages,button,stage),
+      panel: run?.review && reviewPanel(run,run.programStages ?? report.stages,button,stage),
       status: state==='running' ? 'идёт проверка' : state==='error' ? 'проверка прервана'
-        : run?.outdated ? 'обнови проверку' : skill && !skill.passed ? 'повторить навык' : state==='failed' && !run.review.final ? 'нужен повтор'
+        : state==='unclear' ? 'пока неясно' : run?.outdated ? 'обнови проверку' : skill && !skill.passed ? 'повторить навык' : state==='failed' && !run.review.final ? 'нужен повтор'
         : done ? (state || skill ? 'зачёт' : 'цель достигнута') : run?.active ? 'на карте'
         : !run && i && !approved(prior) ? 'после этапа ' + i : '',
       live: !!actions.length && (!run || run.active),
@@ -390,14 +444,28 @@ function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
     })
   }
   const card = shell(t, report.stages.at(-1).title, steps, button, edit)
+  card.querySelector('.mpHead b').textContent = 'Программа обучения'
+  if (report.stages.length===1) card.querySelector('h3').textContent = unit+' · '+current.title
   const bar = card.querySelector('.mpBar')
+  bar.after(crew.panel)
   bar.after(
     el(
       'small',
       'mpHint',
-      'Число показов — ориентир. Можно сразу нажать «Старт». Для зачёта юнит должен справиться сам. Веса переходят на следующий этап.',
+      'Укажи число показов до экзамена. Для зачёта сеть проходит новые карты самостоятельно. Обучение и повтор запускаешь ты.',
     ),
   )
+  const target = el('div','mpObjective')
+  const icon = el('span','mpOrbit')
+  icon.innerHTML = cosIcon('aim',22)
+  const desc = el('div','')
+  desc.append(el('small','','ТЕКУЩАЯ ЦЕЛЬ　/　'+String((active?.index??0)+1).padStart(2,'0')),
+    el('b','',goal()))
+  const planet=el('span','mpPlanet')
+  planet.setAttribute('aria-hidden','true')
+  planet.append(el('i',''))
+  target.append(icon,desc,planet)
+  bar.after(target)
   if (report.warning) bar.after(el('p', 'mpWarn', report.warning))
   return card
 }

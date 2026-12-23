@@ -5,6 +5,8 @@ import { contact, tileAt } from './walls'
 import { reachable } from './maps'
 import { occupiedLane } from './migo'
 import { extent } from './design'
+import { center } from './ore'
+import { recordLessonEvent } from './adaptive'
 
 // Grow out from a single crystal. Each candidate touches its parent, but
 // never sits on top of a neighbour. The envelope gives the vein a curved,
@@ -159,6 +161,10 @@ export function renewVeins(w: World, drivers: (Point & { collisionRadius?: numbe
       w.ores.push(ore)
     }
     ore.chunks.push(...vein.chunks)
+    if (vein.miner !== undefined) {
+      const miner = w.tanks.find((t) => t.id === vein.miner)
+      if (miner) recordLessonEvent(w, miner, 'regrown', 1, center(ore, w.side))
+    }
     clearTunnelLoot(w, vein.chunks)
     pending.splice(i, 1)
     if (w.terrain) w.terrain.revision++

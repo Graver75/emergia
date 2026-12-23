@@ -1,3 +1,6 @@
+import { installAdaptive } from '../engine/adaptive'
+import { addCrew } from '../engine/crew'
+import { validateAdaptive } from '../assistant/adaptive'
 import { mapPresets, escortRates } from '../engine/rules'
 import { examine, newReview, passedLesson, type Exercise } from '../assistant/courseReview'
 import type { World } from '../engine/state'
@@ -138,26 +141,35 @@ function checkProgram(w: World, stages: Exercise[]) {
   if (!w.course || !Array.isArray(stages) || stages.length !== w.course.count || stages.length > 4 ||
       !stages.every(x => x && typeof x === 'object' && JSON.stringify(x).length < 16000) ||
       stages[w.course.index]?.goal !== w.course.goal) throw Error('Открой исходный план урока')
-  return structuredClone(stages)
+  const copy = structuredClone(stages)
+  for(const stage of copy){
+    if (stage.adaptive!==undefined)stage.adaptive=validateAdaptive(stage.adaptive,accessIds())
+    if (stage.shows!==undefined && (!Number.isInteger(stage.shows)||stage.shows<0||stage.shows>20))throw Error('Выбери от 0 до 20 показов')
+  }
+  return copy
 }
 function beginExam(w: World, stages: Exercise[]) {
   if (!accessIds().includes('mentorPlan') || !accessIds().includes('mentorMaps')) throw Error('Нужно планирование уроков')
   if (w.teacher !== null || w.piloting) throw Error('Заверши показ перед проверкой')
+  if ((w.course?.demonstrations??0)<(w.practiceStage?.shows??0))throw Error('Заверши запланированные показы')
   if (examining) throw Error('Дождись завершения проверки')
   w.curriculum = checkProgram(w, stages)
+  // Do not advance queued replays or PPO on the original during a frozen review.
+  s.paused = true
+  acc = 0
   w.review = newReview(w)
-  examining = {run:w, iterator:examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review)}
+  examining = {run:w, iterator:examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review, w)}
   dirty = true
 }
 function progressExam() {
   const active = s.runs[s.active]
   if (!examining && active.course && active.curriculum && active.teacher === null && !active.piloting &&
+      (active.course.demonstrations??0)>=(active.practiceStage?.shows??0) &&
       (!active.review && passedLesson(active) || active.review?.status === 'running') &&
       accessIds().includes('mentorPlan') && accessIds().includes('mentorMaps')) {
     if (!active.groups[0]?.b.s.removed) {
       try {
         beginExam(active, active.curriculum)
-        if (!runningWorlds().some(w => w !== active && w.enabled)) s.paused = true
       } catch (e) {
         active.review = {...newReview(active), status:'error', error:String(e)}
         dirty = true
@@ -194,7 +206,7 @@ function loop() {
   try {
     progressComparison()
     progressExam()
-    const activeWorlds = runningWorlds().filter((w) => w.enabled)
+    const activeWorlds = runningWorlds().filter((w) => w.enabled && w !== examining?.run)
     const starts = activeWorlds.map((w) => {
       watchLaboratory(w)
       return w.ticks
@@ -204,7 +216,7 @@ function loop() {
       acc = Math.min(acc + elapsed * target, Math.max(1, 100 * target))
       const until = now + (10 * s.budget) / 100
       while (acc >= 1 && performance.now() < until) {
-        for (const w of runningWorlds()) if (w.enabled && !seriesFinished(w.drill)) tick(w, false)
+        for (const w of activeWorlds) if (!seriesFinished(w.drill)) tick(w, false)
         const active = s.runs[s.active]
         if (active.enabled) steps++
         acc--
@@ -217,7 +229,7 @@ function loop() {
           break
         }
       }
-      for (const w of runningWorlds()) if (w.enabled && w.queue.length) flush(w)
+      for (const w of activeWorlds) if (w.queue.length) flush(w)
       dirty = true
       if (now - savedAt >= 30000) void persist()
     }
@@ -354,7 +366,6 @@ function shelf(data: any) {
     const selected = structuredClone(program)
     if (data.turns) selected[active.course.index].turns = data.turns
     beginExam(active, selected)
-    if (!runningWorlds().some(w => w !== active && w.enabled)) s.paused = true
     return true
   }
   let w = active
@@ -382,7 +393,9 @@ function shelf(data: any) {
   if (data.action === 'science' || data.message?.science) {
     if (!g || g.b.s.removed || w.teacher !== null || w.piloting)
       throw Error('Выбери вид и заверши управление')
-    const source = fromGroup(g)
+    const current = w.course && (w.tanks.find(t=>t.species===data.index)?.l ?? g.held[0]?.l)
+    const snapshotGroup = current?.updates ? {...g,b:current.b} : g
+    const source = fromGroup(snapshotGroup)
     const stamp = JSON.stringify([
       libraryName,
       tech,
@@ -444,6 +457,7 @@ function shelf(data: any) {
         throw Error('Проверь исследования и параметры урока')
       const draft = { ...s, runs: s.runs.slice() }
       draft.runs[s.active] = structuredClone(w)
+      if (snapshotGroup !== g) draft.runs[s.active].groups[data.index].b=structuredClone(snapshotGroup.b)
       command(
         draft,
         goal === 'delivery' || goal === 'mining' || data.plan.layout !== undefined
@@ -505,7 +519,9 @@ function shelf(data: any) {
           : {...mapPresets[goal]}
         for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
       }
-      if (course?.retry && active.course?.index === course.index) {
+      const rulesBaseline=lessonContext(next,0).values
+      const inheritRules = course?.retry && active.course?.index === course.index && !data.plan.revise
+      if (inheritRules) {
         next.groups[0].overrides = {...active.groups[0].overrides}
         if (next.escort && active.escort?.rates) next.escort.rates = {...active.escort.rates}
       } else if (data.plan.scoring !== undefined) {
@@ -514,16 +530,28 @@ function shelf(data: any) {
         if (next.escort) next.escort.rates = {escortRange:escortRange ?? escortRates.escortRange,escortPace:escortPace ?? escortRates.escortPace}
         Object.assign(learner.overrides, rules)
       }
-      next.rewardsEnabled = course?.retry && active.course?.index === course.index
+      next.rewardsEnabled = inheritRules
         ? active.rewardsEnabled : data.plan.demoOnly !== true
       next.mode = 'train'
       next.groups[0].demo.trained = !fresh
       next.groups[0].demo.options = { ...g.demo.options, ...(repeats > 1 ? { steps: repeats } : {}) }
+      if(data.plan.demoOnly && next.practiceStage)next.practiceStage.shows=Math.max(1,data.plan.shows??0)
+      if(data.plan.shows!==undefined&&(!Number.isInteger(data.plan.shows)||data.plan.shows<0||data.plan.shows>20))throw Error('Выбери от 0 до 20 показов')
+      if(data.plan.crew){
+        if(!ids.includes('mentorPlan'))throw Error('Изучи планирование')
+        addCrew(next,data.plan.crew,ids,active)
+      }
+      if(data.plan.adaptive!==undefined){
+        installAdaptive(next,data.plan.adaptive,ids)
+        if(next.practiceStage)next.practiceStage.adaptive=next.adaptive!.config
+      }
+      const approvalData=data.plan.crew?[data.task,data.plan,next.groups.map(g=>g.b.p)]:[data.task,data.plan]
       const point = ({ x, y }: { x: number; y: number }) => [Math.round(x), Math.round(y)]
       if (data.preview)
         return {
           fresh,
-          approval: approve(key, stamp, [data.task, data.plan]),
+          approval: approve(key, stamp, approvalData),
+          rulesBaseline, crew:next.crewState, adaptive:next.adaptive?.config,
           rewardsEnabled:next.rewardsEnabled,
           rules: lessonContext(next,0).values,
           ...(next.escort && {escort: next.escort.config}),
@@ -543,7 +571,12 @@ function shelf(data: any) {
           cargo: next.tanks[0].material,
         }
       if (!data.approval) throw Error('Сначала проверь карту')
-      approve(key, stamp, [data.task, data.plan], data.approval)
+      approve(key, stamp, approvalData, data.approval)
+      if(next.course && (next.adaptive||next.crew)){
+        next.examBefore = structuredClone(next.groups.map(g=>g.b))
+        next.examSeed = (active.examSeed??0)+1
+        if(course?.retry)next.previousReview = active.review
+      }
       sources.delete(key)
       if (course?.index > 0 || course?.retry) active.enabled = false
       s.active = s.runs.push(next) - 1

@@ -1,5 +1,12 @@
+import { beforeLessonTick, afterLessonTick, recordLessonEvent } from './adaptive'
 import { ATTEMPT_SECONDS, SERIES_LENGTH } from './drills'
-import { activeTargets, afterPhysics, beforeDecision, newLabAttempt, saveStart } from '../analysis/telemetry'
+import {
+  activeTargets,
+  afterPhysics,
+  beforeDecision,
+  newLabAttempt,
+  saveStart,
+} from '../analysis/telemetry'
 import { replenish } from './terrain'
 import { drill, stepLiving } from './living'
 import { spawnSpore } from './cargo'
@@ -9,7 +16,14 @@ import { objectivePositions, resetObjectives } from './objectives'
 import { resetEscort, retryEscort } from './escort'
 import { actionWidth, isContinuous, deterministic, forward, advanceMemory } from '../brain/net'
 import { stats } from './design'
-import { finishShowing, complete, processLessons, playerAction, review, updateHeld } from '../training/demo'
+import {
+  finishShowing,
+  complete,
+  processLessons,
+  playerAction,
+  review,
+  updateHeld,
+} from '../training/demo'
 import { protectedTank, value } from './rules'
 import { type World, type Tank, rates, dt, spawn, angle, reward, tau, initialHeading } from './state'
 import { fields } from './ore'
@@ -19,6 +33,7 @@ import { decide, finish, train } from '../training/population'
 import { observe, steering, scanDue } from './senses'
 import { mote, execute, fill, launch, move, objects, type DriverBody } from './physics'
 export function populate(w: World, i: number) {
+  if (w.crewState?.members[i]?.waiting || w.crewState?.omit === i) return
   const g = w.groups[i]
   let count = 0
   w.tanks = w.tanks.filter((t) => t.species !== i || ++count <= g.cap)
@@ -38,20 +53,26 @@ export function init(w: World) {
   return w
 }
 export const retirementChecks = new WeakMap<World, (w: World, t: Tank) => void>()
+// Turning off lesson rewards also disables PPO. A zero-reward rollout
+// otherwise still changes the policy through entropy and value gradients.
+function demonstrationsOnly(w: World) {
+  return w.rewardsEnabled === false && !!(w.course || w.adaptive || w.crewState)
+}
 export function kill(w: World, t: Tank) {
   const p = rates(w),
     g = w.groups[t.species]
   reward(w, t, -value(w, t, p, 'death'), 'смерть')
-  if (!w.deposits && w.worldId) {
-    for (let j = 0; j < (t.spores ?? 0); j++) spawnSpore(w, t)
-    if (t.material > 0) mote(w, t, false, false, 0, 0, t.species, t.material)
+  if (w.adaptive || w.crewState) recordLessonEvent(w, t, 'deaths')
+  if (!w.deposits && (w.worldId || w.crewState || w.adaptive)) {
+    for (let j = 0; j < (t.spores ?? 0); j++) spawnSpore(w, t, t)
+    if (t.material > 0) mote(w, t, false, false, 0, 0, t.species, t.material, t)
   }
-  for (let j = 0; !w.worldId && !w.deposits && j < p.deathDrop; j++) {
+  for (let j = 0; !w.worldId && !w.adaptive && !w.crewState && !w.deposits && j < p.deathDrop; j++) {
     const a = (tau * j) / p.deathDrop + uniform(w.stream) * 0.4 - 0.2
     launch(w, t, a, 24, t.species)
   }
   w.tanks = w.tanks.filter((x) => x !== t)
-  if (w.objectives && t.species === 0) {
+  if (w.objectives && (t.species === 0 || w.crewState?.members[t.species])) {
     delete w.objectives.units[t.id]
     if (!w.tanks.length) resetObjectives(w)
   }
@@ -66,7 +87,7 @@ export function kill(w: World, t: Tank) {
     w.teacher = null
     w.control = { fx: 0, fy: 0 }
   }
-  if (w.mode === 'train') {
+  if (w.mode === 'train' && !demonstrationsOnly(w)) {
     const steps = t.l.updates
     const check = retirementChecks.get(w)
     finish(g, t.l, t.origin, t.score, !count, t.rng, check && (() => check(w, t)), w.rewardsEnabled)
@@ -79,9 +100,10 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   if (w.reports.length) w.reports = w.reports.filter((r) => w.ticks - r.at <= 300)
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
+  if (w.adaptive) beforeLessonTick(w)
   move(w, p, drivers)
   if (w.objectives) objectivePositions(w)
-  if (w.worldId || w.renewingVeins?.length) stepLiving(w, drivers)
+  if (w.worldId || w.renewingVeins?.length || (w.adaptive && w.living)) stepLiving(w, drivers)
   if (impacts || w.worldId) {
     impacts?.()
     for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
@@ -103,10 +125,11 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   })
   for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
   w.popups = w.popups.filter((x) => w.time - x.time < 1.5)
+  if (w.adaptive) afterLessonTick(w)
   afterPhysics(w)
 }
 export function flush(w: World) {
-  if (w.mode === 'frozen') return
+  if (w.mode === 'frozen' || demonstrationsOnly(w)) return
   const t = w.tanks.find((t) => t.id === w.queue[0])
   if (!t) {
     w.queue.shift()
@@ -168,9 +191,10 @@ export function tick(
       complete(w, teacher)
       processLessons(w, teacher)
     }
-    if (targets) for (const capture of targets.values()) {
-      if (w.ticks % stats(capture.unit.l.b.s).period === 0) saveStart(w, capture)
-    }
+    if (targets)
+      for (const capture of targets.values()) {
+        if (w.ticks % stats(capture.unit.l.b.s).period === 0) saveStart(w, capture)
+      }
     let index: ReturnType<typeof sensingIndex> | null = null
     const sense = (t: Tank) => {
       if (index === null) index = sensingIndex(w)
@@ -195,6 +219,10 @@ export function tick(
               isContinuous(i) ? 2 * random(w.rng) - 1 : +(random(w.rng) < 0.5),
             ),
           ] as const
+        // The separate recording sandbox freezes the policy while a player demonstrates.
+        if (w.mode === 'frozen' && (w.course || t.id !== w.teacher))
+          return [t, frozenDecision?.(t, obs) ?? deterministic(t.l.b, obs)] as const
+        if (t.id !== w.teacher && demonstrationsOnly(w)) return [t, deterministic(t.l.b, obs)] as const
         g.obs.push(obs)
         if (g.obs.length > 512) g.obs.shift()
         if (t.id === w.teacher) {
@@ -207,8 +235,6 @@ export function tick(
           }
           return [t, force] as const
         }
-        if (w.mode === 'frozen')
-          return [t, frozenDecision?.(t, obs) ?? deterministic(t.l.b, obs)] as const
         const result = decide(g, t.l, obs, t.rng, w.time)
         if (g.demo.practice.success) {
           const trail = (t.trail ??= [])
@@ -246,17 +272,31 @@ export function tick(
     }
   }
   physics(w, p)
-  if (w.course && !w.course.reached && w.marker.active && (w.course.followMarker || w.course.goal === 'wall')) {
+  if (
+    w.course &&
+    w.teacher === null &&
+    !w.course.reached &&
+    w.marker.active &&
+    (w.course.followMarker || w.course.goal === 'wall')
+  ) {
     const { delta } = geometry(w.side)
-    w.course.reached = w.tanks.some(t => t.species === 0 && t.id !== w.teacher && t.hp > 0 &&
-      Math.hypot(delta(t.x - w.marker.x), delta(t.y - w.marker.y)) <= 40)
+    w.course.reached = w.tanks.some(
+      (t) =>
+        (t.species === 0 || w.crewState?.members[t.species]) &&
+        t.id !== w.teacher &&
+        t.hp > 0 &&
+        Math.hypot(delta(t.x - w.marker.x), delta(t.y - w.marker.y)) <= 40,
+    )
   }
   if (w.drill) advanceDrill(w)
   if (w.mode === 'train') {
     // Spend one bounded review slot per world; idle species don't slow down the active learner.
     for (let i = 0; i < w.groups.length; i++) {
-      const g = w.groups[(w.ticks + i) % w.groups.length]
+      const index = (w.ticks + i) % w.groups.length
+      const g = w.groups[index]
       if (
+        !w.crewState?.members[index]?.waiting &&
+        w.crewState?.omit !== index &&
         g.demo.practice.remaining &&
         !g.b.s.removed &&
         !w.tanks.some((t) => t.id === w.teacher && w.groups[t.species] === g)
@@ -266,14 +306,16 @@ export function tick(
       }
     }
   }
-  for (const g of w.groups)
+  for (const [index, g] of w.groups.entries())
     if (
       w.mode === 'train' &&
+      !w.crewState?.members[index]?.waiting &&
+      w.crewState?.omit !== index &&
       g.demo.pending.length &&
       !w.tanks.some((t) => t.id === w.teacher && w.groups[t.species] === g)
     )
       processLessons(w, g, true)
-  if (w.mode === 'train') {
+  if (w.mode === 'train' && !demonstrationsOnly(w)) {
     for (const t of w.tanks)
       if (t.id !== w.teacher && t.l.rows.length >= 128 && !w.queue.includes(t.id)) w.queue.push(t.id)
     if (drain && w.queue.length) flush(w)
@@ -302,6 +344,7 @@ export function advanceDrill(w: World, reset = false) {
       vx: random(w.rng) * 110 - 55,
       vy: random(w.rng) * 110 - 55,
       angle: initialHeading(t.l.b, random(w.rng) * tau),
+      cargoLots: undefined,
       material: d.attempts % 2,
       samples: {},
       near: {},
@@ -345,6 +388,7 @@ export function advanceDrill(w: World, reset = false) {
     angle: initialHeading(t.l.b, random(w.rng) * tau),
     vx: 0,
     vy: 0,
+    cargoLots: undefined,
     material: d.cargo ?? (d.loaded ? (d.scatter ? 12 : 1) : 0),
     hp: 100,
     near: {},

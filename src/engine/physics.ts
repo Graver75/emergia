@@ -6,6 +6,8 @@ import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
 import { geometry } from './geometry'
 import { objectiveEvent } from './objectives'
+import { deliverCargo, dropCargo, packCargo, spend, tracing } from './provenance'
+import { guardProgress, recordLessonEvent } from './adaptive'
 import { escortDelivery, escortMotion, escortReward, escortTarget } from './escort'
 import { collectSuccess } from '../training/demo'
 import { pointTarget } from './senses'
@@ -52,6 +54,7 @@ export function mote(
   a = 0,
   source?: number,
   amount?: number,
+  droppedBy?: Tank,
 ) {
   if (contact(w, q, 6)) return
   if (lure) {
@@ -76,6 +79,7 @@ export function mote(
     vx: Math.cos(a) * speed,
     vy: Math.sin(a) * speed,
   })
+  if (droppedBy) dropCargo(w, droppedBy, w.loot.at(-1)!)
 }
 export function fill(w: World, p: Rates) {
   const { dist } = geometry(w.side)
@@ -180,12 +184,14 @@ export function execute(w: World, t: Tank, a: ArrayLike<number>, p: Rates, manua
     }
   }
   if (manual && !t.l.b.bin.includes(13) && w.control.heal && t.hp < 100 && t.material >= 1 && !t.cd[1]) {
+    spend(w, t, 1, Math.min(15, 100 - t.hp))
     t.hp = Math.min(100, t.hp + 15)
     t.material--
     w.groups[t.species].heals++
     t.cd[1] = 1
   }
   if (a[4] >= 0.5 && !t.cd[2] && t.material >= 12 - 1e-6 && spawn(w, t.species, undefined, t)) {
+    spend(w, t, t.material)
     t.material = 0
     t.cd[2] = 8
     t.splits++
@@ -193,6 +199,7 @@ export function execute(w: World, t: Tank, a: ArrayLike<number>, p: Rates, manua
     reward(w, t, value(w, t, p, 'split'), 'деление')
   }
   if (a[5] >= 0.5 && !t.cd[3] && t.material >= 2) {
+    spend(w, t, 2)
     t.material -= 2
     t.cd[3] = 1
     const nearest = (a: Point, b: Point) => dist(t, a) - dist(t, b)
@@ -292,8 +299,12 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       acceleration = (Math.max(kit.thrust, d.thrust - 120 * idleDrives) * 16) / d.mass
     }
     // Held commands also work between decisions, including manual demonstrations.
-    if (t.action[14] >= 0.5 && !t.boostTicks && t.l.b.bin.includes(14) &&
-        Math.hypot(t.action[0], t.action[1]) >= 0.1) {
+    if (
+      t.action[14] >= 0.5 &&
+      !t.boostTicks &&
+      t.l.b.bin.includes(14) &&
+      Math.hypot(t.action[0], t.action[1]) >= 0.1
+    ) {
       t.boostTicks = boostDuration + boostCooldown
       boostEvent(w, t)
     }
@@ -301,25 +312,36 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     accelerate(t, t.action[0], t.action[1], acceleration * (active ? 6 : 1), speed * (active ? 3 : 1))
     if (t.boostTicks) t.boostTicks--
     const gain = value(w, t, p, 'pointProgress')
-    const scout = w.objectives?.checks.some(c=>c.kind==='beacon') && t.species === 0
-    const returning = (w.miningRoute?.returnHome || scout) && t.species === 0
+    const participant = t.species === 0 || !!w.crewState?.members[t.species]
+    const scout = w.objectives?.checks.some((c) => c.kind === 'beacon') && participant
+    const returning = (w.miningRoute?.returnHome || scout) && participant
     const target =
-      gain && !(scout && w.marker.active) && load(t) >= value(w, t, p, 'pointMin') &&
+      gain &&
+      !(scout && w.marker.active) &&
+      load(t) >= value(w, t, p, 'pointMin') &&
       (returning || t.l.b.s.wires.some((i) => i >= 94 && i <= 96))
-        ? returning ? w.home : pointTarget(w, t)
+        ? returning
+          ? w.home
+          : pointTarget(w, t)
         : null
     const before = target ? dist(t, target) : 0
     const pilotBefore = w.escort && w.operator ? dist(t, w.operator) : 0
     // A boosted small hull can cross the midpoint of a dark cell in one
     // tick. Resolve short steps before crediting progress towards a target.
-    const steps = survey ? Math.max(1, Math.ceil(Math.hypot(t.vx, t.vy) * dt / (fogCell / 2))) : 1
+    const steps = survey ? Math.max(1, Math.ceil((Math.hypot(t.vx, t.vy) * dt) / (fogCell / 2))) : 1
     for (let i = 0; i < steps; i++) {
-      t.x = wrap(t.x + t.vx * dt / steps)
-      t.y = wrap(t.y + t.vy * dt / steps)
+      t.x = wrap(t.x + (t.vx * dt) / steps)
+      t.y = wrap(t.y + (t.vy * dt) / steps)
       if (barriers) slide(w, t, () => hull(t, w.side))
     }
     // Only the agent's displacement counts, not a moving target or collision correction.
-    if (target) reward(w, t, (gain * (before - dist(t, target))) / 100, 'pointProgress', undefined, true)
+    if (target && !(target === w.marker && w.adaptive?.markerTick === w.ticks)) {
+      const after = dist(t, target)
+      const progress = w.adaptive?.config.guard
+        ? guardProgress(w, t, target === w.marker ? 'pointMarker' : 'point', before, after)
+        : before - after
+      reward(w, t, (gain * progress) / 100, 'pointProgress', undefined, true)
+    }
     if (w.escort && w.operator) escortReward(w, t, pilotBefore, dist(t, w.operator))
     t.angle = (t.angle + clamp(t.action[2]) * turn + tau) % tau
     t.age += dt
@@ -411,11 +433,19 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (barriers) slide(w, driver, () => circles(driver))
     }
   }
-  const trackContacts = w.deposits || w.worldId || transfers.has(w)
+  const previousContacts = tracing(w) ? new Map(w.tanks.map((t) => [t, t.unitContacts])) : undefined
+  const trackContacts = w.deposits || w.worldId || transfers.has(w) || previousContacts
+  if (previousContacts) for (const t of w.tanks) t.unitContacts = undefined
   if (trackContacts) for (const tank of w.tanks) tank.hullContact = false
   const pair = (a: Tank, b: Tank) => {
     if (resolve(a, b, a) === undefined) return false
     if (trackContacts) a.hullContact = b.hullContact = true
+    if (previousContacts) {
+      if (!previousContacts.get(a)?.includes(b.id)) recordLessonEvent(w, a, 'collision', 1, b)
+      if (!previousContacts.get(b)?.includes(a.id)) recordLessonEvent(w, b, 'collision', 1, a)
+      ;(a.unitContacts ??= []).push(b.id)
+      ;(b.unitContacts ??= []).push(a.id)
+    }
     return true
   }
   if (w.tanks.length >= 64) contactPairs(w.tanks, w.side, Math.max(...w.tanks.map(reach)), pair)
@@ -565,7 +595,7 @@ function advance(w: World, b: Projectile, p: Rates, drivers: DriverBody[]) {
   }
   if (ray(w, b, dx, dy, Math.min(first, 1)) !== Infinity) return false
   if (organism && organism.k === first && !hit) {
-    const loss = damageMigo(w, organism, b.damage ?? 20)
+    const loss = damageMigo(w, organism, b.damage ?? 20, owner)
     if (owner && loss > 0) {
       owner.enemy++
       w.groups[owner.species].enemy++
@@ -600,9 +630,12 @@ function advance(w: World, b: Projectile, p: Rates, drivers: DriverBody[]) {
     for (let j = 0; j < count; j++)
       launch(w, removed[j % removed.length] ?? b, Math.atan2(-b.vy, -b.vx), 18, b.species)
   } else if (hit) {
-    const lost = armoredLoss(hit, -b.vx, -b.vy, b.damage ?? 20)
+    const lost = armoredLoss(hit, -b.vx, -b.vy, b.damage ?? 20, w)
     if (owner) {
-      if (hit.species === owner.species) {
+      if (
+        hit.species === owner.species ||
+        (w.crewState?.members[hit.species] && w.crewState.members[owner.species])
+      ) {
         owner.friendly++
         w.groups[owner.species].friendly++
         reward(w, owner, -value(w, owner, p, 'friendly') * lost, 'свой', b.demo ?? b.decision)
@@ -740,6 +773,9 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (t.fullContacts[+id] < w.ticks - 1) delete t.fullContacts[+id]
     if (!Object.keys(t.fullContacts).length) delete t.fullContacts
   }
+  // Evaluate the simultaneous choice after all contacts, independently of
+  // whether the loose material or the spore was visited first.
+  const choices = tracing(w) ? new Map<Tank, { refused?: boolean; spore?: Point }>() : undefined
   const remaining = items.filter((m) => {
     if (p.matPull > 0 && !m.spores && !m.lure && w.tanks.length) {
       let t: Tank | undefined,
@@ -769,39 +805,55 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (t.hp <= 0 && !protectedTank(w, t)) continue
       const kit = t.l.b.s.kit
       const gap = dist(m, t)
-      if (
-        gap > (kit?.radius ?? 16) + 6 &&
-        (!kit?.mounts ||
-          gap > extent(kit) + 24 ||
-          !hull(t, w.side).some(
-            (c) =>
-              dist(m, c) <=
-              (c.id === 'collector' && powered(t, c.index!) ? Math.max(24, c.r + 6) : c.r + 6),
-          ))
-      )
-        continue
+      let collectedAtRange = false
+      if (gap > (kit?.radius ?? 16) + 6) {
+        if (!kit?.mounts || gap > extent(kit) + 24) continue
+        const parts = hull(t, w.side)
+        if (!parts.some((c) => dist(m, c) <= c.r + 6)) {
+          if (!parts.some((c) => c.id === 'collector' && powered(t, c.index!) && dist(m, c) <= 24))
+            continue
+          collectedAtRange = true
+        }
+      }
       if (!visible(w, m, t)) continue
       const g = w.groups[t.species]
       if (m.lure && t.cd[4]) continue
       const room = Math.max(0, 12 - load(t))
       const automatic = !t.l.b.bin.includes(13)
-      if (!m.lure && !accepts(w, t, m)) continue
+      if (!m.lure && !accepts(w, t, m)) {
+        if (choices && !m.spores && t.l.b.bin.includes(12))
+          choices.set(t, { ...choices.get(t), refused: true })
+        continue
+      }
+      // Measure a failed attempt even when its monetary penalty is disabled.
+      // A held command counts once until the unit leaves this object.
+      const penalty =
+        !m.lure && !room && !m.spores && w.rewardsEnabled ? value(w, t, p, 'fullPickup') : 0
+      if (penalty > 0 || (!m.lure && !room && tracing(w))) {
+        const contacts = (t.fullContacts ??= {})
+        if (contacts[m.id] == null) {
+          recordLessonEvent(w, t, 'fullContact', 1, m)
+          if (penalty > 0) reward(w, t, -penalty, 'fullPickup')
+        }
+        contacts[m.id] = w.ticks
+      }
       if (m.spores) {
         if (room + 1e-9 < m.spores) continue
+        if (choices && t.l.b.bin.includes(12)) choices.set(t, { ...choices.get(t), spore: m })
+        if (collectedAtRange) recordLessonEvent(w, t, 'collector', m.spores, m)
+        const provenance = packCargo(w, t, m, m.spores)
         t.spores = (t.spores ?? 0) + m.spores
         transfers.get(w)?.(t, 'picked', m.spores, m.id)
         transferEvent(w, t, 'pickedSpores', m.spores)
-        recordLiving(w, { type: 'sporePickup', unit: t.id, object: m.id, amount: m.spores })
+        recordLiving(w, {
+          type: 'sporePickup',
+          unit: t.id,
+          object: m.id,
+          amount: m.spores,
+          ...provenance,
+        })
         reward(w, t, value(w, t, p, 'material') * m.spores, 'споры')
         return false
-      }
-      // Only an accepted material pickup is an attempt. A held command must
-      // not drain the score on every physics tick of the same contact.
-      const penalty = !m.lure && !room && w.rewardsEnabled ? value(w, t, p, 'fullPickup') : 0
-      if (penalty > 0) {
-        const contacts = (t.fullContacts ??= {})
-        if (contacts[m.id] == null) reward(w, t, -penalty, 'fullPickup')
-        contacts[m.id] = w.ticks
       }
       if (!m.lure && (!automatic || t.hp >= 100) && !room) continue
       if (m.seenBy.includes(t.species) && !m.takenBy.includes(t.species)) {
@@ -817,21 +869,38 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
         heal = automatic ? clamp(100 - t.hp, 0, 15 * amount) : 0,
         stored = Math.min(room, amount - heal / 15)
       if (stored <= 0 && heal <= 0) continue
+      if (collectedAtRange && stored > 0) recordLessonEvent(w, t, 'collector', stored, m)
       if (heal) reward(w, t, (value(w, t, p, 'healGain') * heal) / Math.max(t.hp, 15), 'лечение')
       t.hp += heal
       if (heal) transferEvent(w, t, 'healed', heal)
       const credit = !penalty && escortTarget(w, t, m)
+      const provenance = packCargo(w, t, m, stored, heal)
+      if (provenance)
+        recordLiving(w, {
+          type: 'materialPickup',
+          unit: t.id,
+          object: m.id,
+          stored,
+          heal,
+          ...provenance,
+        })
       t.material += stored
       if (w.objectives && stored > 0) objectiveEvent(w, t, 'collect', stored, m)
-      if (stored > 0 && w.course && t.species === 0 && w.teacher !== t.id) w.course.picked += stored
+      if (
+        stored > 0 &&
+        w.course &&
+        (t.species === 0 || w.crewState?.members[t.species]) &&
+        w.teacher === null
+      )
+        w.course.picked += stored
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       transferEvent(w, t, 'picked', stored + heal / 15)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
       if (credit) reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
-      if ((w.worldId || m.amount !== undefined) && amount - stored - heal / 15 > 1e-9) {
+      if ((w.worldId || m.amount !== undefined || m.lots) && amount - stored - heal / 15 > 1e-9) {
         // Filling the last space is a successful pickup, not a second attempt.
-        if (stored > 0 && value(w, t, p, 'fullPickup') > 0) {
+        if (stored > 0 && (tracing(w) || value(w, t, p, 'fullPickup') > 0)) {
           const contacts = (t.fullContacts ??= {})
           contacts[m.id] = w.ticks
         }
@@ -843,6 +912,9 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
     if (m.spores) flee(w, m, nearby, drivers)
     return true
   })
+  if (choices)
+    for (const [t, choice] of choices)
+      if (choice.refused && choice.spore) recordLessonEvent(w, t, 'choiceSpore', 1, choice.spore)
   if (!fixed) w.loot = remaining
   else if (remaining.length < items.length) {
     const gone = new Set(items)
@@ -854,14 +926,18 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       const base = w.bases?.[t.species] ?? w.home
       if (base && t.hp > 0 && load(t) > 0 && dist(t, base) <= 40) {
         const total = load(t)
-        const passed = !w.miningRoute?.returnHome || t.species !== 0 || (total >= 12 && escortDelivery(w, t))
+        const participant = t.species === 0 || !!w.crewState?.members[t.species]
+        const passed =
+          !w.miningRoute?.returnHome || !participant || (total >= 12 && escortDelivery(w, t))
+        const lots = deliverCargo(w, t, false)
+        if (lots) recordLiving(w, { type: 'materialDelivery', unit: t.id, amount: t.material, lots })
         if (w.objectives) objectiveEvent(w, t, 'deliver', t.material)
         transferEvent(w, t, 'delivered', t.material)
         if (t.spores) transferEvent(w, t, 'deliveredSpores', t.spores)
         unloadSpores(w, t)
         if (w.deposits) w.deposits[t.species] = (w.deposits[t.species] ?? 0) + t.material
         // A short trip still unloads cargo but does not pass the full-bag lesson.
-        if (passed && w.course && t.species === 0 && w.teacher !== t.id) w.course.delivered += total
+        if (passed && w.course && participant && w.teacher === null) w.course.delivered += total
         if (passed && w.mode === 'train') collectSuccess(w, t)
         w.delivered += t.material
         transfers.get(w)?.(t, 'delivered', total)

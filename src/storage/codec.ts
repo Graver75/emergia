@@ -3,6 +3,7 @@ import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
 import { validEscort } from '../engine/escort'
+import { validateAdaptive } from '../assistant/adaptive'
 import { resetObjectives, startObjectives } from '../engine/objectives'
 import { exploredMask, recoverSurveyUnits } from '../engine/chart'
 import { upgradePracticeVeins } from '../engine/deposits'
@@ -28,6 +29,30 @@ function floats(a: unknown, n: number) {
   check(a instanceof Float32Array && a.length === n && a.every(Number.isFinite))
 }
 function checkObjectives(w: World) {
+  if (w.crew || w.crewState) {
+    const c = w.crew, state = w.crewState
+    check(c && state && Array.isArray(c.members) && c.members.length > 0 && c.members.length <= 7 &&
+      new Set(c.members).size === c.members.length && c.members.every(i => Number.isSafeInteger(i) && i >= 0) &&
+      (c.share === undefined || (Number.isFinite(c.share) && c.share >= 0 && c.share <= 1)))
+    check(Array.isArray(state.members) && state.members.length === c.members.length + 1 &&
+      state.members.length === w.groups.length && Number.isFinite(state.pool) && state.omit === undefined)
+    for (const member of state.members) {
+      check(member && typeof member.name === 'string' && member.start &&
+        [member.personal, member.shared, member.start.x, member.start.y, member.start.angle, member.start.material].every(Number.isFinite) &&
+        Number.isSafeInteger(member.demonstrations) && member.demonstrations >= 0 &&
+        member.events && Object.values(member.events).every(Number.isFinite))
+    }
+    check(state.events && Object.values(state.events).every(Number.isFinite))
+  }
+  if (w.adaptive) {
+    const rules = validateAdaptive(w.adaptive.config).rules
+    check(Array.isArray(w.adaptive.progress) && w.adaptive.progress.length === rules.length &&
+      Array.isArray(w.adaptive.log) && typeof w.adaptive.passed === 'boolean')
+  }
+  if (w.examBefore) {
+    check(Array.isArray(w.examBefore) && w.examBefore.length <= w.groups.length)
+    for (const model of w.examBefore) checkNet(model)
+  }
   const o = w.objectives
   check(validEscort(w))
   if (o === undefined) return

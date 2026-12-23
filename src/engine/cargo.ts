@@ -1,6 +1,7 @@
 import { binaryLogp, forward, random, sigmoid, type Net } from '../brain/net'
 import type { PickupLabel } from '../training/population'
 import { stats } from './design'
+import { deliverCargo, dropCargo, spend } from './provenance'
 import { dt, type Mote, type Point, type Tank, type World } from './state'
 
 export type LivingEvent = { type: string; tick: number; eventId: number; [key: string]: unknown }
@@ -11,7 +12,7 @@ export function recordLiving(w: World, event: { type: string; [key: string]: unk
   if (events.length > 512) events.splice(0, 128)
 }
 
-export function spawnSpore(w: World, pos: Point) {
+export function spawnSpore(w: World, pos: Point, droppedBy?: Tank) {
   const id = w.obj++
   w.loot.push({
     id,
@@ -26,6 +27,7 @@ export function spawnSpore(w: World, pos: Point) {
     seenBy: [],
     takenBy: [],
   })
+  if (droppedBy) dropCargo(w, droppedBy, w.loot.at(-1)!)
   return id
 }
 
@@ -115,10 +117,11 @@ export function healFromBag(w: World, t: Tank) {
   const amount = t.action[13] >= 0.5 && t.hp > 0 ? Math.min(10 * dt, 100 - t.hp, 15 * t.material) : 0
   t.healed = Math.max(0, amount)
   if (amount <= 0) return
+  const spent = spend(w, t, amount / 15, amount)
   t.hp += amount
   t.material = Math.max(0, t.material - amount / 15)
   w.groups[t.species].heals += amount / 15
-  recordLiving(w, { type: 'heal', unit: t.id, amount, cost: amount / 15 })
+  recordLiving(w, { type: 'heal', unit: t.id, amount, cost: amount / 15, ...(spent && { spent }) })
 }
 
 export function unloadSpores(w: World, t: Tank) {
@@ -128,6 +131,7 @@ export function unloadSpores(w: World, t: Tank) {
     slots[t.species] = (slots[t.species] ?? 0) + t.spores
   }
   w.deliveredSpores = (w.deliveredSpores ?? 0) + t.spores
-  recordLiving(w, { type: 'sporeDelivery', unit: t.id, amount: t.spores })
+  const lots = deliverCargo(w, t, true)
+  recordLiving(w, { type: 'sporeDelivery', unit: t.id, amount: t.spores, ...(lots && { lots }) })
   t.spores = 0
 }

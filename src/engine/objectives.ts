@@ -59,7 +59,8 @@ export function startObjectives(steps: string[]): Objectives {
 }
 
 const showing = (w: World) => w.teacher !== null || w.mode === 'manual'
-const eligible = (t: Tank) => t.species === 0 && t.hp > 0 && !t.replayLesson
+const eligible = (w: World, t: Tank) =>
+  (t.species === 0 || !!w.crewState?.members[t.species]) && t.hp > 0 && !t.replayLesson
 
 function lightBeacon(w: World, step: Check) {
   if (step.kind !== 'beacon') return
@@ -70,7 +71,7 @@ function lightBeacon(w: World, step: Check) {
     vx: 0,
     vy: 0,
     at: -1,
-    targets: [0],
+    targets: w.crewState?.members.map((_, i) => i) ?? [0],
   }
 }
 
@@ -79,7 +80,8 @@ function arrived(w: World, t: Tank, step: Check) {
   switch (step.kind) {
     case 'via':
     case 'beacon': {
-      if (step.kind === 'beacon' && (w.tanks.length !== 1 || !w.marker.active)) return false
+      if (step.kind === 'beacon' && ((!w.crewState && w.tanks.length !== 1) || !w.marker.active))
+        return false
       const dx = delta(t.x - w.side / 2 - step.x)
       const dy = delta(t.y - w.side / 2 - step.y)
       return dx * dx + dy * dy <= step.radius * step.radius
@@ -93,7 +95,7 @@ function arrived(w: World, t: Tank, step: Check) {
     case 'regroup':
       return !!w.escort && !w.marker.active && escortBand(w, t)
     case 'home':
-      return w.tanks.length === 1 && !!w.home && dist(t, w.home) <= 40
+      return (!!w.crewState || w.tanks.length === 1) && !!w.home && dist(t, w.home) <= 40
     default:
       return false
   }
@@ -101,7 +103,7 @@ function arrived(w: World, t: Tank, step: Check) {
 
 export function resetObjectives(w: World) {
   const o = w.objectives
-  if (!o || o.passed) return
+  if (!o || o.passed || w.adaptive?.config.replace) return
   const wasShowing = o.showing
   o.units = {}
   o.showing = showing(w)
@@ -114,7 +116,7 @@ export function resetObjectives(w: World) {
   // A demonstration ending inside the target is not an autonomous arrival.
   if (wasShowing && !o.showing)
     for (const t of w.tanks)
-      if (eligible(t) && arrived(w, t, o.checks[0]))
+      if (eligible(w, t) && arrived(w, t, o.checks[0]))
         o.units[t.id] = { index: 0, value: 0, mustLeave: true }
 }
 
@@ -130,7 +132,16 @@ function advance(w: World, o: Objectives, unit: Cursor) {
 // The same frame can finish several distinct steps, never reuse the same event twice.
 export function objectiveEvent(w: World, t: Tank, event: Event, amount: number, where: Point = t) {
   const o = w.objectives
-  if (!o || o.passed || w.mode === 'random' || !eligible(t) || amount <= 0) return
+  if (
+    !o ||
+    o.passed ||
+    w.adaptive?.config.replace ||
+    w.mode === 'random' ||
+    !eligible(w, t) ||
+    amount <= 0
+  )
+    return
+  if (showing(w) && w.teacher !== null && w.teacher !== t.id) return
   const unit = showing(w) ? w.escort?.demo : (o.units[t.id] ??= { index: 0, value: 0 })
   if (!unit || unit.index === o.steps.length) return
   const step = o.checks[unit.index]
@@ -146,18 +157,18 @@ export function objectiveEvent(w: World, t: Tank, event: Event, amount: number, 
 
 export function objectivePositions(w: World) {
   const o = w.objectives
-  if (!o || o.passed) return
+  if (!o || o.passed || w.adaptive?.config.replace) return
   if (o.showing !== showing(w)) resetObjectives(w)
   if (o.showing && !w.escort) {
     // Let the player demonstrate the return with the beacon off, without granting credit.
-    const t = w.tanks[0]
+    const t = w.tanks.find((t) => t.id === w.teacher) ?? w.tanks[0]
     const beacon = o.checks.find((s) => s.kind === 'beacon')
     if (t && beacon && arrived(w, t, beacon)) w.marker.active = false
     return
   }
   if (w.mode === 'random') return
   for (const t of w.tanks) {
-    if (!eligible(t)) continue
+    if (!eligible(w, t) || (o.showing && w.teacher !== null && w.teacher !== t.id)) continue
     const unit: Cursor = o.showing ? w.escort!.demo : (o.units[t.id] ??= { index: 0, value: 0 })
     if (unit.index === o.steps.length) continue
     const s = o.checks[unit.index]

@@ -1,3 +1,4 @@
+import { shareReward } from './crew'
 import { contact } from './walls'
 import { widthOf, extent, pods } from './design'
 import { track, protectedTank } from './rules'
@@ -20,6 +21,7 @@ export const angle = (x: number) => ((((x + Math.PI) % tau) + tau) % tau) - Math
 export const clamp = (n: number, min = -1, max = 1) => Math.max(min, Math.min(n, max))
 export type Point = { x: number; y: number }
 export type Mote = Point & {
+  lots?: import('./provenance').Lot[]
   spores?: number
   amount?: number
   id: number
@@ -49,9 +51,9 @@ export type Projectile = Point & {
   left: number
   ended: boolean
 }
-export type Ore = { id: number; chunks: (Point & { core?: true; hasSpore?: boolean; wear?: number })[] }
+export type Ore = { id: number; chunks: (Point & { core?: true; hasSpore?: boolean; wear?: number; workers?: import('./provenance').Contribution[] })[] }
 /** Only the mined crystals, kept out of the active ore and the render snapshot. */
-export type VeinRenewal = Ore & { at: number; spore?: number; blocked?: boolean }
+export type VeinRenewal = Ore & { at: number; spore?: number; blocked?: boolean; miner?: number }
 export type Mode = 'train' | 'random' | 'manual' | 'frozen'
 export type Control = {
   fx: number
@@ -111,6 +113,12 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     teacher: null as number | null,
     pressed: {} as Partial<Control>,
     lessonSettings: { interval: 2, record: true, immortal: false, penalty: 2 },
+    adaptive: undefined as import('./adaptive').AdaptiveState | undefined,
+    crew: undefined as import('./crew').Crew | undefined,
+    crewState: undefined as import('./crew').CrewState | undefined,
+    examSeed: undefined as number | undefined,
+    examBefore: undefined as Net[] | undefined,
+    previousReview: undefined as import('../assistant/courseReview').Review | undefined,
     objectives: undefined as import('./objectives').Objectives | undefined,
     escort: undefined as import('./escort').EscortState | undefined,
     practiceStage: undefined as import('../assistant/courseReview').Exercise | undefined,
@@ -172,6 +180,7 @@ export const point = (r: Stream, side = 1600) => ({ x: uniform(r) * side, y: uni
 function tank(id: number, species: number, pos: Point, b: Net, w: World, parent?: Tank): TankData {
   return {
     ...pos,
+    ...(w.crewState?.members[species] && {colony:0}),
     id,
     species,
     vx: 0,
@@ -202,6 +211,7 @@ function tank(id: number, species: number, pos: Point, b: Net, w: World, parent?
   }
 }
 type TankData = Point & {
+  cargoLots?: import('./provenance').Lot[]
   id: number
   species: number
   vx: number
@@ -246,6 +256,7 @@ type TankData = Point & {
   decisionNo?: number
   decisionOffset?: number
   hullContact?: boolean
+  unitContacts?: number[]
   samples?: Partial<Record<import('./design').Channel, number>>
   prev: Float32Array
   last: Float32Array
@@ -349,6 +360,14 @@ export function reward(
   small = false,
 ) {
   if (!amount || w.rewardsEnabled === false) return
+  const a = w.adaptive
+  if (a?.config.guard && amount>0 && small && ['подход_материал','подход_руда','к_материалу','к_центру','markerToward','markerAway','подсказка','pointProgress'].includes(reason)){
+    if (reason==='markerAway' && (w.groups[t.species].overrides.markerToward??0)>0)return
+    amount=Math.min(amount,a.config.cap-(a.paid[t.id]??0))
+    if(amount<=0)return
+    a.paid[t.id]=(a.paid[t.id]??0)+amount
+  }
+  if (w.crewState) amount = shareReward(w,t,amount,reason,small)
   t.score += amount
   track(w.groups[t.species], w.ticks, reason, amount)
   if (record) record.reward += amount

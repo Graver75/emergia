@@ -2,7 +2,7 @@ import { canInherit } from '../brain/inherit'
 import { navigation } from './mentorLanguage'
 import { capacity, emptyUsage } from '../beta/swarm'
 import { create, forward, slots, isContinuous, validate, catalogBase, commands, intervention } from '../brain/net'
-import { stats } from '../engine/design'
+import { stats, ringFilters } from '../engine/design'
 import { appliedAction } from '../engine/physics'
 import { budget, validateSpecies } from '../beta/policy'
 import { research, tests } from '../beta/tree'
@@ -125,12 +125,68 @@ export function courseDesign(spec, stages, tech) {
   const patch = {}
   const add = (...ids) => ids.forEach(id => wants.add(id))
   const escort = stages.some(p=>p.escort)
-  const home = stages.some(p => p.returnHome || p.goal === 'delivery')
-  const mining = stages.some(p => p.goal === 'mining')
-  const marker = stages.some(p => p.followMarker || (p.goal === 'wall' && !p.layout))
+  const rules = stages.flatMap(s=>s.adaptive?.rules??[]).filter(r=>r.scope!=='self'||!(r.actor>0))
+  const needs = (...keys)=>rules.some(r=>keys.includes(r.metric))
+  const home = stages.some(p => p.returnHome || p.goal === 'delivery') || needs('toBase','deliver','deliverSpore','firstTrip','trip','trips','sameTrip','tripSpores','minedDelivery','minedSporeDelivery','assistedDelivery','assistedSporeDelivery','killSporeDelivery')
+  const mining = stages.some(p => p.goal === 'mining') || needs('cut','remoteCut','sharedCut','work','minedDelivery','minedSporeDelivery','regrown')
+  const marker = stages.some(p => p.followMarker || (p.goal === 'wall' && !p.layout)) || needs('marker','toMarker','remotePickup','remoteCut')
   const pickup = stages.some(p => p.goal === 'pickup' || (p.goal === 'delivery' && !p.loaded) || p.returnHome)
   const outputs = [...new Set(['fx','fy',...spec.outputs,...(mining ? ['drill'] : [])])]
   const notes = []
+  function module(id,command,label,...wires) {
+    if (!tech.includes(id)) throw Error('Для учебной копии нужно исследование «'+label+'»')
+    if (!outputs.includes(command))outputs.push(command)
+    add(...wires)
+  }
+  if (rules.length) {
+    const combat=needs('turretDown','hit','kill','killSpore','killSporeDelivery','tentacle','chargingTentacle')
+    const spores=needs('spore','spores','deliverSpore','choiceSpore','minedSporeDelivery','killSpore','killSporeDelivery','tripSpores','sameTrip','assistedSporeDelivery')
+    if (marker && !tech.includes('receptor')) throw Error('Для метки нужен Рецептор')
+    if (needs('load','material','spores','fullContact','sameTrip'))add(55)
+    if (needs('toMaterial','remotePickup','pickup','recover'))add(63,66,67,68)
+    if (needs('speed','hp','moving','heal','healCost') && tech.includes('orient'))add(54,58,59)
+    if (needs('wall') && tech.includes('lidar'))add(97,98,104,105,106)
+    if (needs('danger','outside','threats','evasion','knockback','impacts')) {
+      if(tech.includes('risk'))add(117,118,119,120,121)
+      else notes.push('без Метеорадара юнит не видит предупреждение')
+    }
+    if (needs('turn'))module('turn','turn','Маневрирование')
+    if (needs('boost','boosting','boostDistance'))module('boost','boost','Ускоритель',124)
+    if (needs('choiceSpore'))module('pickup','pickup','Управляемый подбор',107,108,109,110)
+    if (needs('heal','healCost') && tech.includes('heal'))module('heal','heal','Лечение',55)
+    if (needs('toAlly','collision') && tech.includes('filters'))add(61,66,67,68)
+    if (mining)module('drill','drill','Пила',111,112,113)
+    if(needs('toOre')&&!tech.includes('filters'))throw Error('Для обнаружения руды нужны Фильтры круга')
+    if(needs('toOre'))add(60,66,67,68)
+    if (combat||rules.some(r=>r.metric==='shots'&&r.value>0&&r.op!== '<=')) {
+      module('turn','turn','Маневрирование')
+      module('gun','fire','Курсовая пушка',114,115,116)
+    }
+    if (combat && tech.includes('filters'))add(122,123)
+    const targets=[]
+    if(combat||needs('toTurret','toPatrol'))targets.push(needs('tentacle','chargingTentacle')?'tentacle':'migo')
+    if(spores)targets.push('spore')
+    if (targets.length && tech.includes('filters')) {
+      const capacity=tech.includes('slot3')?3:tech.includes('slot2')?2:1
+      const keepGeneral = mining||needs('toOre','toMaterial','pickup','remotePickup','toAlly')
+      const filters = [...(spec.kit.filters??[])]
+      if(keepGeneral)filters[0]='any'
+      targets.forEach((key,i)=>{
+        const slot=i+Number(keepGeneral)
+        if(slot>=capacity) {
+          notes.push('для отдельного обзора «'+ringFilters[key]+'» нужен слот '+(slot+1))
+          return
+        }
+        filters[slot]=key
+        const base=60+slot*9
+        add(base+(key==='spore'?3:2),base+6,base+7,base+8)
+        notes.push('обзор '+(slot+1)+' · '+ringFilters[key])
+      })
+      if(filters.length)patch.filters=filters
+    } else if(targets.length)notes.push('без Фильтров круга нет отдельного обзора цели')
+    if(spores&&tech.includes('pickup'))add(107,108,109,110)
+    if(rules.some(r=>r.action==='marker'&&(r.vx||r.vy))&&tech.includes('receptor'))add(88,91,92)
+  }
   if (outputs.length !== spec.outputs.length) patch.outputs = outputs
   if (home) {
     add(55,95,96)
@@ -143,7 +199,7 @@ export function courseDesign(spec, stages, tech) {
     if (stages.some(p=>p.escort && p.escort.mode!=='follow')) {
       add(63,66,67,68,113)
       if (spec.kit.filters?.[0] && spec.kit.filters[0] !== 'any') {
-        patch.filters = ['any',...spec.kit.filters.slice(1)]
+        patch.filters = ['any',...(patch.filters??spec.kit.filters).slice(1)]
         notes.push('общий обзор руды и материала в первом слоте')
       }
       if (tech.includes('r1') && spec.kit.ring<120) {
@@ -162,9 +218,9 @@ export function courseDesign(spec, stages, tech) {
   if (patch.source || added.some(i=>i===95 || i===96)) notes.push('направление к базе')
   if (added.some(i=>i>=87 && i<=90)) notes.push('сигналы метки')
   if (added.some(i=>i>=60 && i<=68)) notes.push('сигналы ближнего круга')
-  if (patch.outputs) notes.push('команды движения' + (mining ? ' и пилы' : ''))
-  if (escort) {
-    const proposed={...spec,kit:{...spec.kit,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
+  if (patch.outputs) notes.push('новые команды · '+patch.outputs.filter(k=>!spec.outputs.includes(k)).map(k=>({fx:'тяга X',fy:'тяга Y',turn:'поворот',fire:'огонь',boost:'ускоритель',heal:'лечение',pickup:'подбор',drill:'пила'})[k]??k).join(', '))
+  if (escort || rules.length) {
+    const proposed={...spec,kit:{...spec.kit,filters:patch.filters??spec.kit.filters,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
     const limit=tech.includes('core2')?9000:tech.includes('core1')?2500:1000
     const calc=stats({...proposed,kit:{...proposed.kit,core:limit}})
     if(calc.load>limit) throw Error(limit<9000?'Для новых входов нужно исследование «Ядро '+(limit===1000?'I':'II')+'» или более лёгкая схема':'Для новых входов требуется более лёгкая схема')
@@ -181,8 +237,8 @@ export function design(spec, patch, tech) {
   const next = structuredClone(spec)
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'source' && v === 'home') next.kit.source = v
-    else if (k === 'filters' && Array.isArray(v) && v[0] === 'any' && next.kit.filters &&
-      JSON.stringify(v.slice(1)) === JSON.stringify(next.kit.filters.slice(1))) next.kit.filters = [...v]
+    else if (k === 'filters' && Array.isArray(v) && v.length<=3 &&
+      v.every(key=>Object.hasOwn(ringFilters,key))) next.kit.filters = [...v]
     else if (['hull', 'radius', 'thrust', 'core', 'hz', 'ring'].includes(k) && Number.isFinite(v))
       next.kit[k] = v
     else if (

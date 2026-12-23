@@ -1,3 +1,4 @@
+import { guardProgress } from './adaptive'
 import { hasBarriers, contact, ray, visible } from './walls'
 import type { SensingIndex } from './spatial'
 import { geometry } from './geometry'
@@ -406,7 +407,7 @@ export function observe(
 function stopMaterialSearch(w: World, t: Tank, p: Record<string, number>) {
   const cargo = load(t)
   const limit = value(w, t, p, 'searchMax')
-  return (limit > 0 && cargo >= limit) || (cargo >= 12 && value(w, t, p, 'fullPickup') > 0)
+  return (limit > 0 && cargo >= limit) || (cargo >= 12 && (!!w.adaptive || value(w, t, p, 'fullPickup') > 0))
 }
 
 // In a frozen expedition with material-only ring slots, steering can affect
@@ -481,8 +482,9 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   const { dome, ring, orePoints } = targets(w, t, p.sense, !ringOnly, index, ringOnly),
     wires = t.l.b.s.wires
   const valid = (q: Target | undefined): q is Target => !!q
-  const close = select(ring, wires, 60, 9, false, kit?.filters).filter(valid),
-    far = select(dome, wires, 0, 7).filter(valid)
+  const ringSlots = select(ring,wires,60,9,false,kit?.filters),
+    domeSlots = select(dome,wires,0,7),
+    close = ringSlots.filter(valid), far = domeSlots.filter(valid)
   const sensed = [...close, ...far]
   const relevant = (q: Target) =>
     !w.escort || escortTarget(w, t, { x: t.x + q.x * q.d, y: t.y + q.y * q.d })
@@ -491,14 +493,26 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   const drip = (v: number, key: string) => reward(w, t, v, key, undefined, true)
   const rate = (key: string) => value(w, t, p, key)
   // Keep the marker visible on the way home, but stop rewarding trips back to the mine.
-  if (receives(w, t) && !(w.miningRoute?.followMarker && t.species === 0 && stopMaterialSearch(w, t, p))) {
+  const lesson=w.adaptive
+  if(lesson){
+    const row=lesson.visible[t.id]={} as Record<string,number>
+    for(const q of sensed) {
+      if(q.kind==='spore'||(q.k!==0&&q.k!==3))continue
+      const slot=ringSlots.indexOf(q), distant=domeSlots.indexOf(q)
+      if(!((slot>=0&&wires.includes(60+slot*9+q.k))||(distant>=0&&wires.includes(distant*7+q.k))))continue
+      const k=q.k===0?'toOre':'toMaterial'
+      row[k]=Math.min(row[k]??Infinity,q.d)
+    }
+  }
+  if (receives(w, t) && (!lesson || (lesson.marker?.x===w.marker.x && lesson.marker?.y===w.marker.y && lesson.markerTick!==w.ticks)) &&
+      !(lesson && w.home && load(t)>=12) && !(w.miningRoute?.followMarker && (t.species === 0 || w.crewState?.members[t.species]) && stopMaterialSearch(w, t, p))) {
     const m = w.marker,
       dx = delta(m.x - t.x),
       dy = delta(m.y - t.y),
       d = Math.hypot(dx, dy)
     // Hold the marker still across this physics step, including boundary crossings.
     const previous = Math.hypot(delta(dx + t.vx * dt), delta(dy + t.vy * dt))
-    const progress = Math.max(-dt, Math.min(dt, (previous - d) / 150))
+    const progress = Math.max(-dt, Math.min(dt, guardProgress(w,t,'marker',previous,d) / 150))
     if (progress > 0) {
       drip(rate('markerToward') * progress, 'markerToward')
       drip(-rate('markerAvoid') * progress, 'markerAvoid')
@@ -513,8 +527,8 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
     angles: Record<number, number> = {}
   for (const k of [3, 0]) {
     if (k && stopMaterialSearch(w, t, p)) continue
-    if (!k && t.l.b.bin.includes(10) && fullDrillPenalty(w, t, p) > 0) continue
-    if (!k && w.escort && w.objectives) {
+    if (!k && ((lesson && load(t)>=12) || (t.l.b.bin.includes(10) && fullDrillPenalty(w,t,p)>0))) continue
+    if (!k && w.escort && w.objectives && !lesson?.config.replace) {
       const cursor = w.objectives.showing ? w.escort.demo : w.objectives.units[t.id]
       const stage = w.objectives.steps[cursor?.index ?? 0]
       if (stage !== 'localCut' && stage !== 'remoteCut') continue
@@ -541,7 +555,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
         if (!relevant(q)) continue
         if (!(q.id in next) && q.id in t.near && q.d < radius) {
           const previous = t.near[q.id]
-          const delta = previous - q.d
+          const delta = guardProgress(w,t,(k?'m':'o')+q.id,previous,q.d)
           // Sample the same weight in both directions so oscillating earns nothing.
           const distance = k ? q.d : (previous + q.d) / 2
           const progress = delta * (2 - (1.65 * distance) / radius)

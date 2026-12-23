@@ -3,8 +3,10 @@ import {cosIcon} from './cosmos'
 import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
 import { courseCard, projectCard, courseShortcut } from './mentorPlan'
+import { copyComparison, rewardsPanel, examLabel } from './lessonEditor'
+import lessonStyles from './lessonEditor.css?inline'
 import { planCourse, wantsProject } from '../assistant/course'
-import { escortDefaults, escortRequest, escortRequired, escortTitles } from '../assistant/escort'
+import { escortDefaults, escortRequired, escortTitles } from '../assistant/escort'
 import { lessonChecks, lessonRadar } from './lessonRadar'
 import { diagnosticChat } from './diagnosticChat'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
@@ -25,7 +27,8 @@ import {
 import { analysisOptions, availableModes, describeAnalysis } from '../analysis/chat.js'
 import { research } from '../beta/tree'
 import { migoDiscovered } from './discovery'
-import { mapContext, wantsMap } from '../assistant/mapCommands'
+import { crewRequest, mapContext, wantsMap } from '../assistant/mapCommands'
+import { lessonFacts } from '../assistant/lessonFacts'
 import { asksCapabilities, capabilities } from '../assistant/capabilities'
 import { missingMapTech, lessonGoals, miningPreset, miningRequest, pickupPreset } from '../assistant/lessonMap'
 import { returnPatch, courseDesign, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
@@ -95,7 +98,7 @@ export function setupScience(index, colony) {
  <textarea aria-label="Вопрос ассистенту" maxlength="2400" placeholder="Почему с полным мешком он не едет домой?"></textarea>
  <section class="modelBar"><select id="sModels" aria-label="Модель"></select><span id="sBalance" title="Остаток ИИ-кредитов"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
  <small id="sInfo"></small><section class="sendBar"><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
-  const styles = node('style', scienceStyles + mentorStyles)
+  const styles = node('style', scienceStyles + mentorStyles + lessonStyles)
   if (index) document.head.append(styles)
   document.body.append(dialog)
   resizePanel(dialog)
@@ -134,7 +137,8 @@ export function setupScience(index, colony) {
       (coachTarget || (/штраф|награ[дж]|поощр|разбери (итог|проверк|результат)|за что (сня|минус)/i.test(text.value) &&
         !/созда|составь|сгенерир|нов[уюый]+ (карт|урок)|план обучен|научи|собери/i.test(text.value) &&
         !refs.some(r=>r.type==='episode'||r.type==='version')))
-  const planning = () => canProject() && !lessonMode && (projectMode || wantsProject(text.value, hasProject))
+  const planning = () => canProject() && !lessonMode && (projectMode ||
+    (!(crewRequest(text.value) && wantsMap(text.value, !!mapDraft)) && wantsProject(text.value, hasProject)))
   const lessonSource = () => refs.find(r => r.type === 'blueprint') ?? refs.find(r => r.type === 'local')
   const canPlan = () => colony && !diagnostic() && tech().includes('mentorMaps') && !!(index || lessonSource())
   const composing = () => canPlan() && !planning() && (lessonMode || wantsMap(text.value, !!mapDraft))
@@ -277,17 +281,13 @@ export function setupScience(index, colony) {
     }
     log.append(group)
   }
-  function rulePreview(plan) {
+  function rulePreview(plan,v,spec) {
     if (plan.rewardsEnabled === false)
       return node('div','Только показ · начисление наград и штрафов отключено.','mpRulePanel')
-    const details = node('details','','mpRules')
-    const summary = node('summary','Правила урока')
-    const entries = Object.entries(plan.rules).filter(([,n])=>n)
     const fee = (n,unit)=>n ? '−'+n.toLocaleString('ru-RU')+' '+unit : 'выкл.'
     const note = node('small','Полный мешок · подбор '+fee(plan.rules.fullPickup,'за кусочек')+' · пила '+fee(plan.rules.drillFull,'в секунду на полной мощности'))
-    details.append(summary,node('p',scoringSummary(Object.fromEntries(entries)) || 'Все настраиваемые правила выключены.'))
     const panel = node('div','','mpRulePanel')
-    panel.append(note,details)
+    panel.append(note,rewardsPanel(v,spec,plan))
     return panel
   }
   function preview(box, name, v, r, task = uuid(), building = false, auto = true, setup) {
@@ -398,7 +398,7 @@ export function setupScience(index, colony) {
           ),
           line(
             'Карта',
-            v.layout || homeRoute || v.goal !== 'delivery'
+            v.crew || v.layout || homeRoute || v.goal !== 'delivery'
               ? 'Свободная · останови кнопкой «Пауза»'
               : '5 попыток до паузы · до 18 с на каждую',
           ),
@@ -567,7 +567,7 @@ export function setupScience(index, colony) {
             const source = { index: data.index, ticket: r.id, task }
             if (name === 'planLesson') {
               let changed = false
-              if (fromDraft || setup) {
+              if (fromDraft || setup?.notes.length) {
                 if (fromDraft && editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
                 const bp = fromDraft ? editor.lessonSource() : { index:data.index, spec:structuredClone(data.model.spec) }
                 if (setup || (v.goal === 'delivery' && initialCargo(v) > 0)) {
@@ -590,7 +590,9 @@ export function setupScience(index, colony) {
               const update = async (layout) => {
                 if (v.goal !== 'delivery' && !layout.length)
                   throw Error('Для этого урока нужна расстановка')
-                const next = { ...v, layout: layout.length ? layout : undefined }
+                const next = structuredClone(v)
+                next.layout = layout.length ? layout : undefined
+                if (next.course && !next.course.retry) next.course.program[next.course.index].layout = next.layout
                 await window.speciesTree.science({ ...source, plan: next, preview: true })
                 history.splice(position + 1)
                 history.push(next)
@@ -615,7 +617,21 @@ export function setupScience(index, colony) {
                   building ? '◈  Сборка карты · шаг ' + building : escort ? 'Полигон · предпросмотр' : 'Схема карты · согласование',
                 ),
                 map,
-                rulePreview(plan),
+                rulePreview(plan,v,source.blueprint?.spec ?? r.spec),
+                ...(v.adaptive ? [
+                  node('small','До экзамена · показов '+v.shows+' · '+examLabel(v.adaptive.strictness)),
+                  node('small',[
+                    v.adaptive.guard?'Защита включена':'Без защиты от повторов',
+                    v.adaptive.hints && !v.demoOnly?'Подсказки до '+v.adaptive.fade+' с':'Без подсказок',
+                    v.demoOnly?'Только показ':'Показ + самообучение',
+                  ].join(' · ')),
+                  ...(plan.crew ? [node('small','Рой · '+plan.crew.members.map((m,i)=>(i+1)+' '+m.name).join(' · ')+
+                    ' · в общий фонд '+Math.round((v.crew.share??0.5)*100)+'%')] : []),
+                  ...v.adaptive.rules.map((rule,i)=>node('small',(i+1)+' · '+rule.title+(rule.required?' · обязательно':''))),
+                ] : []),
+                ...(setup ? [copyComparison(r.spec,setup,plan.fresh)] : []),
+                ...(!building && !v.course && canProject() && index && v.goal!=='ore' && !(v.goal==='wall' && v.layout)
+                  ? [button('Настроить в редакторе',()=>localCourse(r,v))] : []),
                 ...(escort ? [] : [node(
                   'small',
                   'Стартов ' +
@@ -976,6 +992,18 @@ export function setupScience(index, colony) {
       line.append(plan)
     }
     if (canPlan()) {
+      if (canProject() && index) {
+        const edit = button('Редактор урока',async ()=>{
+          if (!lessonSource()) await attach({type:'local'})
+          if (!dialog.open || !lessonSource()) return
+          $('#sLab').open = true
+          $('#sManual .lessonPreset')?.scrollIntoView({block:'center'})
+          $('#sManual .lessonPreset select')?.focus()
+        })
+        edit.id='sLessonEditor'
+        edit.insertAdjacentHTML('afterbegin',cosIcon('adjust',15))
+        line.append(edit)
+      }
       const compose = button('Урок по описанию', () => toggleLesson(!lessonMode))
       compose.id = 'sCompose'
       line.append(compose)
@@ -1122,7 +1150,7 @@ export function setupScience(index, colony) {
           distance = number(200, 90),
           repeats = number(20),
           seed = number(1e6, 731)
-        const choices = lessonGoals(tech(), r.spec.outputs)
+        const choices = lessonGoals(tech(), canProject() ? undefined : r.spec.outputs)
         goal.setAttribute('aria-label', 'Готовое упражнение')
         for (const k of choices) goal.add(new Option(goals[k], k))
         if (saw(r)) goal.value = 'mining'
@@ -1161,10 +1189,9 @@ export function setupScience(index, colony) {
           distance.value = mining ? 60 : 90
         }
         goal.onchange()
-        form.append(
-          button('План урока', () => {
+        const plan = (edit) => {
             if (!cargoField.hidden && !cargo.reportValidity()) return
-            return manual(r, 'planLesson', {
+            const stage = {
               goal: goal.value,
               ...(goal.value === 'pickup' ? { layout: pickupPreset(+distance.value) } : {}),
               ...(!cargoField.hidden ? { cargo: cargo.valueAsNumber } : {}),
@@ -1173,9 +1200,12 @@ export function setupScience(index, colony) {
               distance: +distance.value,
               repeats: +repeats.value,
               seed: goal.value === 'ore' ? +seed.value : 731,
-            })
-          }),
-        )
+            }
+            if (edit || (stage.goal==='mining' && !saw(r) && canProject())) return localCourse(r,stage)
+            return manual(r, 'planLesson',stage)
+        }
+        form.append(button('План урока', () => plan(false)))
+        if (index && canProject()) form.append(button('Настроить этап',()=>plan(true)))
         panel.append(form)
       }
       if (r.type === 'episode') {
@@ -1266,6 +1296,18 @@ export function setupScience(index, colony) {
     }
   }
   $('#sLocal').onclick = guard(() => attach({ type: 'local', editorIndex: editor?.editorIndex }))
+  function localCourse(ref,stage) {
+    if (stage.goal==='ore') throw Error('Для экзамена выбери упражнение с измеримой целью.')
+    const stages=[{...stage,title:stage.title ?? goals[stage.goal]}]
+    const setup=courseDesign(ref.spec,stages,tech())
+    const t={id:uuid(),refs:[ref],text:stages[0].title}
+    const card=planPanel(t,{name:'planCourse',args:{ref:0},report:{stages,setup}})
+    answer.replaceChildren()
+    log.append(card)
+    reading(true)
+    card.querySelector('.mpEditor').open=true
+    card.scrollIntoView({block:'start'})
+  }
   function planPanel(t,x) {
     const report = x.report
     const edit = () => {
@@ -1274,6 +1316,7 @@ export function setupScience(index, colony) {
         selectedProject = t.id
       }
       else {
+        reading(false)
         if (!text.value.trim()) text.value = t.text
         toggleLesson(true)
       }
@@ -1314,8 +1357,19 @@ export function setupScience(index, colony) {
       }),
     })
     const ref = t.refs[x.args.ref]
-    return courseCard(t,report,{
+    const lead = ref.type==='blueprint' ? editor?.editorIndex : (local.get(ref.id)?.index ?? index?.())
+    const roster = window.speciesTree?.lessonRoster?.() ?? []
+    let setup = report.setup
+    try { setup = courseDesign(ref.spec,report.stages,tech()) } catch { /* Older plans can reference locked research. */ }
+    const program = { ...report,setup }
+    return courseCard(t,program,{
       button, edit, unit:ref.spec.name,
+      source:ref.spec, lead, roster, tech:tech(),
+      dirty:()=>answer.querySelector('.planLesson')?.remove(),
+      show:async member=>{
+        dialog.close()
+        await window.speciesTree.train(member)
+      },
       back:run=>{
         dialog.close()
         if(!run.active) {
@@ -1330,7 +1384,7 @@ export function setupScience(index, colony) {
         reading(false)
         toggleLesson(false)
       },
-      stage:async (stage,i,retry)=>{
+      stage:async (stage,i,retry,stages,revise)=>{
         if (!index) throw Error('Открой этот диалог из лаборатории')
         if ((i || retry) && editor) throw Error('Заверши редактирование и вернись к учебной карте')
         const id = thread
@@ -1346,11 +1400,11 @@ export function setupScience(index, colony) {
         }
         if (!i && !retry && r.spec.name!==ref.spec.name)
           throw Error('Открой вид «'+ref.spec.name+'» в конструкторе или на учебной карте')
-        const setup = i===0 && !retry ? courseDesign(r.spec,report.stages,tech()) : null
+        const setup = i===0 && !retry ? courseDesign(r.spec,stages,tech()) : null
         answer.replaceChildren()
         reading(true)
-        preview(answer,'planLesson',{...stage,course:{thread,index:i,count:report.stages.length,program:report.stages,...(retry && {retry:retry.env})}},
-          r,t.id,false,true,setup?.notes.length ? setup : null)
+        preview(answer,'planLesson',{...stage,...(revise && {revise:true}),course:{thread,index:i,count:stages.length,program:stages,...(retry && {retry:retry.env})}},
+          r,t.id,false,true,setup)
         answer.scrollIntoView({block:'start'})
       },
     })
@@ -1360,7 +1414,15 @@ export function setupScience(index, colony) {
     thread=run.thread
     text.value=''
     await show()
-    const card=[...log.querySelectorAll('.mentorPlan')].find(x=>x.dataset.task===run.id)
+    let card=[...log.querySelectorAll('.mentorPlan')].find(x=>x.dataset.task===run.id)
+    if (!card && run.programStages?.length && canProject()) {
+      const spec=window.speciesTree.lessonRoster().find(v=>v.index===0)?.spec
+      if (spec) {
+        const t={id:run.id,text:run.programStages[run.index].title,refs:[{type:'local',spec}]}
+        card=planPanel(t,{name:'planCourse',args:{ref:0},report:{stages:run.programStages,setup:{notes:[]}}})
+        log.append(card)
+      }
+    }
     if(card) {
       reading(true)
       card.scrollIntoView({block:'start'})
@@ -1387,12 +1449,17 @@ export function setupScience(index, colony) {
       $('#sInfo').textContent = 'Бесплатно · вопрос не отправляется модели'
       return
     }
-    if (compose && planCourse(text.value,tech())) {
+    if (compose && !crewRequest(text.value) && planCourse(text.value,tech())) {
       $('#sInfo').textContent = 'Готовые упражнения · без списания ИИ-кредитов'
       return
     }
     if (plan) {
       $('#sInfo').textContent = 'План · не более ' + limit.value + ' кр. В Arion могут уйти цель, контекст диалога, сводки вложений, исследования и запасы колонии.'
+      return
+    }
+    if (m && (compose || reviewing())) {
+      $('#sInfo').textContent = (compose ? 'Урок' : 'Разбор') + ' · не более ' + limit.value +
+        ' кр. В Arion могут уйти вопрос, сведения о юните, названия и команды участников роя, условия урока, события и итоги проверок. Веса остаются на устройстве.'
       return
     }
     const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
@@ -1618,6 +1685,7 @@ export function setupScience(index, colony) {
             ? {
                 budget: t.budget,
                 ...(t.coach ? {coach:t.coach} : {}),
+                ...(t.lessonFacts ? {lessonFacts:t.lessonFacts} : {}),
                 analysis: !!analysisAllowed(),
                 text: t.text,
                 ...(t.lesson ? { lesson: true } : {}),
@@ -1683,7 +1751,10 @@ export function setupScience(index, colony) {
     }
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
     const wantsCoach = reviewing()
-    const coach = wantsCoach ? await window.speciesTree.science({lessonContext:true,index:coachTarget?0:index()}) : undefined
+    const activeLesson = wantsCoach ? await window.speciesTree.science({lessonContext:true,index:coachTarget?0:index()}) : undefined
+    const coach = activeLesson && {
+      ...lessonFacts(activeLesson), index:activeLesson.index, env:activeLesson.env, course:activeLesson.course,
+    }
     if (coachTarget && wantsCoach && coach?.env!==coachTarget) throw Error('Открой карту проверяемого этапа')
     coachTarget = undefined
     const project = !coach && planning()
@@ -1701,10 +1772,26 @@ export function setupScience(index, colony) {
       $('#sLab').open = false
     }
     if (lesson && miningRequest(text.value) && !saw(lessonSource()) &&
-        !(canProject() && (escortRequest(text.value) || planCourse(text.value,tech()))))
+        !(canProject() && tech().includes('drill')))
       throw Error('Подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.')
+    let facts
+    if (lesson && tech().includes('mentorPlan')) {
+      const source = lessonSource()
+      const lead = source.type==='blueprint' ? editor?.editorIndex : (local.get(source.id)?.index ?? index?.())
+      const roster = (window.speciesTree?.lessonRoster?.() ?? []).map(({index,name,spec}) =>
+        ({index,name,outputs:spec?.outputs}))
+      let context
+      if (lead != null) {
+        try {
+          context = await window.speciesTree.science({lessonContext:true,index:lead})
+        } catch {
+          // A detached draft can still be planned from the current roster.
+        }
+      }
+      facts = lessonFacts({ ...context, roster:context?.roster ?? roster },lead)
+    }
     return run({
-      coach,
+      coach,lessonFacts:facts,
       lesson,
       project,
       projectId: selectedProject ?? recentProject,

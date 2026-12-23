@@ -1,4 +1,6 @@
-import type { World, Point } from './state'
+import type { World, Point, Tank } from './state'
+import { contribute, markDrops, tracing, type Contribution } from './provenance'
+import { recordLessonEvent } from './adaptive'
 import { dt, tau, angle } from './state'
 import { geometry } from './geometry'
 import { below, stream, uniform } from './random'
@@ -34,6 +36,7 @@ export type Mob = Point & {
   limbs: Limb[]
   target?: number
   work?: number
+  attackers?: Contribution[]
 }
 export type Nest = Point & {
   id: number
@@ -250,13 +253,30 @@ export function migoHit(w: World, from: Point, dx: number, dy: number, limit = 1
   }
   return hit
 }
-export function damageMigo(w: World, hit: MigoHit, amount: number) {
+export function damageMigo(w: World, hit: MigoHit, amount: number, owner?: Tank) {
   const { mob: m, limb: l } = hit
   const part = l ?? m
   if (!(amount > 0) || m.hp <= 0 || part.hp <= 0 || !w.living?.mobs.includes(m)) return 0
   const damage = Math.min(part.hp, amount)
   part.hp -= damage
-  const details = { mob: m.id, life: m.life, kind: m.kind, limb: l?.id, damage, ...point(part) }
+  if (owner && tracing(w)) {
+    if (!l) contribute((m.attackers ??= []), owner, damage / m.maxHp)
+    recordLessonEvent(w, owner, 'hit', 1, part)
+    if (l && !l.hp) {
+      recordLessonEvent(w, owner, 'tentacle', 1, l)
+      if (l.kind === 'gun' && l.charge > 0) recordLessonEvent(w, owner, 'chargingTentacle', 1, l)
+    }
+    if (!m.hp) recordLessonEvent(w, owner, 'kill', 1, m)
+  }
+  const details = {
+    mob: m.id,
+    life: m.life,
+    kind: m.kind,
+    limb: l?.id,
+    damage,
+    ...point(part),
+    ...(owner && tracing(w) && { unit: owner.id }),
+  }
   if (part.hp > 0) {
     recordLiving(w, { type: 'migo-hit', ...details })
   } else if (l) {
@@ -271,10 +291,18 @@ export function damageMigo(w: World, hit: MigoHit, amount: number) {
     }
     const { min, max } = shapes[m.kind]
     const count = min + below(w.stream, max - min + 1)
+    const start = w.loot.length
     const loot = Array.from({ length: count }, (_, i) =>
       spawnSpore(w, offset(m, (i * tau) / count, m.r * 0.65)),
     )
-    recordLiving(w, { type: 'migo-death', ...details, loot, spores: count })
+    markDrops(w, start, 'migo', m.id, m, m.attackers ?? [], m.life)
+    recordLiving(w, {
+      type: 'migo-death',
+      ...details,
+      loot,
+      spores: count,
+      ...(m.attackers && { attackers: m.attackers }),
+    })
     if (m.kind !== 'turret') w.living.mobs = w.living.mobs.filter((body) => body !== m)
     if (m.kind === 'scout' && !w.living.mobs.some((b) => b.nest === m.nest && b.kind === 'scout')) {
       const pack = w.living.patrols?.find((p) => p.nest === m.nest)

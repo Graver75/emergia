@@ -71,7 +71,7 @@ export function planCourse(
   text: string,
   ids: string[],
 ): { stages: Stage[]; warning: string } | undefined {
-  if (/наград|штраф|поощр|коэффициент|scoring/i.test(text)) return
+  if (/наград|штраф|поощр|коэффициент|scoring|метеорит|опасност|перегрев|здоровь|потер[ия]|спор[аыуе]|командн|совместн|вдво[её]м|ускорител|после двух|секунд|показ[аоу]|приоритет|услови|аварийн|щит[ау]?|буксир|радио|переда(?:ть|ёт|ет) груз/i.test(text)) return
   if(escortRequest(text)) {
     const proposal=escortProposal(text,oneLesson(text))
     if(proposal && proposal.stages.every(stage=>escortRequired(stage.escort).every(id=>ids.includes(id)))) return proposal

@@ -43,12 +43,15 @@ export function validEscort(w: World) {
   const { config, startTick, signalAt, demo } = state
   const expected = escortSteps(config)
   return (
-    (!state.rates || [state.rates.escortRange,state.rates.escortPace].every(v => Number.isFinite(v) && v>=0 && v<=5)) &&
+    (!state.rates ||
+      [state.rates.escortRange, state.rates.escortPace].every(
+        (v) => Number.isFinite(v) && v >= 0 && v <= 5,
+      )) &&
     w.side === 1600 &&
     !w.worldId &&
     !w.deposits &&
     !w.piloting &&
-    w.tanks.length <= 1 &&
+    w.tanks.length <= (w.crewState?.members.length ?? 1) &&
     !!w.home === (config.mode === 'delivery') &&
     Number.isSafeInteger(startTick) &&
     startTick >= 0 &&
@@ -81,7 +84,14 @@ function position(w: World, x: number, y: number) {
 }
 
 function signal(w: World, active: boolean) {
-  w.marker = { ...position(w, 240, 0), active, vx: 0, vy: 0, at: -1, targets: [0] }
+  w.marker = {
+    ...position(w, 240, 0),
+    active,
+    vx: 0,
+    vy: 0,
+    at: -1,
+    targets: w.crewState?.members.map((_, i) => i) ?? [0],
+  }
   w.escort!.signalAt = null
 }
 
@@ -96,6 +106,7 @@ export function startEscort(w: World, config: EscortConfig) {
 }
 
 export function resetEscort(w: World, fresh: boolean) {
+  if (w.adaptive?.config.replace) return
   const state = w.escort!
   const { config } = state
   state.startTick = w.ticks
@@ -126,32 +137,40 @@ export function resetEscort(w: World, fresh: boolean) {
       })
     }
   }
-  const t = w.tanks[0]
-  if (!t) return
-  Object.assign(t, position(w, -280, 0), {
-    vx: 0,
-    vy: 0,
-    material: 0,
-    spores: 0,
-    drillHeat: 0,
-    drillLocked: false,
-    sawPower: 0,
-  })
-  t.action.fill(0)
-  resetMemory(t.l.b)
-  t.samples = undefined
-  t.decisionInput = undefined
-  t.near = {}
-  t.bearings = {}
+  for (const t of w.tanks) {
+    const start = w.crewState?.members[t.species]?.start ?? position(w, -280, 0)
+    Object.assign(t, start, {
+      vx: 0,
+      vy: 0,
+      material: 0,
+      spores: 0,
+      cargoLots: undefined,
+      drillHeat: 0,
+      drillLocked: false,
+      sawPower: 0,
+    })
+    t.action.fill(0)
+    resetMemory(t.l.b)
+    t.samples = undefined
+    t.decisionInput = undefined
+    t.near = {}
+    t.bearings = {}
+  }
 }
 
 // A learner can mine too soon, or fill the bag at the wrong vein. A
 // scripted exercise without a depot cannot recover from the latter. Retry
 // only if a future step has actually become impossible.
 export function retryEscort(w: World) {
-  const o = w.objectives,
-    t = w.tanks[0]
-  if (!o || o.passed || !t) return
+  const o = w.objectives
+  const t = o?.showing
+    ? (w.tanks.find((t) => t.id === w.teacher) ?? w.tanks[0])
+    : w.tanks.reduce<Tank | undefined>(
+        (best, unit) =>
+          !best || (o?.units[unit.id]?.index ?? 0) > (o?.units[best.id]?.index ?? 0) ? unit : best,
+        undefined,
+      )
+  if (!o || o.passed || !t || w.adaptive?.config.replace || (w.adaptive && w.mode === 'frozen')) return
   const cursor = o.showing ? w.escort!.demo : o.units[t.id]
   const index = cursor?.index ?? 0
   const full = !w.home && load(t) >= 12
@@ -172,7 +191,7 @@ export function retryEscort(w: World) {
 // The operator still participates in collisions just like a manual lab pilot.
 export function escortMotion(w: World) {
   const { config, startTick, signalAt } = w.escort!
-  if (signalAt !== null && signalAt <= w.ticks) signal(w, true)
+  if (!w.adaptive?.config.replace && signalAt !== null && signalAt <= w.ticks) signal(w, true)
   const op = w.operator!
   const phase = ((w.ticks - startTick) * config.speed * dt) % 320
   const next = position(w, -180, 80 - Math.abs(phase - 160))
@@ -211,7 +230,8 @@ export function escortZone(w: World, where: Point) {
 }
 
 export function escortTarget(w: World, t: Tank, where: Point) {
-  if (!w.escort || t.species !== 0) return true
+  if (!w.escort || w.adaptive?.config.replace || (t.species !== 0 && !w.crewState?.members[t.species]))
+    return true
   return load(t) < 12 && escortZone(w, where)
 }
 
@@ -219,7 +239,7 @@ export function escortTarget(w: World, t: Tank, where: Point) {
 // delivery bonus before the miner has worked at both required locations.
 export function escortDelivery(w: World, t: Tank) {
   const o = w.objectives
-  if (!w.escort || !o) return true
+  if (!w.escort || !o || w.adaptive?.config.replace) return true
   const current = o.showing ? w.escort.demo : o.units[t.id]
   return o.steps[current?.index ?? 0] === 'deliver 12'
 }
@@ -227,13 +247,26 @@ export function escortDelivery(w: World, t: Tank) {
 // The pilot moving toward an idle miner must not generate reward. Evaluate
 // the two hull positions against one fixed pilot pose, before collision pushes.
 export function escortReward(w: World, t: Tank, before: number, after: number) {
-  if (!w.rewardsEnabled || t.species !== 0 || w.marker.active || (w.home && load(t) >= 12)) return
+  if (
+    !w.rewardsEnabled ||
+    (t.species !== 0 && !w.crewState?.members[t.species]) ||
+    w.marker.active ||
+    (w.home && load(t) >= 12)
+  )
+    return
   const { min, max, speed } = w.escort!.config
   const rates = w.escort!.rates ?? escortRates
   const error = (d: number) => Math.max(0, d - max, min - d)
   const progress = (error(before) - error(after)) / 150
   if (progress)
-    reward(w, t, Math.max(-dt, Math.min(dt, progress)) * rates.escortRange, 'дистанция_оператора', undefined, true)
+    reward(
+      w,
+      t,
+      Math.max(-dt, Math.min(dt, progress)) * rates.escortRange,
+      'дистанция_оператора',
+      undefined,
+      true,
+    )
   if (error(after) > 0) return
   // Encourage matching velocity during escort. Once mining begins, staying
   // safely near the moving pilot is enough, so stopping at the ore is valid.

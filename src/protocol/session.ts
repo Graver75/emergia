@@ -1,4 +1,7 @@
 import { arrange } from '../assistant/lessonMap'
+import { restartCrew } from '../engine/crew'
+import { installAdaptive } from '../engine/adaptive'
+import { research } from '../beta/tree'
 import { seriesFinished } from '../engine/drills'
 import { watchLab } from '../analysis/telemetry'
 import { inherit } from '../brain/inherit'
@@ -119,6 +122,7 @@ export function session(seed = 1) {
 }
 export type Session = ReturnType<typeof session>
 export function release(w: World, b: Net) {
+  if (w.crewState) throw Error('Состав роя выбирается в редакторе урока.')
   if (w.escort) throw Error('Урок сопровождения рассчитан на одного юнита. Для выпуска открой свободную карту.')
   w.groups.push(group(b))
   populate(w, w.groups.length - 1)
@@ -184,6 +188,8 @@ export function replace(w: World, i: number, b: Net) {
 export function command(s: Session, m: Command, tech?: string[]) {
   const w = s.runs[s.active]
   const { wrap, dist, delta } = geometry(w.side)
+  if (w.crewState && ['cap','quota','remove'].includes(m.op))
+    throw Error('Состав роя выбирается в редакторе урока.')
   if (w.escort && ['operator','marker','place','erase','home','cap','quota','resetWorld'].includes(m.op)) {
     s.notice = 'На этом полигоне состав, расстановку и сигналы задаёт урок сопровождения'
     return
@@ -593,8 +599,9 @@ export function command(s: Session, m: Command, tech?: string[]) {
       break
     case 'restart': {
       endTeaching(w)
+      const access = tech ?? research.map(item => item.id)
       const next = world(w.chart ? w.seed : w.seed + 1 + w.ticks, w.id, w.name, [], w.side)
-      next.groups = w.groups
+      next.groups = w.crewState ? structuredClone(w.groups) : w.groups
       next.walls = w.walls.slice()
       next.home = w.home
       if (w.drill)
@@ -624,20 +631,22 @@ export function command(s: Session, m: Command, tech?: string[]) {
         next.course = {...w.course,picked:0,delivered:0,cuts:0,reached:false}
         next.curriculum = w.curriculum
         next.practiceStage = w.practiceStage
+        next.examBefore = w.examBefore
+        next.examSeed = w.examSeed
       }
       if (w.escort && w.objectives) {
         next.objectives = startObjectives(w.objectives.steps)
         const own = next.groups[0].overrides
-        startEscort(next, w.escort.config)
+        startEscort(next, w.practiceStage?.escort ?? w.escort.config)
         next.groups[0].overrides = own
         if (w.escort.rates) next.escort!.rates = {...w.escort.rates}
         spawn(next,0,{x:800,y:800})
         resetEscort(next,true)
         s.paused = true
-      } else if (tech && next.practiceStage && (next.practiceStage.goal === 'mining' || next.practiceStage.layout)) {
+      } else if (next.practiceStage && (next.practiceStage.goal === 'mining' || next.practiceStage.layout)) {
         const p = next.practiceStage
         const own = next.groups[0].overrides
-        arrange(next,p.layout,tech,p.distance ?? 90,!!p.loaded,p.goal,p)
+        arrange(next,p.layout,access,p.distance ?? 90,!!p.loaded,p.goal,p)
         next.groups[0].overrides = own
         if (w.objectives) {
           next.objectives = startObjectives(w.objectives.steps)
@@ -663,6 +672,11 @@ export function command(s: Session, m: Command, tech?: string[]) {
       if (w.id.startsWith('wall-')) {
         next.marker = { ...w.marker, at: -1, vx: 0, vy: 0 }
         spawn(next, 0, { x: 680, y: 816 })
+      }
+      if (w.crewState) restartCrew(next,w)
+      if (w.adaptive) {
+        installAdaptive(next, w.adaptive.config, access, w.adaptive.turn)
+        s.paused = true
       }
       s.runs[s.active] = init(next)
       if (next.drill) advanceDrill(next, true)

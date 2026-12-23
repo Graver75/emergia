@@ -26,7 +26,7 @@ function note(icon, text, caution = false) {
 // the whole session, while a trial stops the moment it reaches the target.
 function findings(run) {
   const review = run.review
-  if (!review) return [note('aim', 'Проверь навык с трёх сторон. Юнит поедет сам, без обучения.')]
+  if (!review) return [note('aim', 'Проверь навык на новых картах. Юнит поедет сам, без обучения.')]
   if (review.status === 'running' || review.status === 'error') return []
   if (run.outdated)
     return [note('history', 'Практика продолжилась после проверки. Проверь текущую сеть ещё раз.', true)]
@@ -37,7 +37,7 @@ function findings(run) {
   const won = trials.filter((t) => t.passed).sort((a, b) => a.seconds - b.seconds)
   const best = won[0],
     last = won.at(-1)
-  const angle = (t) => t.turn * 90 + '°'
+  const angle = (t) => t.seed == null ? t.turn * 90 + '°' : 'карта №' + (trials.indexOf(t)+1)
   if (won.length > 1 && best.seconds === last.seconds)
     rows.push(note('clock', 'Одинаковое время во всех успешных заездах · ' + duration(best.seconds)))
   else if (best) {
@@ -45,11 +45,11 @@ function findings(run) {
     rows.push(
       note(
         'clock',
-        (won.length === 1 ? 'Успешный заезд при ' : 'Быстрее всего при ') +
+          (won.length === 1 ? 'Успешный заезд · ' : 'Быстрее всего · ') +
           angle(best) +
           ' за ' +
           duration(best.seconds) +
-          (diff ? '. При ' + angle(last) + ' на ' + duration(diff) + ' дольше.' : '.'),
+          (diff ? '. ' + angle(last) + ' · на ' + duration(diff) + ' дольше.' : '.'),
       ),
     )
   }
@@ -57,7 +57,7 @@ function findings(run) {
   if (missed.length) {
     const issue = missed.find((t) => missed.some((u) => u !== t && u.missed === t.missed)) || missed[0]
     const angles = missed.filter((t) => t.missed === issue.missed).map(angle)
-    rows.push(note('aim', 'Повтори с ' + angles.join(', ') + ' · ' + missedLabel(issue.missed), true))
+    rows.push(note('aim', 'Повтори · ' + angles.join(', ') + ' · ' + (issue.reason || missedLabel(issue.missed)), true))
   }
   const full = trials.reduce((n, t) => n + t.fullContacts, 0)
   const idle = trials.reduce((n, t) => n + t.idle, 0)

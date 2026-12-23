@@ -1,6 +1,8 @@
 import { type World, type Tank, type Point, type Ore, damage, dt, rates, reward, tau } from './state'
 import { geometry } from './geometry'
 import { objectiveEvent } from './objectives'
+import { contribute, markDrops, tracing } from './provenance'
+import { recordLessonEvent } from './adaptive'
 import { escortTarget } from './escort'
 import { worldRules } from '../beta/worlds'
 import { extent } from './design'
@@ -101,12 +103,16 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   const { ore, chunk } = hit
   const before = chunk.wear ?? 0
   chunk.wear = Math.min(chunkWork, before + power)
+  const share = (chunk.wear - before) / chunkWork
+  if (tracing(w)) {
+    contribute((chunk.workers ??= []), t, share)
+    recordLessonEvent(w, t, 'work', share, chunk)
+  }
   const penalty = scoring ? fullDrillPenalty(w, t, scoring) : 0
   const credit = scoring && !penalty && escortTarget(w, t, chunk)
   if (penalty > 0) reward(w, t, -penalty * power * dt, 'drillFull', undefined, true)
   else if (credit) {
     // Credit only the remaining work, even for fractional or shared hits.
-    const share = (chunk.wear - before) / chunkWork
     reward(w, t, value(w, t, scoring, 'drillProgress') * share, 'drillProgress', undefined, true)
   }
   if (chunk.wear < chunkWork) return
@@ -116,8 +122,15 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
   t.oreHits++
+  recordLessonEvent(w, t, 'cut', 1, chunk)
+  if (
+    chunk.workers &&
+    new Set(chunk.workers.filter((c) => c.share >= 0.25 - 1e-9).map((c) => c.species)).size >= 2
+  )
+    recordLessonEvent(w, t, 'sharedCut', 1, chunk)
   if (w.objectives) objectiveEvent(w, t, 'cut', 1, chunk)
-  if (w.course && t.species === 0 && w.teacher !== t.id) w.course.cuts++
+  if (w.course && (t.species === 0 || w.crewState?.members[t.species]) && w.teacher === null)
+    w.course.cuts++
   w.groups[t.species].oreHits++
   if (credit) reward(w, t, value(w, t, scoring, 'ore'), 'руда')
   const count = 1 + below(w.stream, 3),
@@ -134,7 +147,9 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   const found =
     !!chunk.core && (chunk.hasSpore ?? (w.id.startsWith('living-') || below(w.stream, 3) === 0))
   const spore = found ? spawnSpore(w, chunk) : undefined
+  if (chunk.workers) markDrops(w, start, 'ore', ore.id, chunk, chunk.workers)
   // Older recorded expeditions without a renewal queue retain their original rules.
+  if (w.adaptive?.config.rules.some((rule) => rule.metric === 'regrown')) w.renewingVeins ??= []
   if (w.renewingVeins) {
     let pending = w.renewingVeins.find((v) => v.id === ore.id)
     if (!pending) {
@@ -148,12 +163,14 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
       pending.spore = spore
     }
     pending.chunks.push(restored)
+    if (tracing(w)) pending.miner = t.id
     pending.at = w.ticks + renewalDelay
     pending.blocked = false
   } else if (w.living && !w.terrain?.veins.some((v) => v.id === ore.id))
     (w.living.spent ??= []).push({ x: chunk.x, y: chunk.y })
   recordLiving(w, {
     type: 'drill',
+    ...(chunk.workers && { workers: chunk.workers }),
     ...(found ? { spores: 1 } : {}),
     unit: t.id,
     ore: ore.id,
@@ -323,7 +340,19 @@ function impact(w: World, s: LivingState, m: Meteor, drivers: Driver[]) {
         vy,
       })
     }
-    for (const t of w.tanks) strike(t, t.l.b.s.kit?.radius ?? 16, t)
+    for (const t of w.tanks) {
+      const radius=t.l.b.s.kit?.radius??16
+      const a=w.adaptive
+      if(a?.warnings?.[m.id]?.[t.id]){
+        const escaped=dist(t,m)>m.outer+radius
+        recordLessonEvent(w,t,'impacts',1,m)
+        if(escaped)recordLessonEvent(w,t,'evasion',1,m)
+        else if(m.force)recordLessonEvent(w,t,'knockback',1,m)
+        a.danger[t.id]=escaped?0:-1
+      }
+      strike(t,radius,t)
+    }
+    if(w.adaptive?.warnings)delete w.adaptive.warnings[m.id]
     for (const d of drivers) strike(d, d.collisionRadius ?? 24)
     if (w.operator && !drivers.length) strike(w.operator, 24)
   }
