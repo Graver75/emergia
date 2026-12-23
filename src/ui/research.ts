@@ -211,21 +211,46 @@ function impact(t: Tech) {
   if (t.id === 'turn') spec.outputs.push('turn')
   else spec.kit![key] = patch[t.id][0]
   const b = stats(spec)
-  return (
-    '<p>Пример на схеме Курьера · до и после</p>' +
-    (['speed', 'acceleration', 'energy', 'mass', 'load'] as const)
-      .map(
-        (k, i) =>
-          '<div class="stat">' +
-          ['Скорость', 'Ускорение', 'Энергия', 'Масса', 'Вычисления'][i] +
-          '<b>' +
-          a[k].toFixed(1) +
-          ' → ' +
-          b[k].toFixed(1) +
-          '</b></div>',
-      )
-      .join('')
-  )
+  const rows = (['speed', 'acceleration', 'energy', 'mass', 'load'] as const)
+    .map((k, i) => {
+      const label = ['Скорость', 'Ускорение', 'Энергия', 'Масса', 'Вычисления'][i]
+      const before = a[k].toFixed(1)
+      const after = b[k].toFixed(1)
+      return `<tr><th scope="row">${label}</th><td>${before}</td>
+        <td class="${before === after ? '' : 'changed'}">${after}</td></tr>`
+    })
+    .join('')
+  return `<table class="tech-impact">
+    <thead><tr><th scope="col">${cosIcon('chart', 15)} Пример Курьера</th>
+      <th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
+    <tbody>${rows}</tbody></table>`
+}
+function trialPanel(t: Tech, profile: Profile, onboarding: boolean) {
+  const proofs = profile.proofs.filter((r) => r.scenario === 1)
+  const passed = proofs.some((r) => t.trials.some((id) => r.passed.includes(id)))
+  const rows = t.trials.map((id) => {
+    const earned = proofs.filter((r) => r.passed.includes(id)).map((r) => 'v' + r.version)
+    const proof = earned[0]
+    return `<li data-goal="${id}" class="${proof ? 'cleared' : ''}">
+      <span class="trial-mark" role="img" aria-label="${proof ? 'Зачтено' : 'Не пройдено'}">${proof ? cosIcon('check', 14) : ''}</span>
+      <span>${tests[id]}</span>
+      ${proof ? `<b data-first="${proof}" title="Зачёт у ${earned.join(', ')}">${proof}</b>` : ''}
+    </li>`
+  }).join('')
+  const controls = profile.versions.length > 1
+    ? `<div class="trial-controls">
+        <select aria-label="Версия для испытания" id="trialVersion"></select>
+        <button id="trial"></button>
+      </div>
+      <div id="score" aria-live="polite"></div>`
+    : '<small>Обучи юнита в лаборатории и опубликуй свою версию для проверки.</small>'
+  return `<div class="tech-trials${passed ? ' cleared' : ''}">
+    <div class="trial-title">${cosIcon('aim', 17)} Испытания
+      <span>${passed ? 'Зачтено' : 'Нужно пройти'}</span>
+    </div>
+    <small>Достаточно пройти одно испытание любой версией.</small>
+    <ul>${rows}</ul>${onboarding ? '' : controls}
+  </div>`
 }
 const analysisModes = new Map([
   ['neuroMap', 'express'],
@@ -415,27 +440,41 @@ export function setupResearch(
     far: [48, -535],
     swift: [246, -510],
     hz2: [696, -64],
-    bio: [301, 277],
+    bio: [258, 334],
     risk: [365, -420],
-    filters: [-140, -525],
+    filters: [-58, -525],
     gain: [-111, 218],
     threshold: [-125, 334],
     rotate: [-239, 308],
     memory: [-239, 415],
-    core1: [76, 158],
+    core1: [65, 160],
+    core2: [89, 323],
+    turn: [278, 104],
+    size1: [425, 76],
+    size2: [580, 86],
+    thrust1: [385, 241],
+    thrust2: [561, 308],
     drill: [-85, 455],
     drillPower: [-236, 602],
     pickup: [107, 455],
     heal: [203, 602],
-    gun: [563, 290],
+    gun: [585, 197],
     armor: [445, 479],
     roundArmor: [355, 603],
     heavyArmor: [327, 717],
     frontArmor: [571, 592],
   }
-  // Keep the two hull branches in the gap between the lab and core labels.
-  // Leave their parent nodes sideways so names and prices remain clear.
+  // Keep the three branches from "turn" separate, and route the other
+  // long local links through the gaps between neighbouring branches.
   const fieldBends: Record<string, string> = {
+    gun: 'C 390 112 426 199',
+    thrust1: 'Q 293 220',
+    size1: 'Q 324 68',
+    core2: 'Q 9 228',
+    filters: 'C -32 -235 -50 -375',
+    risk: 'C 88 -176 200 -269',
+    compute: 'Q -484 -106',
+    slot2: 'Q -36 -170',
     drill: 'C -24 125 23 304',
     pickup: 'C 24 125 -18 304',
     drillPower: 'C -188 455 -150 602',
@@ -451,6 +490,14 @@ export function setupResearch(
     const angle = ((-90 + 72 * t.branch + t.slot * (t.tier === 1 ? 22 : 14)) * Math.PI) / 180
     const r = [0, 154, 263, 370][t.tier]
     return [Math.cos(angle) * r * 1.52, Math.sin(angle) * r]
+  }
+  function isHub(t: Tech) {
+    return (
+      t.id === 'armor' ||
+      t.id === 'diagnose' ||
+      (t.id === 'operator' && hasPilot()) ||
+      (t.id === 'learning' && learnt())
+    )
   }
   const compact = () => !learnt() && p?.migoDiscovered !== true
   function fit() {
@@ -532,7 +579,8 @@ export function setupResearch(
     const captions = Array.from(svg.querySelectorAll<SVGTextElement>('.caption'), (node) => ({
       node,
       rect: node.getBoundingClientRect(),
-    }))
+      priority: node.closest('.selected') ? 2 : node.closest('.prerequisite') ? 1 : 0,
+    })).sort((a, b) => b.priority - a.priority)
     for (const { node, rect } of captions) {
       const overlaps = used.some(
         (r) =>
@@ -615,65 +663,99 @@ export function setupResearch(
       '</b></button>'
     )
   }
-  // Route long links around unrelated neurons. Prefer short arcs with a clear label margin.
-  function route(from: Tech, to: Tech, nodes: Tech[], occupied: number[][]) {
-    const [a, b] = point(from),
-      [c, d] = point(to)
-    const length = Math.hypot(c - a, d - b)
-    const obstacles = nodes
-      .filter((n) => n !== from && n !== to)
-      .map((n) => {
-        const [x, y] = point(n)
-        return {
-          x,
-          y,
-          r: ['learning', 'operator', 'diagnose'].includes(n.id) ? 65 : 34,
-          label: Math.min(80, n.name.length * 5 + 6),
+  // Long links can span several unrelated branches. A single arc cannot
+  // always avoid them. Route on the map in world units, once per layout.
+  const routes = new Map<string, { curve: string; path: number[] }>()
+  function route(from: Tech, to: Tech, nodes: Tech[], occupied: number[]) {
+    const key = [hasPilot(), learnt(), p?.migoDiscovered, chosen, from.id, to.id].join('/')
+    const saved = routes.get(key)
+    if (saved) {
+      occupied.push(...saved.path)
+      return saved.curve
+    }
+
+    const step = 14
+    const obstacles = nodes.map((t) => {
+      const [x, y] = point(t)
+      return { t, x, y, radius: isHub(t) ? 76 : 47, label: Math.min(93, t.name.length * 6) }
+    })
+    const xs = obstacles.map((o) => o.x)
+    const ys = obstacles.map((o) => o.y)
+    const left = Math.floor(Math.min(...xs)) - 140
+    const top = Math.floor(Math.min(...ys)) - 140
+    const cols = Math.ceil((Math.max(...xs) - left + 140) / step)
+    const rows = Math.ceil((Math.max(...ys) - top + 140) / step)
+    const cost = new Float32Array(cols * rows)
+    const column = (x: number) => Math.round((x - left) / step)
+    const row = (y: number) => Math.round((y - top) / step)
+    const cell = ([x, y]: number[]) => row(y) * cols + column(x)
+    const px = (i: number) => left + (i % cols) * step
+    const py = (i: number) => top + Math.floor(i / cols) * step
+    function avoid(x: number, y: number, radius: number, label: number) {
+      const h = radius > 50 ? 74 : 44
+      const w = Math.max(radius, label)
+      for (let j = row(y - radius); j <= row(y + Math.max(radius, h + 18)); j++)
+        for (let i = column(x - w); i <= column(x + w); i++) {
+          const index = j * cols + i
+          const dx = px(index) - x
+          const dy = py(index) - y
+          if (dx * dx + dy * dy < radius * radius) cost[index] = Infinity
+          if (Math.abs(dx) < label && Math.abs(dy - h) < 18) cost[index] += 2
         }
-      })
-    obstacles.push({ x: 0, y: 0, r: 65, label: 0 })
+    }
+    avoid(0, 0, 68, 0)
+    for (const o of obstacles) if (o.t !== from && o.t !== to) avoid(o.x, o.y, o.radius, o.label)
     for (let i = 0; i < 5; i++) {
       const a = ((i * 72 - 90) * Math.PI) / 180
-      obstacles.push({ x: Math.cos(a) * 440 * 1.52, y: Math.sin(a) * 440 - 44, r: 0, label: 82 })
+      avoid(Math.cos(a) * 440 * 1.52, Math.sin(a) * 440 - 44, 0, 82)
     }
-    let best = Infinity,
-      curve = ''
-    let samples: number[][] = []
-    const steps = Math.ceil(length / 10)
-    for (let offset = 0; offset <= 900; offset += 40) {
-      if (offset >= best) break
-      for (const sign of [-1, 1])
-        for (const fraction of [0.5, 0.25, 0.75, 0, 1]) {
-          const u = a + (c - a) * fraction + (sign * offset * (b - d)) / length
-          const v = b + (d - b) * fraction + (sign * offset * (c - a)) / length
-          const points: number[][] = []
-          let score = offset + Math.abs(fraction - 0.5) * 100
-          for (let i = 1; i < steps && score < best; i++) {
-            const f = i / steps,
-              g = 1 - f
-            const x = g * g * a + 2 * g * f * u + f * f * c,
-              y = g * g * b + 2 * g * f * v + f * f * d
-            if ((x - a) ** 2 + (y - b) ** 2 > 65 ** 2 && (x - c) ** 2 + (y - d) ** 2 > 65 ** 2) {
-              points.push([x, y])
-              if (occupied.some(([px, py]) => (x - px) ** 2 + (y - py) ** 2 < 22 ** 2)) score += 300
-            }
-            if (Math.abs(y) > 458) score += 500
-            for (const o of obstacles) {
-              const dx = x - o.x,
-                dy = y - o.y
-              if (dx * dx + dy * dy < o.r * o.r) score += 1500
-              if (Math.abs(dx) < o.label && Math.abs(dy - 44) < 14) score += 45
-            }
-          }
-          if (score < best) {
-            samples = points
-            best = score
-            curve = 'Q ' + u + ' ' + v
-          }
-        }
+    // Let adjacent prerequisites approach the selected node separately.
+    for (const i of occupied) {
+      cost[i] += 4
+      for (const delta of [1, -1, cols, -cols]) cost[i + delta] += 1
     }
-    occupied.push(...samples)
-    return curve
+
+    // Relax neighbouring cells. Labels have a soft cost, nodes are impassable.
+    const start = cell(point(from))
+    const end = cell(point(to))
+    const distance = new Float64Array(cost.length).fill(Infinity)
+    const parent = new Int32Array(cost.length)
+    const queued = new Uint8Array(cost.length)
+    const queue = [start]
+    const moves = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols]
+    distance[start] = 0
+    for (let i = 0; i < queue.length; i++) {
+      const u = queue[i]
+      queued[u] = 0
+      if (distance[u] >= distance[end]) continue
+      for (let k = 0; k < moves.length; k++) {
+        const v = u + moves[k]
+        if (v < 0 || v >= cost.length || v % cols === 0 || v % cols === cols - 1) continue
+        const score = distance[u] + (k < 4 ? 1 : Math.SQRT2) + cost[v]
+        if (score >= distance[v]) continue
+        distance[v] = score
+        parent[v] = u
+        if (!queued[v]) queue.push(v)
+        queued[v] = 1
+      }
+    }
+    if (!Number.isFinite(distance[end])) return 'L'
+    // Round corners with a continuous quadratic spline through the midpoints.
+    const path = []
+    for (let i = end; i !== start; i = parent[i]) path.push(i)
+    const controls = path.reverse().filter((_, i) => i % 3 === 1)
+    const curve: (number | string)[] = ['Q']
+    for (const [i, v] of controls.entries()) {
+      if (i) {
+        const u = controls[i - 1]
+        curve.push((px(u) + px(v)) / 2, (py(u) + py(v)) / 2)
+      }
+      curve.push(px(v), py(v))
+    }
+    const result = curve.join(' ')
+    occupied.push(...path)
+    routes.set(key, { curve: result, path })
+    return result
   }
   function graph() {
     for (const button of panel.querySelectorAll('.map-sections button')) {
@@ -689,23 +771,18 @@ export function setupResearch(
     get('.map-progress b').textContent =
       related.filter((t) => state(t) === 'done').length + ' / ' + related.length
     const path = ancestors(chosen)
+    const required = byId.get(chosen)!.needs
     const expanded = hasPilot()
     const nodes = catalog.filter((t) =>
       t.branch === 6
         ? learnt() || t.id === 'learning'
         : expanded || t.branch !== 5 || t.id === 'operator',
     )
-    const occupied: number[][] = []
     const ends = new Set<string>()
+    const occupied: number[] = []
     const edges = nodes.flatMap((t) => {
       if (t.id === 'operator' || t.id === 'learning' || t.id === 'armor') return []
-      // Reserve the short paths first so longer links can bend around them.
-      const distance = (key: string) => {
-        const [x, y] = point(byId.get(key)!),
-          [u, v] = point(t)
-        return Math.hypot(x - u, y - v)
-      }
-      return (t.needs.length ? [...t.needs].sort((a, b) => distance(a) - distance(b)) : ['']).map(
+      return (t.needs.length ? t.needs : ['']).map(
         (k) => {
           const parent = byId.get(k)
           const [a, b] = parent ? point(parent) : [0, 0],
@@ -789,11 +866,7 @@ export function setupResearch(
       '<g class="core"><circle r="50"/><circle r="40"/><text y="4">ЯДРО</text></g>' +
       nodes
         .map((t) => {
-          const hub =
-            t.id === 'armor' ||
-            t.id === 'diagnose' ||
-            (t.id === 'operator' && expanded) ||
-            (t.id === 'learning' && learnt())
+          const hub = isHub(t)
           const [a, b] = point(t),
             st = state(t),
             on = chosen === t.id
@@ -826,6 +899,7 @@ export function setupResearch(
             (t.branch === 7 ? ' assistant-node' : '') +
             (t.branch >= 5 ? ' sprout' : '') +
             (ends.has(t.id) ? ' related' : '') +
+            (required.includes(t.id) ? ' prerequisite' : '') +
             (on ? ' selected' : '') +
             (dim ? ' dim' : '') +
             '" style="--t:' +
@@ -943,16 +1017,16 @@ export function setupResearch(
     panel.style.setProperty('--tone', hues[t.branch])
     renderBack()
     const old = panel.querySelector<HTMLSelectElement>('#trialVersion')?.value
-    const passed = p.proofs.filter((r) => r.scenario === 1).flatMap((r) => r.passed)
     get('article').innerHTML =
-      '<h2 class="cos-title">' +
-      techIcon(t, 20) +
-      t.name +
-      '</h2><div class="stat"><strong class="cos-label" id="sector">' +
+      '<div class="tech-hero"><div class="tech-dial" aria-hidden="true">' +
+      techIcon(t, 34) +
+      '</div><div><strong class="cos-label" id="sector">' +
       branches[t.branch] +
       ' / ' +
       tiers[t.tier] +
-      '</strong><span class="tech-state ' +
+      '</strong><h2 class="cos-title">' +
+      t.name +
+      '</h2><span class="tech-state ' +
       st +
       '">' +
       (done ? cosIcon('check', 14) : '') +
@@ -963,9 +1037,7 @@ export function setupResearch(
         save: t.currency === 'spores' ? 'Копим споры' : 'Копим материал',
         exam: 'Нужно испытание',
       }[st] +
-      '</span></div><div class="tech-dial">' +
-      techIcon(t, 52) +
-      '</div><p class="effect">' +
+      '</span></div></div><p class="effect">' +
       info(t) +
       '</p>' +
       (t.currency === 'spores'
@@ -973,7 +1045,10 @@ export function setupResearch(
           t.cost +
           '</b>Подбери споры на месте боя или пробури тоннель к центру крупной жилы. В каждой такой жиле с шансом 1 из 3 есть одна спора. Доставь её на базу.</div>'
         : '') +
-      (done ? '' : '<p id="costLabel"></p><progress max="' + t.cost + '"></progress>') +
+      (done
+        ? ''
+        : `<div id="costLabel"><span></span><b></b></div>
+           <progress aria-labelledby="costLabel" max="${t.cost}"></progress>`) +
       (t.needs.length
         ? '<h4>Требуется <b>' +
           t.needs.filter((k) => p!.tech.includes(k)).length +
@@ -982,6 +1057,7 @@ export function setupResearch(
           '</b></h4>' +
           t.needs.map((k) => linkButton(byId.get(k)!, true)).join('')
         : '') +
+      (!done && t.trials.length ? trialPanel(t, p, !!map?.firstResearch) : '') +
       impact(t) +
       (catalog.some((n) => n.needs.includes(t.id))
         ? '<h4>Откроет путь</h4>' +
@@ -989,13 +1065,6 @@ export function setupResearch(
             .filter((n) => n.needs.includes(t.id))
             .map((n) => linkButton(n, false))
             .join(' ')
-        : '') +
-      (!done && t.trials.length
-        ? '<h4>Пройти любое испытание</h4>' +
-          t.trials.map((k) => '<p>' + (passed.includes(k) ? '✓ ' : '◇ ') + tests[k] + '</p>').join('') +
-          (p.versions.length > 1
-            ? '<select aria-label="Версия для испытания" id="trialVersion"></select><button id="trial">Проверить сеть</button><small id="score"></small>'
-            : '<p>Покажи навык в лаборатории и опубликуй свою версию.</p>')
         : '') +
       '<div class="actions">' +
       (done
@@ -1072,24 +1141,48 @@ export function setupResearch(
         }
       }
       actions.replaceChildren(btn)
-      panel.querySelector('#trialVersion')?.remove()
-      panel.querySelector('#trial')?.remove()
     }
     const versions = panel.querySelector<HTMLSelectElement>('#trialVersion')
     if (versions) {
       p.versions.forEach((v, i) => {
         if (i) versions.add(new Option('v' + i + ' · ' + v, String(i)))
       })
-      versions.value = old || String(p.versions.length - 1)
+      versions.value = old && Number(old) < p.versions.length ? old : String(p.versions.length - 1)
+      const trial = get<HTMLButtonElement>('#trial')
       const score = () => {
         const proof = p!.proofs.find((r) => r.version === Number(versions.value) && r.scenario === 1)
-        get('#score').textContent =
-          proof?.summary ?? 'Три карты по 60 секунд на каждую плотность. Замороженная сеть.'
-        get<HTMLButtonElement>('#trial').disabled = busy || !!proof
+        // Keep colony-wide credit visible when the selected version did not earn it.
+        for (const id of t.trials) {
+          const badge = panel.querySelector<HTMLElement>('[data-goal="' + id + '"] b')
+          if (badge) badge.textContent = proof?.passed.includes(id) ? 'v' + proof.version : badge.dataset.first!
+        }
+        const report = get('#score')
+        trial.disabled = busy || !!proof
+        if (!proof) {
+          trial.innerHTML = cosIcon('play', 12) + ' Проверить сеть'
+          report.textContent = 'Для каждой плотности по 3 карты × 60 с. Веса сети не меняются.'
+          return
+        }
+        trial.textContent = 'Проверено'
+        const count = t.trials.filter((id) => proof.passed.includes(id)).length
+        const details = document.createElement('details')
+        const heading = document.createElement('summary')
+        heading.textContent = `Отчёт v${proof.version} · пройдено ${count} из ${t.trials.length}`
+        details.append(heading, proof.summary)
+        report.replaceChildren(details)
       }
       versions.onchange = score
       score()
-      get('#trial').onclick = () => void post('trial', { version: Number(versions.value) })
+      trial.onclick = async () => {
+        if (busy) return
+        trial.disabled = versions.disabled = true
+        trial.textContent = 'Проверяем…'
+        await post('trial', { version: Number(versions.value) })
+        if (trial.isConnected) {
+          versions.disabled = false
+          score()
+        }
+      }
     }
     balance()
     graph()
@@ -1098,15 +1191,13 @@ export function setupResearch(
   function balance() {
     if (!p || !panel.querySelector('#unlock')) return
     const t = byId.get(chosen)!
-    get('#costLabel').textContent =
-      'На базе ' +
-      Math.floor(researchBalance(t, p)) +
-      ' / ' +
-      researchPrice(t) +
-      (funded(t)
-        ? ' · хватает'
-        : ' · нужно ещё ' + researchPrice(t, Math.ceil(t.cost - researchBalance(t, p))))
-    panel.querySelector('progress')!.value = researchBalance(t, p)
+    const stock = researchBalance(t, p)
+    get('#costLabel span').textContent =
+      'На базе ' + Math.floor(stock).toLocaleString('ru-RU') + ' / ' + researchPrice(t)
+    get('#costLabel b').textContent =
+      stock >= t.cost ? 'Хватает' : 'Нужно ещё ' + researchPrice(t, Math.ceil(t.cost - stock))
+    get('#costLabel').classList.toggle('funded', stock >= t.cost)
+    panel.querySelector('progress')!.value = stock
     get<HTMLButtonElement>('#unlock').disabled = busy || state(t) !== 'can'
   }
   function draw(profile: Profile) {

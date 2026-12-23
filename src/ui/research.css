@@ -42,7 +42,6 @@
   cursor: default;
 }
 #labTech header,
-#labTech .stat,
 #labTech .map-header,
 #labTech .map-footer {
   display: flex;
@@ -155,8 +154,16 @@
   scrollbar-color: #2d4d60 transparent;
   scrollbar-width: thin;
 }
-#labTech h2 {
-  margin: 0 0 12px;
+#labTech .tech-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#labTech .tech-hero h2 {
+  margin: 2px 0 6px;
+  font-size: 21px;
+  line-height: 1.17;
+  overflow-wrap: anywhere;
 }
 #labTech .techGlyph {
   color: var(--tone);
@@ -165,7 +172,7 @@
     system-ui;
 }
 #labTech h4 {
-  margin: 16px 0 12px;
+  margin: 14px 0 6px;
   font:
     600 12px/1.35 Consolas,
     monospace;
@@ -188,7 +195,7 @@
 }
 #labTech .effect {
   font-size: 15px;
-  padding-bottom: 16px;
+  padding-bottom: 12px;
   line-height: 1.55;
   border-bottom: 1px solid #27404f;
   color: #bfd6e7;
@@ -198,7 +205,7 @@
   color: var(--tone);
 }
 #labTech .tech-state {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   background: #20384b;
@@ -207,7 +214,12 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 2px 8px;
+}
+#labTech .tech-state:is(.exam, .save) {
+  color: var(--cos-g);
+  border-color: #67553b;
+  background: #362e24;
 }
 #labTech .tech-state:is(.done, .can) {
   background: #0d373a;
@@ -219,10 +231,10 @@
   place-items: center;
   position: relative;
   color: var(--tone);
-  font-size: 44px;
-  width: 134px;
+  font-size: 31px;
+  flex: none;
+  width: 84px;
   aspect-ratio: 1;
-  margin: 17px auto 19px;
   border-radius: 50%;
   --dust: color-mix(in srgb, var(--tone) 17%, transparent);
   background:
@@ -259,9 +271,9 @@
 }
 #labTech .actions {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   border-top: 1px solid #27404f;
-  padding-top: 16px;
+  padding-top: 12px;
   margin-top: 12px;
 }
 #labTech #unlock,
@@ -281,10 +293,207 @@
   opacity: 0.48;
   cursor: default;
 }
+#labTech #costLabel {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 13px;
+  margin: 12px 0 7px;
+  color: #d7e6f4;
+}
+#labTech #costLabel b {
+  cursor: default;
+  color: var(--cos-g);
+}
+#labTech #costLabel.funded b {
+  color: var(--cos-t);
+}
 #labTech progress {
+  display: block;
+  appearance: none;
+  background: #2a4356;
+  border: none;
   width: 100%;
-  height: 9px;
-  accent-color: var(--tone);
+  height: 6px;
+  border-radius: 2px;
+  mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+}
+#labTech progress::-webkit-progress-bar {
+  background: transparent;
+}
+#labTech progress::-webkit-progress-value {
+  background: var(--tone);
+}
+#labTech progress::-moz-progress-bar {
+  background: var(--tone);
+}
+#labTech .tech-trials {
+  --trial-color: var(--cos-g);
+  margin-top: 14px;
+  padding: 11px 12px;
+  border: 1px solid #335064;
+  border-radius: 11px;
+  background:
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--trial-color) 8%, transparent), transparent 58%),
+    #081825;
+}
+#labTech .tech-trials.cleared {
+  --trial-color: var(--cos-t);
+  border-color: #266061;
+}
+#labTech .trial-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 650;
+}
+#labTech .trial-title .cos-icon {
+  color: var(--trial-color);
+}
+#labTech .trial-title span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--trial-color);
+  text-align: right;
+}
+#labTech .tech-trials small,
+#labTech #score {
+  font-family: inherit;
+  letter-spacing: normal;
+  font-size: 12px;
+  color: #a7c0d2;
+  margin: 5px 0 0;
+  line-height: 1.45;
+}
+#labTech .tech-trials ul {
+  list-style: none;
+  padding: 0;
+  margin: 9px 0;
+  border-bottom: 1px solid #20384b;
+}
+#labTech .tech-trials li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #20384b;
+  color: #aec4d5;
+  font-size: 13px;
+  line-height: 1.35;
+  text-wrap: balance;
+  padding: 7px 0;
+}
+#labTech .tech-trials li.cleared {
+  color: #e4f2f8;
+}
+#labTech .trial-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed #6b8da6;
+}
+#labTech .cleared > .trial-mark {
+  background: #10433e;
+  border: 1px solid #267e70;
+  color: var(--cos-t);
+}
+#labTech .tech-trials li b {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #12363b;
+  color: #73ebd5;
+  font: 600 12px/1.2 Consolas, monospace;
+  cursor: help;
+}
+#labTech .trial-controls {
+  display: flex;
+  gap: 8px;
+}
+#labTech .trial-controls :is(select, button) {
+  padding: 7px;
+  font-size: 13px;
+}
+#labTech #trialVersion {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background: #102536;
+}
+#labTech #trial {
+  color: var(--cos-t);
+  border-color: #26776e;
+  background: #10373a;
+  white-space: nowrap;
+}
+#labTech #trial:enabled:hover {
+  background: #16504c;
+  border-color: var(--cos-t);
+}
+#labTech #trial:disabled {
+  opacity: 1;
+  color: #a6becf;
+  border-color: #294457;
+  background: #112535;
+}
+#labTech #score summary {
+  color: var(--cos-b);
+  cursor: pointer;
+  padding: 3px 0;
+}
+#labTech .tech-impact {
+  margin-top: 12px;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: right;
+  color: var(--cos-dim);
+}
+#labTech .tech-impact th {
+  font-weight: 500;
+  text-align: inherit;
+}
+#labTech .tech-impact th:first-child {
+  text-align: left;
+  color: #d3e6f2;
+}
+#labTech .tech-impact thead th {
+  font-weight: 600;
+  padding-bottom: 6px;
+}
+#labTech .tech-impact tbody :is(td, th) {
+  padding: 3px 0;
+  border-top: 1px solid #20384b;
+}
+#labTech .tech-impact td {
+  width: 23%;
+  font: 13px/1.3 Consolas, monospace;
+}
+#labTech .tech-impact .changed {
+  font-weight: 700;
+  color: var(--cos-t);
+}
+#labTech .tech-impact .cos-icon {
+  color: var(--tone);
+  margin-right: 4px;
+}
+@media (min-width: 1540px) and (min-height: 990px) {
+  #labTech .tech-trials li {
+    font-size: 14px;
+    padding-block: 9px;
+  }
+  #labTech .trial-controls :is(select, button) {
+    padding: 9px;
+    font-size: 14px;
+  }
+  #labTech .tech-impact tbody :is(td, th) {
+    font-size: 14px;
+    padding-block: 5px;
+  }
 }
 #fieldTech {
   position: relative;
@@ -490,7 +699,7 @@
   paint-order: stroke;
   fill: #dce7f1;
 }
-#netTech.far .syn:not(.hub, .selected) .caption,
+#netTech.far .syn:not(.hub, .selected, .prerequisite) .caption,
 #netTech:not(.close) .detail {
   display: none;
 }
@@ -843,7 +1052,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   text-align: left;
-  padding: 11px;
+  padding: 8px 11px;
   background: #081825;
   border: 1px solid var(--cos-line);
   border-radius: 10px;
@@ -992,8 +1201,11 @@
 #netTech .syn.selected:not(.hub) .cos-icon {
   fill: none;
 }
-#netTech .syn.selected .caption {
+#netTech .syn:is(.selected, .prerequisite) .caption {
   fill: var(--cos-t);
+}
+#netTech.far .syn.prerequisite:not(.hub, .assistant-node) .caption {
+  transform: translateY(7px);
 }
 #netTech .syn.assistant-node.selected:not(.hub) circle:not(.halo) {
   transform: scale(1.78);
@@ -1032,20 +1244,15 @@
     --outer: 12px;
   }
   #labTech .tech-dial {
-    width: 92px;
-    margin: 12px auto;
-    font-size: 31px;
-  }
-  #labTech .tech-dial .cos-icon {
-    width: 38px;
-    height: 38px;
+    width: 68px;
+    font-size: 26px;
   }
   #labTech aside.cos-card {
     padding: 14px;
   }
   #labTech .effect {
     font-size: 14px;
-    padding-bottom: 12px;
+    padding-bottom: 8px;
   }
   #labTech h4 {
     margin: 10px 0 6px;

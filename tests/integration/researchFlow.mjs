@@ -8,10 +8,35 @@ const a = newArena(),
 const total = (spores) =>
   research.reduce((n, t) => n + ((t.currency === 'spores') === spores ? t.cost : 0), 0)
 const balance = total(false)
+// Measure the actual SVG in map units so zoom and the viewport don't affect the result.
+async function checkConnections(page, selector = '.axon') {
+  const collisions = await page.locator('#netTech').evaluate((svg, selector) => {
+    const nodes = [...svg.querySelectorAll('.syn')].map((node) => {
+      const { e: x, f: y } = node.transform.baseVal.getItem(0).matrix
+      return { id: node.dataset.tech, x, y, radius: node.querySelector('.halo').r.baseVal.value }
+    })
+    nodes.push({ id: '', x: 0, y: 0, radius: 50 })
+    const hits = new Set()
+    for (const edge of svg.querySelectorAll(selector)) {
+      const { from, to } = edge.parentElement.dataset
+      const obstacles = nodes.filter((n) => n.id !== from && n.id !== to)
+      const length = edge.getTotalLength()
+      for (let i = 0; i <= length; i += 4) {
+        const { x, y } = edge.getPointAtLength(i)
+        for (const n of obstacles)
+          if ((x - n.x) ** 2 + (y - n.y) ** 2 < (n.radius + 8) ** 2)
+            hits.add((from || 'core') + ' → ' + to + ' crosses ' + (n.id || 'core'))
+      }
+    }
+    return [...hits]
+  }, selector)
+  assert.deepEqual(collisions, [])
+}
 player.pin = 'diagnose'
 const passed = ['cargo', 'lean']
 player.bank = balance
 player.proofs = [{ version: 1, scenario: 1, passed, summary: 'Fixture' }]
+player.models.push(player.models[0], player.models[0])
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined })
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
@@ -50,10 +75,24 @@ try {
   assert.doesNotMatch(await p.locator('#labTech').innerHTML(), /спор|ми-го|ассистент|ретрансляц|✺/i)
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('science-tech', { detail: 'diagnose' })))
   assert.equal(await p.locator('.syn.selected').getAttribute('data-tech'), 'r1')
-  for (const id of ['drill', 'heal', 'orient', 'learning', 'r3', 'scan', 'mass2']) {
+  await checkConnections(p)
+  for (const id of ['drill', 'heal', 'orient', 'learning', 'r3', 'scan', 'mass2', 'gun']) {
     await p.locator('[data-tech=' + id + '] circle.halo').click()
+    if (id === 'r3') {
+      // The colony earned credit on v1, while the latest version is untested.
+      assert.equal(await p.locator('.tech-trials.cleared li.cleared').count(), 1)
+      assert.equal(await p.locator('.tech-trials [data-goal=lean] b').innerText(), 'v1')
+      assert.equal(await p.inputValue('#trialVersion'), '2')
+      assert.ok(await p.isEnabled('#trial'))
+      await p.selectOption('#trialVersion', '1')
+      assert.ok(await p.isDisabled('#trial'))
+      await p.click('#score summary')
+      assert.match(await p.innerText('#score'), /Fixture/)
+    }
     assert.doesNotMatch(await p.locator('#labTech article').innerText(), /спор|ми-го|ассистент|✺/i)
   }
+  assert.equal(await p.locator('#netTech [data-from=turn][data-to=gun] .axon.active').count(), 1)
+  assert.ok(await p.locator('#netTech [data-tech=turn] .caption').isVisible())
   for (const q of ['Ассистент', 'Ми-Го', 'спор', 'Ретрансляция']) {
     await p.fill('#techSearch', q)
     assert.equal(await p.locator('#treeResults button').count(), 0)
@@ -66,6 +105,7 @@ try {
   assert.equal(await p.locator('#treeCount').innerText(), '0 / ' + research.length)
   assert.match(await p.locator('#treeResults button').innerText(), /Ретрансляция.*48 ✺/)
   await p.click('#fitTech')
+  await checkConnections(p)
   for (let i = 0; i < research.length; i++) {
     const options = research.filter((t) => !player.tech.includes(t.id) && ready(t, player.tech, passed))
     const target = options[0]
@@ -79,23 +119,10 @@ try {
       .locator('[data-tech=' + target.id + '] circle:not(.halo)')
       .first()
       .click()
-    if (target.id === 'drill') {
-      // The old curve cut across both unrelated laboratory nodes.
-      const clearance = await p.locator('#netTech [data-to=drill] .axon').evaluate((edge) => {
-        const nodes = [...document.querySelectorAll('#netTech .syn:not([data-tech=drill])')].map(
-          (node) => node.transform.baseVal.getItem(0).matrix,
-        )
-        let closest = Infinity
-        for (let i = 0; i <= edge.getTotalLength(); i += 4) {
-          const point = edge.getPointAtLength(i)
-          for (const { e, f } of nodes)
-            closest = Math.min(closest, Math.hypot(point.x - e, point.y - f))
-        }
-        return closest
-      })
-      assert.ok(clearance > 35)
+    // Inter-branch links only appear while one of their endpoints is selected.
+    await checkConnections(p, '.axon.shared')
+    if (target.id === 'drill')
       assert.equal(await p.locator('#netTech [data-from=drill][data-to=drillPower]').count(), 1)
-    }
     if (target.currency === 'spores') {
       assert.match(await p.locator('#unlock').innerText(), /✺/)
       assert.match(await p.locator('#costLabel').innerText(), /✺/)
@@ -103,6 +130,7 @@ try {
     }
     await p.click('#unlock')
     await p.waitForSelector('[data-tech=' + target.id + '].done')
+    if (target.id === 'learning' || target.id === 'operator') await checkConnections(p)
     if (target.id === 'operator') {
       await p.waitForSelector('.hub.done')
       await p.click('[data-tech=relay] circle:not(.halo)')
