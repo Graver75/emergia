@@ -148,10 +148,39 @@ body #monitor.wide-net .mon-body {
 #monitor .cos-title .cos-icon {
   filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 40%, transparent));
 }
+#monitor .mon-camera {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--cos-line);
+  border-radius: 9px;
+  background: #071622;
+}
+#monitor .mon-camera button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 5px clamp(8px, 1vw, 14px);
+  font: 600 13px/1.3 'Segoe UI', sans-serif;
+  color: var(--cos-dim);
+  cursor: pointer;
+}
+#monitor .mon-camera button:hover:enabled {
+  color: #eff8ff;
+}
+#monitor .mon-camera button[aria-pressed='true'] {
+  background: #123b3e;
+  color: var(--cos-t);
+  box-shadow: inset 0 0 0 1px #226964;
+}
+#monitor .mon-camera button:disabled {
+  opacity: .5;
+  cursor: default;
+}
 #monitor .cos-title .radar-expand {
   background: none;
   border-color: transparent;
-  margin-left: auto;
+  margin-left: 0;
   padding: 2px;
   min-height: 26px;
 }
@@ -421,6 +450,30 @@ body #monitor.wide-net .mon-body {
 body #monitor .mon-col .neurons {
   gap: var(--node-gap, 6px);
 }
+#monitor .mon-body #mon-net .mon-layers:has(.neuron[aria-pressed='true']) {
+  column-gap: 76px;
+}
+#monitor .mon-contribution {
+  color: #a4bfd3;
+}
+#monitor .mon-contribution[data-sign='plus'] {
+  color: #71edd5;
+}
+#monitor .mon-contribution[data-sign='minus'] {
+  color: #ff998d;
+}
+#monitor .mon-contribution rect {
+  fill: #0c202e;
+  stroke: currentColor;
+  stroke-opacity: 0.37;
+}
+#monitor .mon-contribution text {
+  fill: currentColor;
+  font: 600 12px var(--mono);
+}
+#monitor .mon-contribution[data-small] text {
+  font-size: 10px;
+}
 #monitor .mon-layers .mon-col .mon-title-col {
   display: flex;
   align-items: center;
@@ -514,6 +567,13 @@ body #monitor .mon-col .neurons {
   max-height: 62px;
   overflow: auto;
   scrollbar-width: thin;
+  font-variant-numeric: tabular-nums;
+}
+#monitor .mon-summary .mon-formula {
+  white-space: nowrap;
+  font-size: 13px;
+  padding-right: 10px;
+  border-right: 1px solid var(--cos-line);
 }
 #monitor .mon-summary span {
   white-space: nowrap;
@@ -685,8 +745,16 @@ body #monitor .mon-col .neurons {
   #monitor #mon-net:has(.na-quick:not([hidden])) .mon-layers {
     min-height: 320px;
   }
-  #monitor #mon-net:has(.na-quick:not([hidden])) .mon-layers svg text {
-    display: none;
+  #monitor .mon-body .mon-summary {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  #monitor .mon-summary .mon-formula {
+    border: 0;
+  }
+  #monitor .mon-summary .mon-note {
+    flex-basis: 100%;
+    font-size: 12px;
   }
   #monitor .mon-body .signal-toolbar button {
     padding: 7px;
@@ -706,5 +774,70 @@ body #monitor .mon-col .neurons {
   }
   #monitor.radar-large .mon-body .radar-panel {
     height: 76dvh;
+  }
+}
+@media (max-width: 520px) {
+  /* Stack values under their names so a single hidden layer fits on a phone. */
+  #monitor .mon-body #mon-net .mon-layers {
+    padding-inline: 3px;
+    column-gap: 50px;
+  }
+  #monitor .mon-body #mon-net .mon-layers:has(.neuron[aria-pressed='true']) {
+    column-gap: 50px;
+  }
+  #monitor .mon-body #mon-net .mon-col:first-of-type {
+    flex: 1 0 94px;
+    min-width: 94px;
+  }
+  #monitor .mon-body #mon-net .mon-col:last-of-type {
+    flex: 1 0 76px;
+    min-width: 76px;
+  }
+  #monitor .mon-body #mon-net .mon-col {
+    flex: 1 0 40px;
+    min-width: 40px;
+  }
+  #monitor .mon-body #mon-net .mon-col .io-ball[data-kind='in'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'label node' 'value node';
+    gap: 1px 3px;
+    justify-items: end;
+  }
+  #monitor .mon-body #mon-net .mon-col .io-ball[data-kind='out'] {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 3px;
+    justify-items: start;
+  }
+  #monitor #mon-net .io-ball[data-kind='in'] .neuron {
+    grid-area: node;
+  }
+  #monitor #mon-net .io-ball[data-kind='in'] .io-name {
+    grid-area: label;
+  }
+  #monitor #mon-net .io-ball[data-kind='in'] .io-val {
+    grid-area: value;
+  }
+  #monitor .mon-body #mon-net .mon-col .io-ball[data-kind='hid'] {
+    flex-direction: column;
+    gap: 1px;
+  }
+  #monitor #mon-net .mon-col .io-ball .neuron {
+    width: 25px;
+    height: 25px;
+  }
+  #monitor #mon-net .mon-col .io-ball .io-val {
+    padding: 0;
+  }
+  #monitor #mon-net .mon-col .io-ball .io-name {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  #monitor #mon-net .mon-col .neurons {
+    gap: 9px;
+  }
+  #monitor #mon-net .mon-activation {
+    padding: 1px 2px;
+    font-size: 9px;
   }
 }

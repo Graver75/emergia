@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process'
 import { unlink } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
+import { checkCamera } from './monitorCamera.mjs'
 
 const bundle = '.tools/expedition-diagnosis-' + crypto.randomUUID() + '.mjs'
 await build({
@@ -85,6 +86,20 @@ try {
   await page.click('#showNet')
   const monitor = page.frameLocator('#liveNet iframe')
   await recording
+  await monitor.locator('#mon-net .neuron[data-kind=hid]').first().click()
+  await monitor.locator('.mon-contribution[data-side=in]').first().waitFor()
+  for (const [side, kind] of [
+    ['in', 'in'],
+    ['out', 'out'],
+  ]) {
+    assert.equal(
+      await monitor.locator('.mon-contribution[data-side=' + side + '] text').count(),
+      await monitor.locator('#mon-net .neuron[data-kind=' + kind + ']').count(),
+    )
+  }
+  if (process.env.PREVIEW)
+    await monitor.locator('#mon-net').screenshot({ path: '.tools/lines-live.png' })
+  await checkCamera(monitor, 'expedition')
   await monitor.locator('.decision-launch').click()
   const lab = monitor.locator('dialog.decision-lab[open]')
   const number = Number((await lab.locator('.dl-context span').textContent()).match(/№(\d+)/)?.[1])

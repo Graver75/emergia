@@ -235,6 +235,7 @@ function send(message) {
 }
 window.arena = {
   speciesFacts,
+  paintUnit,
   followTank, showWholeWorld,
   camera(saved){
     if(saved && [saved.x,saved.y,saved.zoom].every(Number.isFinite)&&saved.zoom>0){
@@ -455,7 +456,7 @@ function darkField() {
   return window.localArena && document.documentElement.dataset.field !== "light";
 }
 
-function glow(item, color, radius) {
+function glow(ctx, item, color, radius) {
   if (darkField()) window.tankArt.glow(ctx, item, color, radius);
 }
 
@@ -569,13 +570,77 @@ function showWholeWorld() {
   fov = fitFov(curr.arena);
 }
 
-function viewTiles(snap, halfW, halfH) {
-  if (!driving(snap)) return [[0, 0]];
+function viewTiles(snap, halfW, halfH, center) {
+  if (!center && !driving(snap)) return [[0, 0]];
+  const { x, y } = center ?? { x: camX, y: camY };
   const side = snap.arena, tiles = [];
-  for (let j = Math.floor((camY - halfH) / side); j <= Math.floor((camY + halfH) / side); j++)
-    for (let i = Math.floor((camX - halfW) / side); i <= Math.floor((camX + halfW) / side); i++)
+  for (let j = Math.floor((y - halfH) / side); j <= Math.floor((y + halfH) / side); j++)
+    for (let i = Math.floor((x - halfW) / side); i <= Math.floor((x + halfW) / side); i++)
       tiles.push([i * side, j * side]);
   return tiles;
+}
+
+function fieldGrid(ctx, snap, left, top, halfW, halfH, visual) {
+  ctx.fillStyle = darkField() ? "#162231" : "#dce3e8";
+  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
+  ctx.globalAlpha = Math.min(0.12, visual * 0.11);
+  ctx.fillStyle = ensureGrid(snap.grid);
+  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
+  ctx.globalAlpha = 1;
+}
+
+// Each viewport owns its transform, culling and selection. Opening a monitor
+// must not move the lab camera or add hits to the underlying arena.
+const mainView = { ctx, visible, get followId() { return followId; } };
+function paintUnit({ ctx, w, h, cx, cy, zoom, id }, snap) {
+  const halfW = w / (2 * zoom), halfH = h / (2 * zoom);
+  const view = { snap, tanks: snap.tanks, loot: snap.loot, bullets: snap.bullets };
+  const tanks = snap.tanks.slice().sort((a,b) => a.y - b.y);
+  const tiles = viewTiles(snap, halfW + 100, halfH + 100, { x: cx, y: cy });
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-cx, -cy);
+  fieldGrid(ctx, snap, cx - halfW - 1, cy - halfH - 1, halfW, halfH, zoom);
+  for (const [x, y] of tiles) {
+    ctx.save();
+    ctx.translate(x, y);
+    drawGround(snap, zoom, true, ctx);
+    ctx.restore();
+  }
+  for (const [x, y] of tiles) {
+    const visible = (px, py, pad) =>
+      Math.abs(px + x - cx) <= halfW + pad && Math.abs(py + y - cy) <= halfH + pad;
+    const camera = { ctx, visible, followId: id };
+    ctx.save();
+    ctx.translate(x, y);
+    if (snap.home) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(snap.home.x, snap.home.y, 40, 0, Math.PI * 2);
+      ctx.fillStyle = "#5edec117";
+      ctx.fill();
+      ctx.lineWidth = 2 / zoom;
+      ctx.strokeStyle = darkField() ? "#63e4c6" : "#147c6c";
+      ctx.setLineDash([6 / zoom, 4 / zoom]);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.font = "600 " + 12 / zoom + "px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("База", snap.home.x, snap.home.y + 40 + 15 / zoom);
+      ctx.restore();
+    }
+    if (snap.marker?.active) {
+      ctx.beginPath();
+      ctx.arc(snap.marker.x, snap.marker.y, 12, 0, Math.PI * 2);
+      ctx.strokeStyle = darkField() ? "#6ffde1" : "#006c62";
+      ctx.lineWidth = 2 / zoom;
+      ctx.stroke();
+    }
+    drawScene(view, tanks, zoom, zoom, true, camera);
+    drawBullets(view, camera);
+    drawBolts(view, ctx);
+    ctx.restore();
+  }
 }
 
 function drawWorld(view) {
@@ -596,13 +661,7 @@ function drawWorld(view) {
     ctx.rect(0, 0, snap.arena, snap.arena);
     ctx.clip();
   }
-  const left = camX - halfW - 1, top = camY - halfH - 1;
-  ctx.fillStyle = darkField() ? "#162231" : "#dce3e8";
-  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
-  ctx.globalAlpha = Math.min(0.12, visual * 0.11);
-  ctx.fillStyle = ensureGrid(snap.grid);
-  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
-  ctx.globalAlpha = 1;
+  fieldGrid(ctx, snap, camX - halfW - 1, camY - halfH - 1, halfW, halfH, visual);
   // Paint terrain before bodies so a neighbouring tile cannot cut a unit in half.
   let pad = Math.max(100, 160 / visual, snap.telemetry?.lidar || 0);
   if (loop) {
@@ -616,7 +675,7 @@ function drawWorld(view) {
   for (const [x, y] of tiles) {
     ctx.save();
     ctx.translate(x, y);
-    drawGround(snap, visual, loop);
+    drawGround(snap, visual, loop, ctx);
     ctx.restore();
   }
   for ([tileX, tileY] of tiles) {
@@ -635,13 +694,13 @@ function drawWorld(view) {
   for ([tileX, tileY] of tiles) {
     ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 + (tileX - camX) * scale, canvas.height / 2 + (tileY - camY) * scale);
     drawBullets(view);
-    drawBolts(view);
+    drawBolts(view, ctx);
     drawWorldHud(view);
   }
   tileX = tileY = 0;
 }
 
-function drawGround(snap, visual, loop) {
+function drawGround(snap, visual, loop, ctx) {
   for(const p of snap.ground||[]){
     const color=({sand:"236,175,84",moss:"64,212,153",ice:"98,174,255"})[p.kind];
     const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
@@ -659,9 +718,10 @@ function drawGround(snap, visual, loop) {
   window.paintChartMask?.(ctx);
 }
 
-function drawScene(view, tanks, scale, visual, loop) {
+function drawScene(view, tanks, scale, visual, loop, camera = mainView) {
+  const { ctx, visible, followId } = camera;
   const snap = view.snap;
-  drawArenaBodies(view, 0, 0, scale, visual, tanks);
+  drawArenaBodies(view, 0, 0, scale, visual, tanks, camera);
   if(snap.walls?.length && !(darkField()&&window.paintTerrain)){
     const cols=snap.arena/32;
     ctx.save();
@@ -712,7 +772,7 @@ function drawScene(view, tanks, scale, visual, loop) {
     ctx.fillStyle="#f1fffe";ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-7,-8);ctx.lineTo(-3,0);ctx.lineTo(-7,8);ctx.fill();
     ctx.restore();
   }
-  if (lure.on) drawLureWorld(view, scale);
+  if (lure.on && camera === mainView) drawLureWorld(view, scale);
 }
 
 function drawWorldHud(view) {
@@ -899,7 +959,7 @@ function tankRecipe(snap, species) {
   };
 }
 
-function drawVisionCones(tanks, snap, scale) {
+function drawVisionCones(tanks, snap, scale, { ctx, visible }) {
   const eyed = [];
   for (const tank of tanks) {
     if (recipeHas(tankRecipe(snap, tank.species).inputs, "dome")) eyed.push(tank);
@@ -970,7 +1030,7 @@ function drawVisionCones(tanks, snap, scale) {
   ctx.restore();
 }
 
-function drawCloseRings(tanks, snap, scale) {
+function drawCloseRings(tanks, snap, scale, ctx) {
   const radius = snap.ring;
   if (!radius) return;
   const eyed = tanks.filter((tank) => recipeHas(tankRecipe(snap, tank.species).inputs, "ring"));
@@ -992,7 +1052,7 @@ function drawCloseRings(tanks, snap, scale) {
   ctx.restore();
 }
 
-const boltFlashes = new Map();
+const boltLayers = new WeakMap();
 
 function boltPath(x0, y0, x1, y1, phase, reach) {
   const dx = x1 - x0;
@@ -1011,7 +1071,7 @@ function boltPath(x0, y0, x1, y1, phase, reach) {
   return points;
 }
 
-function strokeBolt(points) {
+function strokeBolt(ctx, points) {
   ctx.beginPath();
   points.forEach((point, index) => {
     if (index === 0) ctx.moveTo(point[0], point[1]);
@@ -1020,7 +1080,9 @@ function strokeBolt(points) {
   ctx.stroke();
 }
 
-function drawBolts(view) {
+function drawBolts(view, ctx) {
+  if (!boltLayers.has(ctx)) boltLayers.set(ctx, new Map());
+  const boltFlashes = boltLayers.get(ctx);
   const now = performance.now();
   const live = new Set();
   ((view.snap && view.snap.bolts) || []).forEach((bolt) => {
@@ -1052,11 +1114,11 @@ function drawBolts(view) {
     ctx.globalAlpha = 0.55 * fading;
     ctx.strokeStyle = "#6eb6ff";
     ctx.lineWidth = 7;
-    strokeBolt(points);
+    strokeBolt(ctx, points);
     ctx.globalAlpha = fading;
     ctx.strokeStyle = "#f7fbff";
     ctx.lineWidth = 2.2;
-    strokeBolt(points);
+    strokeBolt(ctx, points);
     const tip = points[points.length - 1];
     ctx.globalAlpha = 0.9 * fading;
     ctx.fillStyle = "#ffffff";
@@ -1067,7 +1129,7 @@ function drawBolts(view) {
   ctx.restore();
 }
 
-function drawBullets(view) {
+function drawBullets(view, { ctx, visible } = mainView) {
   const snap = view.snap;
   const tanks = view.tanks || [];
   for (const bullet of view.bullets) {
@@ -1088,10 +1150,12 @@ function drawBullets(view) {
   }
 }
 
-function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
+function drawArenaBodies(view, ox, oy, scale, visual, tanks, camera) {
+  const { ctx, visible, followId } = camera;
   const snap = view.snap;
-  drawVisionCones(tanks, snap, scale);
-  drawCloseRings(tanks, snap, scale);
+  const eyes = camera === mainView ? tanks : tanks.filter(t => t.id === followId);
+  drawVisionCones(eyes, snap, scale, camera);
+  drawCloseRings(eyes, snap, scale, ctx);
   if (snap.living) window.livingView?.drawLiving(ctx, snap.living, snap.livingTick, scale);
   for (const ore of snap.ores || []) {
     if (window.livingView && ore.chunks?.length) {
@@ -1122,7 +1186,7 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
       window.livingView?.spore(ctx,item.x,item.y,scale,item.vx,item.vy);
       continue;
     }
-    if (item.kind !== "fuel" && lure.on
+    if (camera === mainView && item.kind !== "fuel" && lure.on
         && Math.hypot(item.x - lure.x, item.y - lure.y) < (snap.matR || 6) * 1.8) {
       continue;
     }
@@ -1140,7 +1204,7 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
       ctx.arc(item.x - snap.fuelR * 0.28, item.y - snap.fuelR * 0.32, snap.fuelR * 0.34, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      glow(item,"#ffd465",snap.matR * 3);
+      glow(ctx,item,"#ffd465",snap.matR * 3);
       const look = materialStyle(ctx, item, tanks, snap);
       ctx.fillStyle = look.edge;
       ctx.beginPath();
@@ -1154,8 +1218,9 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
   }
   for (const tank of tanks) {
     if (!visible(tank.x + ox, tank.y + oy, 80)) continue;
-    glow(tank, snap.colors[tank.species] || "#888888", (tank.radius??snap.tankR) * 2.8);
-    if (window.localArena && tanks.length>32 && tank.id!==followId) sprite(tank,snap,visual);
+    glow(ctx,tank, snap.colors[tank.species] || "#888888", (tank.radius??snap.tankR) * 2.8);
+    if (camera !== mainView) drawTank(tank, snap, true, ctx);
+    else if (window.localArena && tanks.length>32 && tank.id!==followId) sprite(tank,snap,visual);
     else drawTank(tank,snap);
     window.livingView?.fittings(ctx,tank,tank.radius??snap.tankR,scale,tank.armor,tank.drilling,tank.healing,tank.boostAngle);
     if (tank.activePods != null && window.hullPods) {
@@ -1183,6 +1248,7 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
         ctx.stroke();
       }
     }
+    if (camera !== mainView) continue;
     const css = worldToCss(tank.x + ox, tank.y + oy);
     const radius = (tank.radius??snap.tankR) * visual + 4;
     hits.tanks.push({ x: css[0], y: css[1], r: radius, id: tank.id });
@@ -1239,8 +1305,7 @@ function sprite(tank,snap,visual){
   ctx.restore();
 }
 
-function drawTank(tank, snap, forceDetail) {
-  const ctx = ink;
+function drawTank(tank, snap, forceDetail, ctx = ink) {
   const recipe = tankRecipe(snap, tank.species);
   const body = recipe.kit?.radius ?? snap.tankR;
   window.tankArt.paint(ctx, tank, recipe, snap.colors[tank.species] || "#888888", forceDetail === true || body * cssScale() >= 14, snap);

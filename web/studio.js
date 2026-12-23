@@ -21,6 +21,8 @@
   let watch = null;
   let resetFunctions;
   let lastSnap = null;
+  let followUnit = false;
+  let arenaView = null;
   let netSig = "";
   let scheduled = false;
   let pending = null;
@@ -167,20 +169,37 @@
     });
     arena.classList.add("radar-panel", "cos-card");
     const radarLabel = heading("map", "Арена");
+    const camera = el("div", "mon-camera");
+    camera.setAttribute("role", "group");
+    camera.setAttribute("aria-label", "Вид арены");
+    for (const [mode, label, title] of [
+      ["map", "Карта", "Показать всю карту"],
+      ["unit", "Юнит", "Следовать за выбранным юнитом на карте"],
+    ]) {
+      const option = el("button", "", label);
+      option.type = "button";
+      option.title = title;
+      option.dataset.mode = mode;
+      option.onclick = () => {
+        followUnit = mode === "unit";
+        drawArena();
+      };
+      camera.append(option);
+    }
     const zoom = el("button", "radar-expand");
     zoom.type = "button";
-    zoom.title = "Развернуть радар";
+    zoom.title = "Развернуть арену";
     zoom.setAttribute("aria-label", zoom.title);
     zoom.setAttribute("aria-pressed", "false");
     zoom.innerHTML = icon("expand", 18) || "⛶";
     zoom.onclick = () => {
       const large = root.classList.toggle("radar-large");
-      zoom.title = large ? "Свернуть радар" : "Развернуть радар";
+      zoom.title = large ? "Свернуть арену" : "Развернуть арену";
       zoom.setAttribute("aria-label", zoom.title);
       zoom.setAttribute("aria-pressed", String(large));
       drawArena();
     };
-    radarLabel.append(zoom);
+    radarLabel.append(camera, zoom);
     arena.append(radarLabel, arenaCanvas);
     const inputs = el("section", "mon-panel");
     inputs.id = "mon-inputs";
@@ -225,7 +244,7 @@
     toolbar.append(netHeading,toggle,expand);
     const summary=el("div","mon-summary");
     summary.insertAdjacentHTML("afterbegin",icon("pulse"));
-    summary.append(el("p","mon-note"),el("span","pos","＋ вклад"),el("span","neg","− вклад"));
+    summary.append(el("strong","mon-formula","Вклад = сигнал × вес"),el("p","mon-note"),el("span","pos","＋ прибавляет"),el("span","neg","− вычитает"));
     net.append(toolbar,stage,summary);
     const commands = el("section", "mon-panel");
     commands.id = "mon-commands";
@@ -406,27 +425,18 @@
     }
   }
 
-  function radarMap(canvas) {
-    const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
-    const arena = (lastSnap && lastSnap.arena) || 1600;
-    const pad = 10;
-    const span = Math.min(w, h) - pad * 2;
-    const s = span / arena;
-    return { s: s, ox: (w - arena * s) / 2, oy: (h - arena * s) / 2 };
-  }
-
   function tankAt(canvas, x, y) {
-    if (!lastSnap) return null;
-    const map = radarMap(canvas);
+    if (!lastSnap || !arenaView || arenaView.canvas !== canvas) return null;
+    const { cx, cy, w, h, zoom, side } = arenaView;
+    const dx = (x - w / 2) / zoom + cx;
+    const dy = (y - h / 2) / zoom + cy;
+    const delta = d => side ? d - Math.round(d / side) * side : d;
     let best = null;
     let bestDist = Infinity;
     (lastSnap.tanks || []).forEach((tank) => {
       if (tank.selectable === false) return;
-      const px = map.ox + tank.x * map.s;
-      const py = map.oy + tank.y * map.s;
-      const drawn = Math.max(8, (tank.r || 16) * map.s);
-      const dist = Math.hypot(x - px, y - py);
+      const drawn = Math.max(8, (tank.radius || tank.r || 16) * zoom);
+      const dist = Math.hypot(delta(dx - tank.x), delta(dy - tank.y)) * zoom;
       if (dist <= drawn + 8 && dist < bestDist) {
         best = tank;
         bestDist = dist;
@@ -452,7 +462,7 @@
 
   function drawArena() {
     const canvas = document.getElementById("mon-arena");
-    if (!canvas || !lastSnap) return;
+    if (!canvas || !lastSnap || !canvas.clientWidth || !canvas.clientHeight) return;
     const view = fit(canvas);
     const ctx = view.ctx;
     const w = view.w;
@@ -461,13 +471,44 @@
     ctx.fillStyle = "#10161c";
     ctx.fillRect(0, 0, w, h);
     const arena = lastSnap.arena || 1600;
+    const targets = focusTanks();
+    const unit = targets[0];
+    const paintUnit = lastSnap.paintUnit || window.arena?.paintUnit;
+    const available = !!(unit && paintUnit);
+    const close = followUnit && available;
+    const camera = root.querySelector(".mon-camera");
+    const toggle = camera.querySelector('[data-mode="unit"]');
+    if (toggle.disabled === available) toggle.disabled = !available;
+    if (camera.dataset.active !== (close ? "unit" : "map")) {
+      camera.dataset.active = close ? "unit" : "map";
+      for (const button of camera.children)
+        button.setAttribute("aria-pressed", String(button.dataset.mode === camera.dataset.active));
+      canvas.setAttribute("aria-label", (close ? "Окрестности юнита" : "Карта") +
+        ". Нажмите на юнит, чтобы смотреть его сеть.");
+    }
+    arenaView = null;
+    if (close) {
+      const body = lastSnap.species?.[unit.species]?.body;
+      const ring = body?.inputs?.includes("ring") ? body.kit?.ring ?? lastSnap.ring : 0;
+      const radius = Math.max(170, (ring || 0) * 1.18, (unit.radius || unit.r || 16) * 9);
+      const zoom = Math.max(Math.min(w, h) / (radius * 2), Math.max(w, h) / arena);
+      arenaView = { canvas, w, h, zoom, cx: unit.x, cy: unit.y, side: arena, id: unit.id };
+      ctx.save();
+      try {
+        paintUnit({ ...arenaView, ctx }, lastSnap);
+      } finally {
+        ctx.restore();
+      }
+      return;
+    }
     const pad = 10;
     const scale = Math.min(w, h) - pad * 2;
     if (scale <= 0) return;
     const s = scale / arena;
     const ox = (w - arena * s) / 2;
     const oy = (h - arena * s) / 2;
-    paintRadar(ctx,lastSnap,focusTanks(),s,ox,oy);
+    arenaView = { canvas, w, h, zoom: s, cx: arena / 2, cy: arena / 2 };
+    paintRadar(ctx,lastSnap,targets,s,ox,oy);
   }
   // An edge or corner can share sight with the opposite side of the arena.
   function radarCopies(x, y, r, side, draw) {
@@ -736,6 +777,36 @@
     return (raw > 0 ? "+" : "") + number;
   }
 
+  function contribution(value) {
+    if (Math.abs(value) < 1e-6) return "0";
+    if (Math.abs(value) < 0.001) return (value>0?"+":"")+value.toFixed(Math.ceil(-Math.log10(Math.abs(value))));
+    return signedFine(value);
+  }
+
+  function linkSummary(inspect, chosen) {
+    const {kind,index,layer}=chosen.dataset;
+    if (kind==="in") {
+      const input=inspect.inputs[index];
+      const signal=inspect.effectiveInputs?.[index] ?? input.value;
+      const gain=signal!==input.value ? " · после настройки "+signedFine(signal) : "";
+      return input.name+" "+signed(input.value)+gain+" · На линиях показан вклад в каждый нейрон.";
+    }
+    const hidden=kind==="hid";
+    const data=hidden?inspect.layers[layer].units[index]:inspect.commands[index];
+    const desc=hidden?"Нейрон №"+(+index+1):data.name;
+    const part=data.top?.[0];
+    const factor=x=>Number(x.toPrecision(4)).toString();
+    const example=part && part.value!=null && part.weight!=null
+      ? part.name+" → "+desc+"　"+factor(part.value)+" × "+factor(part.weight)+" ≈ "+contribution(part.product)
+      : desc;
+    const sum=hidden?data.sum:data.raw;
+    if (sum==null) return example;
+    const activation=hidden?inspect.layers[layer].activation:data.kind==="binary"?"sigmoid":"tanh";
+    const result=hidden?signed(data.out):data.kind==="binary"?Math.round(data.value*100)+"%":signed(data.value);
+    return example+"　·　Сумма со смещением "+signedFine(sum)+" → "+
+      (activation==="gru"?"GRU с памятью":activation)+" → "+result;
+  }
+
   const gaugeNames = {
     dome:"Купол", memory:"Память купола", ring:"Ближний круг",
     touch:"Касания", body:"Тело",marker:"Маркер",point:"Точка",lidar:"Лидар",field:"Среда и системы"
@@ -930,15 +1001,10 @@
     const chosen=host.querySelector('.neuron[aria-pressed="true"]');
     if(note && inspect){
       if(chosen){
-        const {kind,index,layer}=chosen.dataset;
-        const data=kind==="hid"?inspect.layers[layer].units[index]:kind==="out"?inspect.commands[index]:inspect.inputs[index];
-        const desc=kind==="hid"?"Слой "+(+layer+1)+" · нейрон "+(+index+1):data.name;
-        const effective=kind==="in"?inspect.effectiveInputs?.[index]:undefined;
-        const gain=effective!=null && effective!==data.value?" · после настройки "+signedFine(effective):"";
-        note.textContent=desc+"  "+chosen.dataset.value+gain+"    "+(data.top?.map(t=>t.name+"  "+signedFine(t.product)).join("    ·    ")||chosen.title);
+        note.textContent=linkSummary(inspect,chosen);
       }else{
         const example=chainText(inspect);
-        note.textContent=inspect.empty||"Чем толще и ярче линия, тем больше вклад."+(example?" Пример · "+example:"");
+        note.textContent=inspect.empty||"Выбери узел, чтобы увидеть числа на всех его связях."+(example?" Пример · "+example:"");
       }
     }
     layoutNeurons();
@@ -1066,51 +1132,73 @@
     scope.textContent=mode+" · "+visible.length+" из "+edges.length;
     scope.title=mode==="Сильнейшие"?"Для каждого узла оставлены самые сильные входящий и исходящий вклады. Нажми «Все связи», чтобы увидеть остальные.":"Цвет линии показывает знак вклада, толщина и яркость — его величину. Вклад равен сигналу, умноженному на вес связи.";
     const paths=document.createDocumentFragment();
-    const labeled = new Map();
+    const labels = document.createDocumentFragment();
+    // Put each label next to the unselected end. Its row is unique even when
+    // dozens of edges converge on the same neuron. Read layout once per column.
+    const columns = pick ? [...host.querySelectorAll(".mon-col")].map(col => {
+      const rect=col.getBoundingClientRect();
+      return {left:rect.left-box.left+host.scrollLeft, right:rect.right-box.left+host.scrollLeft};
+    }) : [];
+    function label(edge, x, y, incoming, gap) {
+      const ns = "http://www.w3.org/2000/svg";
+      const group = document.createElementNS(ns, "g");
+      const tag = document.createElementNS(ns, "rect");
+      const text = document.createElementNS(ns, "text");
+      const value = contribution(edge.product);
+      group.setAttribute("class","mon-contribution");
+      group.setAttribute("data-side",incoming?"in":"out");
+      group.setAttribute("data-sign",!edge.style.active?"zero":edge.product>0?"plus":"minus");
+      group.setAttribute("transform","translate("+x+" "+y+")");
+      const small = value.length>7 || gap<70;
+      if (small) group.setAttribute("data-small","");
+      const w = Math.min(gap-4, Math.max(30, 10 + value.length * (small?6:7.5)));
+      if (value.length * 6 > w-4) {
+        text.setAttribute("textLength",String(w-4));
+        text.setAttribute("lengthAdjust","spacingAndGlyphs");
+      }
+      tag.setAttribute("x",String(-w/2));
+      tag.setAttribute("y","-10");
+      tag.setAttribute("width",String(w));
+      tag.setAttribute("height","20");
+      tag.setAttribute("rx","5");
+      text.setAttribute("text-anchor","middle");
+      text.setAttribute("y","4");
+      text.textContent = value;
+      group.append(tag,text);
+      labels.append(group);
+    }
     function curve(edge) {
       const a = centerOf(edge.from);
       const b = centerOf(edge.to);
       if (!a || !b) return null;
-      const mid = (a.x + b.x) / 2;
-      return {
-        d: "M " + a.x + " " + a.y + " C " + mid + " " + a.y + ", " + mid + " " + b.y + ", " + b.x + " " + b.y,
-        x: mid,
-        y: (a.y + b.y) / 2 - 6,
-      };
+      let start=a.x, end=b.x;
+      if (pick) {
+        const incoming=matchesPick(edge.to);
+        const col=edge.from.kind==="in"?0:edge.from.layer+1;
+        const left=columns[col].right, right=columns[col+1].left;
+        const offset=Math.min((right-left)/2, Math.max(34,(right-left)*0.22));
+        if (incoming) start=left+offset;
+        else end=right-offset;
+        label(edge,incoming?start:end,incoming?a.y:b.y,incoming,right-left);
+      }
+      const mid=(start+end)/2;
+      return "M "+a.x+" "+a.y+(start===a.x?"":" H "+start)+
+        " C "+mid+" "+a.y+", "+mid+" "+b.y+", "+end+" "+b.y+(end===b.x?"":" H "+b.x);
     }
     function stroke(edge) {
       const line = curve(edge);
       if (!line) return;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", line.d);
+      path.setAttribute("d", line);
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", edge.style.color);
       path.setAttribute("stroke-opacity", String(edge.style.opacity));
       path.setAttribute("stroke-width", String(edge.style.width));
       path.setAttribute("stroke-linecap", "round");
       paths.append(path);
-      if (!pick || !edge.style.active) return;
-      const key = edge.to.kind + ":" + (edge.to.layer || 0) + ":" + edge.to.index;
-      const prev = labeled.get(key);
-      if (!prev || Math.abs(edge.product) > Math.abs(prev.product)) labeled.set(key, { edge: edge, line: line });
     }
     visible.sort((a,b)=>Math.abs(a.product)-Math.abs(b.product)).forEach(stroke);
-    svg.append(paths);
-    if(pick)labeled.forEach((item) => {
-      const warm = item.edge.product >= 0;
-      const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      text.textContent = signedFine(item.edge.product);
-      text.setAttribute("x", String(item.line.x));
-      text.setAttribute("y", String(item.line.y));
-      text.setAttribute("fill", warm ? "#b6f5be" : "#ffc4c0");
-      text.setAttribute("stroke", "#0e141b");
-      text.setAttribute("stroke-width", "3");
-      text.setAttribute("paint-order", "stroke");
-      text.setAttribute("font-size", "11");
-      text.setAttribute("font-family", "Segoe UI, sans-serif");
-      text.setAttribute("text-anchor", "middle");
-      svg.append(text);
-    });
+    svg.append(paths,labels);
   }
 
   function chainText(inspect) {

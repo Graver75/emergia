@@ -585,6 +585,9 @@ const eye = eyes()
 const net = liveNet(
   (v) => request('model/' + v),
   () => {
+    // The same-origin monitor renders the frame that supplied its positions.
+    // A newer WebSocket packet must not move the unit away from the centre.
+    const packet = live
     const species: unknown[] = []
     const tanks = (live?.tanks ?? []).map(([id, x, y, owner, material, r, angle, key, hp, spores]) => {
       const index = key ?? id
@@ -600,6 +603,7 @@ const net = liveNet(
       uid: (me as any).uid,
       tech: me.tech,
       arena: scene?.side,
+      paintUnit: (camera: UnitCamera) => draw(1, packet, camera),
       arenaId: (me as any).arena,
       worldId: live?.worldId,
       fog: exploration?.radar(),
@@ -1350,14 +1354,7 @@ canvas.onwheel = (e) => {
   if (me) zoom = Math.max(0.06, Math.min(3, zoom * Math.exp(-e.deltaY * 0.001)))
   requestDraw()
 }
-function disk(x: number, y: number, r: number, color: string, outline = false) {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fillStyle = ctx.strokeStyle = color
-  if (outline) ctx.stroke()
-  else ctx.fill()
-}
-function drawGrid(side: number, w: number, h: number) {
+function drawGrid(ctx: CanvasRenderingContext2D, zoom: number, side: number, w: number, h: number) {
   ctx.fillStyle = '#132232'
   ctx.fillRect(scene ? 0 : -w, scene ? 0 : -h, side, side)
   ctx.fillStyle = '#1d3042'
@@ -1370,16 +1367,34 @@ let needsDraw = true
 function requestDraw() {
   needsDraw = true
 }
-function draw(alpha: number) {
+type UnitCamera = {
+  ctx: CanvasRenderingContext2D
+  w: number
+  h: number
+  zoom: number
+  cx: number
+  cy: number
+  id: number
+}
+const mapCamera = () => ({ ctx, zoom, cx, cy, w: innerWidth, h: innerHeight })
+function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?: UnitCamera) {
+  if (camera && !scene) return
   const pilots = live?.players.map(({ pilot: p }, i) => {
     const last = previousPilots[i]
     if (!p || !last || alpha === 1 || !scene) return p
     return { ...p, ...interpolate(last, p, alpha, scene.side) }
   })
-  const focus = pilot && (pilots?.[me.owner] ?? pilot)
-  if (focus) follow(focus)
-  const w = innerWidth,
-    h = innerHeight
+  const operator = camera ? undefined : pilot && (pilots?.[me.owner] ?? pilot)
+  if (operator) follow(operator)
+  const { ctx, w, h, zoom, cx, cy } = camera ?? mapCamera()
+  const focus = camera ? { x: cx, y: cy } : operator
+  function disk(x: number, y: number, r: number, color: string, outline = false) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fillStyle = ctx.strokeStyle = color
+    if (outline) ctx.stroke()
+    else ctx.fill()
+  }
   ctx.fillStyle = '#09131e'
   ctx.fillRect(0, 0, w, h)
   ctx.save()
@@ -1389,7 +1404,7 @@ function draw(alpha: number) {
   ctx.lineWidth = 1 / zoom
   const side = scene?.side ?? Math.max(w, h) * 2
   if (!scene) {
-    drawGrid(side, w, h)
+    drawGrid(ctx, zoom, side, w, h)
     if (!me && !el('intro').hidden && innerWidth > 800) preview(performance.now())
     ctx.restore()
     return
@@ -1404,24 +1419,27 @@ function draw(alpha: number) {
     return copy
   })
   const look = (t: number[]) => (t.length === 7 ? legacy.get(t[0])?.look : costumes[t[7]])
-  const selected = monitor.hidden ? undefined : tanks.find((t) => t[0] === observed && t[3] === me.owner)
-  sight = []
-  if (focus) {
+  const selected = !camera && monitor.hidden
+    ? undefined
+    : tanks.find((t) => t[0] === (camera?.id ?? observed) && t[3] === me.owner)
+  if (!camera) sight = []
+  if (operator) {
     const { range, relay } = equipment(me.tech)
-    sight.push({ ...focus, r: range })
+    sight.push({ ...operator, r: range })
     if (relay && exploration) sight = exploration.sources
     else if (relay)
       for (const t of tanks) {
         const style = look(t)
         if (t[3] === me.owner && style?.inputs.includes('ring'))
-          sight.push(nearestSight(focus, t[1], t[2], style.kit.ring, side))
+          sight.push(nearestSight(operator, t[1], t[2], style.kit.ring, side))
       }
   }
-  const horizon = exploration ? (focus ? side / 2 : Infinity) : sight.length === 1 ? sight[0].r : Infinity
+  const coverage = focus && (camera || exploration) ? [{ ...focus, r: side / 2 }] : sight
+  const horizon = coverage.length === 1 ? coverage[0].r : Infinity
   const halfWidth = Math.min(w / (2 * zoom), horizon),
     halfHeight = Math.min(h / (2 * zoom), horizon)
   const margin = Math.max(100, 40 / zoom, selected ? (look(selected)?.kit.ring ?? 0) : 0)
-  const tiles = focus ? visibleTiles(side, exploration ? [{...focus, r: side / 2}] : sight, halfWidth, halfHeight, margin) : [{ x: 0, y: 0 }]
+  const tiles = focus ? visibleTiles(side, coverage, halfWidth, halfHeight, margin) : [{ x: 0, y: 0 }]
   if (focus && exploration) {
     ctx.beginPath()
     ctx.rect(cx - side/2,cy - side/2,side,side)
@@ -1434,7 +1452,7 @@ function draw(alpha: number) {
     ctx.translate(tile.x, tile.y)
     if (relief) ground(ctx, scene.map.regions, scene.walls, side, zoom, !!focus, exploration?.hasTile)
     else {
-      drawGrid(side, w, h)
+      drawGrid(ctx, zoom, side, w, h)
       for (const z of scene.map.regions) if (!z.outline) disk(z.x, z.y, z.r, zones[z.kind] + '20')
       ctx.fillStyle = '#536677'
       for (const k of scene.walls)
@@ -1546,13 +1564,13 @@ function draw(alpha: number) {
     pilots?.forEach((p, i) => {
       if (p && visible(p.x,p.y)) paintPilot(ctx, p, colors[i], zoom)
     })
-    if (pilot && me.marker) {
+    if ((pilot || camera) && me.marker) {
       disk(me.marker.x, me.marker.y, 16, '#fff', true)
       disk(me.marker.x, me.marker.y, 4, '#fff')
     }
     ctx.restore()
   }
-  if (focus && !exploration) shade(ctx, sight)
+  if (operator && !exploration) shade(ctx, sight)
   ctx.restore()
 }
 function resize() {
@@ -1650,7 +1668,7 @@ function animate() {
   else if (needsDraw || !scene) {
     const alpha = Math.min(1, (performance.now() - received) / 67)
     needsDraw = alpha < 1
-    draw(alpha)
+    draw(alpha, live)
   }
   requestAnimationFrame(animate)
 }

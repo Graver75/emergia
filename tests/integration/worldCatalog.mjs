@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { serialize, deserialize } from 'node:v8'
 import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
+import { checkCamera } from './monitorCamera.mjs'
 
 // Run with WORLD_UI=1 and a built BETA_DIST to include desktop and phone checks.
 const dir = await mkdtemp(join(tmpdir(), 'emergia-worlds-'))
@@ -112,6 +113,8 @@ async function chartUI(chart) {
     await page.locator('#toggle').click()
     await page.waitForFunction(() => parseInt(document.querySelector('#metrics').title) > 10)
     await page.locator('#toggle').click()
+    await page.evaluate(() => window.studio.openNet('tank', window.arena.camera().id))
+    await checkCamera(page, 'chart')
     await page.reload()
     await page.waitForFunction(() => document.querySelector('#env')?.textContent.includes('4096 × 4096'))
     assert.deepEqual(errors, [])
