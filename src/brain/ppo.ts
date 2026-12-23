@@ -99,8 +99,10 @@ export function update(
   r: RNG,
   orders?: number[][],
   inspect?: (g: Params) => void,
+  supplement?: (adv: Float32Array) => ((g: Params, batch: number[]) => void) | undefined,
 ) {
   const { adv, target } = advantages(rows, next)
+  const extra = supplement?.(adv)
   let ids = rows.map((_, i) => i),
     loss = 0,
     batches = 0
@@ -178,6 +180,7 @@ export function update(
         } else back()
       }
       for (const back of trace.reverse()) back()
+      if (epoch === 0) extra?.(g, batch)
       apply(b, g, a)
       inspect?.(g)
       batches++

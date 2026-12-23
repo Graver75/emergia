@@ -5,6 +5,7 @@ import { stream, uniform, type Stream } from './random'
 import defaults from '../protocol/defaults.json'
 import { actionWidth, resetMemory, create, type Net, type RNG, type Step } from '../brain/net'
 import { group, life, type Lesson } from '../training/population'
+import { selfEvent } from '../training/selfLearning'
 export const dt = 1 / 60,
   turn = (4 * Math.PI) / 180,
   half = (33.5 * Math.PI) / 180,
@@ -338,6 +339,8 @@ export function reward(
   t.score += amount
   track(w.groups[t.species], w.ticks, reason, amount)
   if (record) record.reward += amount
+  if (!small && record && 'logp' in record && w.groups[t.species].selfLearning.enabled)
+    selfEvent(w.groups[t.species], record as Step, reason, amount)
   if (small) {
     amount = t.drip[reason] = (t.drip[reason] ?? 0) + amount
     if (reason.startsWith('подход_')) {

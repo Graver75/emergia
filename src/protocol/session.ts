@@ -24,6 +24,7 @@ import { spawn } from '../engine/state'
 import { finishShowing, complete, remember } from '../training/demo'
 import { sections } from '../engine/rules'
 import { group, demoState, life, counters } from '../training/population'
+import { configureSelf, resetSelf, type SelfSettings } from '../training/selfLearning'
 import { init, populate, kill, advanceDrill } from '../engine/loop'
 import { paint } from '../engine/ore'
 import { fill, mote } from '../engine/physics'
@@ -41,6 +42,7 @@ export type Command =
   | { op: 'compare'; index: number; materials: number; wall?: boolean; longWall?: boolean }
   | { op: 'wallLab'; index: number; prepareOnly?: boolean }
   | { op: 'copyLessons'; index: number; from: number; species: number }
+  | { op: 'selfLearning'; index: number; settings: Partial<SelfSettings> }
   | {
       op: 'practice'
       options?: import('../training/method').Options
@@ -153,6 +155,7 @@ function switchMode(w: World, mode: Mode) {
 }
 export function replace(w: World, i: number, b: Net) {
   const g = w.groups[i]
+  resetSelf(g)
   Object.assign(g, {
     b,
     teacher: group(b).teacher,
@@ -214,6 +217,11 @@ export function command(s: Session, m: Command, tech?: string[]) {
       if (copy.length) target.demo.practice.selected = id
       break
     }
+    case 'selfLearning': {
+      const g = w.groups[m.index]
+      if (g && !g.b.s.removed) configureSelf(g, m.settings, tech)
+      break
+    }
     case 'practice': {
       const g = w.groups[m.index]
       if (!g || g.b.s.removed) break
@@ -270,6 +278,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       next.groups[0].demo.trained = true
       next.groups[0].lineage = g.lineage
       next.groups[0].overrides = { ...g.overrides }
+      next.groups[0].selfLearning = { ...g.selfLearning }
       next.sheet.rewards = structuredClone(w.sheet.rewards)
       next.sheet.penalties = structuredClone(w.sheet.penalties)
       applyChart(next, m.chart)
@@ -310,6 +319,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       }
       next.groups[0].demo.options = structuredClone(g.demo.options)
       next.groups[0].overrides = { ...g.overrides }
+      next.groups[0].selfLearning = { ...g.selfLearning }
       next.groups[0].lineage = g.lineage
       next.sheet.rewards = structuredClone(w.sheet.rewards)
       next.sheet.penalties = structuredClone(w.sheet.penalties)
@@ -325,6 +335,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       if (!g || g.b.s.removed || w.teacher !== null) break
       const lab = wallScene(g.b, w.seed + 17 + s.runs.length, 0, 'wall-' + s.runs.length)
       lab.groups[0].overrides = { ...g.overrides }
+      lab.groups[0].selfLearning = { ...g.selfLearning }
       lab.groups[0].lineage = g.lineage
       lab.sheet.rewards = structuredClone(w.sheet.rewards)
       lab.sheet.penalties = structuredClone(w.sheet.penalties)
@@ -355,6 +366,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       lab.sheet.penalties = structuredClone(w.sheet.penalties)
       if (!m.fresh) {
         lab.groups[0].overrides = { ...g.overrides }
+        lab.groups[0].selfLearning = { ...g.selfLearning }
         lab.groups[0].lineage = g.lineage
       }
       lab.drill = {
@@ -390,9 +402,11 @@ export function command(s: Session, m: Command, tech?: string[]) {
       w.home = m.place ? { x: wrap(m.place.x), y: wrap(m.place.y) } : null
       break
     case 'rewardsEnabled':
+      if (w.rewardsEnabled !== m.on) w.groups.forEach(resetSelf)
       w.rewardsEnabled = m.on
       break
     case 'resetWorld': {
+      w.groups.forEach(resetSelf)
       w.rewardsEnabled = true
       w.sheet = world(w.seed, w.id, w.name, []).sheet
       w.growAt = w.time + 12
@@ -443,6 +457,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       const g = w.groups[m.index]
       const row = [...w.sheet.rewards, ...w.sheet.penalties].find((r) => r.key === m.key)
       if (!g || !row || !Object.values(sections).flat().includes(m.key)) break
+      resetSelf(g)
       if (m.value == null) delete g.overrides[m.key]
       else if (Number.isFinite(m.value)) g.overrides[m.key] = clamp(m.value, 0, row.max)
       break
@@ -537,6 +552,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       w.teacher = t.id
       w.nextPenalty = 0
       const g = w.groups[t.species]
+      resetSelf(g)
       closeReport(w, g, true)
       g.demo.recording = recording()
       if (w.lessonSettings.record) g.demo.backup = structuredClone(g.b)
@@ -586,6 +602,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       next.sheet = w.sheet
       next.rewardsEnabled = w.rewardsEnabled
       for (const g of next.groups) {
+        resetSelf(g)
         g.respawn = 0
         g.stats = {}
         g.sharing = undefined
@@ -684,6 +701,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       )
         throw Error('Для смены команд выпустите новый вид')
       if (JSON.stringify(g.b.s.kit) === JSON.stringify(m.kit)) break
+      resetSelf(g)
       const members = w.tanks.filter((t) => t.species === m.index)
       if (members.some((t) => t.id === w.teacher)) endTeaching(w)
       for (const b of [g.b, g.demo.backup, ...members.map((t) => t.l.b), ...g.held.map((h) => h.l.b)]) {
@@ -720,6 +738,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
     case 'knob': {
       const k = w.sheet[m.group ?? 'factors'].find((x) => x.key === m.key)
       if (!k) break
+      if (m.group === 'rewards' || m.group === 'penalties') w.groups.forEach(resetSelf)
       if (m.on !== undefined) k.on = m.on
       if (m.value != null)
         k.value = clamp(k.kind === 'int' ? Math.round(m.value) : m.value, k.min, k.max)
@@ -803,6 +822,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
     }
     case 'reference': {
       if (m.action === 'world') {
+        w.groups.forEach(resetSelf)
         for (const [key, changes] of Object.entries(preset))
           for (const item of w.sheet[key as keyof World['sheet']])
             if (Object.hasOwn(changes, item.key))

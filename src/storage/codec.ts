@@ -10,6 +10,7 @@ import { snapshot } from '../protocol/snapshot'
 import { capacity, standard, widthOf } from '../engine/design'
 import { adam } from '../brain/ppo'
 import { demoState, counters, type PickupLabel } from '../training/population'
+import { selfCounters, selfDefaults } from '../training/selfLearning'
 import { type Adam } from '../brain/ppo'
 import { type World, world, north } from '../engine/state'
 import { tick } from '../engine/loop'
@@ -170,6 +171,10 @@ export function verify(s: Session) {
       for (const key of Object.keys(counters()) as (keyof ReturnType<typeof counters>)[])
         check(key === 'lastDeath' ? typeof g[key] === 'string' : Number.isFinite(g[key]))
       checkNet(g.b, g.teacher)
+      for (const k of Object.keys(selfDefaults()) as (keyof typeof g.selfLearning)[])
+        check(typeof g.selfLearning[k] === 'boolean')
+      for (const k of Object.keys(selfCounters()) as (keyof typeof g.selfStats)[])
+        check(Number.isSafeInteger(g.selfStats[k]) && g.selfStats[k] >= 0)
       check(g.protectDelivery == null || typeof g.protectDelivery === 'boolean')
       check(g.timedDelivery == null || typeof g.timedDelivery === 'boolean')
       if (g.sharing) {
@@ -355,6 +360,10 @@ export function upgrade(s: Session) {
     if (w.chart && w.terrain && !(w.terrain.revealed instanceof Uint8Array))
       w.terrain.revealed = exploredMask(w.chart.mask, w.side)
     upgradePracticeVeins(w)
+    for (const g of w.groups) {
+      g.selfLearning ??= selfDefaults()
+      g.selfStats ??= selfCounters()
+    }
     w.renewingVeins ??= []
     if (w.walls === undefined) w.walls = []
     w.ground ??= []

@@ -2,7 +2,12 @@ import { sections, requires, deliveryPreset, drillPreset } from '../engine/rules
 import { dt } from '../engine/state'
 import type { Snapshot } from '../protocol/snapshot'
 import type { Spec } from '../brain/net'
+import { addSelfLearning } from './selfLearning'
 import './lab.css'
+const live = new WeakMap<
+  HTMLElement,
+  { snapshot: Snapshot; self?: ReturnType<typeof addSelfLearning> }
+>()
 type Design = {
   spec: Pick<Spec, 'outputs' | 'wires' | 'kit'>
   overrides: Record<string, number>
@@ -35,6 +40,7 @@ const labels: Record<string, string> = {
   drillFull: 'Полный мешок · за секунду',
 }
 function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) {
+  const selfOpen = !!host.querySelector('.self-learning details[open]')
   const open = new Set(
     Array.from(host.querySelectorAll('details[open]'), (d) => d.querySelector('summary')?.textContent),
   )
@@ -65,7 +71,7 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
     select.value = String(group?.index ?? -1)
     select.onchange = () => {
       host.dataset.selected = select.value
-      render(host, s)
+      render(host, live.get(host)?.snapshot ?? s)
     }
     head.append(select)
   }
@@ -79,6 +85,16 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
     toggle.onchange = () => window.arena.send({ op: 'rewardsEnabled', on: toggle.checked })
     label.prepend(toggle)
     host.append(label)
+    const snapshot = live.get(host)?.snapshot ?? s
+    live.set(host, { snapshot, self: group && addSelfLearning(host, group, selfOpen) })
+    if (!group && s.species.some((g) => !g.gone)) {
+      const hint = element(
+        'small',
+        'Чтобы настроить ускоренное самообучение, выберите вид вместо «Весь мир».',
+      )
+      hint.className = 'self-hint'
+      host.append(hint)
+    }
     if (group) {
       const rule = element('label', 'Не снижать доставку при передаче опыта')
       rule.className = 'world-reward-toggle'
@@ -361,7 +377,7 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
     }
     host.append(box)
   }
-  if (!draft) update(host, s)
+  if (!draft) update(host, live.get(host)!.snapshot)
 }
 function update(host: HTMLElement | null, s: Snapshot) {
   const toggle = host?.querySelector<HTMLInputElement>('.world-reward-toggle input')
@@ -370,12 +386,22 @@ function update(host: HTMLElement | null, s: Snapshot) {
   const warning = host.querySelector<HTMLElement>('[data-missing-base]')
   if (warning) warning.hidden = !!s.home
   const selected = Number(host.dataset.selected ?? -1)
+  const group = s.species.find((g) => g.index === selected && !g.gone)
+  const current = live.get(host)
+  if (current) {
+    const changedWorld = s.env.id !== current.snapshot.env.id
+    current.snapshot = s
+    if (changedWorld || (selected !== -1 && !group)) {
+      host.dataset.selected = '-1'
+      return render(host, s)
+    }
+    if (group) current.self?.(s, group)
+  }
   const protect = host.querySelector<HTMLInputElement>('[data-protect-delivery]')
-  if (protect)
-    protect.checked = s.species.find((g) => g.index === selected)?.sharing.protectDelivery ?? true
+  if (protect) protect.checked = group?.sharing.protectDelivery ?? true
   const timed = host.querySelector<HTMLInputElement>('[data-timed-delivery]')
   if (timed) {
-    timed.checked = s.species.find((g) => g.index === selected)?.sharing.timedDelivery ?? true
+    timed.checked = group?.sharing.timedDelivery ?? true
     timed.disabled = !protect?.checked
   }
   for (const label of host.querySelectorAll<HTMLElement>('[data-total]')) {

@@ -223,6 +223,15 @@ body:has(.lab-tools:not([hidden])) #dock {
     padding: 4px;
   }
 }
+@media (max-width: 550px) {
+  body:not(.gameLab) #hud header nav {
+    position: static;
+    transform: none;
+  }
+  #hud #context #labScience span {
+    display: none;
+  }
+}
 
 #sense-inputs:has(.gauge:nth-child(3)) .gauge:last-child:nth-child(even) {
   grid-column: 1/-1;
@@ -261,14 +270,14 @@ body:has(.lab-tools:not([hidden])) #dock {
   background: #193735;
   color: var(--mint);
 }
-@media (max-width: 1530px) {
+@media (min-width: 1181px) and (max-width: 1530px) {
   body:has(#dock.wide:not([hidden])) #local {
     left: calc((100vw - 230px) / 2);
   }
 }
-@media (min-width: 781px) and (max-width: 1180px) {
-  body:has(#dock.wide:not([hidden])) #local {
-    left: 50%;
+@media (max-width: 1180px) {
+  body.gameLab #dock.wide {
+    max-height: calc(100dvh - var(--cos-offset) - 102px);
   }
 }
 
@@ -389,4 +398,128 @@ body:has(.lab-tools:not([hidden])) #dock {
 }
 .world-reward-toggle input {
   accent-color: var(--mint);
+}
+
+#world-rules {
+  grid-template-columns: minmax(0, 1fr);
+}
+.behavior .self-hint {
+  color: #b7d4e4;
+  font-size: 12px;
+  margin: 0 4px 3px;
+}
+.self-learning {
+  padding: 0 12px;
+  background: #0c1a28;
+  border: 1px solid #335368;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.self-learning:has(.switch input:checked) {
+  border-color: #337c78;
+  background: linear-gradient(120deg, #123238, #0c1a28 80%);
+}
+.self-learning label,
+.self-symmetry > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.self-learning label {
+  box-sizing: border-box;
+  padding-block: 6px;
+}
+.self-learning label:not(:has(input:disabled)):hover,
+.self-learning summary:hover {
+  color: var(--mint);
+}
+.self-learning .switch,
+.self-learning [data-self-count] {
+  margin-left: auto;
+  flex: none;
+}
+.self-learning [data-self-count] {
+  color: var(--mint);
+  font: bold 14px Consolas, monospace;
+}
+.self-learning .self-master b {
+  font-size: 14px;
+}
+.self-learning small {
+  display: block;
+  color: #aac3d4;
+  font-size: 12px;
+  font-weight: 400;
+}
+.self-learning #selfState {
+  margin-bottom: 9px;
+}
+.self-learning .self-note {
+  padding: 8px 0;
+  border-top: 1px solid #304554;
+}
+.self-learning:has(.switch input:checked) #selfState {
+  color: var(--mint);
+}
+.self-learning details {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.self-learning summary,
+.self-learning details > label,
+.self-symmetry {
+  border-top: 1px solid #304554;
+}
+.self-learning summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 0;
+}
+.self-learning summary::before {
+  content: '▸';
+}
+.self-learning details[open] summary::before {
+  content: '▾';
+}
+.self-learning summary span {
+  margin-left: auto;
+  color: #aac3d4;
+  font-size: 12px;
+  font-weight: 400;
+}
+.self-learning details input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  cursor: inherit;
+  margin: 0;
+}
+.self-learning label:has(input:disabled) {
+  cursor: default;
+  color: #adc5d8;
+}
+.self-symmetry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  column-gap: 8px;
+}
+.self-symmetry > div {
+  grid-column: 1/-1;
+  min-height: 0;
+  padding-top: 10px;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  #world-rules > div:first-child select,
+  #world-rules .world-reward-toggle,
+  .self-learning summary {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
 }

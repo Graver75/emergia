@@ -583,6 +583,9 @@ function receive(m: Request) {
       const locked = (id: string) => !tech.includes(id)
       if (
         ((m.op === 'wallLab' || (m.op === 'place' && m.kind === 'wall')) && locked('walls')) ||
+        (m.op === 'selfLearning' &&
+          ((m.settings?.mirror !== undefined && locked('mirror')) ||
+            (m.settings?.rotate !== undefined && locked('rotate')))) ||
         (m.op === 'practice' &&
           ((m.mirror !== undefined && locked('mirror')) ||
             (m.augment !== undefined && locked('rotate')) ||
@@ -687,7 +690,7 @@ function receive(m: Request) {
       let g = index == null ? undefined : w.groups[index]
       watchLaboratory(w)
       const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
-      command(s, m, m.op === 'practice' ? accessIds() : undefined)
+      command(s, m, m.op === 'practice' || m.op === 'selfLearning' ? accessIds() : undefined)
       const active = s.runs[s.active]
       if (m.op === 'wallLab' || m.op === 'drill') {
         const source = w.groups[m.index]

@@ -17,7 +17,8 @@ import {
 } from '../brain/net'
 import { mix, bound, frozen, replaySteps } from './method'
 import { apply } from '../brain/ppo'
-import { symmetry, worldPairs, coneAngles, ringPairs } from './symmetry'
+import { alignNorth, symmetry, transform, transformFixed } from './symmetry'
+export { alignNorth, transform, transformFixed } from './symmetry'
 
 export function playerAction(w: World, t: Tank, remaining = 6) {
   const { delta } = geometry(w.side)
@@ -263,69 +264,6 @@ export function remember(g: Group, items: Lesson[]) {
   }
 }
 
-// Local angles and lateral offsets only change under reflection. World vectors rotate as pairs.
-export function transform(x: Lesson, angle: number, mirror: boolean): Lesson {
-  const obs = x.obs.slice(),
-    force = x.force.slice(),
-    c = Math.cos(angle),
-    s = Math.sin(angle)
-  function pair(a: Float32Array | number[], i: number) {
-    if (i + 1 >= a.length) return
-    const u = a[i],
-      v = mirror ? -a[i + 1] : a[i + 1]
-    a[i] = c * u - s * v
-    a[i + 1] = s * u + c * v
-  }
-  for (const i of worldPairs) pair(obs, i)
-  pair(force, 0)
-  if (mirror) {
-    if (obs.length >= 106)
-      for (const i of [1, 2, 3]) {
-        const a = 97 + i,
-          b = 105 - i
-        ;[obs[a], obs[b]] = [obs[b], obs[a]]
-      }
-    for (const i of coneAngles) obs[i] *= -1
-    for (const i of ringPairs) obs[i] *= -1
-    force[2] *= -1
-  }
-  return { ...x, obs, force }
-}
-// Old recordings include the original heading even when the network did not read it.
-// Rotate the world and action together, leaving body-relative observations intact.
-export function alignNorth(x: Lesson): Lesson {
-  const u = x.obs[56],
-    v = x.obs[57]
-  if ((!u && !v) || (Math.abs(u) < 1e-6 && v === -1)) return x
-  const aligned = transform(x, -Math.PI / 2 - Math.atan2(v, u), false)
-  aligned.obs[56] = 0
-  aligned.obs[57] = -1
-  return aligned
-}
-
-// For fixed hulls rotate the scene around the tank. Ring pairs are (right, forward).
-export function transformFixed(x: Lesson, rotation: number, mirror: boolean): Lesson {
-  const result = transform(alignNorth(x), rotation + (mirror ? Math.PI : 0), mirror)
-  const o = result.obs
-  o[56] = 0
-  o[57] = -1
-  const c = Math.cos(rotation),
-    s = Math.sin(rotation)
-  for (const i of ringPairs) {
-    const right = o[i],
-      forward = o[i + 1]
-    o[i] = c * right + s * forward
-    o[i + 1] = c * forward - s * right
-  }
-  if (o.length >= 105 && rotation) {
-    const quarters = Math.round(rotation / (Math.PI / 2))
-    if (Math.abs(rotation - (quarters * Math.PI) / 2) < 1e-8) {
-      const rays = o.slice(97, 105)
-      for (let i = 0; i < 8; i++) o[97 + ((i + 2 * quarters) & 7)] = rays[i]
-    }
-  }
-  return result
-}
 export function review(w: World, g: Group, batches = 2) {
   const d = g.demo,
     k = d.practice

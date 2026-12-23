@@ -317,6 +317,8 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
       index,
       name: body.name,
       overrides: g.overrides,
+      selfLearning: { ...g.selfLearning },
+      selfStats: { ...g.selfStats },
       totals: totals(g, w.ticks),
       demo: {
         blindRewards: (

@@ -1,0 +1,487 @@
+{
+  "node": "v24.24.0",
+  "holdoutSeed": 932000,
+  "pilot": false,
+  "seeds": [
+    410,
+    437,
+    504,
+    593,
+    653,
+    779
+  ],
+  "tasks": {
+    "delivery": {
+      "seconds": 6,
+      "goal": "collect the only mote and deliver it to base",
+      "wires": [
+        55,
+        58,
+        59,
+        63,
+        66,
+        67,
+        68,
+        94,
+        95,
+        96
+      ],
+      "rewards": {
+        "searchMax": 0.01,
+        "aim": 1,
+        "aimAway": 1,
+        "approachMaterial": 0,
+        "cruise": 0,
+        "material": 1,
+        "pointMin": 0.01,
+        "pointProgress": 2,
+        "delivery": 5
+      }
+    },
+    "saw": {
+      "seconds": 3,
+      "goal": "cut through an ore fragment without overheating",
+      "wires": [
+        58,
+        59,
+        60,
+        66,
+        67,
+        68,
+        111,
+        112,
+        113
+      ],
+      "rewards": {
+        "approachOre": 0.00055,
+        "drillProgress": 0.3,
+        "ore": 0.5,
+        "drillIdle": 0.15,
+        "drillOverheat": 0.5,
+        "drillFull": 0.5
+      }
+    },
+    "marker": {
+      "seconds": 4,
+      "goal": "approach within 32 units",
+      "wires": [
+        58,
+        59,
+        88,
+        89,
+        90
+      ],
+      "rewards": {
+        "markerToward": 1,
+        "markerLeave": 1,
+        "markerStay": 1,
+        "markerBand": 32,
+        "markerRadius": 0
+      }
+    },
+    "wall": {
+      "seconds": 5,
+      "goal": "pass either end of a wall and deliver the payload",
+      "wires": [
+        58,
+        59,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106
+      ],
+      "rewards": {
+        "pointProgress": 2,
+        "pointMin": 0.01,
+        "delivery": 5
+      }
+    },
+    "boost": {
+      "seconds": 1.5,
+      "goal": "fire boost and deliver before unboosted travel from rest permits",
+      "wires": [
+        58,
+        59,
+        94,
+        95,
+        96,
+        124
+      ],
+      "rewards": {
+        "pointProgress": 2,
+        "pointMin": 0.01,
+        "delivery": 5
+      }
+    },
+    "pair": {
+      "seconds": 4,
+      "goal": "approach within 32 units",
+      "wires": [
+        58,
+        59,
+        88,
+        89,
+        90
+      ],
+      "rewards": {
+        "markerToward": 1,
+        "markerLeave": 1,
+        "markerStay": 1,
+        "markerBand": 32,
+        "markerRadius": 0
+      }
+    }
+  },
+  "budget": 12800,
+  "interval": 1280,
+  "holdoutsPerUnit": 8,
+  "requiredPerUnit": 6,
+  "criterion": "At least 75% of pooled frozen trials on two consecutive checks. Means at confirmation include only successful runs.",
+  "timing": "Training blocks include scene resets, physics and updates. Frozen trials and a discarded warm-up block per task and mode are excluded.",
+  "summary": [
+    {
+      "task": "saw",
+      "mode": "baseline",
+      "confirmed": 4,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 7040,
+      "meanMsConfirmed": 610.148,
+      "meanTrainingMs": 1147.903,
+      "meanWinPercent": [
+        0,
+        12.5,
+        20.833,
+        29.167,
+        29.167,
+        50,
+        64.583,
+        66.667,
+        64.583,
+        66.667,
+        68.75
+      ],
+      "finalWinPercent": 68.75,
+      "totalSelfStats": {
+        "updates": 0,
+        "successes": 0,
+        "mistakes": 0,
+        "rare": 0,
+        "shared": 0,
+        "transforms": 0
+      }
+    },
+    {
+      "task": "saw",
+      "mode": "self",
+      "confirmed": 5,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 5888,
+      "meanMsConfirmed": 574.536,
+      "meanTrainingMs": 1289.118,
+      "meanWinPercent": [
+        0,
+        16.667,
+        35.417,
+        50,
+        62.5,
+        66.667,
+        66.667,
+        81.25,
+        81.25,
+        87.5,
+        91.667
+      ],
+      "finalWinPercent": 91.667,
+      "totalSelfStats": {
+        "updates": 59295,
+        "successes": 11502,
+        "mistakes": 7698,
+        "rare": 6815,
+        "shared": 0,
+        "transforms": 40095
+      }
+    },
+    {
+      "task": "saw",
+      "mode": "noTransforms",
+      "confirmed": 4,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 7040,
+      "meanMsConfirmed": 637.849,
+      "meanTrainingMs": 1223.687,
+      "meanWinPercent": [
+        0,
+        16.667,
+        29.167,
+        37.5,
+        35.417,
+        60.417,
+        66.667,
+        66.667,
+        70.833,
+        72.917,
+        72.917
+      ],
+      "finalWinPercent": 72.917,
+      "totalSelfStats": {
+        "updates": 19200,
+        "successes": 10424,
+        "mistakes": 8776,
+        "rare": 5915,
+        "shared": 0,
+        "transforms": 0
+      }
+    },
+    {
+      "task": "saw",
+      "mode": "noSuccesses",
+      "confirmed": 5,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 5888,
+      "meanMsConfirmed": 563.944,
+      "meanTrainingMs": 1278.721,
+      "meanWinPercent": [
+        0,
+        22.917,
+        25,
+        45.833,
+        66.667,
+        75,
+        83.333,
+        83.333,
+        83.333,
+        83.333,
+        89.583
+      ],
+      "finalWinPercent": 89.583,
+      "totalSelfStats": {
+        "updates": 58746,
+        "successes": 0,
+        "mistakes": 11180,
+        "rare": 8456,
+        "shared": 0,
+        "transforms": 39548
+      }
+    },
+    {
+      "task": "saw",
+      "mode": "noMistakes",
+      "confirmed": 5,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 5120,
+      "meanMsConfirmed": 482.836,
+      "meanTrainingMs": 1263.759,
+      "meanWinPercent": [
+        0,
+        18.75,
+        33.333,
+        58.333,
+        66.667,
+        79.167,
+        83.333,
+        83.333,
+        83.333,
+        83.333,
+        83.333
+      ],
+      "finalWinPercent": 83.333,
+      "totalSelfStats": {
+        "updates": 59006,
+        "successes": 18598,
+        "mistakes": 0,
+        "rare": 8812,
+        "shared": 0,
+        "transforms": 39924
+      }
+    },
+    {
+      "task": "saw",
+      "mode": "noRare",
+      "confirmed": 5,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 5376,
+      "meanMsConfirmed": 506.039,
+      "meanTrainingMs": 1270.859,
+      "meanWinPercent": [
+        0,
+        14.583,
+        25,
+        47.917,
+        64.583,
+        83.333,
+        83.333,
+        83.333,
+        83.333,
+        83.333,
+        83.333
+      ],
+      "finalWinPercent": 83.333,
+      "totalSelfStats": {
+        "updates": 58669,
+        "successes": 10377,
+        "mistakes": 8823,
+        "rare": 0,
+        "shared": 0,
+        "transforms": 39469
+      }
+    },
+    {
+      "task": "pair",
+      "mode": "baseline",
+      "confirmed": 6,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 5973.333,
+      "meanMsConfirmed": 313.941,
+      "meanTrainingMs": 701.696,
+      "meanWinPercent": [
+        0,
+        8.333,
+        46.875,
+        67.708,
+        82.292,
+        90.625,
+        93.75,
+        96.875,
+        98.958,
+        100,
+        100
+      ],
+      "finalWinPercent": 100,
+      "totalSelfStats": {
+        "updates": 0,
+        "successes": 0,
+        "mistakes": 0,
+        "rare": 0,
+        "shared": 0,
+        "transforms": 0
+      }
+    },
+    {
+      "task": "pair",
+      "mode": "self",
+      "confirmed": 6,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 4480,
+      "meanMsConfirmed": 282.755,
+      "meanTrainingMs": 834.835,
+      "meanWinPercent": [
+        0,
+        17.708,
+        67.708,
+        88.542,
+        98.958,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "finalWinPercent": 100,
+      "totalSelfStats": {
+        "updates": 62143,
+        "successes": 16520,
+        "mistakes": 2680,
+        "rare": 0,
+        "shared": 10113,
+        "transforms": 42943
+      }
+    },
+    {
+      "task": "pair",
+      "mode": "noShare",
+      "confirmed": 6,
+      "seeds": 6,
+      "meanDecisionsConfirmed": 4693.333,
+      "meanMsConfirmed": 330.911,
+      "meanTrainingMs": 831.341,
+      "meanWinPercent": [
+        0,
+        19.792,
+        66.667,
+        87.5,
+        97.917,
+        98.958,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "finalWinPercent": 100,
+      "totalSelfStats": {
+        "updates": 61995,
+        "successes": 16532,
+        "mistakes": 2668,
+        "rare": 0,
+        "shared": 0,
+        "transforms": 42795
+      }
+    }
+  ],
+  "runs": [
+    {"task":"saw","seed":410,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1177.588,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":118.393,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":251.629,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":371.87,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":481.812,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":598.505,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":716.261,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":828.963,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":944.478,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1057.488,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":12800,"trainingMs":1177.588,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]}]},
+    {"task":"saw","seed":410,"mode":"self","units":1,"decisions":12800,"trainingMs":1341.356,"updates":100,"selfStats":{"updates":10030,"successes":1525,"mistakes":1675,"rare":500,"shared":0,"transforms":6830},"confirmed":{"decisions":10240,"trainingMs":1036.064},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":122.689,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":238.747,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":377.309,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":511.326,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":642.764,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":769.118,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":901.836,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1036.064,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1177.303,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1341.356,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":410,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1338.511,"updates":100,"selfStats":{"updates":3200,"successes":1170,"mistakes":2030,"rare":243,"shared":0,"transforms":0},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":126.821,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":244.369,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":373.261,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":505.153,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":630.818,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":842.643,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":990.61,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":1104.1,"wins":2,"passed":false,"outcomes":[[0,0,1,1,0,0,0,0]]},{"decisions":11520,"trainingMs":1217.704,"wins":3,"passed":false,"outcomes":[[0,0,1,1,1,0,0,0]]},{"decisions":12800,"trainingMs":1338.511,"wins":2,"passed":false,"outcomes":[[0,0,1,1,0,0,0,0]]}]},
+    {"task":"saw","seed":410,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1274.478,"updates":100,"selfStats":{"updates":9996,"successes":0,"mistakes":2192,"rare":1012,"shared":0,"transforms":6796},"confirmed":{"decisions":8960,"trainingMs":857.558},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":113.289,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":235.483,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":352.431,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":481.19,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":605.115,"wins":4,"passed":false,"outcomes":[[1,1,1,0,0,0,0,1]]},{"decisions":7680,"trainingMs":732.109,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":857.558,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":991.391,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1129.18,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1274.478,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":410,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1294.367,"updates":100,"selfStats":{"updates":10175,"successes":3161,"mistakes":0,"rare":1319,"shared":0,"transforms":7000},"confirmed":{"decisions":7680,"trainingMs":757.651},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":142.241,"wins":1,"passed":false,"outcomes":[[0,1,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":261.186,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":377.176,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":519.949,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":636.083,"wins":6,"passed":true,"outcomes":[[1,1,1,0,1,1,1,0]]},{"decisions":7680,"trainingMs":757.651,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":882.493,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1012.497,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1154.262,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1294.367,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":410,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1273.167,"updates":100,"selfStats":{"updates":10171,"successes":1560,"mistakes":1640,"rare":0,"shared":0,"transforms":6971},"confirmed":{"decisions":7680,"trainingMs":722.637},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":131.68,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":246.866,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":359.383,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":476.711,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":596.262,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":722.637,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":854.815,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":992.664,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1135.17,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1273.167,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"self","units":1,"decisions":12800,"trainingMs":1293.503,"updates":100,"selfStats":{"updates":10069,"successes":2188,"mistakes":1012,"rare":1540,"shared":0,"transforms":6869},"confirmed":{"decisions":5120,"trainingMs":500.002},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":116.635,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":239.193,"wins":5,"passed":false,"outcomes":[[1,0,1,1,1,0,0,1]]},{"decisions":3840,"trainingMs":365.949,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":500.002,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":630.619,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":762.84,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":897.463,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1033.077,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1162.9,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1293.503,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1201.235,"updates":100,"selfStats":{"updates":3200,"successes":1848,"mistakes":1352,"rare":1058,"shared":0,"transforms":0},"confirmed":{"decisions":8960,"trainingMs":810.904},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":106.423,"wins":2,"passed":false,"outcomes":[[1,0,0,0,0,0,0,1]]},{"decisions":2560,"trainingMs":216.111,"wins":3,"passed":false,"outcomes":[[1,0,0,1,0,0,0,1]]},{"decisions":3840,"trainingMs":330.034,"wins":5,"passed":false,"outcomes":[[1,0,1,1,1,0,0,1]]},{"decisions":5120,"trainingMs":446.651,"wins":4,"passed":false,"outcomes":[[1,0,0,1,1,0,0,1]]},{"decisions":6400,"trainingMs":566.709,"wins":5,"passed":false,"outcomes":[[1,0,0,1,1,0,1,1]]},{"decisions":7680,"trainingMs":687.674,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":810.904,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":942.11,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1068.33,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1201.235,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1308.749,"updates":100,"selfStats":{"updates":10059,"successes":0,"mistakes":1449,"rare":1816,"shared":0,"transforms":6859},"confirmed":{"decisions":5120,"trainingMs":500.399},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":121.493,"wins":3,"passed":false,"outcomes":[[1,0,0,0,0,0,1,1]]},{"decisions":2560,"trainingMs":243.022,"wins":4,"passed":false,"outcomes":[[1,0,1,0,0,0,1,1]]},{"decisions":3840,"trainingMs":374.345,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":500.399,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":632.823,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":766.226,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":909.145,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1046.131,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1178.24,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1308.749,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1289.522,"updates":100,"selfStats":{"updates":10048,"successes":3123,"mistakes":0,"rare":1825,"shared":0,"transforms":6859},"confirmed":{"decisions":5120,"trainingMs":472.582},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":113.02,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":228.93,"wins":5,"passed":false,"outcomes":[[1,0,1,0,1,0,1,1]]},{"decisions":3840,"trainingMs":351.02,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":472.582,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":597.746,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":726.147,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":861.52,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1000.856,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1162.442,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1289.522,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1293.794,"updates":100,"selfStats":{"updates":9853,"successes":1757,"mistakes":1443,"rare":0,"shared":0,"transforms":6653},"confirmed":{"decisions":5120,"trainingMs":487.16},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":111.717,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":237.112,"wins":3,"passed":false,"outcomes":[[1,0,1,0,0,0,0,1]]},{"decisions":3840,"trainingMs":360.859,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":487.16,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":620.051,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":753.923,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":890.075,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1029.736,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1168.175,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1293.794,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":437,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1149.924,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":7680,"trainingMs":657.834},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":103.435,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":207.963,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1]]},{"decisions":3840,"trainingMs":317.42,"wins":4,"passed":false,"outcomes":[[1,0,0,1,1,0,0,1]]},{"decisions":5120,"trainingMs":429.685,"wins":4,"passed":false,"outcomes":[[1,0,0,1,1,0,0,1]]},{"decisions":6400,"trainingMs":543.02,"wins":6,"passed":true,"outcomes":[[1,1,1,1,1,0,0,1]]},{"decisions":7680,"trainingMs":657.834,"wins":7,"passed":true,"outcomes":[[1,1,1,1,1,0,1,1]]},{"decisions":8960,"trainingMs":778.243,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":898.539,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1022.909,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1149.924,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":504,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1238.585,"updates":100,"selfStats":{"updates":3200,"successes":1846,"mistakes":1354,"rare":1347,"shared":0,"transforms":0},"confirmed":{"decisions":7680,"trainingMs":706.084},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":106.895,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1]]},{"decisions":2560,"trainingMs":215.541,"wins":2,"passed":false,"outcomes":[[1,0,0,0,0,0,0,1]]},{"decisions":3840,"trainingMs":329.95,"wins":5,"passed":false,"outcomes":[[1,0,0,0,1,1,1,1]]},{"decisions":5120,"trainingMs":459.609,"wins":5,"passed":false,"outcomes":[[1,0,0,0,1,1,1,1]]},{"decisions":6400,"trainingMs":578.453,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":706.084,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":838.232,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":974.729,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1111.375,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1238.585,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":504,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1272.637,"updates":100,"selfStats":{"updates":9573,"successes":0,"mistakes":1448,"rare":1797,"shared":0,"transforms":6373},"confirmed":{"decisions":6400,"trainingMs":601.404},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":122.882,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":236.139,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":350.082,"wins":5,"passed":false,"outcomes":[[1,1,1,1,0,0,0,1]]},{"decisions":5120,"trainingMs":471.591,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":601.404,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":730.365,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":870.421,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1013.02,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1144.872,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1272.637,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":504,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1304.17,"updates":100,"selfStats":{"updates":9721,"successes":3084,"mistakes":0,"rare":1874,"shared":0,"transforms":6525},"confirmed":{"decisions":5120,"trainingMs":470.126},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":111.657,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1]]},{"decisions":2560,"trainingMs":231.629,"wins":2,"passed":false,"outcomes":[[0,0,0,0,1,1,0,0]]},{"decisions":3840,"trainingMs":347.424,"wins":6,"passed":true,"outcomes":[[1,1,0,0,1,1,1,1]]},{"decisions":5120,"trainingMs":470.126,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":611.386,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":748.874,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":895.567,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1037.223,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1169.599,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1304.17,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":504,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1281.917,"updates":100,"selfStats":{"updates":9706,"successes":1724,"mistakes":1476,"rare":0,"shared":0,"transforms":6506},"confirmed":{"decisions":5120,"trainingMs":479.548},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":122.07,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":239.815,"wins":2,"passed":false,"outcomes":[[1,0,0,0,0,0,0,1]]},{"decisions":3840,"trainingMs":357.842,"wins":7,"passed":true,"outcomes":[[1,1,0,1,1,1,1,1]]},{"decisions":5120,"trainingMs":479.548,"wins":7,"passed":true,"outcomes":[[1,1,1,0,1,1,1,1]]},{"decisions":6400,"trainingMs":608.263,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":737.064,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":871.688,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1012.667,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1147.604,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1281.917,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":504,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1158.931,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":7680,"trainingMs":668.892},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":117.587,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1]]},{"decisions":2560,"trainingMs":224.044,"wins":2,"passed":false,"outcomes":[[1,0,0,0,0,0,0,1]]},{"decisions":3840,"trainingMs":330.13,"wins":4,"passed":false,"outcomes":[[0,0,0,0,1,1,1,1]]},{"decisions":5120,"trainingMs":438.806,"wins":4,"passed":false,"outcomes":[[0,0,0,0,1,1,1,1]]},{"decisions":6400,"trainingMs":549.042,"wins":7,"passed":true,"outcomes":[[1,1,1,0,1,1,1,1]]},{"decisions":7680,"trainingMs":668.892,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":787.292,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":909.212,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1036.546,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1158.931,"wins":7,"passed":true,"outcomes":[[1,1,1,1,1,1,0,1]]}]},
+    {"task":"saw","seed":504,"mode":"self","units":1,"decisions":12800,"trainingMs":1277.208,"updates":100,"selfStats":{"updates":9928,"successes":2052,"mistakes":1148,"rare":1567,"shared":0,"transforms":6728},"confirmed":{"decisions":5120,"trainingMs":477.958},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":112.316,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":229.303,"wins":5,"passed":false,"outcomes":[[1,0,0,1,1,1,0,1]]},{"decisions":3840,"trainingMs":354.448,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":477.958,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":601.604,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":734.093,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":870.695,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1005.079,"wins":7,"passed":true,"outcomes":[[1,0,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1129.956,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1277.208,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1328.363,"updates":100,"selfStats":{"updates":10154,"successes":0,"mistakes":1475,"rare":2017,"shared":0,"transforms":6956},"confirmed":{"decisions":2560,"trainingMs":257.646},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":134.576,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":2560,"trainingMs":257.646,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":387.218,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":517.979,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":652.098,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":786.827,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":925.33,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1055.411,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1187.355,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1328.363,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1306.067,"updates":100,"selfStats":{"updates":10190,"successes":2974,"mistakes":0,"rare":1899,"shared":0,"transforms":7002},"confirmed":{"decisions":2560,"trainingMs":245.913},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":118.468,"wins":7,"passed":true,"outcomes":[[1,1,1,0,1,1,1,1]]},{"decisions":2560,"trainingMs":245.913,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":375.696,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":510.508,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":647.609,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":783.977,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":917.347,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1044.622,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1175.911,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1306.067,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1279.939,"updates":100,"selfStats":{"updates":10246,"successes":2082,"mistakes":1118,"rare":0,"shared":0,"transforms":7046},"confirmed":{"decisions":2560,"trainingMs":228.335},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":112.354,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]},{"decisions":2560,"trainingMs":228.335,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":353.782,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":480.483,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":614,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":749.965,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":888.82,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1019.742,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1145.369,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1279.939,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1180.416,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":3840,"trainingMs":339.53},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":114.414,"wins":5,"passed":false,"outcomes":[[1,1,1,0,0,0,1,1]]},{"decisions":2560,"trainingMs":228.345,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":339.53,"wins":6,"passed":true,"outcomes":[[1,1,1,1,0,0,1,1]]},{"decisions":5120,"trainingMs":453.148,"wins":6,"passed":true,"outcomes":[[1,1,1,1,0,0,1,1]]},{"decisions":6400,"trainingMs":575.409,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":699.53,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":826.36,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":947.872,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1062.145,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1180.416,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"self","units":1,"decisions":12800,"trainingMs":1329.132,"updates":100,"selfStats":{"updates":10281,"successes":2341,"mistakes":859,"rare":1762,"shared":0,"transforms":7081},"confirmed":{"decisions":2560,"trainingMs":232.092},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":113.989,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":2560,"trainingMs":232.092,"wins":7,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":390.541,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":518.514,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":655.892,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":789.083,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":928.313,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1058.385,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1191.047,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1329.132,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":593,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1253.022,"updates":100,"selfStats":{"updates":3200,"successes":2410,"mistakes":790,"rare":1915,"shared":0,"transforms":0},"confirmed":{"decisions":3840,"trainingMs":349.929},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":109.106,"wins":5,"passed":false,"outcomes":[[1,1,1,0,0,0,1,1]]},{"decisions":2560,"trainingMs":228.386,"wins":7,"passed":true,"outcomes":[[1,0,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":349.929,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":470.044,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":601.266,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":732.076,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":875.903,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1002.57,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1126.32,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1253.022,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":653,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1137.191,"updates":100,"selfStats":{"updates":8850,"successes":3154,"mistakes":0,"rare":27,"shared":0,"transforms":5696},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":111.907,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":225.284,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":334.971,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":450.506,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":563.29,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":679.585,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":795.743,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":908.327,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1024.046,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":12800,"trainingMs":1137.191,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]}]},
+    {"task":"saw","seed":653,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1215.614,"updates":100,"selfStats":{"updates":8846,"successes":1360,"mistakes":1840,"rare":0,"shared":0,"transforms":5646},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":109.615,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":252.233,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":368.373,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":487.278,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":604.928,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":729.384,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":855.838,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":976.359,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1098.252,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":12800,"trainingMs":1215.614,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]}]},
+    {"task":"saw","seed":653,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1067.722,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":109.177,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":211.98,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":315.711,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":418.863,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":522.485,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":627.634,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":734.176,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":840.41,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":958.853,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,1,0]]},{"decisions":12800,"trainingMs":1067.722,"wins":2,"passed":false,"outcomes":[[0,0,0,0,0,0,1,1]]}]},
+    {"task":"saw","seed":653,"mode":"self","units":1,"decisions":12800,"trainingMs":1197.28,"updates":100,"selfStats":{"updates":9024,"successes":1351,"mistakes":1849,"rare":49,"shared":0,"transforms":5824},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":115.461,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":227.678,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":340.285,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":456.159,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":572.02,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":692.479,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":820.102,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":945.764,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1070.696,"wins":2,"passed":false,"outcomes":[[1,0,0,0,0,0,0,1]]},{"decisions":12800,"trainingMs":1197.28,"wins":4,"passed":false,"outcomes":[[1,1,1,0,0,0,0,1]]}]},
+    {"task":"saw","seed":653,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1115.75,"updates":100,"selfStats":{"updates":3200,"successes":1231,"mistakes":1969,"rare":153,"shared":0,"transforms":0},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":114.165,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":225.199,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":335.989,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":447.152,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":558.654,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":670.058,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":780.437,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":892.293,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1003.577,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":12800,"trainingMs":1115.75,"wins":2,"passed":false,"outcomes":[[0,0,0,0,0,1,1,0]]}]},
+    {"task":"saw","seed":653,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1206.598,"updates":100,"selfStats":{"updates":9120,"successes":0,"mistakes":3090,"rare":110,"shared":0,"transforms":5920},"confirmed":null,"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":116.552,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":231.57,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":345.966,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":463.097,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":609.127,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":7680,"trainingMs":727.031,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":8960,"trainingMs":840.116,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":10240,"trainingMs":962.022,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":11520,"trainingMs":1080.915,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":12800,"trainingMs":1206.598,"wins":3,"passed":false,"outcomes":[[1,0,0,0,0,0,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"noRare","units":1,"decisions":12800,"trainingMs":1280.722,"updates":100,"selfStats":{"updates":9847,"successes":1894,"mistakes":1306,"rare":0,"shared":0,"transforms":6647},"confirmed":{"decisions":6400,"trainingMs":612.516},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":117.992,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":239.483,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":362.297,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":487.853,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":612.516,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":742.527,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":876.034,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1014.027,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1144.804,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1280.722,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"baseline","units":1,"decisions":12800,"trainingMs":1152.835,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":8960,"trainingMs":774.335},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":105.848,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":222.311,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":327.072,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":433.59,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":542.981,"wins":3,"passed":false,"outcomes":[[1,0,0,0,0,1,1,0]]},{"decisions":7680,"trainingMs":657.372,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":774.335,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":893.474,"wins":7,"passed":true,"outcomes":[[1,1,1,0,1,1,1,1]]},{"decisions":11520,"trainingMs":1017.139,"wins":7,"passed":true,"outcomes":[[1,1,1,0,1,1,1,1]]},{"decisions":12800,"trainingMs":1152.835,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"self","units":1,"decisions":12800,"trainingMs":1296.229,"updates":100,"selfStats":{"updates":9963,"successes":2045,"mistakes":1155,"rare":1397,"shared":0,"transforms":6763},"confirmed":{"decisions":6400,"trainingMs":626.564},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":120.18,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":247.617,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":367.313,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":492.833,"wins":6,"passed":true,"outcomes":[[1,1,1,0,0,1,1,1]]},{"decisions":6400,"trainingMs":626.564,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":758.378,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":896.892,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1030.695,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1163.99,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1296.229,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"noTransforms","units":1,"decisions":12800,"trainingMs":1195.016,"updates":100,"selfStats":{"updates":3200,"successes":1919,"mistakes":1281,"rare":1199,"shared":0,"transforms":0},"confirmed":{"decisions":7680,"trainingMs":684.479},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":106.571,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":220.38,"wins":2,"passed":false,"outcomes":[[0,0,1,1,0,0,0,0]]},{"decisions":3840,"trainingMs":329.893,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":444.629,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":560.653,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":684.479,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":810.792,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":935.577,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1065.976,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1195.016,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"noSuccesses","units":1,"decisions":12800,"trainingMs":1281.499,"updates":100,"selfStats":{"updates":9844,"successes":0,"mistakes":1526,"rare":1704,"shared":0,"transforms":6644},"confirmed":{"decisions":6400,"trainingMs":602.711},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":114.676,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":229.686,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":350.252,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,1,0,0]]},{"decisions":5120,"trainingMs":474.574,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":602.711,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":736.905,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":877.315,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":1018.757,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1152.011,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1281.499,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"saw","seed":779,"mode":"noMistakes","units":1,"decisions":12800,"trainingMs":1251.24,"updates":100,"selfStats":{"updates":10022,"successes":3102,"mistakes":0,"rare":1868,"shared":0,"transforms":6842},"confirmed":{"decisions":5120,"trainingMs":467.908},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":111.715,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":226.197,"wins":1,"passed":false,"outcomes":[[0,0,1,0,0,0,0,0]]},{"decisions":3840,"trainingMs":343.468,"wins":6,"passed":true,"outcomes":[[0,1,1,1,1,1,1,0]]},{"decisions":5120,"trainingMs":467.908,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":593.049,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":722.363,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":858.365,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":994.715,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":1124.72,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":1251.24,"wins":8,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":410,"mode":"baseline","units":2,"decisions":12800,"trainingMs":821.826,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":7680,"trainingMs":442.868},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":72.068,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":146.37,"wins":2,"passed":false,"outcomes":[[0,1,1,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":219.198,"wins":4,"passed":false,"outcomes":[[1,1,1,0,0,0,0,1],[0,0,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":294.79,"wins":11,"passed":false,"outcomes":[[1,1,1,1,1,1,1,1],[0,0,0,0,0,1,1,1]]},{"decisions":6400,"trainingMs":374.884,"wins":14,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,0,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":442.868,"wins":14,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,1,1,1,1,0,1]]},{"decisions":8960,"trainingMs":519.217,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":590.563,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":724.091,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":821.826,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":410,"mode":"self","units":2,"decisions":12800,"trainingMs":921.853,"updates":100,"selfStats":{"updates":10084,"successes":2599,"mistakes":601,"rare":0,"shared":1630,"transforms":6884},"confirmed":{"decisions":5120,"trainingMs":333.575},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":76.316,"wins":1,"passed":false,"outcomes":[[0,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":163.461,"wins":3,"passed":false,"outcomes":[[0,1,1,1,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":250.165,"wins":12,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,0,0,0,1,1,1]]},{"decisions":5120,"trainingMs":333.575,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":410.126,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":490.594,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":615.993,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":714.037,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":828.026,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":921.853,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":410,"mode":"noShare","units":2,"decisions":12800,"trainingMs":976.989,"updates":100,"selfStats":{"updates":10099,"successes":2631,"mistakes":569,"rare":0,"shared":0,"transforms":6899},"confirmed":{"decisions":6400,"trainingMs":562.721},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":116.087,"wins":1,"passed":false,"outcomes":[[0,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":273.457,"wins":3,"passed":false,"outcomes":[[0,1,1,1,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":369.916,"wins":11,"passed":false,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,0,0,0,1,1,0]]},{"decisions":5120,"trainingMs":462.558,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":562.721,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":647.741,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":733.369,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":812.1,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":890.726,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":976.989,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":437,"mode":"self","units":2,"decisions":12800,"trainingMs":943.91,"updates":100,"selfStats":{"updates":10071,"successes":2669,"mistakes":531,"rare":0,"shared":1745,"transforms":6871},"confirmed":{"decisions":6400,"trainingMs":451.334},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":101.865,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":182.329,"wins":6,"passed":false,"outcomes":[[0,1,1,0,0,0,1,1],[0,1,0,0,0,0,1,0]]},{"decisions":3840,"trainingMs":271.304,"wins":11,"passed":false,"outcomes":[[0,1,1,1,1,1,1,1],[0,1,0,0,0,1,1,1]]},{"decisions":5120,"trainingMs":356.714,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,0,1,1,1,1]]},{"decisions":6400,"trainingMs":451.334,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":545.585,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":644.346,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":752.556,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":851.27,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":943.91,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":437,"mode":"noShare","units":2,"decisions":12800,"trainingMs":914.663,"updates":100,"selfStats":{"updates":9984,"successes":2644,"mistakes":556,"rare":0,"shared":0,"transforms":6784},"confirmed":{"decisions":6400,"trainingMs":514.584},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":122.37,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":239.826,"wins":7,"passed":false,"outcomes":[[0,1,1,0,0,1,1,1],[0,1,0,0,0,0,1,0]]},{"decisions":3840,"trainingMs":350.737,"wins":10,"passed":false,"outcomes":[[0,1,1,1,1,1,1,1],[0,1,0,0,0,1,1,0]]},{"decisions":5120,"trainingMs":430.257,"wins":14,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,0,0,1,1,1,1]]},{"decisions":6400,"trainingMs":514.584,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,0,1,1,1,1]]},{"decisions":7680,"trainingMs":594.192,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":671.473,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":749.035,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":833.764,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":914.663,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":437,"mode":"baseline","units":2,"decisions":12800,"trainingMs":736.567,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":8960,"trainingMs":486.531},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":82.099,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":147.228,"wins":1,"passed":false,"outcomes":[[0,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":3840,"trainingMs":213.511,"wins":4,"passed":false,"outcomes":[[0,1,0,0,0,1,1,0],[0,1,0,0,0,0,0,0]]},{"decisions":5120,"trainingMs":280.795,"wins":6,"passed":false,"outcomes":[[0,1,1,0,0,1,1,1],[0,1,0,0,0,0,0,0]]},{"decisions":6400,"trainingMs":345.507,"wins":9,"passed":false,"outcomes":[[0,1,1,1,1,1,1,1],[0,1,0,0,0,1,0,0]]},{"decisions":7680,"trainingMs":411.541,"wins":12,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,0,0,0,1,1,1]]},{"decisions":8960,"trainingMs":486.531,"wins":13,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,0,0,0,1,1,1]]},{"decisions":10240,"trainingMs":552.454,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,0,1,1,1]]},{"decisions":11520,"trainingMs":618.275,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":736.567,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":504,"mode":"noShare","units":2,"decisions":12800,"trainingMs":818.137,"updates":100,"selfStats":{"updates":10625,"successes":2783,"mistakes":417,"rare":0,"shared":0,"transforms":7425},"confirmed":{"decisions":3840,"trainingMs":237.22},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":77.313,"wins":7,"passed":false,"outcomes":[[0,0,0,0,0,0,1,1],[1,1,0,0,0,1,1,1]]},{"decisions":2560,"trainingMs":156.947,"wins":13,"passed":true,"outcomes":[[1,1,0,0,0,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":237.22,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":315.787,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":395.856,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":492.971,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":574.181,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":655.765,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":735.158,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":818.137,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":504,"mode":"baseline","units":2,"decisions":12800,"trainingMs":696.174,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":5120,"trainingMs":262.579},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":64.391,"wins":3,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[1,0,0,0,0,0,1,1]]},{"decisions":2560,"trainingMs":131.376,"wins":11,"passed":false,"outcomes":[[1,1,0,0,0,0,0,1],[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":196.248,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,0,1,1]]},{"decisions":5120,"trainingMs":262.579,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":330.159,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":403.847,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":487.56,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":557.09,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":625.929,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":696.174,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":504,"mode":"self","units":2,"decisions":12800,"trainingMs":856.479,"updates":100,"selfStats":{"updates":10616,"successes":2796,"mistakes":404,"rare":0,"shared":1583,"transforms":7416},"confirmed":{"decisions":3840,"trainingMs":257.272},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":83.334,"wins":6,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1],[1,1,0,0,0,1,1,1]]},{"decisions":2560,"trainingMs":175.328,"wins":13,"passed":true,"outcomes":[[1,1,0,0,0,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":257.272,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":336.17,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":414.881,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":498.386,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":581.025,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":665.326,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":754.874,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":856.479,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":593,"mode":"baseline","units":2,"decisions":12800,"trainingMs":653.92,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":3840,"trainingMs":184.467},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":60.18,"wins":3,"passed":false,"outcomes":[[0,0,0,0,1,1,0,0],[0,0,0,0,0,1,0,0]]},{"decisions":2560,"trainingMs":120.357,"wins":13,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,0,1,1,1,1,1,0]]},{"decisions":3840,"trainingMs":184.467,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":249.912,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":324.268,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":392.56,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":459.698,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":525.555,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":589.619,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":653.92,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":593,"mode":"self","units":2,"decisions":12800,"trainingMs":751.727,"updates":100,"selfStats":{"updates":10512,"successes":2846,"mistakes":354,"rare":0,"shared":1642,"transforms":7312},"confirmed":{"decisions":3840,"trainingMs":213.624},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":70.88,"wins":6,"passed":false,"outcomes":[[0,0,0,0,1,1,1,1],[0,0,0,0,1,1,0,0]]},{"decisions":2560,"trainingMs":140.843,"wins":15,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":213.624,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":294.613,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":372.155,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":446.153,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":518.449,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":591.886,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":666.239,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":751.727,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":593,"mode":"noShare","units":2,"decisions":12800,"trainingMs":770.75,"updates":100,"selfStats":{"updates":10409,"successes":2823,"mistakes":377,"rare":0,"shared":0,"transforms":7209},"confirmed":{"decisions":3840,"trainingMs":221.349},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":70.726,"wins":6,"passed":false,"outcomes":[[1,0,0,0,1,1,1,1],[0,0,0,0,0,1,0,0]]},{"decisions":2560,"trainingMs":149.101,"wins":14,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[0,1,1,1,1,1,1,0]]},{"decisions":3840,"trainingMs":221.349,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":295.188,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":370.866,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":463.424,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":536.372,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":613.428,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":691.161,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":770.75,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":653,"mode":"self","units":2,"decisions":12800,"trainingMs":744.568,"updates":100,"selfStats":{"updates":10647,"successes":2844,"mistakes":356,"rare":0,"shared":1712,"transforms":7447},"confirmed":{"decisions":3840,"trainingMs":212.374},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":70.393,"wins":3,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,1,1]]},{"decisions":2560,"trainingMs":141.204,"wins":14,"passed":true,"outcomes":[[0,0,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":212.374,"wins":15,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":286.505,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":360.408,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":432.742,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":508.112,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":595.788,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":669.709,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":744.568,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":653,"mode":"noShare","units":2,"decisions":12800,"trainingMs":762.009,"updates":100,"selfStats":{"updates":10672,"successes":2864,"mistakes":336,"rare":0,"shared":0,"transforms":7472},"confirmed":{"decisions":3840,"trainingMs":235.268},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":80.106,"wins":3,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,1,1]]},{"decisions":2560,"trainingMs":162.756,"wins":14,"passed":true,"outcomes":[[0,0,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":235.268,"wins":15,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":307.85,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":379.056,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":455.987,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":529.369,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":603.358,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":679.702,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":762.009,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":653,"mode":"baseline","units":2,"decisions":12800,"trainingMs":660.07,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":5120,"trainingMs":250.095},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":60.608,"wins":2,"passed":false,"outcomes":[[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,1,0]]},{"decisions":2560,"trainingMs":122.505,"wins":11,"passed":false,"outcomes":[[0,0,0,1,1,1,1,1],[1,0,1,1,0,1,1,1]]},{"decisions":3840,"trainingMs":185.246,"wins":13,"passed":true,"outcomes":[[0,0,1,1,0,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":250.095,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":318.606,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":389.424,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":456.869,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":527.601,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":596.129,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":660.07,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":779,"mode":"noShare","units":2,"decisions":12800,"trainingMs":745.497,"updates":100,"selfStats":{"updates":10206,"successes":2787,"mistakes":413,"rare":0,"shared":0,"transforms":7006},"confirmed":{"decisions":3840,"trainingMs":214.325},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":69.624,"wins":2,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,1,0,0,0,0,1]]},{"decisions":2560,"trainingMs":138.271,"wins":13,"passed":true,"outcomes":[[0,0,1,1,1,1,1,1],[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":214.325,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":285.17,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":358.936,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":432.929,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":503.056,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":574.845,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":659.005,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":745.497,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":779,"mode":"baseline","units":2,"decisions":12800,"trainingMs":641.616,"updates":100,"selfStats":{"updates":0,"successes":0,"mistakes":0,"rare":0,"shared":0,"transforms":0},"confirmed":{"decisions":5120,"trainingMs":257.105},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":63.217,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":2560,"trainingMs":127.25,"wins":7,"passed":false,"outcomes":[[0,0,0,1,0,0,0,1],[0,1,1,0,0,1,1,1]]},{"decisions":3840,"trainingMs":192.478,"wins":14,"passed":true,"outcomes":[[0,1,1,1,0,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":257.105,"wins":14,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1],[0,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":319.234,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":386.329,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":450.009,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":513.042,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":576.074,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":641.616,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]},
+    {"task":"pair","seed":779,"mode":"self","units":2,"decisions":12800,"trainingMs":790.474,"updates":100,"selfStats":{"updates":10213,"successes":2766,"mistakes":434,"rare":0,"shared":1801,"transforms":7013},"confirmed":{"decisions":3840,"trainingMs":228.351},"checks":[{"decisions":0,"trainingMs":0,"wins":0,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]]},{"decisions":1280,"trainingMs":80.396,"wins":1,"passed":false,"outcomes":[[0,0,0,0,0,0,0,0],[0,0,1,0,0,0,0,0]]},{"decisions":2560,"trainingMs":154.482,"wins":14,"passed":true,"outcomes":[[1,0,1,1,1,1,1,1],[0,1,1,1,1,1,1,1]]},{"decisions":3840,"trainingMs":228.351,"wins":15,"passed":true,"outcomes":[[0,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":5120,"trainingMs":301.383,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":6400,"trainingMs":377.911,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":7680,"trainingMs":454.567,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":8960,"trainingMs":527.387,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":10240,"trainingMs":640.288,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":11520,"trainingMs":714.189,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]},{"decisions":12800,"trainingMs":790.474,"wins":16,"passed":true,"outcomes":[[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1]]}]}
+  ]
+}

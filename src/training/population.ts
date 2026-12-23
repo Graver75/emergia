@@ -10,6 +10,7 @@ import {
   resetMemory,
 } from '../brain/net'
 import { adam, teach, update } from '../brain/ppo'
+import { selfCounters, selfDefaults, selfUpdate, startSelfStep } from './selfLearning'
 export function life(net: Net) {
   const b = structuredClone(net)
   resetMemory(b)
@@ -65,6 +66,8 @@ export function group(b: Net) {
     overrides: {} as Record<string, number>,
     stats: {} as Record<string, { second: number; sum: number; count: number }[]>,
     demo: demoState(),
+    selfLearning: selfDefaults(),
+    selfStats: selfCounters(),
     protectDelivery: true,
     timedDelivery: true,
     sharing: undefined as Sharing | undefined,
@@ -79,10 +82,13 @@ export function group(b: Net) {
 }
 export type Group = ReturnType<typeof group>
 type Life = ReturnType<typeof life>
-export function train(l: Life, r: RNG, cut = l.rows.length) {
+export function train(l: Life, r: RNG, cut = l.rows.length, g?: Group) {
   if (cut <= 0) return
   const batch = l.rows.splice(0, cut)
-  l.loss = update(l.b, l.opt, batch, l.rows[0]?.value ?? 0, r)
+  const supplement = g?.selfLearning.enabled
+    ? (adv: Float32Array) => selfUpdate(g, l.b, batch, adv, r.seed)
+    : undefined
+  l.loss = update(l.b, l.opt, batch, l.rows[0]?.value ?? 0, r, undefined, undefined, supplement)
   l.updates++
 }
 export function kl(a: Net, b: Net, obs: Float32Array[]) {
@@ -111,11 +117,12 @@ export function finish(
   last: boolean,
   r: RNG,
   propose?: () => void,
+  rewardsEnabled = true,
 ) {
   if (l.rows.length) {
     l.rows.at(-1)!.done = true
     if (last) g.held.push({ l, rng: r })
-    else train(l, r)
+    else train(l, r, l.rows.length, rewardsEnabled ? g : undefined)
   }
   // Interactive laboratories evaluate complete policies off the physics path.
   // Standalone simulations without a scheduler retain their synchronous learner.
@@ -180,6 +187,7 @@ export function lesson(g: Group, x?: Lesson) {
 }
 export function decide(g: Group, l: Life, obs: Float32Array, r: RNG, time: number) {
   const result = act(l.b, obs, r, time)
+  if (g.selfLearning.enabled) startSelfStep(g, result.step)
   l.rows.push(result.step)
   return result.action
 }

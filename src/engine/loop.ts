@@ -61,7 +61,7 @@ export function kill(w: World, t: Tank) {
   if (w.mode === 'train') {
     const steps = t.l.updates
     const check = retirementChecks.get(w)
-    finish(g, t.l, t.origin, t.score, !count, t.rng, check && (() => check(w, t)))
+    finish(g, t.l, t.origin, t.score, !count, t.rng, check && (() => check(w, t)), w.rewardsEnabled)
     w.updates += t.l.updates - steps
   }
 }
@@ -110,7 +110,7 @@ export function flush(w: World) {
     }
   if (cut <= 0) return
   const start = performance.now()
-  train(t.l, t.rng, cut)
+  train(t.l, t.rng, cut, w.rewardsEnabled === false ? undefined : w.groups[t.species])
   w.updateMs = performance.now() - start
   w.updates++
   w.queue.shift()
