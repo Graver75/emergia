@@ -87,7 +87,8 @@ export function startEscort(w: World, config: EscortConfig) {
   w.escort = { config, startTick: w.ticks, signalAt: null, demo: { index: 0, value: 0 } }
   const delivery = config.mode === 'delivery'
   w.miningRoute = { returnHome: delivery, followMarker: hasSignal(config) }
-  for (const row of [...w.sheet.rewards, ...w.sheet.penalties]) row.on = false
+  for (const row of [...w.sheet.rewards, ...w.sheet.penalties])
+    row.on = config.mode !== 'follow' && row.key === 'approachPopup'
   w.groups[0].overrides = {
     ...(config.mode !== 'follow' && {
       ...drillPreset,

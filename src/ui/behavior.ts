@@ -44,6 +44,12 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
   const open = new Set(
     Array.from(host.querySelectorAll('details[open]'), (d) => d.querySelector('summary')?.textContent),
   )
+  if (!draft && host.dataset.rulesEnv !== s.env.id) {
+    host.dataset.rulesEnv = s.env.id
+    const lesson = s.courseResults.find(r => r.active)
+    host.dataset.selected = lesson || s.escort ? '0' : '-1'
+    if ((lesson?.goal === 'mining' || s.escort) && s.escort?.mode !== 'follow') open.add('Руда и пила')
+  }
   const selected = Number(host.dataset.selected ?? -1)
   const group = s.species.find((x) => x.index === selected && !x.gone)
   if (!group && !draft) host.dataset.selected = '-1'

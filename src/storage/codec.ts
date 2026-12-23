@@ -428,10 +428,17 @@ export function upgrade(s: Session) {
         if (existing && row.key.startsWith('drill')) existing.label = row.label
         if (
           (row.key.startsWith('drill') ||
-            ['delivery', 'pointProgress', 'pointMin', 'searchMax', 'fullPickup'].includes(row.key)) &&
+            ['awayOre', 'delivery', 'pointProgress', 'pointMin', 'searchMax', 'fullPickup'].includes(row.key)) &&
           !existing
-        )
+        ) {
           w.sheet[k].push({ ...row })
+          if (row.key === 'awayOre' && (w.course?.goal === 'mining' || w.escort) &&
+              w.escort?.config.mode !== 'follow' && w.groups[0]?.overrides.approachOre > 0) {
+            w.groups[0].overrides.awayOre ??= w.groups[0].overrides.approachOre
+            const popup = w.sheet.rewards.find(r => r.key === 'approachPopup')
+            if (popup) popup.on = true
+          }
+        }
       }
     w.drill ??= null
     if (w.drill)

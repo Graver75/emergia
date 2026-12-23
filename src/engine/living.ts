@@ -111,6 +111,8 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   }
   if (chunk.wear < chunkWork) return
   ore.chunks = ore.chunks.filter((c) => c !== chunk)
+  // The next fragment can be farther away even if the miner never moved.
+  if (scoring) for (const unit of w.tanks) delete unit.near[ore.id]
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
   t.oreHits++

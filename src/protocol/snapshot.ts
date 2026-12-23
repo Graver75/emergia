@@ -435,7 +435,9 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
         : c.goal === 'pickup' ? c.picked > 0
         : c.goal === 'wall' ? c.reached
         : false
-      return [{ ...c, ...(run.escort && {escort:true, progress:lessonProgress(run)}), passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
+      return [{ ...c, rewardsEnabled: run.rewardsEnabled !== false, training: run.mode === 'train',
+        ...(c.goal === 'mining' && { oreSensor: run.groups[0].b.s.wires.some(i => [0,7,14,60,69,78].includes(i)) }),
+        ...(run.escort && {escort:true, progress:lessonProgress(run)}), passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
     }),
     lessonSources: s.runs.flatMap((run, from) =>
       run.groups.flatMap((g, species) =>

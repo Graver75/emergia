@@ -243,7 +243,7 @@ export function arrange(
         delivery: deliveryPreset.delivery,
       }),
     }
-    for (const rule of [...w.sheet.rewards, ...w.sheet.penalties]) rule.on = false
+    for (const rule of [...w.sheet.rewards, ...w.sheet.penalties]) rule.on = rule.key === 'approachPopup'
   }
 }
 

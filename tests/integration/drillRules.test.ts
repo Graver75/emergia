@@ -188,7 +188,7 @@ test('drill-only rules survive release, save and the cradle exercise without req
   const s = session()
   const spec = miner()
   spec.wires = [55, 113]
-  for (const key of Object.keys(drillPreset).filter((key) => key !== 'approachOre')) {
+  for (const key of Object.keys(drillPreset).filter((key) => !['approachOre', 'awayOre'].includes(key))) {
     expect(requires(spec, key)).toBe('')
     expect(requires({ outputs: ['fire'], wires: [60] }, key)).toBeTruthy()
   }

@@ -7,7 +7,8 @@ import { startEscort } from '../../src/engine/escort'
 import { kill, physics } from '../../src/engine/loop'
 import { lessonProgress, startObjectives } from '../../src/engine/objectives'
 import { mote } from '../../src/engine/physics'
-import { world, type World } from '../../src/engine/state'
+import { steering } from '../../src/engine/senses'
+import { rates, world, type World } from '../../src/engine/state'
 import { command, session } from '../../src/protocol/session'
 import { checkpoint, importFile } from '../../src/storage/codec'
 
@@ -219,4 +220,42 @@ test('death, early depletion, full bag off course and restart cannot leave a blo
   expect(next.ores.map((o) => o.chunks.length)).toEqual([5, 3])
   expect(next.operator).toMatchObject({ x: 620, y: 720 })
   expect(lessonProgress(next)).toMatchObject({ index: 0, escort: { marked: false } })
+})
+
+test('local mining rewards closing the distance, charges retreat only during cutting and cannot farm a loop', () => {
+  const { w, t } = lab('local')
+  const p = rates(w)
+  const g = w.groups[0]
+  function sense(x: number) {
+    go(w, x, 800)
+    steering(w, t, p)
+  }
+  sense(665)
+  sense(680)
+  expect(g.stats.approachOre).toBeUndefined()
+  follow(w)
+  sense(665)
+  sense(680)
+  const gain = g.stats.approachOre[0].sum
+  expect(gain).toBeGreaterThan(0)
+  sense(665)
+  expect(g.stats.awayOre[0].sum).toBeCloseTo(-gain)
+  w.objectives!.units[t.id].index = 2
+  sense(680)
+  sense(665)
+  expect(g.stats.awayOre[0].count).toBe(1)
+  expect(g.stats.approachOre[0].count).toBe(1)
+})
+
+test('old mining lesson receives the retreat rule once and remembers a manual opt-out', () => {
+  const { s, w } = lab('local')
+  follow(w)
+  w.sheet.penalties = w.sheet.penalties.filter(r => r.key !== 'awayOre')
+  delete w.groups[0].overrides.awayOre
+  const loaded = importFile(checkpoint(s), session())
+  const g = loaded.runs[0].groups[0]
+  expect(g.overrides.awayOre).toBeGreaterThan(0)
+  expect(lessonProgress(loaded.runs[0])?.index).toBe(1)
+  g.overrides.awayOre = 0
+  expect(importFile(checkpoint(loaded), session()).runs[0].groups[0].overrides.awayOre).toBe(0)
 })

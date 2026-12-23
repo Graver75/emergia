@@ -13,7 +13,7 @@ const refreshCourse = new WeakMap()
 export function trackCourses(rows) {
   results = rows
   const active = rows.find((x) => x.active)
-  const key = active ? [active.id, active.index, active.env, active.passed].join(':') : ''
+  const key = active ? [active.id, active.index, active.env, active.passed, active.training, active.rewardsEnabled].join(':') : ''
   const changed = key !== lastActive
   if (changed) {
     lastActive = key
@@ -120,7 +120,7 @@ function shell(t, title, steps, button, edit) {
     const line = el('summary', '')
     const body = el('div', 'mpBody')
     body.append(
-      el('small', '', labels[s.kind] + (s.status ? ' · ' + s.status : '')),
+      el('small', '', (s.method || labels[s.kind]) + (s.status ? ' · ' + s.status : '')),
       el('b', '', s.title),
     )
     if (s.result) body.append(el('span', 'mpResult', s.result))
@@ -206,7 +206,8 @@ export function projectCard(
         actions.push(['Подготовить урок', () => draft(s)])
       actions.push([done ? 'Снять отметку' : 'Отметить готовым', () => toggle(i, !done)])
     }
-    return { ...s, done, actions, status: done ? (studyStep ? 'изучено' : 'твоя отметка') : '' }
+    const method = s.kind === 'lesson' ? (s.demoOnly ? 'Только показ' : 'Показ + самообучение') : ''
+    return { ...s, method, done, actions, status: done ? (studyStep ? 'изучено' : 'твоя отметка') : '' }
   })
   const card = shell(t, project.title, steps, button, edit)
   const pending = steps.filter((s) => s.kind === 'research' && !s.done).map((s) => s.tech)
@@ -278,8 +279,18 @@ function buildCourse(t, report, { button, edit, stage, back, unit }) {
       else actions.push([i ? 'Продолжить с этими весами' : 'Посмотреть первую карту', () => stage(s, i)])
     }
     if (run) actions.push([run.active ? 'Вернуться к уроку' : 'Открыть карту этапа', () => back(run)])
+    const mining = s.goal === 'mining' && s.escort?.mode !== 'follow'
+    const method = run?.training === false ? 'Обучение выключено'
+      : run?.rewardsEnabled === false ? 'Только показ · награды выключены'
+      : 'Показ + самообучение'
+    const hint = !mining || run?.rewardsEnabled === false || run?.training === false || (!run && s.warning?.includes('руду под пилой')) ? '' : run?.oreSensor === false
+      ? 'Нет входа «Руда». Для обучения подходу подключи его в круге или куполе.'
+      : s.escort
+        ? 'Когда пора пилить, сближение с видимой жилой в заданной зоне даёт очки, удаление от неё снимает. При сборе и возврате штрафа нет.'
+        : 'Приближение к видимой руде даёт очки, удаление от неё снимает.'
     steps.push({
       title: s.title,
+      method,
       kind: 'lesson',
       done: !!run?.passed,
       status: run?.passed
@@ -290,7 +301,7 @@ function buildCourse(t, report, { button, edit, stage, back, unit }) {
             ? 'после этапа ' + i
             : '',
       live: !!actions.length && (!run || run.active),
-      detail: [s.criterion, s.warning].filter(Boolean).join(' '),
+      detail: [s.criterion, hint, s.warning].filter(Boolean).join(' '),
       result: run && resultLine(run),
       actions,
     })
@@ -301,7 +312,7 @@ function buildCourse(t, report, { button, edit, stage, back, unit }) {
     el(
       'small',
       'mpHint',
-      'В зачёт идут действия юнита без ручного управления. Веса переходят на следующий этап.',
+      'Можешь показать пример или сразу нажать «Старт». Для зачёта юнит должен справиться сам. Веса переходят на следующий этап.',
     ),
   )
   if (report.warning) bar.after(el('p', 'mpWarn', report.warning))

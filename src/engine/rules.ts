@@ -17,6 +17,7 @@ const reasons: Record<string, string> = {
   промах: 'miss',
   подход_материал: 'approachMaterial',
   подход_руда: 'approachOre',
+  от_руды: 'awayOre',
   к_центру: 'domeCenter',
   от_центра: 'domeOff',
   к_материалу: 'aim',
@@ -39,6 +40,7 @@ export const deliveryPreset = {
 }
 export const drillPreset = {
   approachOre: 0.00055,
+  awayOre: 0.00055,
   drillProgress: 0.3,
   ore: 0.5,
   drillIdle: 0.15,
@@ -76,7 +78,7 @@ export function requires(spec: Pick<Spec, 'outputs' | 'wires'>, key: string) {
   )
     return 'Материал в куполе или круге'
   if (['domeCenter', 'domeOff'].includes(key) && !has(3, 10, 17)) return 'Материал в куполе'
-  if (key === 'approachOre' && !has(0, 7, 14, 60, 69, 78)) return 'Руда в куполе или круге'
+  if ((key === 'approachOre' || key === 'awayOre') && !has(0, 7, 14, 60, 69, 78)) return 'Руда в куполе или круге'
   if (['dodgeBullet', 'chaseBullet'].includes(key) && !has(64, 73, 82)) return 'Пуля в круге'
   if (key === 'split' && !output('divide')) return 'Выход деления'
   if ((key === 'ore' || key.startsWith('drill')) && !output('drill')) return 'Нужна команда «Пила»'

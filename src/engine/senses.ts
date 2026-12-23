@@ -514,6 +514,11 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   for (const k of [3, 0]) {
     if (k && stopMaterialSearch(w, t, p)) continue
     if (!k && t.l.b.bin.includes(10) && fullDrillPenalty(w, t, p) > 0) continue
+    if (!k && w.escort && w.objectives) {
+      const cursor = w.objectives.showing ? w.escort.demo : w.objectives.units[t.id]
+      const stage = w.objectives.steps[cursor?.index ?? 0]
+      if (stage !== 'localCut' && stage !== 'remoteCut') continue
+    }
     const gain = k ? rate('approachMaterial') : rate('approachOre')
     const nr = [60, 69, 78].filter((i) => wires.includes(i + k)).length,
       nd = [0, 7, 14].filter((i) => wires.includes(i + k)).length
@@ -534,11 +539,15 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
             .slice(0, list === close ? nr : nd)
       for (const q of visible) {
         if (!relevant(q)) continue
-        if (!(q.id in next) && t.near[q.id] > q.d && q.d < radius)
-          drip(
-            gain * (t.near[q.id] - q.d) * (2 - (1.65 * q.d) / radius),
-            k ? 'подход_материал' : 'подход_руда',
-          )
+        if (!(q.id in next) && q.id in t.near && q.d < radius) {
+          const previous = t.near[q.id]
+          const delta = previous - q.d
+          // Sample the same weight in both directions so oscillating earns nothing.
+          const distance = k ? q.d : (previous + q.d) / 2
+          const progress = delta * (2 - (1.65 * distance) / radius)
+          if (delta > 0) drip(gain * progress, k ? 'подход_материал' : 'подход_руда')
+          else if (!k && delta < 0) drip(rate('awayOre') * progress, 'от_руды')
+        }
         next[q.id] = Math.min(next[q.id] ?? Infinity, q.d)
         if (k && list === far) {
           const change = Math.abs(t.bearings[q.id]) - Math.abs(q.a)

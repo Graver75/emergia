@@ -35,7 +35,10 @@ test('only well-formed inert steps can be shown or reused in later prompts', () 
   expect(prompt).toContain('gun|Курсовая пушка|420 ◆|turn')
   expect(prompt).toContain('К базе по X')
   const [research, lesson] = project.steps
+  expect(compileProject({ ...project, steps: [{ ...lesson, demoOnly: true }] }, tech).steps[0].demoOnly).toBe(true)
   for (const steps of [
+    [{ ...research, demoOnly: true }],
+    [{ ...lesson, demoOnly: 'нет' }],
     [],
     Array(11).fill(lesson),
     [research, research],
