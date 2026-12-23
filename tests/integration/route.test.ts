@@ -61,11 +61,63 @@ test('search stops at the configured load, deposit still requires actual arrival
   expect(t.score).toBeCloseTo(score + 10)
   expect(t.material).toBe(0)
 })
+test('full bag costs once per accepted material contact, including mixed cargo', () => {
+  const { w, t, p, s } = setup()
+  t.material = 11
+  t.spores = 1
+  t.hp = 100
+  mote(w, t)
+  objects(w, p)
+  expect(t.score).toBe(0)
+  command(s, { op: 'rules', index: t.species, key: 'fullPickup', value: 0.75 })
+  for (w.ticks = 1; w.ticks <= 60; w.ticks++) objects(w, p)
+  expect(t.score).toBe(-0.75)
+  t.x = 800
+  objects(w, p)
+  w.ticks++
+  t.x = 1599
+  objects(w, p)
+  expect(t.score).toBe(-1.5)
+  expect(w.groups[t.species].stats.fullPickup.at(-1)?.count).toBe(1)
+})
+
+test('declining pickup is free and healing at capacity does not earn pickup points', () => {
+  const { w, t, p } = setup()
+  t.material = 12
+  t.hp = 85
+  w.groups[t.species].overrides = { fullPickup: 1, healGain: 0, material: 2 }
+  t.l.b.bin.push(12)
+  t.recordedPickup = false
+  mote(w, t)
+  objects(w, p)
+  expect(t.score).toBe(0)
+  w.ticks += 2
+  t.recordedPickup = true
+  objects(w, p)
+  expect(t.hp).toBe(100)
+  expect(t.score).toBe(-1)
+})
+
+test('taking the last free space does not penalize contact with the leftover', () => {
+  const { w, t, p } = setup()
+  w.groups[t.species].overrides = { fullPickup: 1, material: 2 }
+  t.hp = 100
+  t.material = 11.5
+  mote(w, t, false, false, 0, 0, undefined, 2)
+  objects(w, p)
+  w.ticks++
+  objects(w, p)
+  expect(t.material).toBe(12)
+  expect(t.score).toBe(1)
+})
+
 test('old saves keep route shaping off', () => {
   const s = session(),
     sheet = s.runs[0].sheet
   sheet.rewards = sheet.rewards.filter(
     (r) => !['pointMin', 'pointProgress', 'searchMax'].includes(r.key),
   )
+  sheet.penalties = sheet.penalties.filter((r) => r.key !== 'fullPickup')
   expect(rates(restore(s).runs[0]).pointProgress).toBe(0)
+  expect(rates(s.runs[0]).fullPickup).toBe(0)
 })

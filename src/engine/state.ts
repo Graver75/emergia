@@ -206,6 +206,7 @@ type TankData = Point & {
   deathCause?: string
   contactReady?: number
   colony?: number
+  fullContacts?: Record<number, number>
   pickupContacts?: Record<number, { tick: number; take: boolean; live?: boolean }>
   contactDecision?: { tick: number; spore: boolean; take: boolean }
   healed?: number

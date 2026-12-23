@@ -145,7 +145,7 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       name: 'Материал',
       label: 'Поиск',
       keys: sections.Материал,
-      available: canSearch,
+      available: true,
       note: 'Порог ограничивает поощрения за движение к материалу и штрафы за уход. При выключенном пороге они действуют всегда.',
     },
     {
@@ -287,6 +287,8 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       }
       line.append(mode, input, output, stat)
       box.append(line)
+      if (key === 'fullPickup')
+        box.append(element('small', 'При 12/12 штраф за попытку взять материал срабатывает один раз за касание каждого кусочка. При автолечении награда за подбор заменяется штрафом.'))
     }
     host.append(box)
   }

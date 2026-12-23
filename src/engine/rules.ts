@@ -39,7 +39,7 @@ export const deliveryPreset = {
 }
 export const sections: Record<string, string[]> = {
   Точка: ['pointMin', 'pointProgress', 'delivery'],
-  Материал: ['searchMax', 'material', 'approachMaterial', 'aim', 'aimAway', 'cruise'],
+  Материал: ['searchMax', 'material', 'fullPickup', 'approachMaterial', 'aim', 'aimAway', 'cruise'],
   Купол: ['domeCenter', 'domeOff'],
   Руда: ['approachOre', 'ore'],
   'Ближний круг': ['dodgeBullet', 'chaseBullet'],

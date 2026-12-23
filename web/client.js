@@ -1404,6 +1404,7 @@ function drawTankHud(tank, snap, selected) {
 }
 
 const rewardNames = {
+  fullPickup: "мешок полон",
   pointProgress: "дистанция до точки", markerToward: "к маркеру", markerAway: "от маркера", markerAvoid: "к маркеру",
   markerLeave: "от маркера", markerStay: "дистанция",
   подход_материал: "к материалу", подход_руда: "к руде",

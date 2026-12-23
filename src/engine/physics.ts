@@ -703,6 +703,12 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       ? new Grid(w.tanks, w.side)
       : undefined
   const reach = grid ? w.tanks.reduce((r, t) => Math.max(r, extent(t.l.b.s.kit) + 24), 0) : 0
+  for (const t of w.tanks) {
+    if (!t.fullContacts) continue
+    for (const id of Object.keys(t.fullContacts))
+      if (t.fullContacts[+id] < w.ticks - 1) delete t.fullContacts[+id]
+    if (!Object.keys(t.fullContacts).length) delete t.fullContacts
+  }
   const remaining = items.filter((m) => {
     if (p.matPull > 0 && !m.spores && !m.lure && w.tanks.length) {
       let t: Tank | undefined,
@@ -757,6 +763,14 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
         reward(w, t, value(w, t, p, 'material') * m.spores, 'споры')
         return false
       }
+      // Only an accepted material pickup is an attempt. A held command must
+      // not drain the score on every physics tick of the same contact.
+      const penalty = !m.lure && !room && w.rewardsEnabled ? value(w, t, p, 'fullPickup') : 0
+      if (penalty > 0) {
+        const contacts = (t.fullContacts ??= {})
+        if (contacts[m.id] == null) reward(w, t, -penalty, 'fullPickup')
+        contacts[m.id] = w.ticks
+      }
       if (!m.lure && (!automatic || t.hp >= 100) && !room) continue
       if (m.seenBy.includes(t.species) && !m.takenBy.includes(t.species)) {
         g.taken++
@@ -777,8 +791,13 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       g.collected += stored + heal / 15
       if (m.source === t.species) g.own += stored + heal / 15
-      reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
+      if (!penalty) reward(w, t, value(w, t, p, 'material') * (heal / 15 + stored), 'материал')
       if ((w.worldId || m.amount !== undefined) && amount - stored - heal / 15 > 1e-9) {
+        // Filling the last space is a successful pickup, not a second attempt.
+        if (stored > 0 && value(w, t, p, 'fullPickup') > 0) {
+          const contacts = (t.fullContacts ??= {})
+          contacts[m.id] = w.ticks
+        }
         m.amount = amount - stored - heal / 15
         continue
       }

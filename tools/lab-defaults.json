@@ -112,6 +112,17 @@
         "max": 5,
         "step": 0.05,
         "kind": "float"
+      },
+      {
+        "group": "penalties",
+        "key": "fullPickup",
+        "label": "Подбор при полном мешке",
+        "value": 0.5,
+        "on": false,
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "kind": "float"
       }
     ]
   },

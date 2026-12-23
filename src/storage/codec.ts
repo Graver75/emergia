@@ -374,6 +374,8 @@ export function upgrade(s: Session) {
         !w.sheet.rewards.some((r) => r.key === row.key)
       )
         w.sheet.rewards.push({ ...row })
+    if (!w.sheet.penalties.some((r) => r.key === 'fullPickup'))
+      w.sheet.penalties.push({ ...defaults.sheet.penalties.find((r) => r.key === 'fullPickup')! })
     w.drill ??= null
     if (w.drill)
       check(
