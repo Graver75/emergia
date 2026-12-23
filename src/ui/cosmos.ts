@@ -1,4 +1,5 @@
 const paths: Record<string, string> = {
+  boost: 'M3 5l7 7-7 7h5l7-7-7-7zM14 5l7 7-7 7',
   map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
   lab: 'M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
   tech: 'M12 7V2M5 19l4-4m6 0 4 4M7 11H2m20 0h-5M8 9l4-2 4 2v5l-4 2-4-2zM4 17v4h4m8 0h4v-4',

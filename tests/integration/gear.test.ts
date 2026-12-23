@@ -12,6 +12,62 @@ import { ancestors, research, researchBalance, researchPrice } from '../../src/b
 import { capacity, emptyUsage, swarmBudget } from '../../src/beta/swarm'
 import { repairQuote } from '../../src/beta/economy'
 import { playerAction } from '../../src/training/demo'
+import { move } from '../../src/engine/physics'
+import { rates } from '../../src/engine/state'
+import { observe } from '../../src/engine/senses'
+
+test('boost is research-gated, teachable and respects cooldown across a save', () => {
+  const spec = structuredClone(starter.spec)
+  spec.inputs.push('field')
+  spec.wires.push(124)
+  spec.outputs.push('boost')
+  spec.population = 1
+  expect(() =>
+    validateSpecies(
+      spec,
+      ids.filter((id) => id !== 'boost'),
+    ),
+  ).toThrow()
+  validateSpecies(spec, ids)
+  const s = session(),
+    w = s.runs[0]
+  w.tanks = []
+  w.groups = []
+  command(s, { op: 'release', weights: 'courier', spec })
+  const t = w.tanks[0]
+  expect(observe(w, t, 1, false)[124]).toBe(1)
+  command(s, { op: 'teach', id: t.id })
+  command(s, { op: 'start' })
+  command(s, { op: 'control', control: { fx: 0, fy: 1, boost: true } })
+  tick(w)
+  expect(t.lesson?.force[14]).toBe(1)
+  expect(t.boostTicks).toBe(335)
+  const copy = importFile(checkpoint(s), session()).runs[0]
+  copy.walls = []
+  copy.ores = []
+  const unit = copy.tanks[0],
+    speed = describe(spec).speed,
+    p = rates(copy)
+  expect(unit.boostTicks).toBe(335)
+  unit.action[1] = 1
+  unit.action[14] = 1
+  for (let i = 0; i < 35; i++) move(copy, p)
+  expect(unit.vy).toBeCloseTo(speed * 3)
+  expect(unit.boostTicks).toBe(300)
+  copy.ticks += 35
+  expect(observe(copy, unit, 1, false)[124]).toBe(0)
+  for (let i = 0; i < 300; i++) move(copy, p)
+  copy.ticks += 300
+  expect(observe(copy, unit, 1, false)[124]).toBe(1)
+  expect(unit.vy).toBeCloseTo(speed)
+  expect(unit.boostTicks).toBe(0)
+  unit.action[1] = 0
+  move(copy, p)
+  expect(unit.boostTicks).toBe(0)
+  unit.action[0] = 1
+  move(copy, p)
+  expect(unit.boostTicks).toBe(335)
+})
 
 const ids = research.map((t) => t.id)
 const extended = () => {

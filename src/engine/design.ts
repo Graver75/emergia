@@ -31,7 +31,7 @@ export const armorTypes = {
   heavy: { label: 'Тяжёлая круговая · 50%', mass: 14 },
 }
 export const modules = {
-  drive: { label: 'Ускоритель', mass: 2, power: 1.5, effect: '+120 тяги', color: '#61ddcf' },
+  drive: { label: 'Усилитель тяги', mass: 2, power: 1.5, effect: '+120 тяги', color: '#61ddcf' },
   compute: { label: 'Сопроцессор', mass: 3, power: 2, effect: '+2 000 ед/с', color: '#a9a2ff' },
   collector: { label: 'Сборщик', mass: 1.5, power: 1, effect: 'Подбор в радиусе 24', color: '#f9c861' },
 }
@@ -148,7 +148,7 @@ export const spans: Record<Channel, [number, number]> = {
   marker: [87, 93],
   point: [93, 97],
   lidar: [97, 107],
-  field: [107, 124],
+  field: [107, 125],
 }
 // Miniaturisation saves propulsion power. Sensors, modules and the network
 // still consume the same amount at a given configuration.
@@ -182,8 +182,8 @@ export function describe(
   const scanCost = sensors.reduce((n, x) => n + x.cost * (kit.scans[x.key] ?? 10), 0)
   let core = kit.core,
     thrust = kit.thrust,
-    massAdded = armorTypes[kit.armor ?? 'none'].mass,
-    powerAdded = 0
+    massAdded = armorTypes[kit.armor ?? 'none'].mass + (s.outputs.includes('boost') ? 1.5 : 0),
+    powerAdded = s.outputs.includes('boost') ? 2 : 0
   for (const id of kit.mounts ?? [])
     if (id) {
       if (id === 'drive' && s.outputs.some((x) => x === 'fx' || x === 'fy')) thrust += 120
@@ -248,7 +248,8 @@ export function invalidate(s: Spec) {
   cache.delete(s)
 }
 export function widthOf(wires: number[]) {
-  if (wires.some((i) => i >= 107)) return spans.field[1]
+  if (wires.includes(124)) return spans.field[1]
+  if (wires.some((i) => i >= 107)) return 124
   return wires.some((i) => i >= 97)
     ? 107
     : wires.some((i) => i >= 93)

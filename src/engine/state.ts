@@ -58,6 +58,7 @@ export type Control = {
   mount4?: boolean
   aim?: Point
   fire?: boolean
+  boost?: boolean
   drill?: boolean
   drillPower?: number
   pickup?: boolean
@@ -199,6 +200,7 @@ type TankData = Point & {
   recordedContacts?: { spore: boolean; take: boolean }[]
   replayLesson?: Lesson
   drillLocked?: boolean
+  boostTicks?: number
   gunHeat?: number
   gunLocked?: boolean
   deathCause?: string

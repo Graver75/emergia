@@ -8,6 +8,7 @@ import {
   repairSeconds,
   pilotRadius,
 } from './operator'
+import { boosting } from '../engine/boost'
 import { capacity, emptyUsage, swarmLimit, usageWith } from './swarm'
 import { geometry } from '../engine/geometry'
 import { repairQuote, secondsLeft, stopped } from './economy'
@@ -562,6 +563,7 @@ export function frame(a: Arena) {
       Number(t.gunLocked ?? false),
       t.action[10] >= 0.5 ? 1 : 0,
       t.healed ?? 0,
+      ...(boosting(t.boostTicks) ? [Math.atan2(t.vy, t.vx)] : []),
     ]),
     loot: w.loot.filter((m) => !m.spores).map((m) => [Math.round(m.x), Math.round(m.y)]),
   }

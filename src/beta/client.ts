@@ -1516,6 +1516,7 @@ function draw(alpha: number) {
         'armor' in style.kit ? style.kit.armor : undefined,
         !!t[14] && !t[12],
         !!t[15],
+        t[16],
       )
       ctx.restore()
       const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom

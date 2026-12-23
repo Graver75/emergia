@@ -1,3 +1,4 @@
+import { boostCooldown, boosting } from '../engine/boost'
 import { drawLiving, drawVein } from '../engine/livingRender'
 import { setDiscovery } from './discovery'
 import type { Point } from '../engine/state'
@@ -8,6 +9,7 @@ type Systems = {
   hp: number
   material: number
   drillHeat?: number
+  boostTicks?: number
   gunHeat?: number
   drillLocked?: boolean
   gunLocked?: boolean
@@ -19,6 +21,12 @@ type Systems = {
 export function systemsReadout(t: Systems, actions: { key: string; value: number }[]) {
   const rows: [string, string][] = []
   for (const { key, value } of actions) {
+    if (key === 'boost') {
+      const ticks = t.boostTicks ?? 0
+      const seconds = (n: number) => (Math.ceil(n / 6) / 10).toFixed(1).replace('.', ',') + ' с'
+      rows.push(['Ускоритель', boosting(ticks) ? 'Рывок · ' + seconds(ticks - boostCooldown)
+        : ticks ? 'Перезарядка · ' + seconds(ticks) : 'Готов'])
+    }
     if (key === 'heal') {
       const hp = (t.healed ?? 0) * 60
       rows.push([
@@ -90,10 +98,28 @@ export function fittings(
   armor?: string,
   drilling = false,
   healing = false,
+  boostAngle?: number,
 ) {
-  if ((!armor || armor === 'none') && !drilling && !healing) return
+  if ((!armor || armor === 'none') && !drilling && !healing && boostAngle == null) return
   ctx.save()
   ctx.translate(t.x, t.y)
+  if (boostAngle != null) {
+    ctx.save()
+    ctx.rotate(boostAngle)
+    const jet = ctx.createLinearGradient(-radius, 0, -4 * radius, 0)
+    jet.addColorStop(0, '#d7ffff')
+    jet.addColorStop(0.35, '#3deaff')
+    jet.addColorStop(1, '#278cff00')
+    ctx.fillStyle = jet
+    for (const sign of [-1, 1]) {
+      ctx.beginPath()
+      ctx.moveTo(-radius * 0.8, sign * radius * 0.14)
+      ctx.lineTo(-radius * 0.8, sign * radius * 0.57)
+      ctx.lineTo(-radius * 4, sign * radius * 0.38)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
   ctx.rotate(t.angle)
   if (armor && armor !== 'none') {
     ctx.lineWidth = (armor === 'heavy' ? 4 : 2) / scale

@@ -148,7 +148,7 @@ function equipment(
     const noDrive =
       !!kit.mounts?.includes('drive') && !spec.outputs.some((x) => x === 'fx' || x === 'fy')
     if (noDrive)
-      warning.textContent += ' Ускоритель без команды движения добавляет только массу и расход.'
+      warning.textContent += ' Усилитель тяги без команды движения добавляет только массу и расход.'
     warning.classList.toggle('warn', noDrive || (!old && (hz < kit.hz || d.speed < 50 || d.maxHz < 2)))
     for (const sensor of d.sensors) {
       const note = footnotes[sensor.key]

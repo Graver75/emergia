@@ -359,6 +359,7 @@ export function observe(
     }
     v[122] = nearby[0]?.charge ?? 0
     v[123] = nearby[0]?.hp ?? 0
+    if (v.length > 124) v[124] = +(t.l.b.bin.includes(14) && !t.boostTicks)
   }
   if (wires.some((i) => i >= 42 && i < 54)) {
     for (let i = 0; i < 3; i++) {

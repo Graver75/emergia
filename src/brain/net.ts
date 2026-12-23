@@ -30,7 +30,7 @@ export function normal(r: RNG) {
 const wireGroups = [
   ...defaults.snapshot.catalog.inputs,
   { key: 'lidar', label: 'Лидар', count: 10, start: 97 },
-  { key: 'field', label: 'Среда и системы', count: 17, start: 107 },
+  { key: 'field', label: 'Среда и системы', count: 18, start: 107 },
 ]
 export const catalogBase = {
   ...defaults.snapshot.catalog,
@@ -51,11 +51,13 @@ export const outputs = [
   { key: 'drillPower', label: 'Мощность бура', kind: 'continuous' },
   { key: 'pickup', label: 'Подбор', kind: 'binary' },
   { key: 'heal', label: 'Лечение', kind: 'binary' },
+  { key: 'boost', label: 'Ускоритель', kind: 'binary' },
 ]
 export const slots = outputs.map((x) => x.key)
 export const isContinuous = (index: number) => outputs[index]?.kind === 'continuous'
 export function actionWidth(b: Net) {
-  if (b.bin.some((i) => i >= 10) || b.cont.some((i) => i >= 10)) return slots.length
+  if (b.bin.includes(14)) return 15
+  if (b.bin.some((i) => i >= 10) || b.cont.some((i) => i >= 10)) return 14
   return b.bin.some((i) => i >= 6) ? 10 : 6
 }
 export function validateTuning(s: Spec) {

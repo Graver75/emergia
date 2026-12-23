@@ -10,9 +10,9 @@ import { checkpoint, importFile } from '../../src/storage/codec'
 const full = research.map((t) => t.id)
 test('all nodes reachable and alternatives work independently', () => {
   const extra = byId.has('neuroMap') ? 3 : 0
-  expect(byId.size).toBe(103 + extra)
+  expect(byId.size).toBe(104 + extra)
   expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
-    15, 11, 20, 12, 13, 6, 9, 13 + extra, 4,
+    15, 11, 21, 12, 13, 6, 9, 13 + extra, 4,
   ])
   const p = join(newArena(), 'A', 'A')
   p.bank = 1e6
@@ -49,7 +49,7 @@ test('all nodes reachable and alternatives work independently', () => {
       expect(p.spores).toBe(spores - (node.currency === 'spores' ? node.cost : 0))
     }
   }
-  expect(p.tech.length).toBe(103 + extra)
+  expect(p.tech.length).toBe(104 + extra)
 })
 test('neuron analysis is purchased in stages, never granted by migration', () => {
   const env = (globalThis as { process?: { env: Record<string, string> } }).process?.env

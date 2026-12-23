@@ -53,6 +53,7 @@ function read(a, p, id) {
     spores: t.spores ?? 0,
     drillHeat: t.drillHeat ?? 0,
     drillLocked: !!t.drillLocked,
+    boostTicks: t.boostTicks,
     gunHeat: t.gunHeat ?? 0,
     gunLocked: !!t.gunLocked,
     healed: t.healed ?? 0,

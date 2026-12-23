@@ -38,6 +38,7 @@ export function playerAction(w: World, t: Tank, remaining = 6) {
     +!!c.bolt,
     ...(actionWidth(t.l.b) > 6 ? [+!!c.mount1, +!!c.mount2, +!!c.mount3, +!!c.mount4] : []),
     ...(actionWidth(t.l.b) > 10 ? [+!!c.drill, clamp(c.drillPower ?? 1), +!!c.pickup, +!!c.heal] : []),
+    ...(actionWidth(t.l.b) > 14 ? [+!!c.boost] : []),
   ]
   const b = t.l.b
   return a.map((v, i) => (b.cont.includes(i) || b.bin.includes(i) ? v : 0))

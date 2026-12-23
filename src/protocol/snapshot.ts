@@ -3,6 +3,7 @@ import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
 import { center } from '../engine/ore'
 import defaults from './defaults.json'
+import { boosting } from '../engine/boost'
 import { catalogBase, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
 import courier from './courier.json'
 import { stats, type Kit } from '../engine/design'
@@ -218,6 +219,8 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     armor: t.l.b.s.kit?.armor,
     drilling: t.action[10] >= 0.5 && !t.drillLocked,
     drillHeat: t.drillHeat,
+    boostTicks: t.boostTicks,
+    boostAngle: boosting(t.boostTicks) ? Math.atan2(t.vy, t.vx) : undefined,
     gunHeat: t.gunHeat,
     drillLocked: t.drillLocked,
     gunLocked: t.gunLocked,

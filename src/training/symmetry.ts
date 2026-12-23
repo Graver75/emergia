@@ -23,7 +23,7 @@ export function symmetry({ wires, outputs, kit }: Pick<Spec, 'kit' | 'wires' | '
       ? 'Поворот сцены изменил бы защищённую сторону корпуса.'
       : mounts
         ? 'У неподвижного корпуса модули остаются на своих местах.'
-        : outputs.some((k) => !['fx', 'fy', 'pickup', 'heal', 'drill', 'drillPower'].includes(k))
+        : outputs.some((k) => !['fx', 'fy', 'pickup', 'heal', 'drill', 'drillPower', 'boost'].includes(k))
           ? 'Направленная команда привязана к носу корпуса.'
           : wires.some((i) => i < 42)
             ? 'Купол видит только часть пространства перед юнитом.'

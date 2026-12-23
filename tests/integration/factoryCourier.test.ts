@@ -56,8 +56,8 @@ test('connection intensity follows the signed contribution after sensor gain', (
 })
 
 test('each input has a human explanation while the sensor indices stay compatible', () => {
-  expect(signals).toHaveLength(124)
-  expect(new Set(signals.map((s) => s.label)).size).toBe(124)
+  expect(signals).toHaveLength(125)
+  expect(new Set(signals.map((s) => s.label)).size).toBe(125)
   for (const [i, s] of signals.entries()) {
     expect(s.hint.length).toBeGreaterThan(12)
     expect(catalogBase.wires[i]).toMatchObject({ index: i, label: s.label })

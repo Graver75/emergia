@@ -157,7 +157,7 @@ export async function audit({ base, model, tech, clip, settings, family, items =
     let diff = 0
     for (let i = 0; i < 8; i++) {
       const angle = (i * Math.PI) / 4,
-        o = new Float32Array(124)
+        o = new Float32Array(125)
       o[54] = o[55] = o[93] = 1
       o[94] = 0.16
       o[95] = Math.cos(angle)

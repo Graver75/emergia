@@ -128,6 +128,7 @@ const symbols: Record<string, string> = {
   drillPower: 'adjust',
   pickup: 'box',
   heal: 'plus',
+  boost: 'boost',
   gun: 'aim',
   filters: 'adjust',
   risk: 'clock',
@@ -419,6 +420,7 @@ export function setupResearch(
     size6: [660, -475],
     thrust1: [385, 241],
     thrust2: [561, 308],
+    boost: [301, 417],
     drill: [-85, 455],
     drillPower: [-236, 602],
     pickup: [107, 455],
@@ -434,6 +436,7 @@ export function setupResearch(
   const fieldBends: Record<string, string> = {
     split: 'C -514 -47 -580 -97',
     gun: 'C 390 112 426 199',
+    boost: 'Q 366 347',
     thrust1: 'Q 293 220',
     size1: 'Q 324 68',
     size3: 'Q 704 -36',

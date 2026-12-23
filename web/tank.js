@@ -271,6 +271,21 @@ function paint(ctx, tank, recipe, color, detail, snap) {
       corner(body * 0.08, -body * 1.16),
     ]);
   }
+  if (recipeHas(recipe.outputs, "boost")) {
+    ctx.save();
+    ctx.translate(tank.x, tank.y);
+    ctx.rotate(tank.angle);
+    ctx.scale(body, body);
+    for (const sign of [-1, 1]) {
+      ctx.fillStyle = "#123456";
+      ctx.fillRect(-1.28, sign * .38 - .18, .64, .36);
+      ctx.fillStyle = "#55eaff";
+      ctx.fillRect(-1.24, sign * .38 - .12, .13, .24);
+      ctx.fillStyle = "#5697bd";
+      ctx.fillRect(-1.06, sign * .38 - .15, .26, .30);
+    }
+    ctx.restore();
+  }
   if (fire) {
     ctx.fillStyle = edge;
     barrel(stroke);

@@ -31,7 +31,7 @@ export function limits(access: Access) {
     outputs: [
       'fx',
       'fy',
-      ...['turn', 'fire', 'drill', 'drillPower', 'pickup', 'heal'].filter((k) =>
+      ...['turn', 'fire', 'drill', 'drillPower', 'pickup', 'heal', 'boost'].filter((k) =>
         has(k === 'fire' ? 'gun' : k),
       ),
     ],
@@ -46,6 +46,7 @@ export function limits(access: Access) {
 }
 export function canRead(i: number, access: Access) {
   const ids = typeof access === 'number' ? legacy(access) : access
+  if (i === 124) return ids.includes('boost')
   if (i >= 107 && i < catalogBase.wires.length)
     return ids.includes(
       i < 111 ? 'pickup' : i < 114 ? 'drill' : i < 117 ? 'gun' : i < 122 ? 'risk' : 'filters',

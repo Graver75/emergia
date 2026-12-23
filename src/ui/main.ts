@@ -734,6 +734,7 @@ function manual() {
       fy: +keys.has('KeyS') - +keys.has('KeyW'),
       fire,
       heal: keys.has('KeyF'),
+      boost: keys.has('KeyV'),
       drill: keys.has('KeyB'),
       drillPower: keys.has('ShiftLeft') || keys.has('ShiftRight') ? 0 : 1,
       pickup: keys.has('KeyG'),
@@ -760,7 +761,7 @@ window.addEventListener('keydown', (e) => {
   if (
     !snap ||
     (snap.mode !== 'manual' && snap.teacher == null && !snap.piloting) ||
-    !/^(Key[WASDFREBG]|Digit[1-4]|ShiftLeft|ShiftRight)$/.test(e.code) ||
+    !/^(Key[WASDFREBGV]|Digit[1-4]|ShiftLeft|ShiftRight)$/.test(e.code) ||
     (e.target as Element)?.matches('input:not([type=checkbox]):not([type=range]),select,textarea')
   )
     return

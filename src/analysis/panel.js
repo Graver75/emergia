@@ -98,6 +98,7 @@ function linkName(t, spec) {
     fx: 'Тяга X',
     fy: 'Тяга Y',
     turn: 'Поворот',
+    boost: 'Ускоритель',
     fire: 'Огонь',
     bolt: 'Снаряд',
     divide: 'Деление',

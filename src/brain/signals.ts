@@ -92,6 +92,7 @@ const field: Row[] = [
     'Здоровье цели',
     'Доля здоровья первой цели ближнего круга. Если здоровье неизвестно, сигнал равен 0.',
   ],
+  ['Ускоритель готов', '1 — можно сделать рывок. 0 — ускоритель отсутствует, работает или перезаряжается.'],
 ]
 export type Signal = { label: string; row: string; hint: string; slot?: number }
 function group(rows: Row[], prefix = '', slot?: number): Signal[] {

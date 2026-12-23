@@ -1154,7 +1154,7 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks) {
     glow(tank, snap.colors[tank.species] || "#888888", (tank.radius??snap.tankR) * 2.8);
     if (window.localArena && tanks.length>32 && tank.id!==followId) sprite(tank,snap,visual);
     else drawTank(tank,snap);
-    window.livingView?.fittings(ctx,tank,tank.radius??snap.tankR,scale,tank.armor,tank.drilling,tank.healing);
+    window.livingView?.fittings(ctx,tank,tank.radius??snap.tankR,scale,tank.armor,tank.drilling,tank.healing,tank.boostAngle);
     if (tank.activePods != null && window.hullPods) {
       const kit=tankRecipe(snap,tank.species).kit;
       for(const pod of window.hullPods(kit,tank.angle)){

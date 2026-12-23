@@ -38,7 +38,7 @@ for (const armor of ['front', 'round', 'heavy'] as const)
   changes[armor + 'Armor'] = (s) => {
     s.kit!.armor = armor
   }
-for (const id of ['turn', 'gun', 'drill', 'drillPower', 'pickup', 'heal']) {
+for (const id of ['turn', 'gun', 'drill', 'drillPower', 'pickup', 'heal', 'boost']) {
   changes[id] = (s) => {
     const add = (output: string) => {
       if (!s.outputs.includes(output)) s.outputs.push(output)

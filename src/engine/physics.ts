@@ -1,3 +1,4 @@
+import { boostDuration, boostCooldown, boosting } from './boost'
 import { contact, slide, ray, visible } from './walls'
 import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
@@ -281,7 +282,12 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       if (kit.battery) t.charge = Math.max(0, Math.min(capacity, t.charge! + (recharge - load) * dt))
       acceleration = (Math.max(kit.thrust, d.thrust - 120 * idleDrives) * 16) / d.mass
     }
-    accelerate(t, t.action[0], t.action[1], acceleration, speed)
+    // Held commands also work between decisions, including manual demonstrations.
+    if (t.action[14] >= 0.5 && !t.boostTicks && t.l.b.bin.includes(14) &&
+        Math.hypot(t.action[0], t.action[1]) >= 0.1) t.boostTicks = boostDuration + boostCooldown
+    const active = boosting(t.boostTicks)
+    accelerate(t, t.action[0], t.action[1], acceleration * (active ? 6 : 1), speed * (active ? 3 : 1))
+    if (t.boostTicks) t.boostTicks--
     const gain = value(w, t, p, 'pointProgress')
     const target =
       gain && load(t) >= value(w, t, p, 'pointMin') && t.l.b.s.wires.some((i) => i >= 94 && i <= 96)

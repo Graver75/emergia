@@ -895,7 +895,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           goals[settings.goal] +
           '</strong><h2 id="message">Готовим копию…</h2><p>WASD или стрелки — тяга. Q и E — поворот. Пробел — старт и пауза.</p>' +
           (c.world.worldId
-            ? '<p>Если команды подключены, удерживай B для бурения, Shift+B для половины мощности, G для подбора, F для лечения и X для выстрела.</p>'
+            ? '<p>Если команды подключены, удерживай B для бурения, Shift+B для половины мощности, G для подбора, F для лечения, V для рывка и X для выстрела.</p>'
             : '') +
           '<label><input id="ghost" type="checkbox" checked> Путь из экспедиции</label><button id="restart">Начать заново</button><button id="back">← К записи</button>',
       )
@@ -944,6 +944,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
                 'KeyW',
                 'KeyQ',
                 'KeyE',
+                'KeyV',
                 'KeyB',
                 'KeyG',
                 'KeyF',
@@ -967,6 +968,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
                 fx: down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
                 fy: down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp'),
                 turn: down('KeyE') - down('KeyQ'),
+                boost: !!keys.KeyV,
                 drill: !!keys.KeyB,
                 pickup: !!keys.KeyG,
                 heal: !!keys.KeyF,
