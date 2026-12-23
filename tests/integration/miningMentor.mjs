@@ -23,6 +23,16 @@ const tech = [
 await db.q('insert into accounts(id,created) values($1,1)', user.id)
 await db.q('insert into research values($1,$2)', user.id, JSON.stringify(tech))
 let maps = 0
+const miningQuestion =
+  'Создай одну учебную карту для шахтёра. База слева, старт с 8 из 12 материалов в мешке в центре, жила из пяти кусков в 140 единицах справа. Поставь метку на жилу. Юнит должен добыть недостающие 4 и отвезти на базу полный мешок.'
+const miningRoute = {
+  commands: ['home -140 0', 'spawn 0 0', 'ore 140 0 5 v'],
+  goal: 'mining',
+  cargo: 8,
+  followMarker: true,
+  returnHome: true,
+  checks: ['marker', 'cut 1', 'collect 4', 'deliver 12'],
+}
 const ai = await mentor(
   db,
   (fn) => fn(),
@@ -30,13 +40,15 @@ const ai = await mentor(
     const map = p.tools?.[0]?.function.name === 'buildMap'
     if (map) {
       maps++
-      assert.deepEqual(p.tools[0].function.parameters.properties.goal.enum, ['delivery', 'mining'])
+      const { goal, commands, checks } = p.tools[0].function.parameters.properties
+      assert.deepEqual(goal.enum, maps === 3 ? ['delivery', 'mining', 'pickup'] : ['delivery', 'mining'])
       assert.match(p.messages[0].content, /fx, fy, drill/)
       assert.equal(
         p.messages.at(-1).content,
-        maps === 1 ? 'Поиск и добыча руды' : 'Сначала жила в 90 единицах, пустой мешок',
+        ['Поиск и добыча руды', 'Сначала жила в 90 единицах, пустой мешок', miningQuestion][maps - 1],
       )
-      assert.equal(p.tools[0].function.parameters.properties.commands.maxItems, 0)
+      assert.equal(commands.maxItems, maps === 3 ? 40 : 0)
+      if (maps === 3) assert.ok(checks)
     }
     const message =
       p.messages.at(-1).role === 'tool'
@@ -50,7 +62,11 @@ const ai = await mentor(
                 function: {
                   name: map ? 'buildMap' : 'inspectSpecies',
                   arguments: JSON.stringify(
-                    map ? { goal: 'mining', commands: [], distance: maps === 1 ? 60 : 90 } : { ref: 0 },
+                    !map
+                      ? { ref: 0 }
+                      : maps === 3
+                        ? miningRoute
+                        : { goal: 'mining', commands: [], distance: maps === 1 ? 60 : 90 },
                   ),
                 },
               },
@@ -120,32 +136,36 @@ try {
       return r.fulfill({ status: 400, json: { error: e.message } })
     }
   })
-  await page.goto(url + 'index.html?colony=0')
-  await page.waitForFunction(() => !!(window.openScience && window.speciesTree && window.arena))
-  await page.evaluate(
-    async (spec) => {
-      const ingest = window.arena.ingest
-      window.arena.ingest = (s) => {
-        window.snap = s
-        ingest(s)
-      }
-      await window.openScience({
-        type: 'blueprint',
-        id: crypto.randomUUID(),
-        label: 'Снимок схемы · miner',
-        spec,
-        lessonSource: () => ({ spec: { ...spec, color: [1, 2, 3], population: 1, inputs: ['ring'] } }),
-      })
-    },
-    {
-      name: 'miner',
-      kit: starter.spec.kit,
-      wires: [60, 66, 67, 68],
-      outputs: ['fx', 'fy', 'drill'],
-      hidden: [4],
-      activations: ['tanh'],
-    },
-  )
+  async function openMiner(navigation = false) {
+    await page.goto(url + 'index.html?colony=0')
+    await page.waitForFunction(() => !!(window.openScience && window.speciesTree && window.arena))
+    await page.evaluate(
+      async ({ inputs, ...spec }) => {
+        const ingest = window.arena.ingest
+        window.arena.ingest = (s) => {
+          window.snap = s
+          ingest(s)
+        }
+        await window.openScience({
+          type: 'blueprint',
+          id: crypto.randomUUID(),
+          label: 'Снимок схемы · miner',
+          spec,
+          lessonSource: () => ({ spec: { ...spec, color: [1, 2, 3], population: 1, inputs } }),
+        })
+      },
+      {
+        name: 'miner',
+        kit: navigation ? { ...starter.spec.kit, source: 'home' } : starter.spec.kit,
+        inputs: navigation ? ['body', 'ring', 'marker', 'point'] : ['ring'],
+        wires: navigation ? [55, 60, 66, 67, 68, 89, 90, 95, 96] : [60, 66, 67, 68],
+        outputs: ['fx', 'fy', 'drill'],
+        hidden: [4],
+        activations: ['tanh'],
+      },
+    )
+  }
+  await openMiner()
   const panel = page.locator('#science')
   assert.equal(await panel.locator('.lessonPreset select').inputValue(), 'mining')
   await page.click('#sLab summary')
@@ -249,9 +269,64 @@ try {
     { same: true, home: true, cargo: 0, marker: true, ore: 18 },
   ])
   await page.waitForFunction(() => window.snap.courseResults.some((x) => x.active && x.index === 2))
+  // Unlock custom placements only now. Earlier exercises must work without them.
+  tech.push('mentorStarts', 'density', 'mentorResources')
+  await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), user.id)
+  await openMiner(true)
+  await page.fill('#science textarea', miningQuestion)
+  assert.equal(await page.textContent('#sSend'), 'Собрать урок')
+  await page.click('#sSend')
+  await card.locator('canvas').waitFor()
+  assert.equal(maps, 3)
+  await card.getByText('8 из 12 ◆', { exact: true }).waitFor()
+  await card.getByText('Собрать ещё 4 ◆', { exact: true }).waitFor()
+  await card.getByText('Стартов 1 · стен 0 · руды 5 · материала 0').waitFor()
+  const rail = card.locator('.lessonChecks')
+  const goals = rail.getByRole('button')
+  assert.equal(await goals.count(), 4)
+  await goals.nth(2).click()
+  await rail.getByText('Собрать 4 ◆', { exact: true }).waitFor()
+  assert.equal(await goals.nth(2).getAttribute('aria-pressed'), 'true')
+  if (process.env.MENTOR_CAPTURE) {
+    await page.setViewportSize({ width: 1440, height: 1760 })
+    await page.click('#sRead')
+    await page.mouse.move(0, 0)
+    for (let i = 0; i < 10; i++) await panel.locator('.mentorGrip').press('ArrowLeft')
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await card.screenshot({ path: '.tools/plan-steps.png' })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await panel.locator('main').evaluate((e) => e.scrollWidth <= e.clientWidth))
+  await goals.last().click()
+  await rail.getByText('Доставить 12 ◆ за рейс', { exact: true }).waitFor()
+  await card.getByText('Открыть на паузе').click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.snap?.lessonProgress?.steps.length === 4)
+  const state = await page.evaluate(() => {
+    const { paused, lessonProgress, home, marker, tanks, ores, arena } = window.snap
+    const xy = (p) => [p.x - arena / 2, p.y - arena / 2]
+    return {
+      paused,
+      lessonProgress,
+      home: xy(home),
+      marker: marker.active && xy(marker),
+      starts: tanks.map((t) => [...xy(t), t.material]),
+      ore: ores.map((o) => o.chunks.length),
+    }
+  })
+  assert.deepEqual(state, {
+    paused: true,
+    lessonProgress: { steps: miningRoute.checks, index: 0, value: 0, passed: false },
+    home: [-140, 0],
+    marker: [140, 0],
+    starts: [[0, 0, 8]],
+    ore: [5],
+  })
+  await page.locator('#labLesson').getByText('Дойти до метки у жилы').waitFor()
+  assert.equal(await page.textContent('#labLesson b'), '1/4')
   assert.deepEqual(errors, [])
   console.log(
-    'OK: ticket handoff, three stages, manual preset, chat tool, mining preview and paused lab',
+    'OK: ticket handoff, three stages, manual preset, chat tool, 8/12 cargo, four interactive goals and paused lab',
   )
 } catch (e) {
   console.error(errors, (await page.locator('body').innerText()).slice(-1400))

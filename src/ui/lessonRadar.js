@@ -291,8 +291,15 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
     ctx.restore()
   }
   function draw() {
-    ctx.fillStyle = '#10161c'
-    ctx.fillRect(0, 0, 800, 520)
+    const wash=ctx.createRadialGradient(400,280,32,400,280,535)
+    wash.addColorStop(0,'#0e2939')
+    wash.addColorStop(1,'#05101d')
+    ctx.fillStyle=wash
+    ctx.fillRect(0,0,800,520)
+    ctx.fillStyle='#57cbe047'
+    for (let x=12; x<800; x+=24) for (let y=12; y<520; y+=24) ctx.fillRect(x,y,1.5,1.5)
+    ctx.fillStyle='#bbe8ff77'
+    for (let i=1;i<=86;i++) ctx.fillRect((i*i*113+8)%800,(i*197+19)%520,i%7?1:2,i%7?1:2)
     const [ox, oy] = screen(0, 0)
     ctx.strokeStyle = '#39586b'
     ctx.strokeRect(ox, oy, plan.side * zoom, plan.side * zoom)
@@ -494,7 +501,13 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
           ),
         )
       }
-      root.append(
+      const controls = chain ? element('details') : root
+      if (chain) {
+        controls.className='lessonArrange'
+        controls.append(element('summary','Изменить расстановку'))
+        root.append(controls)
+      }
+      controls.append(
         tools,
         element(
           'small',

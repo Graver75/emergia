@@ -1455,3 +1455,48 @@
     padding: 6px;
   }
 }
+
+#science .lessonSupply {
+  display:flex;
+  align-items:center;
+  gap:6px 10px;
+  flex-wrap:wrap;
+  padding:10px 0;
+  color:#aec6d7;
+  font-size:13px;
+}
+#science .lessonSupply b {color:#ffd783;font-variant-numeric:tabular-nums}
+#science .lessonSupply strong {color:#65ead1;margin-left:auto}
+#science .lessonHold {
+  display:grid;
+  grid-template-columns:repeat(12,1fr);
+  width:clamp(68px,22%,128px);
+  height:10px;
+  gap:2px;
+}
+#science .lessonHold i {background:#294456;border-radius:1.5px}
+#science .lessonHold i.filled {background:linear-gradient(#ffebae,#f6ae45);box-shadow:0 0 6px #ffae432c}
+#science .lessonRules, #science .lessonArrange {
+  color:#a4bed1;
+  background:transparent;
+  padding:0;
+  border:none;
+}
+#science :is(.lessonArrange,.lessonRules) summary {
+  font-size:13px;
+  color:#a2c6de;
+  cursor:pointer;
+  padding:5px 0;
+}
+#science :is(.lessonArrange,.lessonRules) summary:hover {color:#70f6e1}
+#science .lessonArrange > div {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:7px 0;
+}
+#science .lessonStage.withRoute {display:grid;grid-template-columns:minmax(0,1fr)}
+#science .lessonLaunch {display:flex;gap:8px;margin-top:5px}
+#science .lessonLaunch button:first-child {flex:1;background:#5ce8ce;color:#05202a;font-weight:700}
+#science .lessonLaunch button:first-child:hover {background:#98ffed}

@@ -386,20 +386,32 @@ export function setupScience(index, colony) {
         const cargo = initialCargo(v)
         if (v.layout) row.append(line('Расстановка', 'Своя карта · без автосброса'))
         else if (v.goal === 'delivery' && !homeRoute) row.append(line('Дистанция', v.distance + ' ед.'))
-        if (v.layout || v.goal === 'delivery' || v.goal === 'mining') {
+        if (!chain && (v.layout || v.goal === 'delivery' || v.goal === 'mining')) {
           const scatter = v.goal === 'delivery' && !v.layout && cargo === 12
           row.append(line('Груз на старте', cargo + ' из 12 ◆' + (scatter ? ' · мимо россыпи' : '')))
         }
         if (v.goal === 'mining') {
           if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
           if (v.followMarker) row.append(line('Метка', 'На первой жиле'))
-          if (v.returnHome) row.append(line('До полного мешка', 'Собрать ещё ' + (12 - cargo) + ' ◆'))
+          if (!chain && v.returnHome) row.append(line('До полного мешка', 'Собрать ещё ' + (12 - cargo) + ' ◆'))
           row.append(line('Награды', 'Подход к руде и распил' + (v.followMarker ? ', путь к метке' : '') + (v.returnHome ? ', сбор и доставка' : '')),
             line('Штрафы', 'Холостой ход пилы, перегрев, полный мешок'),
             node('small', 'Награды действуют на учебной копии. Исходная сеть и её настройки сохранятся.'))
         }
         if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
-        if (chain) row.append(chain.root)
+        if (chain) {
+          const values = [...row.querySelectorAll(':scope > .readout, :scope > small:not(.teleSub)')]
+          const settings = node('details','','lessonRules')
+          settings.append(node('summary','Условия урока и награды'),...values)
+          const supply = node('div','','lessonSupply')
+          const gauge = node('span','','lessonHold')
+          gauge.setAttribute('aria-hidden','true')
+          for(let i=0;i<12;i++)gauge.append(node('i','',i<cargo?'filled':''))
+          supply.append(node('span','На старте'),gauge,node('b',cargo+' из 12 ◆'))
+          if (v.returnHome) supply.append(node('strong','Собрать ещё '+(12-cargo)+' ◆'))
+          else if (homeRoute) supply.append(node('strong','Возврат без груза'))
+          row.append(supply, settings, chain.root)
+        }
         else if (v.goal === 'mining' && v.returnHome) {
           const target = v.followMarker ? 'достичь метки, распилить' : 'распилить'
           row.append(node('p', 'Для зачёта нужно ' + target + ' хотя бы один фрагмент руды и привезти на базу 12 ◆ за один рейс.'))
@@ -620,6 +632,12 @@ export function setupScience(index, colony) {
                       button('Отмена', () => stage.remove()),
                     ]),
               )
+              if(chain && !building) {
+                stage.classList.add('withRoute')
+                const actions = node('div','','lessonLaunch')
+                actions.append(...stage.querySelectorAll(':scope > button'))
+                stage.append(actions)
+              }
               row.querySelector('.lessonStage')?.remove()
               row.insertBefore(stage, refresh)
               if (building) refresh.hidden = true
