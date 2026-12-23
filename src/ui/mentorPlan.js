@@ -50,8 +50,8 @@ export function trackLesson(progress) {
     return
   }
   const { passed, steps, escort } = progress
-  const showing = !passed && escort?.showing
-  const { index, value } = showing ? { index: escort.demoIndex, value: escort.demoValue } : progress
+  const showing = !passed && (escort?.showing || progress.demoIndex != null)
+  const { index, value } = showing ? { index: escort?.demoIndex ?? progress.demoIndex, value: escort?.demoValue ?? 0 } : progress
   const step = passed ? count : Math.min(count, index + 1)
   const done = passed || index === count ? '' : steps[index]
   const amount = !passed && value > 0 ? Math.floor(value * 10) / 10 : 0

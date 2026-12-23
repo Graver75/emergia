@@ -376,6 +376,8 @@ try {
   await page.waitForFunction(() => +document.querySelector('.pilotTrack input').value > 5)
   await slider.press('Home')
   assert.equal(await play.getAttribute('aria-pressed'), 'false')
+  await steps.nth(1).click()
+  assert.match(await demo.locator('p').innerText(), /Поиск вокруг оператора/)
   await steps.nth(2).click()
   await route.getByText(/Через 2 с появится метка/).waitFor()
   await steps.nth(4).click()

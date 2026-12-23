@@ -274,6 +274,14 @@ test('assistance tapers and cannot reward an exam; visible ore requires an actua
   next(() => t.x++)
   const gain = t.score
   expect(gain).toBeGreaterThan(0)
+  const other = run([{ metric: 'toOre', op: '<=', value: 50 }])
+  other.a.config.hints = true
+  other.a.config.fade = 1
+  other.w.ores.push({ id: other.w.obj++, chunks: [{ x: 600, y: 800 }] })
+  other.next(() => other.t.x++)
+  expect(other.t.score).toBeCloseTo(gain)
+  next(() => t.x++)
+  expect(t.score).toBe(gain)
   w.mode = 'frozen'
   next(() => t.x++)
   expect(t.score).toBe(gain)

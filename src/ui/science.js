@@ -95,7 +95,7 @@ export function setupScience(index, colony) {
  <footer><output role="status"></output><div id="sRefs"></div><section id="sQuick"></section>
  <section><input id="sSearch" placeholder="@ Вид, эпизод, технология" autocomplete="off"><button id="sLocal">＋ Текущая сеть</button></section><div id="sList"></div>
  <details id="sLab"><summary>Инструменты лаборатории <span>Бесплатно</span></summary><div id="sManual"></div></details>
- <textarea aria-label="Вопрос ассистенту" maxlength="2400" placeholder="Почему с полным мешком он не едет домой?"></textarea>
+ <textarea aria-label="Вопрос ассистенту" maxlength="12000" placeholder="Почему с полным мешком он не едет домой?"></textarea>
  <section class="modelBar"><select id="sModels" aria-label="Модель"></select><span id="sBalance" title="Остаток ИИ-кредитов"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
  <small id="sInfo"></small><section class="sendBar"><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
   const styles = node('style', scienceStyles + mentorStyles + lessonStyles)
@@ -1488,10 +1488,11 @@ export function setupScience(index, colony) {
     $('#sInfo').textContent = m
       ? (compose ? (lessonSource() ? 'Урок · ' + lessonSource().label : 'Прикреплю текущую сеть') : m.description || 'Ответ модели') +
         ' · оценка первого шага до ' +
-        Math.ceil((((16000 + extra + text.value.length * 4) * m.input + 900 * m.output) * m.markup) / 1000) +
+        Math.min(+limit.value, Math.ceil((((16000 + extra + text.value.length * 4) * m.input + 4096 * m.output) * m.markup) / 1000)) +
         ' кр. В Arion уйдут вопрос и сводки вложений. Лимит на весь вопрос.'
       : (models.dataset.reason || '') + ' Ручные проверки работают без ИИ-кредитов.'
   }
+  limit.oninput = price
   models.onchange = price
   async function sync() {
     if (!colony) return

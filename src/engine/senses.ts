@@ -481,10 +481,14 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   )
   const { dome, ring, orePoints } = targets(w, t, p.sense, !ringOnly, index, ringOnly),
     wires = t.l.b.s.wires
-  const valid = (q: Target | undefined): q is Target => !!q
-  const ringSlots = select(ring,wires,60,9,false,kit?.filters),
-    domeSlots = select(dome,wires,0,7),
-    close = ringSlots.filter(valid), far = domeSlots.filter(valid)
+  // Use observe's actual slot allocation, including anonymous geometry slots.
+  // Never score a hidden class, or mistake a filtered spore for material.
+  const detected = (base: number, width: number) => (q: Target | undefined, i: number): q is Target =>
+    !!q && !q.kind && wires.includes(base + i * width + q.k)
+  const ringSlots = select(ring, wires, 60, 9, true, kit?.filters),
+    domeSlots = select(dome, wires, 0, 7, true),
+    close = ringSlots.filter(detected(60, 9)),
+    far = domeSlots.filter(detected(0, 7))
   const sensed = [...close, ...far]
   const relevant = (q: Target) =>
     !w.escort || escortTarget(w, t, { x: t.x + q.x * q.d, y: t.y + q.y * q.d })
@@ -497,9 +501,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
   if(lesson){
     const row=lesson.visible[t.id]={} as Record<string,number>
     for(const q of sensed) {
-      if(q.kind==='spore'||(q.k!==0&&q.k!==3))continue
-      const slot=ringSlots.indexOf(q), distant=domeSlots.indexOf(q)
-      if(!((slot>=0&&wires.includes(60+slot*9+q.k))||(distant>=0&&wires.includes(distant*7+q.k))))continue
+      if (q.k !== 0 && q.k !== 3) continue
       const k=q.k===0?'toOre':'toMaterial'
       row[k]=Math.min(row[k]??Infinity,q.d)
     }

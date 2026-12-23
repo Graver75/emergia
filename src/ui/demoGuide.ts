@@ -1,6 +1,6 @@
 import type { Snapshot } from '../protocol/snapshot'
-import { demoRoute, type DemoRoute, type DemoScene } from '../assistant/demoRoute'
-import { distance } from '../assistant/demoPath'
+import { adaptiveSteps, type DemoLeg } from '../assistant/demoRoute'
+import { guide } from '../assistant/sensorGuide'
 import { paintTrail } from './demoTrail'
 
 const toggle = document.createElement('button')
@@ -9,17 +9,16 @@ toggle.id = 'demoGuide'
 toggle.hidden = true
 toggle.setAttribute('aria-pressed', 'true')
 let enabled = true
-let key = '',
-  last = -Infinity,
-  index = 0
-let route: DemoRoute | undefined
-
+let leg: DemoLeg | undefined
+const caption = document.createElement('b'),
+  detail = document.createElement('small')
+toggle.append(caption, detail)
 function label() {
-  const leg = route?.legs[index]
-  toggle.textContent = !enabled ? '◇ Показать путь' : '◈ ' + (leg?.name ?? 'Маршрут недоступен')
-  toggle.title = !enabled
-    ? 'Показать траекторию'
-    : (leg?.hint ?? route?.problem ?? '') + ' Нажми, чтобы скрыть путь.'
+  const title = enabled ? '◈ ' + (leg?.name ?? '') : '◇ Показать путь'
+  const hint = enabled ? (leg?.hint ?? '') : ''
+  if (caption.textContent !== title) caption.textContent = title
+  if (detail.textContent !== hint) detail.textContent = hint
+  toggle.title = enabled ? 'Скрыть подсказку' : 'Показать подсказку'
   toggle.style.setProperty('--beam', enabled && leg ? leg.color : '#9db7cd')
 }
 toggle.onclick = () => {
@@ -29,82 +28,77 @@ toggle.onclick = () => {
   toggle.blur()
 }
 
-// Rendering only. No lesson events, rewards or controls are generated here.
+// Only the teacher's actual decision frame is used. Even when the player can
+// see the whole arena, the guide cannot query map objects or the next signal.
 export function updateDemoGuide(s: Snapshot) {
-  const shown = !s.piloting && s.mode !== 'frozen' && (s.teacher != null || s.mode === 'manual')
-  const t = shown && (s.teacher == null ? s.tanks[0] : s.tanks.find((t) => t.id === s.teacher))
+  leg = undefined
+  const frame = s.telemetry
+  const id = s.teacher ?? (s.mode === 'manual' ? s.tanks[0]?.id : undefined)
+  const t = frame && id != null && id === frame.id ? s.tanks.find((t) => t.id === id) : undefined
   const course = t && s.courseResults.find((r) => r.active)
+  const plan = course ?? s.demoGuide
   const progress = s.lessonProgress
-  if (!t || (!course && !s.demoGuide && !progress)) {
-    key = ''
-    route = undefined
-    toggle.hidden = true
+  if (!t || !frame || s.mode === 'frozen' || s.piloting || (!plan && !progress)) {
+    if (!toggle.hidden) toggle.hidden = true
     return
   }
   if (!toggle.isConnected) document.getElementById('demonstrate')?.parentElement?.after(toggle)
   const escort = progress && 'escort' in progress ? progress.escort : undefined
-  const step = escort?.demoIndex ?? 0
-  const wait = !!escort?.remaining
-  const next = [s.env.id, t.id, step, wait].join('/')
-  const fresh = key !== next || s.ticks < last
-  if (!fresh && (!escort || s.ticks - last < 12)) {
-    // Regular lessons keep their original path throughout the demonstration.
-    // Highlight the next segment when the player reaches a waypoint.
-    if (
-      !escort &&
-      route &&
-      index + 1 < route.legs.length &&
-      distance(t, route.legs[index].points.at(-1)!) <= Math.max(t.radius, 10)
-    ) {
-      index++
-      label()
-    }
-    return
+  const index = escort?.demoIndex ?? (progress && 'demoIndex' in progress ? progress.demoIndex : 0) ?? 0
+  const spec = s.species[t.species].body
+  const mining = plan?.goal === 'mining' || plan?.goal === 'ore' || !!escort
+  const returning = plan?.goal === 'delivery' || !!plan?.returnHome
+  const inputs = frame.inputs
+  const signal = (i: number) => inputs.find((r) => r.index === i)?.value
+  let step = progress?.steps[index] ?? (progress ? 'done' : '')
+  if (course?.adaptive?.replace) {
+    const status = course.adaptiveState?.progress
+    const rules = course.adaptive.rules.filter(
+      (r, i) =>
+        !status?.[i]?.satisfied && !status?.[i]?.blocked && (!r.after || status?.[r.after - 1]?.count),
+    )
+    step = adaptiveSteps({ ...course.adaptive, rules }, t.species)[0] ?? 'unknown'
+  } else if (escort?.remaining) step = 'wait'
+  else if (!step) {
+    if (plan?.goal === 'wall') step = 'marker'
+    else if (plan?.followMarker && signal(87) && ((signal(88) ?? 0) * s.arena) / Math.SQRT2 > 40)
+      step = 'marker'
+    else if (mining) step = 'gather'
+    else if (returning) step = 'deliver 1'
+    else step = 'collect'
   }
-  last = s.ticks
-  key = next
-  index = 0
-  if (escort && (wait || step >= progress!.steps.length)) {
-    route = undefined
-    toggle.hidden = true
-    return
-  }
-  const plan = course || s.demoGuide
-  const scene: DemoScene = {
-    side: s.arena,
-    walls: s.walls,
-    start: { x: t.x, y: t.y },
-    radius: t.radius,
-    cargo: t.material,
-    participant: t.species,
-    ore: s.ores.flatMap((o) => o.chunks.map(([x, y]) => ({ x, y }))),
-    loot: s.loot.filter((p) => p.kind === 'material' && !p.spores),
-    home: s.home,
-    marker: s.marker.active ? s.marker : null,
-    operator: s.operator,
-    goal: plan?.goal,
-    returnHome: plan?.returnHome,
-    followMarker: plan?.followMarker,
-    escort: s.escort,
-    adaptive: course ? course.adaptive : undefined,
-    steps: escort ? [progress!.steps[step]] : progress?.steps,
-  }
-  if (escort && scene.steps![0] === 'deliver 12' && scene.cargo < 12) scene.steps = ['remoteCollect']
-  route = demoRoute(scene)
-  toggle.hidden = !route.legs.length
-  if (
-    fresh ||
-    !toggle.textContent ||
-    (enabled && route.legs.length && !toggle.textContent.endsWith(route.legs[0].name))
+  const tip = guide(
+    {
+      inputs,
+      angle: t.angle,
+      side: s.arena,
+      radius: t.radius,
+      kit: spec.kit,
+      saw: spec.outputs.includes('drill'),
+      escort: s.escort,
+      mining,
+      returning,
+      ring: s.ring,
+      dome: s.vision,
+    },
+    step,
   )
-    label()
+  leg = {
+    ...tip,
+    kind: step,
+    duration: 1,
+    points: tip.points.length
+      ? [{ x: t.x, y: t.y }, ...tip.points.map((p) => ({ x: t.x + p.x, y: t.y + p.y }))]
+      : [],
+  }
+  toggle.hidden = false
+  label()
 }
 
 export function paintDemoGuide(ctx: CanvasRenderingContext2D, s: Snapshot, scale: number) {
   if (
     !enabled ||
-    !route ||
-    !route.legs.length ||
+    !leg?.points.length ||
     scale <= 0 ||
     (s.teacher == null && s.mode !== 'manual') ||
     s.piloting ||
@@ -113,6 +107,6 @@ export function paintDemoGuide(ctx: CanvasRenderingContext2D, s: Snapshot, scale
     return
   ctx.save()
   ctx.scale(1 / scale, 1 / scale)
-  paintTrail(ctx, route.legs, (x, y) => [x * scale, y * scale], index, undefined, true)
+  paintTrail(ctx, [leg], (x, y) => [x * scale, y * scale], 0, undefined, true)
   ctx.restore()
 }

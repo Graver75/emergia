@@ -8,7 +8,6 @@ import { mote } from './physics'
 import { initNests } from './migo'
 import { reachable } from './maps'
 import { boosting } from './boost'
-import { escortTarget } from './escort'
 
 type Counts = Record<string, number>
 type Position = Point & { hp: number; shots: number; boost: boolean; hot: boolean; wall: boolean }
@@ -596,7 +595,8 @@ export function afterLessonTick(w: World) {
       }
     }
     const tile = t.species + '_' + tileAt(w, t)
-    if (!a.visited[tile]) {
+    const unexplored = !a.visited[tile]
+    if (unexplored) {
       a.visited[tile] = true
       recordLessonEvent(w, t, 'tiles')
     }
@@ -612,39 +612,21 @@ export function afterLessonTick(w: World) {
     }
     if (danger || a.danger[t.id] === 1) a.danger[t.id] = Number(danger)
     const full = load(t) >= 12
-    if (a.config.hints && !a.demo && w.mode === 'train' && w.rewardsEnabled && !full) {
+    // Reward coverage once per cell, never the gradient toward an unseen resource.
+    if (
+      unexplored && distance > 0 && distance < 40 && a.config.hints &&
+      !a.demo && w.mode === 'train' && w.rewardsEnabled && !full
+    ) {
       const scale = 1 - (w.ticks - a.start) / (60 * a.config.fade)
-      if (scale > 0) {
-        let near = Infinity,
-          goal: Point | undefined
-        const mines = w.course?.goal === 'mining' || (!w.course && w.ores.length > 0)
-        if (mines && a.visible[t.id]?.toOre == null) {
-          for (const o of w.ores)
-            for (const c of o.chunks) {
-              const d = dist(t, c)
-              if (d < near && escortTarget(w, t, c)) {
-                near = d
-                goal = c
-              }
-            }
-        } else if (
-          !mines &&
-          (w.course?.goal === 'pickup' || (w.course?.goal === 'delivery' && !load(t))) &&
-          a.visible[t.id]?.toMaterial == null
-        ) {
-          for (const m of w.loot) {
-            const d = dist(t, m)
-            if (m.kind === 'material' && !m.spores && d < near) {
-              near = d
-              goal = m
-            }
-          }
-        }
-        if (goal && distance < 40) {
-          const gain = guardProgress(w, t, 'hint', dist(last, goal), near)
-          if (gain > 0) reward(w, t, gain * 0.001 * scale, 'подсказка', undefined, true)
-        }
-      }
+      const goal = w.course?.goal ?? w.demoGuide?.goal
+      const mines = goal === 'mining' || goal === 'ore' || (!goal && w.ores.length > 0)
+      const seen = a.visible[t.id]
+      const searching = mines
+        ? seen?.toOre == null && seen?.toMaterial == null
+        : (goal === 'pickup' || (goal === 'delivery' && !load(t))) && seen?.toMaterial == null
+      const step = w.escort && w.objectives?.steps[w.objectives.units[t.id]?.index ?? 0]
+      if (scale > 0 && searching && (!w.escort || step === 'localCut' || step === 'remoteCut'))
+        reward(w, t, 0.02 * scale, 'подсказка', undefined, true)
     }
     a.last[t.id] = position(t, wall)
   }

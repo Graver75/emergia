@@ -33,32 +33,33 @@ export type DemoLeg = {
 }
 export type DemoRoute = { legs: DemoLeg[]; problem?: string }
 
-export function demoSteps(s: DemoScene): string[] {
-  if (s.adaptive?.replace) {
-    // Limit suggestions to positive, spatial goals. Don't invert an avoidance task.
-    const steps: string[] = []
-    for (const r of s.adaptive.rules) {
-      if (!r.required || (r.scope === 'self' && (r.actor ?? 0) !== (s.participant ?? 0))) continue
-      if (r.metric.startsWith('to')) {
-        if (r.op !== '<' && r.op !== '<=') continue
-        if (r.metric === 'toPoint') steps.push(['via', r.x ?? 0, r.y ?? 0, r.value].join(' '))
-        if (r.metric === 'toMarker') steps.push('marker')
-        if (r.metric === 'toBase') steps.push('home')
-        if (r.metric === 'toMaterial') steps.push('material')
-        if (r.metric === 'toOre') steps.push('vein')
-        if (r.metric === 'toOperator') steps.push('regroup')
-      } else if (r.value > 0 && !r.op.startsWith('<')) {
-        const n = Math.min(12, Math.ceil(r.value))
-        if (['cut', 'sharedCut', 'work'].includes(r.metric)) steps.push('cut ' + n)
-        if (r.metric === 'pickup') steps.push('collect ' + n)
-        if (r.metric === 'remoteCut') steps.push('remoteCut')
-        if (r.metric === 'remotePickup') steps.push('remoteCollect')
-        if (['deliver', 'trip', 'firstTrip', 'minedDelivery'].includes(r.metric))
-          steps.push('deliver ' + n)
-      }
+export function adaptiveSteps(adaptive: Adaptive, participant = 0): string[] {
+  // Limit suggestions to positive, spatial goals. Don't invert an avoidance task.
+  const steps: string[] = []
+  for (const r of adaptive.rules) {
+    if (!r.required || (r.scope === 'self' && (r.actor ?? 0) !== (participant ?? 0))) continue
+    if (r.metric.startsWith('to')) {
+      if (r.op !== '<' && r.op !== '<=') continue
+      if (r.metric === 'toPoint') steps.push(['via', r.x ?? 0, r.y ?? 0, r.value].join(' '))
+      if (r.metric === 'toMarker') steps.push('marker')
+      if (r.metric === 'toBase') steps.push('home')
+      if (r.metric === 'toMaterial') steps.push('material')
+      if (r.metric === 'toOre') steps.push('vein')
+      if (r.metric === 'toOperator') steps.push('regroup')
+    } else if (r.value > 0 && !r.op.startsWith('<')) {
+      const n = Math.min(12, Math.ceil(r.value))
+      if (['cut', 'sharedCut', 'work'].includes(r.metric)) steps.push('cut ' + n)
+      if (r.metric === 'pickup') steps.push('collect ' + n)
+      if (r.metric === 'remoteCut') steps.push('remoteCut')
+      if (r.metric === 'remotePickup') steps.push('remoteCollect')
+      if (['deliver', 'trip', 'firstTrip', 'minedDelivery'].includes(r.metric))
+        steps.push('deliver ' + n)
     }
-    return steps
   }
+  return steps
+}
+export function demoSteps(s: DemoScene): string[] {
+  if (s.adaptive?.replace) return adaptiveSteps(s.adaptive, s.participant)
   if (s.steps?.length) return s.steps
   if (s.escort) return escortSteps(s.escort)
   if (s.goal === 'wall' && s.marker) return ['marker']
@@ -85,7 +86,10 @@ function ring(center: Point, radius: number, from: Point) {
 
 // A geometric rehearsal, never fed to the policy or to the exam. Each cut opens
 // a passage in this private copy. Actual drops vary, so show the pickup area.
-export function demoRoute(s: DemoScene): DemoRoute {
+export function demoRoute(
+  s: DemoScene,
+  onStep?: (step: string, start: Point, ore: Point[], loot: Point[], cargo: number) => void,
+): DemoRoute {
   const ore = [...s.ore],
     loot = [...s.loot],
     c = s.escort
@@ -99,6 +103,7 @@ export function demoRoute(s: DemoScene): DemoRoute {
   const steps = demoSteps(s)
   if (!steps.length) return { legs, problem: 'В этом уроке нет цели с определённым местом на карте.' }
   for (const step of steps) {
+    onStep?.(step, current, ore, loot, cargo)
     const [kind, ...args] = step.split(' ')
     const [n, y, radius] = args.map(Number)
     const points = [current]

@@ -8,6 +8,7 @@ import { checkedScoring, lessonContext } from '../assistant/lessonRules'
 import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
 import { lessonChecks } from '../assistant/checks'
+import { demoPreview } from '../assistant/demoPreview'
 import { startEscort } from '../engine/escort'
 import { startObjectives, resetObjectives } from '../engine/objectives'
 import { arrange, initialCargo, lessonGoals, checkRoute } from '../assistant/lessonMap'
@@ -558,7 +559,20 @@ function shelf(data: any) {
           side: next.side,
           start: point(next.tanks[0]),
           starts: next.tanks.map(point),
-          pilots: next.tanks.map(t => ({ radius: t.l.b.s.kit?.radius ?? 16, cargo: t.material, participant: t.species })),
+          pilots: next.tanks.map(t => {
+            const { kit, wires } = t.l.b.s
+            return {
+              radius: kit?.radius ?? 16,
+              sight: {
+                kit: { ring: kit?.ring, dome: kit?.dome, arc: kit?.arc },
+                inputs: [
+                  ...(wires.some(i => i >= 60 && i < 87) ? ['ring'] : []),
+                  ...(wires.some(i => i < 21) ? ['dome'] : []),
+                ],
+              },
+              guide: demoPreview(next, t, data.plan),
+            }
+          }),
           headings: next.tanks.map((t) => t.angle),
           radius: g.b.s.kit?.radius ?? 16,
           ground: next.ground,

@@ -21,6 +21,7 @@ export type Objectives = {
   units: Record<number, Cursor>
   passed: boolean
   showing: boolean
+  rehearsal?: Cursor
 }
 
 // The worker checks map and research requirements. Check syntax here as well:
@@ -107,6 +108,7 @@ export function resetObjectives(w: World) {
   const wasShowing = o.showing
   o.units = {}
   o.showing = showing(w)
+  o.rehearsal = o.showing && !w.escort ? { index: 0, value: 0 } : undefined
   if (w.escort) {
     resetEscort(w, wasShowing !== o.showing || !w.tanks.length)
     return
@@ -142,7 +144,7 @@ export function objectiveEvent(w: World, t: Tank, event: Event, amount: number, 
   )
     return
   if (showing(w) && w.teacher !== null && w.teacher !== t.id) return
-  const unit = showing(w) ? w.escort?.demo : (o.units[t.id] ??= { index: 0, value: 0 })
+  const unit = showing(w) ? w.escort?.demo ?? o.rehearsal : (o.units[t.id] ??= { index: 0, value: 0 })
   if (!unit || unit.index === o.steps.length) return
   const step = o.checks[unit.index]
   if (w.escort && event !== 'deliver') {
@@ -163,6 +165,9 @@ export function objectivePositions(w: World) {
     // Let the player demonstrate the return with the beacon off, without granting credit.
     const t = w.tanks.find((t) => t.id === w.teacher) ?? w.tanks[0]
     const beacon = o.checks.find((s) => s.kind === 'beacon')
+    const demo = o.rehearsal
+    if (t && demo && demo.index < o.steps.length && arrived(w, t, o.checks[demo.index]))
+      advance(w, o, demo)
     if (t && beacon && arrived(w, t, beacon)) w.marker.active = false
     return
   }
@@ -223,5 +228,5 @@ export function lessonProgress(w: World) {
     if (o.steps[index] === 'escort') value /= 60
     return { steps: o.steps, index, value, passed: o.passed, escort }
   }
-  return { steps: o.steps, index, value, passed: o.passed }
+  return { steps: o.steps, index, value, passed: o.passed, ...(o.showing && o.rehearsal && { demoIndex: o.rehearsal.index }) }
 }

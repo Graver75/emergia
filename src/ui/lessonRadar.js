@@ -142,7 +142,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
     id,
     angle: plan.headings[id],
     r: plan.pilots?.[id]?.radius ?? plan.radius,
-    species: 0,
+    species: id,
   }))
   const snap = {
     arena: plan.side,
@@ -151,18 +151,10 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
     loot: plan.loot.map(([x, y]) => ({ x, y, kind: 'material' })),
     ores: [{ chunks: plan.ore, color: '#ff8d43' }].filter(() => plan.ore.length),
     ring: spec.kit.ring ?? 64,
-    species: [
-      {
-        color: '#70a9ff',
-        body: {
-          kit: spec.kit,
-          inputs: [
-            ...(spec.wires.some((i) => i >= 63 && i <= 86) ? ['ring'] : []),
-            ...(spec.inputs ?? []),
-          ],
-        },
-      },
-    ],
+    species: tanks.map((t) => ({
+      color: '#70a9ff',
+      body: plan.pilots?.[t.id]?.sight ?? { kit: spec.kit, inputs: spec.inputs ?? [] },
+    })),
   }
   const waypoint = ({ args: [x, y] }) => [plan.side / 2 + x, plan.side / 2 + y]
   const points = [
@@ -405,10 +397,13 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
     }
     ctx.save()
     ctx.scale(2, 2)
-    window.monitor.paintRadar(ctx, snap, [tanks[focus]], zoom / 2, ox / 2, oy / 2)
+    const pos = player.position()
+    const unit = pos ? { ...tanks[focus], ...pos } : tanks[focus]
+    const view = pos ? { ...snap, tanks: tanks.map(t => t.id === focus ? unit : t) } : snap
+    window.monitor.paintRadar(ctx, view, [unit], zoom / 2, ox / 2, oy / 2)
     ctx.restore()
     if (escort) drawEscort()
-    drawTarget()
+    if (!player.showing()) drawTarget()
     player.paint(ctx,screen)
     drawPins()
     const item = layout[selected]

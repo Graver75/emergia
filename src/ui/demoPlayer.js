@@ -1,11 +1,8 @@
-import { demoRoute } from '../assistant/demoRoute'
 import { paintTrail } from './demoTrail'
 import { cosIcon } from './cosmos'
 
-const xy = ([x, y]) => ({ x, y })
-
 // Playback owns only the preview clock. It sends no commands to the simulator.
-export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopPilot }) {
+export function demoPlayer({ plan, chain, canvas, draw, syncPilot, stopPilot }) {
   const panel = document.createElement('section')
   panel.className = 'demoPlayer'
   panel.innerHTML = `
@@ -14,7 +11,7 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
     <div class="demoPlayback"><button type="button" aria-pressed="false">▶ Показать путь</button>
       <input type="range" min="0" max="1000" value="0" aria-label="Ход показа юнита">
       <span></span></div>
-    <strong></strong><p></p><aside></aside>`
+    <strong></strong><p></p><small>Стрелка показывает решение по сигналам. Каждый шаг начинается после условного успеха предыдущего.</small><aside></aside>`
   const [toggle, play] = panel.querySelectorAll('button')
   const scrub = panel.querySelector('input'),
     counter = panel.querySelector('.demoPlayback span')
@@ -42,14 +39,14 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
     selected = i
     const leg = route.legs[i]
     if (!leg) return
-    panel.style.setProperty('--beam', leg.color)
+    panel.style.setProperty('--beam', leg.frames[0].color)
     counter.textContent = i + 1 + ' / ' + route.legs.length
     scrub.setAttribute(
       'aria-valuetext',
       'Шаг ' + (i + 1) + ' из ' + route.legs.length + ' · ' + leg.name,
     )
     title.textContent = leg.name
-    hint.textContent = leg.hint
+    hint.textContent = leg.frames[0].hint
   }
   function seek(t) {
     time = Math.min(t, total)
@@ -65,7 +62,7 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
         syncing = false
       }
     }
-    syncPilot(time)
+    syncPilot((route.legs[next]?.offset ?? elapsed(next)) + time - elapsed(next))
     draw()
   }
   function reveal(value) {
@@ -104,25 +101,11 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
     }
     frame = requestAnimationFrame(tick)
   }
-  const routes = new Map()
   function focus(index) {
-    if (!routes.has(index))
-      routes.set(
-        index,
-        demoRoute({
-          ...lesson,
-          ...plan,
-          ...plan.pilots?.[index],
-          start: xy(plan.starts[index]),
-          ore: plan.ore.map(xy),
-          loot: plan.loot.map(xy),
-          marker: plan.marker && xy(plan.marker),
-          home: plan.home && xy(plan.home),
-          steps: lesson.checks,
-          escort: plan.escort ?? chain?.escort,
-        }),
-      )
-    route = routes.get(index)
+    route = plan.pilots?.[index]?.guide ?? {
+      legs: [],
+      problem: 'Обнови предпросмотр для проверки сенсоров.',
+    }
     linked = chain && !plan.adaptive?.replace
     total = elapsed(route.legs.length)
     preview = false
@@ -134,9 +117,17 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
     warning.textContent = route.problem ?? ''
     show(0)
   }
+  function currentFrame() {
+    const leg = route.legs[selected]
+    if (!visible || !leg) return
+    const fraction = preview ? (time - elapsed(selected)) / leg.duration : 0
+    return leg.frames.findLast(f => f.at <= fraction) ?? leg.frames[0]
+  }
   focus(0)
   return {
+    position: () => currentFrame()?.points[0],
     panel,
+    showing: () => visible,
     focus,
     stop,
     select(step) {
@@ -148,13 +139,21 @@ export function demoPlayer({ plan, lesson, chain, canvas, draw, syncPilot, stopP
         scrub.value = Math.round((time / total) * 1000)
 
         stop()
+        stopPilot()
+        syncPilot(route.legs[index].offset ?? time)
         show(index)
       }
     },
     paint(ctx, screen) {
       if (!visible || !route.legs.length) return
-      const fraction = preview ? (time - elapsed(selected)) / route.legs[selected].duration : undefined
-      paintTrail(ctx, route.legs, screen, selected, fraction)
+      const leg = route.legs[selected]
+      const frame = currentFrame()
+      const note = frame.name === leg.name ? frame.hint : frame.name + ' · ' + frame.hint
+      if (hint.textContent !== note) hint.textContent = note
+      if (panel.style.getPropertyValue('--beam') !== frame.color)
+        panel.style.setProperty('--beam', frame.color)
+      // No speculative future legs. Each arrow starts at the simulated unit.
+      if (frame.points.length > 1) paintTrail(ctx, [frame], screen, 0, 0)
     },
   }
 }

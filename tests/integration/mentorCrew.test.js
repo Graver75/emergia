@@ -181,17 +181,17 @@ test('chat asks for a real companion, validates the answer and returns a paused 
     await ai.admin({ action: 'probe', model: model.id })
     model.enabled = true
     await ai.admin(config)
-    const send = (id, lessonFacts) =>
+    const send = (id, lessonFacts, budget = 10, extra = '') =>
       ai.handle(user, {
         action: 'step',
         step: 0,
-        text: 'Создай совместный урок доставки для роя',
+        text: 'Создай совместный урок доставки для роя' + extra,
         lesson: true,
         thread: id,
         id,
         device: 'local-test',
         model: model.id,
-        budget: 10,
+        budget,
         lessonFacts,
         refs: [
           {
@@ -224,6 +224,15 @@ test('chat asks for a real companion, validates the answer and returns a paused 
     expect(response.reports[0]?.report.stages[0].crew).toEqual(crew)
     expect(response.answer).toContain('Сборщик')
     expect(response.answer).toContain('60%')
+    expect(maps[0].messages[0].content).toContain('"radius":' + starter.spec.kit.ring)
+    expect(maps[0].messages[0].content).toContain('При потере сигнала')
+    const long = ' Учитывай дальность круга.'.repeat(115) + ' Проверяй смену целей.'
+    const detailed = await send('long-roster', { ...facts, roster }, 20, long)
+    expect(maps[1].messages.at(-1).content.endsWith(long)).toBe(true)
+    expect(maps[1].max_tokens).toBeGreaterThan(1800)
+    expect(detailed.spent).toBe(response.spent)
+    await expect(send('tiny-roster', { ...facts, roster }, 1)).rejects.toThrow('Кредиты не списаны')
+    expect(maps).toHaveLength(2)
   } finally {
     await db?.close?.()
     vi.unstubAllEnvs()

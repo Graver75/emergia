@@ -58,8 +58,24 @@ import {
 } from './mentorEquipment.mjs'
 
 const json = JSON.stringify
+// Only send the selected equipment's sensor settings. No model parameters or saved state.
+function sensorSettings({ kit, wires }) {
+  if (!kit) return
+  const on = (start, end) => wires.some(i => i >= start && i < end)
+  const hz = key => kit.scans?.[key] ?? 10
+  return {
+    decisionsHz: kit.hz,
+    ring: on(60,87) ? {radius:kit.ring, hz:hz('ring'), filters:kit.filters} : undefined,
+    dome: on(0,21) ? {radius:kit.dome, arc:kit.arc, hz:hz('dome')} : undefined,
+    lidar: on(97,107) ? {range:kit.lidar ?? 256, hz:hz('lidar')} : undefined,
+    point: on(93,97) ? {source:kit.source, hz:hz('point')} : undefined,
+    markerHz: on(87,93) ? hz('marker') : undefined,
+    operatorHz: on(125,131) ? hz('operator') : undefined,
+  }
+}
 const lessonPrompt = (tech, previous, spec, roster) =>
   mapPrompt(tech, previous, spec.outputs, roster) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
+  (spec.kit ? '. Параметры сенсоров ' + json(sensorSettings(spec)) : '') +
   '. Учитывай подключённые сенсоры. Составь выполнимое упражнение в рамках доступных инструментов.'
 const lessonMessages = (tech, previous, spec, facts, text) => [
   { role:'system', content:lessonPrompt(tech, previous, spec, facts?.roster) },
@@ -726,6 +742,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       if (r.type === 'local' || r.type === 'blueprint') {
         view[i].цельНавигации = navigation(r.spec)
         view[i].сигналы = signalNames(r.spec)
+        view[i].сенсоры = sensorSettings(r.spec)
         view[i].подключеноЛучейЛидара = beams(r.spec.wires).length
       }
       if (tech.includes('skills') && ['local', 'version'].includes(r.type) && r.check)
@@ -945,7 +962,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             ident(b.thread) &&
             typeof b.text === 'string' &&
             b.text.trim() &&
-            b.text.length <= 2400 &&
+            b.text.length <= 12000 &&
             natural(b.budget, c.cap) &&
             b.budget > 0,
         )
@@ -1222,7 +1239,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               }),
             }
           : {}),
-        max_tokens: 900,
+        max_tokens: 4096,
       }
       if (t.coachMode) {
         need(tech.includes('mentorMaps') && (!t.coachMode.task || tech.includes('mentorPlan')))
@@ -1234,20 +1251,29 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       } else if (t.projectMode) {
         need(tech.includes('mentorPlan'))
         payload.tools = [projectTool]
-        payload.max_tokens = 1800
+        payload.max_tokens = 6144
         payload.tool_choice = 'required'
       } else if (t.mapMode) {
+        payload.max_tokens = 8192
         payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs, t.mapMode.previous,t.mapMode.facts?.roster)]
         payload.tool_choice = 'required'
       }
-      const upper = Buffer.byteLength(json(payload)) + 8192
+      // Count every UTF-8 byte, including schemas, then reserve space for chat framing.
+      // Keep the user's credit ceiling across all calls in this request.
+      const framing = 2048 + 64 * payload.messages.length + 256 * (payload.tools?.length ?? 0)
+      const upper = Buffer.byteLength(json(payload)) + framing
       const max = Math.min(payload.max_tokens, Math.floor(((left * 1000) / m.markup - upper * m.input) / m.output))
       if (max < 100 && t.step) {
         t.state = 'limit'
         await save(uid, t)
         return publicTask(t)
       }
-      need(max >= 100, 'Увеличь лимит или сократи контекст')
+      if (max < 100) {
+        const minimum = cost(m, upper, 100)
+        throw Error(minimum <= c.cap
+          ? 'Для этого запроса нужно хотя бы ' + minimum + ' кр. Увеличь лимит вопроса. Кредиты не списаны.'
+          : 'Запрос превышает лимит модели. Убери лишние вложения или выбери другую модель. Кредиты не списаны.')
+      }
       payload.max_tokens = max
       const used = +(
         await q(
@@ -1517,7 +1543,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           } else state = t.spent < t.budget ? 'paused' : 'limit'
         } else if (typeof message?.content === 'string' && message.content.trim()) {
           const lesson = t.reports.findLast((x) => x.name === 'planLesson')?.report
-          const answer = playerText(message.content.slice(0, 9000), t.text)
+          const answer = playerText(message.content.slice(0, 18000), t.text)
           const failed =
             !lesson &&
             t.messages.some((m) => m.tool_calls?.some((c) => c.function?.name === 'planLesson'))
