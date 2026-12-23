@@ -99,9 +99,9 @@ test('Assistant, relay and advanced equipment require spores, material cannot fu
   p.tech = [...ancestors('diagnose')].filter((k) => k !== 'diagnose')
   const node = spores.find((t) => t.id === 'diagnose')!
   expect(researchBalance(node, p)).toBe(0)
-  expect(researchPrice(node)).toBe('3 ✺')
+  expect(researchPrice(node)).toBe('1 ✺')
   expect(() => unlock(p, node.id, p.revision)).toThrow('спор')
-  p.spores = 3
+  p.spores = 1
   unlock(p, node.id, p.revision)
   expect(p.spores).toBe(0)
   expect(p.bank).toBe(1e6)

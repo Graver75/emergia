@@ -258,7 +258,7 @@ test('only spores pay for Assistant after discovery, no retroactive charge, no r
   p.spores = 0
   p.migoDiscovered = true
   expect(() => unlock(p, 'diagnose', p.revision)).toThrow(/спор/)
-  p.spores = 3
+  p.spores = 1
   const rev = p.revision
   unlock(p, 'diagnose', rev)
   expect(() => unlock(p, 'diagnose', rev)).toThrow()
