@@ -12,6 +12,7 @@ type Frame = {
   speed: number
   contact?: boolean
   inputs: [string, number][]
+  prior?: number[]
   layers: number[][]
   sensors: {
     memory?: { values: number[]; keep: number[]; history: number[] }
@@ -64,6 +65,7 @@ export function liveNet(
     epoch++
     clearTimeout(timer)
     loaded = false
+    root.classList.remove('in-experiment')
     iframe?.remove()
     iframe = undefined
     pending = undefined
@@ -95,6 +97,7 @@ export function liveNet(
         return { uid, tech, online: true, pub: target.version, model: await load(target.version) }
       })
       w.leave = close
+      w.onDecisionLab = (open: boolean) => root.classList.toggle('in-experiment', open)
       w.switchTank = (id: number) => {
         if (frame?.id === id || !scene().tanks.some((t: any) => t.id === id && t.selectable)) return
         frame = null
@@ -127,6 +130,10 @@ export function liveNet(
       const snap = scene()
       const inspect = {
         ...networkDetails(b, obs, inspectRecorded(b, ordered, d.layers), !!snap.migoDiscovered),
+        decisionCopy:
+          b.s.activations[0] !== 'gru' || d.prior?.length === b.s.hidden[0]
+            ? { net: b, prior: d.prior, decision: d.decision, tick: d.tick }
+            : undefined,
         title: 'Личная сеть',
         who: String(d.id),
         live: true,

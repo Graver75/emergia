@@ -8,6 +8,7 @@ import '../ui/cosmos.css'
 import '../ui/cosmosMonitor.css'
 import { cosIcon } from '../ui/cosmos'
 import './monitorFrame.css'
+import '../ui/decisionLab'
 
 const w = window as any
 w.monitor.icon = cosIcon

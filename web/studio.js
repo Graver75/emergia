@@ -249,6 +249,17 @@
       if(!open)drawArena();
     };
     toolbar.append(timeline);
+    if (window.openDecisionLab) {
+      const experiment = el("button","decision-launch","Что, если?");
+      experiment.insertAdjacentHTML("afterbegin",icon("adjust",16));
+      experiment.title="Изменить сигналы или выключить нейрон на копии одного решения";
+      experiment.disabled=true;
+      experiment.onclick=()=>{
+        const selected=net.querySelector('.neuron[data-kind="out"][aria-pressed="true"]');
+        if (held?.decisionCopy) window.openDecisionLab(held,root.querySelector(".mon-name").textContent,Number(selected?.dataset.index ?? 0));
+      };
+      netHeading.after(experiment);
+    }
     resetFunctions = window.neuroMount?.(net,toolbar,()=>watch);
     body.append(history);
     root.append(head,body);
@@ -1469,6 +1480,8 @@
     if (key !== heldKey) heldKey = key;
     const matched = raw && raw.layers && raw.layers.length && matches(raw) ? raw : null;
     if (matched) held = matched;
+    const experiment=root.querySelector(".decision-launch");
+    if (experiment) experiment.disabled=!(matched?.live && matched.decisionCopy);
     const inspect = matched || held;
     paintHeader(inspect || raw);
     drawArena();
@@ -1498,6 +1511,7 @@
   }
 
   function hide() {
+    document.querySelector("dialog.decision-lab[open]")?.close();
     resetFunctions?.(null);
     root.hidden = true;
   }

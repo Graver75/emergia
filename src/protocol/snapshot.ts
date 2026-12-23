@@ -121,6 +121,13 @@ function trace(s: Session, scale: number, discovered: boolean) {
     f = forward(b, obs, local ? b.lastMemory : undefined)
   return {
     ...networkDetails(b, obs, f, discovered),
+    decisionCopy: t && {
+      net: b,
+      prior: f.layers[0]?.cell?.prev,
+      decision: local ? t.decisionNo : undefined,
+      tick: w.ticks,
+      training: w.mode === 'train',
+    },
     title,
     gates: local && t?.l.b.gates ? Array.from(t.l.b.gates) : null,
     history: local ? t?.l.b.history : null,

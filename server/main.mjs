@@ -190,6 +190,7 @@ async function serve() {
             decision: t.decisionNo ?? 0,
             contact: !!t.hullContact,
             inputs: b.s.wires.map((i) => [signalInfo(i, b.s.kit?.source, !!p.migoDiscovered).label, obs[i]]),
+            prior: f.layers[0]?.cell && Array.from(f.layers[0].cell.prev),
             layers: f.layers.map((l) => Array.from(l.y)),
             actions: b.s.outputs.map((k) => [k, t.action[slots.indexOf(k)]]),
           })
