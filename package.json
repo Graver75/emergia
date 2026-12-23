@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "browser": "node tests/integration/browser.mjs",
     "start": "node tools/static.mjs",
-    "test:lab": "node tests/integration/lab.mjs && node tests/integration/sensors.mjs && node tests/integration/equipment.mjs && node tests/integration/popups.mjs",
+    "test:lab": "node tests/integration/lab.mjs && node tests/integration/sensors.mjs && node tests/integration/equipment.mjs && node tests/integration/popups.mjs && node tests/integration/drillRules.mjs",
     "bench:lesson": "esbuild tests/performance/recorded.ts --bundle --platform=node --outfile=.tools/recorded.cjs && node .tools/recorded.cjs --holdout",
     "test:practice": "node tests/integration/practice.mjs && node tests/integration/monitor.mjs",
     "test:live": "node tests/integration/liveLesson.mjs",

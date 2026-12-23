@@ -31,7 +31,7 @@ import { unpack } from '../src/beta/policy.ts'
 import { purchaseWorld } from '../src/beta/worlds.ts'
 import { initLiving, idleLiving, nextLivingTick } from '../src/engine/living.ts'
 import { initPatrols } from '../src/engine/patrol.ts'
-import { addLargeVeins } from '../src/engine/deposits.ts'
+import { addLargeVeins, upgradeExpeditionVeins } from '../src/engine/deposits.ts'
 
 const send = (x) => {
   const buffer = (x.result?.state ?? x.result?.snap?.state)?.buffer
@@ -54,6 +54,7 @@ function read(a, p, id, since) {
     material: t.material,
     spores: t.spores ?? 0,
     drillHeat: t.drillHeat ?? 0,
+    sawPower: t.sawPower,
     drillLocked: !!t.drillLocked,
     boostTicks: t.boostTicks,
     gunHeat: t.gunHeat ?? 0,
@@ -99,6 +100,7 @@ function snapshot(r) {
   // Preserve legacy physics until its last expedition returns. Keep old terrain and drops.
   if (asleep && !a.w.worldId) {
     a.w.worldId = 'cradle'
+    upgradeExpeditionVeins(a.w)
     initLiving(a.w)
   }
   const due = asleep ? nextLivingTick(a.w) : Infinity
@@ -146,8 +148,10 @@ function request({ op, map, key, data }) {
   }
   if (op === 'open') {
     const a = data.state ? deserialize(data.state) : newArena(data.seed, data.worldId)
-    if (data.state && !data.players.some(Boolean)) {
-      a.w.worldId ??= data.worldId
+    const sleeping = data.state && !data.players.some(Boolean)
+    if (sleeping) a.w.worldId ??= data.worldId
+    if (data.state) upgradeExpeditionVeins(a.w)
+    if (sleeping) {
       if (!a.w.living) initLiving(a.w)
       if (data.asleep) idleLiving(a.w, Math.max(0, Date.now() - data.asleep) / 1000)
     }

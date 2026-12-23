@@ -62,9 +62,9 @@ try {
   await p.getByLabel('Комплект брони').selectOption('front')
   assert.equal(await gear.getByText(/Броня защищает только сверху карты/).count(), 1)
   const command = (name) => p.locator('.schema .commands').getByRole('button', { name, exact: true })
-  assert.equal(await command('Мощность бура').isDisabled(), true)
-  await command('Бур').click()
-  await command('Мощность бура').click()
+  assert.equal(await command('Мощность пилы').isDisabled(), true)
+  await command('Пила').click()
+  await command('Мощность пилы').click()
   await p.click('.sensor-select[data-sensor=field]')
   await p.click('#signals-field .signal-all')
   assert.equal(await p.locator('.weight-opt input').isChecked(), true)
@@ -93,14 +93,20 @@ try {
     const actions = window.snap.telemetry.actions
     return (
       actions.find((a) => a.key === 'drill')?.value === 1 &&
-      actions.find((a) => a.key === 'drillPower')?.value === 0
+      actions.find((a) => a.key === 'drillPower')?.value === 0 &&
+      window.snap.tanks.find((t) => t.id === window.snap.teacher)?.sawPower === 0.5
     )
   })
   await p.keyboard.up('Shift')
   await p.waitForFunction(
-    () => window.snap.telemetry.actions.find((a) => a.key === 'drillPower')?.value === 1,
+    () =>
+      window.snap.telemetry.actions.find((a) => a.key === 'drillPower')?.value === 1 &&
+      window.snap.tanks.find((t) => t.id === window.snap.teacher)?.sawPower === 1,
   )
   await p.keyboard.up('b')
+  await p.waitForFunction(
+    () => window.snap.tanks.find((t) => t.id === window.snap.teacher)?.sawPower === 0,
+  )
   assert.deepEqual(errors, [])
   console.log('Equipment, scan rates, point and home OK')
 } catch (e) {

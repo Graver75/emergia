@@ -72,7 +72,7 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
   move(w, p, drivers)
-  if (w.worldId) stepLiving(w, drivers)
+  if (w.worldId || w.renewingVeins?.length) stepLiving(w, drivers)
   if (impacts || w.worldId) {
     impacts?.()
     for (const t of w.tanks.slice()) if (t.hp <= 0 && !protectedTank(w, t)) kill(w, t)
@@ -80,7 +80,7 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   for (const t of w.tanks) {
     if (!t.l.b.bin.includes(10)) continue
     const power = t.l.b.cont.includes(11) ? (1 + t.action[11]) / 2 : 1
-    drill(w, t, t.hp > 0 && t.action[10] >= 0.5 ? power : 0)
+    drill(w, t, t.hp > 0 && t.action[10] >= 0.5 ? power : 0, p)
   }
   if (!w.deposits || w.rewardsEnabled || p.cruise) {
     const index = sensingIndex(w)

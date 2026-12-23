@@ -35,7 +35,77 @@ function glow(ctx, item, color, radius) {
   ctx.drawImage(tile,item.x-radius,item.y-radius,radius*2,radius*2);
 }
 
+// The cutter works on contact from any direction. Only its outer disc spins.
+let sawPaths;
+function makeSawPaths() {
+  const edge = new Path2D();
+  const bevel = new Path2D();
+  const ports = new Path2D();
+  const pitch = Math.PI / 6;
+  const point = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+  for (let i = 0; i < 12; i++) {
+    const a = i * pitch;
+    const root = point(1.16, a);
+    const tip = point(1.51, a + .39);
+    const back = point(1.21, a + .32);
+    if (i === 0) edge.moveTo(...root);
+    else edge.lineTo(...root);
+    edge.lineTo(...point(1.42, a + .19));
+    edge.lineTo(...tip);
+    edge.lineTo(...back);
+    bevel.moveTo(...point(1.42, a + .19));
+    bevel.lineTo(...tip);
+    bevel.lineTo(...back);
+    bevel.closePath();
+    if (i % 3 !== 0) {
+      ports.moveTo(...point(1.11, a + .06));
+      ports.arc(0, 0, 1.11, a + .06, a + .26);
+    }
+  }
+  edge.closePath();
+  return { edge, bevel, ports };
+}
+
+function paintSaw(ctx, tank, recipe, detail, snap) {
+  if (!recipeHas(recipe.outputs, "drill")) return;
+  const radius = recipe.kit?.radius ?? snap.tankR;
+  const locked = tank.drillLocked;
+  const running = !locked && tank.sawPower > 0;
+  const { edge, bevel, ports } = sawPaths ??= makeSawPaths();
+  ctx.save();
+  ctx.translate(tank.x, tank.y);
+  ctx.rotate(tank.angle + (tank.sawAngle ?? 0));
+  ctx.scale(radius, radius);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.setLineDash([]);
+  ctx.lineWidth = .095;
+  ctx.strokeStyle = "#071421";
+  ctx.stroke(edge);
+  ctx.fillStyle = locked ? "#fe5f53" : running ? "#ffbe42" : "#91b5cc";
+  ctx.fill(edge);
+  ctx.fillStyle = locked ? "#ffb48e" : running ? "#fff6be" : "#e4f6ff";
+  ctx.fill(bevel);
+  if (detail) {
+    ctx.strokeStyle = locked ? "#802439" : running ? "#975018" : "#344e68";
+    ctx.lineWidth = .078;
+    ctx.stroke(ports);
+  }
+  // An asymmetric index makes the shaft's actual speed legible at low frame rates.
+  ctx.strokeStyle = locked ? "#ffddc6" : running ? "#ffffec" : "#ffbc49";
+  ctx.lineWidth = .13;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.12, -.04, .36);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function paint(ctx, tank, recipe, color, detail, snap) {
+  paintSaw(ctx, tank, recipe, detail, snap);
+  paintHull(ctx, tank, recipe, color, detail, snap);
+}
+
+function paintHull(ctx, tank, recipe, color, detail, snap) {
   const edge = shade(color, 0.55);
   const light = shade(color, 1.35);
   const dome = recipeHas(recipe.inputs, "dome");
@@ -380,7 +450,7 @@ function paint(ctx, tank, recipe, color, detail, snap) {
     ctx.strokeStyle = withAlpha(color, 0.75);
     ctx.lineWidth = Math.max(0.8, stroke * 0.55);
     ctx.beginPath();
-    ctx.arc(tank.x, tank.y, body * 1.42, 0, Math.PI * 2);
+    ctx.arc(tank.x, tank.y, body * (recipeHas(recipe.outputs, "drill") ? 1.61 : 1.42), 0, Math.PI * 2);
     ctx.stroke();
   }
   if (dome) {
@@ -423,5 +493,5 @@ function paint(ctx, tank, recipe, color, detail, snap) {
   ctx.lineJoin = "miter";
   ctx.lineCap = "butt";
 }
-window.tankArt = {paint, glow, shade, withAlpha, recipeHas};
+window.tankArt = {paint, paintHull, paintSaw, glow, shade, withAlpha, recipeHas};
 })();

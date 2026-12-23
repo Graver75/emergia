@@ -191,7 +191,7 @@ export function properties(
       if (!has(gun ? 'fire' : 'drill')) continue
       const heat = gun ? 'gunHeat' : 'drillHeat',
         locked = gun ? 'gunLocked' : 'drillLocked'
-      host.append(node('h4', gun ? 'Курсовая пушка' : 'Бур'))
+      host.append(node('h4', gun ? 'Курсовая пушка' : 'Пила'))
       const g = node('div', '', 'scene-grid')
       g.append(
         numberField('Нагрев, %', m[heat] ?? 0, 0, 100, (v) =>

@@ -47,7 +47,9 @@ export type Projectile = Point & {
   left: number
   ended: boolean
 }
-export type Ore = { id: number; chunks: (Point & { core?: true; wear?: number })[] }
+export type Ore = { id: number; chunks: (Point & { core?: true; hasSpore?: boolean; wear?: number })[] }
+/** Only the mined crystals, kept out of the active ore and the render snapshot. */
+export type VeinRenewal = Ore & { at: number; spore?: number; blocked?: boolean }
 export type Mode = 'train' | 'random' | 'manual' | 'frozen'
 export type Control = {
   fx: number
@@ -100,6 +102,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     tanks: [] as Tank[],
     loot: [] as Mote[],
     ores: [] as Ore[],
+    renewingVeins: [] as VeinRenewal[] | undefined,
     shots: [] as Projectile[],
     popups: [] as { id: number; x?: number; y?: number; amount: number; time: number; reason: string }[],
     queue: [] as number[],
@@ -197,6 +200,8 @@ type TankData = Point & {
   material: number
   spores?: number
   drillHeat?: number
+  sawAngle?: number
+  sawPower?: number
   recordedPickup?: boolean
   recordedContacts?: { spore: boolean; take: boolean }[]
   replayLesson?: Lesson

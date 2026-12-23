@@ -2,14 +2,17 @@ import { expect, test } from 'vitest'
 import { newArena } from '../../src/beta/arena'
 import { starter } from '../../src/beta/policy'
 import { create } from '../../src/brain/net'
-import { addLargeVeins } from '../../src/engine/deposits'
+import { addLargeVeins, upgradeExpeditionVeins } from '../../src/engine/deposits'
 import { geometry } from '../../src/engine/geometry'
-import { drill, idleLiving, livingLesson } from '../../src/engine/living'
+import { drill, idleLiving, livingLesson, stepLiving } from '../../src/engine/living'
 import { physics } from '../../src/engine/loop'
+import { mote, objects } from '../../src/engine/physics'
 import { reachable } from '../../src/engine/maps'
 import { stream } from '../../src/engine/random'
-import { spawn, world } from '../../src/engine/state'
+import { rates, spawn, world } from '../../src/engine/state'
 import { contact, tileAt } from '../../src/engine/walls'
+import { command, session } from '../../src/protocol/session'
+import { checkpoint, importFile } from '../../src/storage/codec'
 
 test.each(['cradle', 'belt', 'frontier'] as const)(
   'large veins leave routes and bases accessible in %s',
@@ -39,7 +42,72 @@ test.each(['cradle', 'belt', 'frontier'] as const)(
   },
 )
 
-test('one-time upgrade skips occupied ground and does not restore spent ore after a save', () => {
+test.each(['cradle', 'belt', 'frontier'] as const)(
+  'rich and empty cores keep their contents after collection, sleep and reload in %s',
+  (worldId) => {
+    const { w } = newArena(71831, worldId)
+    w.groups.push(world(1).groups[0])
+    const t = spawn(w, 0, w.terrain!.bases[0])!
+    const veins = w.ores.filter((o) => w.terrain!.largeVeins!.includes(o.id))
+    for (const [i, vein] of veins.entries()) {
+      const core = vein.chunks.find((c) => c.core)!
+      core.hasSpore = i === 0
+      core.wear = 35
+      Object.assign(t, { x: core.x, y: core.y })
+      drill(w, t, 1)
+      expect(vein.chunks.some((c) => c.core)).toBe(false)
+    }
+    const spore = w.loot.filter((m) => m.spores)
+    expect(spore).toHaveLength(1)
+    w.tanks = []
+    idleLiving(w, 15)
+    expect(veins[0].chunks.some((c) => c.core)).toBe(false)
+    expect(veins[1].chunks.find((c) => c.core)?.hasSpore).toBe(false)
+    w.loot = w.loot.filter((m) => m !== spore[0])
+    const copy = structuredClone(w)
+    copy.ticks += 60
+    stepLiving(copy)
+    expect(copy.renewingVeins).toHaveLength(0)
+    const miner = spawn(copy, 0, copy.terrain!.bases[0])!
+    for (const [i, original] of veins.entries()) {
+      const cores = copy.ores.find((o) => o.id === original.id)!.chunks.filter((c) => c.core)
+      expect(cores).toHaveLength(1)
+      const core = cores[0]
+      expect(core.hasSpore).toBe(i === 0)
+      expect(core.wear).toBeUndefined()
+      Object.assign(miner, { x: core.x, y: core.y })
+      for (let k = 0; k < 36; k++) drill(copy, miner, 1)
+      expect(copy.loot.filter((m) => m.spores)).toHaveLength(1)
+    }
+  },
+)
+
+test('opening an old expedition queues an exhausted deposit once and recovers known spore drops', () => {
+  const { w } = newArena(71999, 'cradle')
+  const ore = w.ores.find((o) => o.chunks.some((c) => c.core))!
+  const { x, y } = ore.chunks.find((c) => c.core)!
+  w.renewingVeins = undefined
+  w.ores = w.ores.filter((o) => o !== ore)
+  w.livingEvents.push({
+    type: 'drill',
+    x,
+    y,
+    ore: ore.id,
+    spores: 1,
+    loot: [w.obj++],
+    tick: w.ticks,
+    eventId: 1,
+  })
+  upgradeExpeditionVeins(w)
+  upgradeExpeditionVeins(w)
+  expect(w.renewingVeins).toHaveLength(1)
+  idleLiving(w, 15)
+  const restored = w.ores.find((o) => o.id === ore.id)!
+  expect(restored.chunks).toHaveLength(ore.chunks.length)
+  expect(restored.chunks.filter((c) => c.core)).toEqual([{ x, y, core: true, hasSpore: true }])
+})
+
+test('one-time generation skips occupied ground and does not duplicate deposits after a save', () => {
   const { w } = newArena(71999, 'cradle')
   const terrain = w.terrain!
   const ids = terrain.largeVeins!
@@ -133,4 +201,109 @@ test('Courier drills through the practice deposit, then drives back with the dri
   expect(w.deposits).toBeUndefined()
   idleLiving(w, 600)
   expect(v.chunks.length).toBe(before - mined)
+})
+
+function practice() {
+  const s = session()
+  command(s, { op: 'livingLab', worldId: 'cradle', index: 0 })
+  const w = s.runs[s.active]
+  const v = w.ores.find((o) => o.chunks.some((c) => c.core))!
+  const t = w.tanks[0]
+  function mine(c: (typeof v.chunks)[number]) {
+    Object.assign(t, { x: c.x, y: c.y, drillHeat: 0, drillLocked: false })
+    for (let i = 0; i < 36; i++) drill(w, t, 1)
+  }
+  return { s, w, v, t, mine }
+}
+
+test('a practice vein waits for pickup and a clear tunnel, then yields one fresh spore per cycle', () => {
+  const { w, v, t, mine } = practice()
+  const size = v.chunks.length
+  for (let cycle = 1; cycle <= 2; cycle++) {
+    mine(v.chunks.find((c) => c.core)!)
+    expect(w.loot.filter((m) => m.spores)).toHaveLength(1)
+    const spore = w.loot.find((m) => m.spores)!
+    Object.assign(t, w.home)
+    w.ticks += 900
+    stepLiving(w)
+    expect(v.chunks).toHaveLength(size - 1)
+    Object.assign(t, { x: spore.x, y: spore.y, material: 0 })
+    objects(w, rates(w))
+    expect(t.spores).toBe(1)
+    w.ticks += 60
+    stepLiving(w)
+    expect(v.chunks).toHaveLength(size - 1)
+    Object.assign(t, w.home)
+    objects(w, rates(w))
+    expect(w.deliveredSpores).toBe(cycle)
+    w.ticks += 60
+    stepLiving(w)
+    expect(v.chunks).toHaveLength(size)
+    expect(v.chunks.filter((c) => c.core)).toEqual([{ x: 1100, y: 800, core: true }])
+    expect(w.loot.some((m) => m.spores)).toBe(false)
+  }
+})
+
+test('even a fully exhausted practice vein returns intact after the last cut and a save', () => {
+  const { s, w, v, t, mine } = practice()
+  const original = structuredClone(v)
+  for (const c of original.chunks) mine(c)
+  expect(w.ores.some((o) => o.id === v.id)).toBe(false)
+  w.loot = []
+  Object.assign(t, w.home)
+  w.ticks = 899
+  const saved = importFile(checkpoint(s), session())
+  const copy = saved.runs[saved.active]
+  stepLiving(copy)
+  expect(copy.ores.some((o) => o.id === v.id)).toBe(false)
+  physics(copy)
+  expect(copy.ores.filter((o) => o.id === v.id)).toEqual([original])
+  expect(copy.living?.spent ?? []).toHaveLength(0)
+  expect(copy.deliveredSpores).toBe(0)
+})
+
+test('an older practice save recovers its mined core without resetting ordinary ore', () => {
+  const { s, w, v, t, mine } = practice()
+  const small = w.ores.find((o) => o.id !== v.id)!
+  const before = small.chunks.length
+  w.renewingVeins = undefined
+  mine(small.chunks[0])
+  mine(v.chunks.find((p) => p.core)!)
+  w.loot = []
+  Object.assign(t, w.home)
+  const saved = importFile(checkpoint(s), session())
+  const copy = saved.runs[saved.active]
+  copy.ticks += 900
+  stepLiving(copy)
+  expect(copy.ores.find((o) => o.id === v.id)?.chunks.filter((c) => c.core)).toHaveLength(1)
+  expect(copy.ores.find((o) => o.id === small.id)?.chunks).toHaveLength(before - 1)
+  expect(copy.living?.spent).toHaveLength(1)
+})
+
+test('a partial tunnel renews after the last cut without burying loose material or an operator', () => {
+  const { w, v, t, mine } = practice()
+  const size = v.chunks.length
+  const first = v.chunks[1]
+  mine(first)
+  w.ticks = 800
+  mine(v.chunks[1])
+  Object.assign(t, w.home)
+  mote(w, first, false, false, 0, 0, 0, 0.75)
+  const loose = w.loot.at(-1)!
+  w.ticks = 900
+  stepLiving(w)
+  expect(v.chunks).toHaveLength(size - 2)
+  w.operator = { x: first.x, y: first.y, vx: 0, vy: 0, angle: 0 }
+  w.ticks = 1700
+  stepLiving(w)
+  expect(v.chunks).toHaveLength(size - 2)
+  w.operator = null
+  w.ticks += 60
+  const rng = structuredClone(w.stream)
+  stepLiving(w)
+  expect(w.stream).toEqual(rng)
+  expect(v.chunks).toHaveLength(size)
+  expect(v.chunks.filter((c) => c.core)).toHaveLength(1)
+  expect(w.loot.filter((m) => m.id === loose.id)).toEqual([expect.objectContaining({ amount: 0.75 })])
+  expect(v.chunks.every((c) => geometry(w.side).dist(c, loose) >= 16)).toBe(true)
 })

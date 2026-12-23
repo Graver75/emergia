@@ -76,7 +76,7 @@ export function agreement(b: Net, items: Example[]) {
   const parts: { name: string; value: number; count: number }[] = []
   if (moves) parts.push({ name: 'Движение', value: drive / moves, count: moves })
   if (turns) parts.push({ name: 'Поворот', value: turn / turns, count: turns })
-  if (drilling) parts.push({ name: 'Мощность бура', value: power / drilling, count: drilling })
+  if (drilling) parts.push({ name: 'Мощность пилы', value: power / drilling, count: drilling })
   if (contacts) parts.push({ name: 'Подбор при касании', value: matched / contacts, count: contacts })
   const used = buttons.filter((v) => v.pressed)
   if (used.length)

@@ -171,6 +171,9 @@ test('reconnecting with two self markers keeps only the active base and all expl
 test('current visibility filters other players, projectiles, organisms, meteors and moving spores',()=>{
   const {a,p,survey,unit}=setup()
   const here={x:610,y:610}, far={x:2300,y:2300}
+  a.w.livingEvents = [here, far].map((p, i) => ({
+    ...p, type: 'drill', tick: a.w.ticks, eventId: i + 1, unit: 123, ore: 456, spores: 1,
+  }))
   const state=frame(a)
   state.living.nests=state.living.meteors=state.living.mobs=[here,far]
   state.sporeLoot=state.shots=[[610,610],[2300,2300]]
@@ -183,6 +186,7 @@ test('current visibility filters other players, projectiles, organisms, meteors 
   Object.assign(unit,far)
   const near=view()
   expect(near.tanks).toHaveLength(2)
+  expect(near.oreBreaks).toHaveLength(2)
   expect(near.players[1].pilot).toEqual(far)
   expect(near.players[1].bank).toBeUndefined()
   Object.assign(unit,here)
@@ -194,6 +198,7 @@ test('current visibility filters other players, projectiles, organisms, meteors 
   expect(hidden.living.meteors).toEqual([here])
   expect(hidden.shots).toEqual([[610,610]])
   expect(hidden.sporeLoot).toEqual([[610,610]])
+  expect(hidden.oreBreaks).toEqual([{...here, tick: a.w.ticks}])
 })
 
 test('stationary material enters and leaves the stream solely from moving sight',()=>{

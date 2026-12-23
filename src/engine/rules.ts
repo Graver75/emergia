@@ -37,11 +37,19 @@ export const deliveryPreset = {
   pointProgress: 2,
   delivery: 5,
 }
+export const drillPreset = {
+  approachOre: 0.00055,
+  drillProgress: 0.3,
+  ore: 0.5,
+  drillIdle: 0.15,
+  drillOverheat: 0.5,
+  drillFull: 0.5,
+}
 export const sections: Record<string, string[]> = {
   Точка: ['pointMin', 'pointProgress', 'delivery'],
   Материал: ['searchMax', 'material', 'fullPickup', 'approachMaterial', 'aim', 'aimAway', 'cruise'],
   Купол: ['domeCenter', 'domeOff'],
-  Руда: ['approachOre', 'ore'],
+  'Руда и пила': Object.keys(drillPreset),
   'Ближний круг': ['dodgeBullet', 'chaseBullet'],
   Действия: ['split', 'friendly', 'enemy', 'miss'],
   Жизнь: ['healGain', 'hurt', 'hitLoss', 'death'],
@@ -71,7 +79,8 @@ export function requires(spec: Pick<Spec, 'outputs' | 'wires'>, key: string) {
   if (key === 'approachOre' && !has(0, 7, 14, 60, 69, 78)) return 'Руда в куполе или круге'
   if (['dodgeBullet', 'chaseBullet'].includes(key) && !has(64, 73, 82)) return 'Пуля в круге'
   if (key === 'split' && !output('divide')) return 'Выход деления'
-  if (['ore', 'enemy', 'friendly'].includes(key) && !output('fire', 'bolt'))
+  if ((key === 'ore' || key.startsWith('drill')) && !output('drill')) return 'Нужна команда «Пила»'
+  if (['enemy', 'friendly'].includes(key) && !output('fire', 'bolt'))
     return 'Нет соответствующего действия'
   if (key === 'miss' && !output('fire')) return 'Нет соответствующего действия'
   return ''

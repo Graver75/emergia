@@ -33,6 +33,20 @@ try {
   })
   await page.waitForFunction(() => window.lastVein >= 3 && window.labFrame && !window.labFrame.living)
   await screen('free-ore')
+  const burst = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 120
+    const ctx = canvas.getContext('2d')
+    const cut = { x: 60, y: 60, tick: 20 }
+    const draw = (tick) => {
+      ctx.clearRect(0, 0, 120, 120)
+      window.livingView.drawOreBreak(ctx, cut, tick, 1)
+      return canvas.toDataURL()
+    }
+    const blank = draw(19), first = draw(20), middle = draw(32)
+    return [first !== blank, middle !== first, middle !== blank, draw(32) === middle, draw(52) === blank]
+  })
+  assert.ok(burst.every(Boolean))
   // Repeated snapshots, a mined tunnel, and a same-length edit in the lab.
   const cachedOre = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

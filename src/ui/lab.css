@@ -69,6 +69,25 @@
   margin-top: 8px;
   justify-content: flex-start;
 }
+.behavior .drill-rules p {
+  margin: 8px 0 0;
+  line-height: 1.45;
+  color: #bbd0df;
+  font-size: 12px;
+}
+.behavior .drill-rules > small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.behavior .drill-rules .rule-presets button:first-child {
+  color: var(--mint);
+  border-color: #287b78;
+  background: #103536;
+}
+.drill-rules [data-rule^="drill"]:not([data-rule="drillProgress"]) output {
+  color: #ffb071;
+}
 #editor .stage {
   overflow: auto;
 }

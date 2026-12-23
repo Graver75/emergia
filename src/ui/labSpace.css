@@ -1074,6 +1074,11 @@ body #editor .stage-frame .callout {
   border-radius: 5px;
   border: 1px solid #304658;
 }
+body #editor .stage-frame .callout[data-part="drill"] {
+  color: #ffda8b;
+  background: #302719;
+  border-color: #9e773d;
+}
 body #editor #equipment > strong:first-child {
   margin: 0;
   color: #a6c0d0;

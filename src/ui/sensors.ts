@@ -730,7 +730,7 @@ export function showSensors(s: Snapshot) {
       turn: 'Мышь',
       fire: 'ЛКМ',
       boost: 'V — рывок по тяге',
-      drill: 'B — бур',
+      drill: 'Удерживай B (И) — пила',
       drillPower: 'Shift+B — полмощности',
       pickup: 'G — подбор',
       heal: 'F — лечение',

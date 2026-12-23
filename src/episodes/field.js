@@ -2,7 +2,7 @@ import { paintPilot } from '../beta/fog'
 import { appearance } from '../beta/appearance'
 import defaults from '../protocol/defaults.json'
 import { geometry } from '../engine/geometry'
-import { drawLiving, drawVein } from '../engine/livingRender'
+import { drawLiving, drawOreBreak, drawVein } from '../engine/livingRender'
 import { spore, shots } from '../ui/livingView'
 import { fogCell } from '../beta/visibility'
 import { observedScene } from './sight'
@@ -101,6 +101,8 @@ export function field(canvas, c, frame, path, color, center, overlay) {
       )
     else for (const p of o.chunks) dot(p.x, p.y, 9, '#b58642')
   }
+  for (const cut of state.oreBreaks ?? [])
+    drawOreBreak(ctx, { x: X(cut.x), y: Y(cut.y), tick: cut.tick }, state.k, scale)
   if (state.living) {
     const project = (p) => ({ ...p, x: X(p.x), y: Y(p.y) })
     const { mobs, nests, meteors } = state.living
@@ -156,7 +158,8 @@ export function field(canvas, c, frame, path, color, center, overlay) {
     for (const [x, y] of overlay) ctx.lineTo(X(x), Y(y))
     ctx.stroke()
   }
-  for (const [id, x, y, angle] of state.poses) {
+  for (const pose of state.poses) {
+    const [id, x, y, angle] = pose
     const a = c.actors[id],
       spec = a.spec ?? c.models[a.version].spec
     if (Math.abs(X(x)) > w / scale / 2 + 50 || Math.abs(Y(y)) > h / scale / 2 + 50) continue
@@ -168,7 +171,7 @@ export function field(canvas, c, frame, path, color, center, overlay) {
     ctx.save()
     window.tankArt.paint(
       ctx,
-      { x: X(x), y: Y(y), angle },
+      { x: X(x), y: Y(y), angle, drillLocked: !!pose[11], sawAngle: pose[13], sawPower: pose[14] },
       style,
       a.spec ? '#ff9b83' : style.color,
       true,

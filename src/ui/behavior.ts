@@ -1,4 +1,5 @@
-import { sections, requires, deliveryPreset } from '../engine/rules'
+import { sections, requires, deliveryPreset, drillPreset } from '../engine/rules'
+import { dt } from '../engine/state'
 import type { Snapshot } from '../protocol/snapshot'
 import type { Spec } from '../brain/net'
 import './lab.css'
@@ -28,6 +29,10 @@ const labels: Record<string, string> = {
   cruise: 'Ход без материала · теряет HP',
   markerRadius: 'Дистанция, ед.',
   markerBand: 'Допуск, ед.',
+  ore: 'Разрушение фрагмента',
+  drillProgress: 'Доля работы за фрагмент',
+  drillIdle: 'Вхолостую · за секунду',
+  drillFull: 'Полный мешок · за секунду',
 }
 function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) {
   const open = new Set(
@@ -39,6 +44,15 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
   const spec = draft?.spec ?? group?.body
   const own = draft?.overrides ?? group?.overrides
   const rows = [...s.sheet.rewards, ...s.sheet.penalties]
+  const drilling = Object.entries(drillPreset).filter(([key]) => !spec || !requires(spec, key))
+  function drillLabel() {
+    const applied = drilling.every(([key, n]) => {
+      if (own) return own[key] === n
+      const row = rows.find((x) => x.key === key)!
+      return row.on && row.value === n
+    })
+    return applied ? 'Распил ✓' : 'Применить «Распил»'
+  }
   host.replaceChildren()
   host.className = 'behavior'
   const head = element('div')
@@ -239,6 +253,41 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       }
       box.append(choices)
     }
+    if (name === 'Руда и пила' && (!spec || spec.outputs.includes('drill'))) {
+      box.classList.add('drill-rules')
+      const actions = element('div')
+      actions.className = 'rule-presets'
+      const apply = element('button', drillLabel())
+      apply.className = 'drill-preset'
+      apply.onclick = () => {
+        for (const [key, amount] of drilling) write(key, amount)
+        render(host, s, draft, name)
+      }
+      actions.append(apply)
+      if (own) {
+        const reset = element('button', 'Как в мире')
+        reset.onclick = () => {
+          for (const key of keys) write(key, null)
+          render(host, s, draft, name)
+        }
+        actions.append(reset)
+      }
+      box.append(
+        actions,
+        element(
+          'p',
+          'Пила разбивает фрагмент за 0,6 с на полной мощности. Очки за работу делятся по вкладу. Бонус за разрушение получает тот, кто закончил.',
+        ),
+      )
+      if (spec) {
+        const missing = [
+          !spec.wires.includes(113) && '«Руда под пилой» для контакта',
+          !spec.wires.includes(111) && '«Нагрев пилы» для охлаждения',
+          !spec.wires.includes(55) && '«Заполнение мешка» для возврата',
+        ].filter(Boolean)
+        if (missing.length) box.append(element('small', 'Можно добавить ' + missing.join(', ') + '.'))
+      }
+    }
     for (const key of keys) {
       const item = rows.find((x) => x.key === key)!
       const reason = spec ? requires(spec, key) : ''
@@ -247,11 +296,13 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       line.dataset.rule = key
       const unit = ['markerRadius', 'markerBand', 'pointMin', 'searchMax'].includes(key)
       const sign = key === 'pointProgress' ? '±' : unit ? '' : item.group === 'penalties' ? '−' : '+'
-      const title = element('span', sign + ' ' + (labels[key] ?? item.label))
+      const label = labels[key] ?? item.label
+      const accessibleLabel = name === 'Руда и пила' ? label : item.label
+      const title = element('span', sign + ' ' + label)
       line.append(title)
       if (reason) continue
       const mode = element('select')
-      mode.setAttribute('aria-label', item.label + ' · источник')
+      mode.setAttribute('aria-label', accessibleLabel + ' · источник')
       if (own) mode.add(new Option('Мир', 'inherit'))
       mode.add(new Option(own ? 'Своё' : 'Вкл', 'own'))
       mode.add(new Option('Выкл', 'off'))
@@ -264,7 +315,7 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       input.max = String(item.max)
       input.step = String(item.step)
       input.value = String(value || item.value)
-      input.setAttribute('aria-label', item.label)
+      input.setAttribute('aria-label', accessibleLabel)
       const output = element('output', String(value))
       const stat = element('small')
       if (!unit && !draft) stat.dataset.total = key
@@ -272,6 +323,8 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
         output.textContent = input.value
         mode.value = input.valueAsNumber ? 'own' : 'off'
         write(key, input.valueAsNumber)
+        const drill = box.querySelector<HTMLButtonElement>('.drill-preset')
+        if (drill) drill.textContent = drillLabel()
         const button = host.querySelector<HTMLButtonElement>('.route-preset')
         if (button)
           button.textContent = Object.entries(deliveryPreset).every(([k, n]) => own?.[k] === n)
@@ -287,6 +340,17 @@ function render(host: HTMLElement, s: Snapshot, draft?: Design, focus?: string) 
       }
       line.append(mode, input, output, stat)
       box.append(line)
+      if (key === 'drillIdle')
+        box.append(element('small', 'Без контакта с жилой. На половине мощности штраф вдвое меньше.'))
+      if (key === 'drillOverheat')
+        box.append(element('small', 'Один раз при нагреве до 100%. Охлаждение без штрафа.'))
+      if (key === 'drillFull')
+        box.append(
+          element(
+            'small',
+            'На 12/12 распил руды штрафуется по мощности и все бонусы за руду отключаются. Для прокладки тоннелей выключи этот штраф.',
+          ),
+        )
       if (key === 'fullPickup')
         box.append(
           element(
@@ -323,7 +387,9 @@ function update(host: HTMLElement | null, s: Snapshot) {
         sum += g.totals[key]?.sum ?? 0
         count += g.totals[key]?.count ?? 0
       }
-    const text = count ? count + ' ×  ·  ' + (sum > 0 ? '+' : '') + sum.toFixed(3) : 'Нет начислений'
+    const continuous = ['drillProgress', 'drillFull', 'drillIdle'].includes(key)
+    const amount = continuous ? (count * dt).toFixed(2) + ' с' : count + ' ×'
+    const text = count ? amount + '  ·  ' + (sum > 0 ? '+' : '') + sum.toFixed(3) : 'Нет начислений'
     if (label.textContent !== text) label.textContent = text
   }
 }

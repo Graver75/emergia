@@ -34,7 +34,7 @@ declare global {
     tankArt: {
       paint(
         ctx: CanvasRenderingContext2D,
-        tank: Point & { angle: number },
+        tank: Point & { angle: number; sawPower?: number; sawAngle?: number; drillLocked?: boolean },
         recipe: Appearance,
         color: string,
         detail: boolean,
@@ -53,7 +53,7 @@ const { active } = colonyNav(false)
 
 import { byId, ready, researchGoal, researchInfo, research, researchPrice } from './tree'
 import { spore, sporeBalance, shots, fittings } from '../ui/livingView'
-import { drawLiving, drawVein } from '../engine/livingRender'
+import { drawLiving, drawOreBreak, drawVein, veinMarker } from '../engine/livingRender'
 import type { account, frame } from './arena'
 import type { Point } from '../engine/state'
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -71,7 +71,7 @@ let exploration: Exploration | undefined
 const progress = document.createElement('small')
 progress.id = 'surveyProgress'
 progress.hidden = true
-progress.title = 'Светлая область видна сейчас. В сумерках хранится последний вид местности. База открывает круг радиусом 360.'
+progress.title = 'Светлая область видна сейчас. В сумерках хранится последний вид местности. База открывает круг радиусом 360. Оранжевый кристалл на общем плане отмечает крупную разведанную жилу.'
 el('mapSector').append(progress)
 function surveyProgress() {
   progress.hidden = !exploration || !me?.slots.length
@@ -1416,6 +1416,10 @@ function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?
     const pos = interpolate({ x: last[1], y: last[2] }, { x: t[1], y: t[2] }, alpha, side)
     copy[1] = pos.x
     copy[2] = pos.y
+    if (t[17] != null && last[17] != null && t[14]) {
+      const turn = t[17] - last[17]
+      copy[17] = last[17] + alpha * Math.atan2(Math.sin(turn), Math.cos(turn))
+    }
     return copy
   })
   const look = (t: number[]) => (t.length === 7 ? legacy.get(t[0])?.look : costumes[t[7]])
@@ -1496,7 +1500,10 @@ function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?
     ctx.translate(tile.x, tile.y)
     const visible = (x:number,y:number) =>
       Math.abs(x+tile.x-cx) <= halfWidth+margin && Math.abs(y+tile.y-cy) <= halfHeight+margin
+    if (live?.oreBreaks) for (const cut of live.oreBreaks)
+      if (visible(cut.x, cut.y)) drawOreBreak(ctx, cut, live.tick + 4 * alpha, zoom)
     if (live?.worldId) {
+      if (zoom <= 0.55) for (const ore of scene.ores) veinMarker(ctx, ore.chunks, zoom)
       drawLiving(ctx, live.living, live.tick, zoom)
       shots(ctx, live.shots, zoom)
       for (const [x, y, vx, vy] of live.sporeLoot ?? [])
@@ -1525,7 +1532,12 @@ function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?
         activations: [],
         kit: { radius: r, ring: 0 },
       }
-      const tank = { x, y, angle }
+      const tank = {
+        x, y, angle,
+        sawPower: t[14],
+        sawAngle: t[17],
+        drillLocked: !!t[12],
+      }
       ctx.save()
       if (r * zoom >= 5) window.tankArt.glow(ctx, tank, style.color, r * 2.8)
       window.tankArt.paint(ctx, tank, style, style.color, r * zoom >= 8, defaults.snapshot)
@@ -1535,12 +1547,12 @@ function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?
         r,
         zoom,
         'armor' in style.kit ? style.kit.armor : undefined,
-        !!t[14] && !t[12],
+        !!tank.sawPower && !tank.drillLocked,
         !!t[15],
         t[16],
       )
       ctx.restore()
-      const rim = r * (style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
+      const rim = r * (style.outputs.includes('drill') ? 1.61 : style.inputs.includes('ring') ? 1.42 : 1) + 3 / zoom
       if (t[8] < 100) {
         const width = Math.max(22 / zoom, 2 * r)
         ctx.fillStyle = '#061421'

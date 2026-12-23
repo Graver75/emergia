@@ -1,5 +1,5 @@
 import { boostCooldown, boosting } from '../engine/boost'
-import { drawLiving, drawVein } from '../engine/livingRender'
+import { drawLiving, drawOreBreak, drawVein } from '../engine/livingRender'
 import { setDiscovery } from './discovery'
 import type { Point } from '../engine/state'
 
@@ -9,6 +9,7 @@ type Systems = {
   hp: number
   material: number
   drillHeat?: number
+  sawPower?: number
   boostTicks?: number
   gunHeat?: number
   drillLocked?: boolean
@@ -46,10 +47,11 @@ export function systemsReadout(t: Systems, actions: { key: string; value: number
       const drill = key === 'drill'
       const heat = drill ? t.drillHeat : t.gunHeat
       const locked = drill ? t.drillLocked : t.gunLocked
-      rows.push([
-        drill ? 'Бур' : 'Пушка',
-        Math.round(heat ?? 0) + '% · ' + (locked ? 'перегрев' : 'нагрев'),
-      ])
+      const pct = Math.round(heat ?? 0) + '%'
+      if (drill) {
+        const mode = locked ? 'Перегрев' : t.sawPower ? Math.round(t.sawPower * 100) + '%' : 'Стоп'
+        rows.push(['Пила', mode + ' · нагрев ' + pct])
+      } else rows.push(['Пушка', pct + ' · ' + (locked ? 'перегрев' : 'нагрев')])
     }
   }
   return rows
@@ -129,7 +131,8 @@ export function fittings(
     ctx.arc(0, 0, radius + 2, -half, half)
     ctx.stroke()
   }
-  if (drilling) {
+  // Keep the activity ring at low zoom, where the spinning bit is only a few pixels.
+  if (drilling && radius * scale < 8) {
     ctx.strokeStyle = '#ffcb6b'
     ctx.lineWidth = 2 / scale
     ctx.beginPath()
@@ -182,4 +185,4 @@ export function sporeBalance(value = 0, discovered = false) {
   row.textContent = '✺ ' + value
 }
 
-export const livingView = { drawLiving, drawVein, spore, fittings }
+export const livingView = { drawLiving, drawVein, drawOreBreak, spore, fittings }

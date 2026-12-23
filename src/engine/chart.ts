@@ -76,6 +76,7 @@ export function applyChart(w: World, initial: Chart) {
   w.home = home
   w.walls = chart.walls
   w.ores = ores
+  w.renewingVeins = []
   for (const vein of ores) w.obj = Math.max(w.obj, vein.id + 1)
   for (const src of sources) src.next += w.ticks
   const terrain: Terrain = {

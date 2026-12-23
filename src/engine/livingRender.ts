@@ -1,6 +1,7 @@
 import type { LivingState, Meteor, Mob } from './living'
 import type { Point } from './state'
 import { tendril } from './migo'
+import { breakTicks, type OreBreak } from './oreBreak'
 
 type Context = CanvasRenderingContext2D
 const tau = Math.PI * 2
@@ -83,7 +84,7 @@ function paintVein(ctx: Context, chunks: Point[], scale: number) {
   ctx.strokeStyle = '#ffae4f'
   ctx.lineWidth = Math.min(3, 1.5 / scale)
   ctx.stroke()
-  ctx.fillStyle = '#723814'
+  ctx.fillStyle = scale <= 0.22 ? '#ffae4f' : '#723814'
   ctx.fill()
   if (scale > 0.22) {
     ctx.save()
@@ -131,6 +132,93 @@ function paintVein(ctx: Context, chunks: Point[], scale: number) {
     ctx.fillStyle = '#ffd480'
     ctx.fill(glints)
     ctx.restore()
+  }
+  ctx.restore()
+}
+
+// Draw a small faceted crystal only over a known part of a large deposit.
+// The client has no information about the core or the size behind the fog.
+export function veinMarker(ctx: Context, chunks: Point[], scale: number) {
+  if (chunks.length < 48 || scale > 0.55) return
+  const { x, y } = chunks.reduce((top, p) => (p.y < top.y ? p : top))
+  ctx.save()
+  ctx.translate(x, y - 11)
+  ctx.scale(1 / scale, 1 / scale)
+  ctx.translate(0, -10)
+  ctx.beginPath()
+  ctx.moveTo(0, -7)
+  ctx.lineTo(6, -2)
+  ctx.lineTo(4, 3)
+  ctx.lineTo(0, 7)
+  ctx.lineTo(-5, 2)
+  ctx.lineTo(-6, -2)
+  ctx.closePath()
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 4
+  ctx.strokeStyle = '#071523'
+  ctx.stroke()
+  ctx.fillStyle = '#ffae3d'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(0, -7)
+  ctx.lineTo(1, -2)
+  ctx.lineTo(-6, -2)
+  ctx.closePath()
+  ctx.fillStyle = '#fff5c0'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(1, -2)
+  ctx.lineTo(6, -2)
+  ctx.lineTo(0, 7)
+  ctx.closePath()
+  ctx.fillStyle = '#cd591a'
+  ctx.fill()
+  ctx.restore()
+}
+
+const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
+
+export function drawOreBreak(ctx: Context, cut: OreBreak, tick: number, scale: number) {
+  const t = (tick - cut.tick) / breakTicks
+  if (t < 0 || t >= 1) return
+  const progress = 1 - (1 - t) ** 3
+  const seed = cut.x * 0.79 + cut.y * 1.37
+  const quiet = reducedMotion && reducedMotion.matches
+  ctx.save()
+  ctx.translate(cut.x, cut.y)
+  const opacity = ctx.globalAlpha
+  // A hot edge follows the fracture, then dissolves before the last chips.
+  ctx.globalAlpha = opacity * (1 - t) ** 3
+  ctx.beginPath()
+  ctx.arc(0, 0, quiet ? 10 : 8 + 16 * progress, 0, tau)
+  ctx.fillStyle = '#ffb43652'
+  ctx.fill()
+  ctx.lineWidth = Math.max(1.5 / scale, 2)
+  ctx.strokeStyle = '#fff4bd'
+  ctx.stroke()
+  if (!quiet && scale > 0.22) {
+    for (let i = 0; i < 9; i++) {
+      const a = seed + (i * tau) / 9 + Math.sin(seed + i * 7) * 0.21
+      const travel = 5 + progress * (24 + 12 * Math.cos(seed + i * 11))
+      const size = (i % 3 === 0 ? 4.5 : 2.8) * (1 - t * t)
+      ctx.save()
+      ctx.rotate(a)
+      ctx.translate(travel, 0)
+      ctx.globalAlpha = opacity * (1 - t * t)
+      if (i % 2 && t < 0.55) {
+        ctx.fillStyle = '#ffdf8a'
+        ctx.fillRect(-10 * (1 - t), -0.65, 10 * (1 - t), 1.3)
+      }
+      ctx.rotate((i % 2 ? 1 : -1) * (t * 5 + seed))
+      ctx.beginPath()
+      ctx.moveTo(-size, -size * 0.6)
+      ctx.lineTo(size * 1.4, 0)
+      ctx.lineTo(-size * 0.5, size)
+      ctx.closePath()
+      ctx.fillStyle = ['#ff9b37', '#fff1aa', '#ffbe50'][i % 3]
+      ctx.fill()
+      ctx.restore()
+    }
   }
   ctx.restore()
 }

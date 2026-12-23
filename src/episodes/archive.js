@@ -8,6 +8,7 @@ import defaults from '../protocol/defaults.json'
 import css from './archive.css?inline'
 import { field, thumbnail, network } from './field'
 import { visibleEvent } from './sight'
+import { breakTicks } from '../engine/oreBreak'
 import { create, forward } from '../brain/net'
 import { migoDiscovered, sampleAmount, signalInfo } from '../ui/discovery'
 const fmt = (n) => Number(n).toFixed(1)
@@ -20,7 +21,7 @@ function preview(canvas, spec) {
   const ctx = canvas.getContext('2d')
   ctx.translate(72, 72)
   const style = appearance(spec)
-  const scale = 42 / Math.max(1, style.kit.radius)
+  const scale = (style.outputs.includes('fire') ? 26 : 42) / Math.max(1, style.kit.radius)
   ctx.scale(scale, scale)
   window.tankArt.paint(
     ctx,
@@ -379,6 +380,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       ores = c.world.ores,
       living = c.world.living,
       shots = [],
+      oreBreaks = [],
       idle = 0
     for (const f of c.frames) {
       if (f.ids) loot.clear()
@@ -399,8 +401,9 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       let marked = false
       for (const e of f.events ?? []) {
         if (!visibleEvent(c, f.k, e)) continue
+        if (e.type === 'drill') oreBreaks.push({ x: e.x, y: e.y, tick: f.k })
         const label = {
-          drill: e.spores ? (migoDiscovered ? 'Спора из жилы ✺' : 'Образец из жилы') : 'Бурение',
+          drill: e.spores ? (migoDiscovered ? 'Спора из жилы ✺' : 'Образец из жилы') : 'Распил',
           collision: 'Столкновение −' + e.loss + ' HP',
           'meteor-hit': e.damage ? 'Метеорит −' + e.damage + ' HP' : 'Ударная волна · 0 HP',
           'meteor-warning': 'Метеорит на подходе',
@@ -433,9 +436,11 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         marker = mark
         path.push(t.slice(1, 3))
       }
+      if (oreBreaks.length) oreBreaks = oreBreaks.filter((cut) => f.k - cut.tick < breakTicks)
       if (prev)
         scenes.push({
           k: f.k,
+          oreBreaks: oreBreaks.length ? oreBreaks.slice(-32) : undefined,
           ores,
           living,
           shots,
@@ -895,7 +900,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           goals[settings.goal] +
           '</strong><h2 id="message">Готовим копию…</h2><p>WASD или стрелки — тяга. Q и E — поворот. Пробел — старт и пауза.</p>' +
           (c.world.worldId
-            ? '<p>Если команды подключены, удерживай B для бурения, Shift+B для половины мощности, G для подбора, F для лечения, V для рывка и X для выстрела.</p>'
+            ? '<p>Если команды подключены, удерживай B для распила, Shift+B для половины мощности, G для подбора, F для лечения, V для рывка и X для выстрела.</p>'
             : '') +
           '<label><input id="ghost" type="checkbox" checked> Путь из экспедиции</label><button id="restart">Начать заново</button><button id="back">← К записи</button>',
       )

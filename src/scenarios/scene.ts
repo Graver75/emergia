@@ -281,11 +281,11 @@ export function startWorld(scene: Scene, models: Models, tech?: string[], candid
     check(gunHeat, 0, 100, title + 'нагрев пушки')
     if ((s.gunLocked && gunHeat <= 40) || (s.drillLocked && drillHeat <= 35))
       throw Error(title + 'остывший модуль нельзя заблокировать')
-    check(drillHeat, 0, 100, title + 'нагрев бура')
+    check(drillHeat, 0, 100, title + 'нагрев пилы')
     if (boostTicks && !n.bin.includes(14)) throw Error(title + 'ускоритель не установлен')
     if ((gunCooldown || gunHeat || s.gunLocked) && !n.bin.includes(3))
       throw Error(title + 'пушка не установлена')
-    if ((drillHeat || s.drillLocked) && !n.bin.includes(10)) throw Error(title + 'бур не установлен')
+    if ((drillHeat || s.drillLocked) && !n.bin.includes(10)) throw Error(title + 'пила не установлена')
     check(vx, -5000, 5000, title + 'скорость X')
     check(vy, -5000, 5000, title + 'скорость Y')
     if (!Number.isFinite(angle)) throw Error(title + 'проверь направление')
@@ -362,7 +362,7 @@ export function checkGoal(scene: Scene, w: World) {
       return 'Для такой доставки не хватает груза на старте и на карте'
     if (r.kind === 'marker' && !w.marker.active) return 'Поставь метку'
     if (r.kind === 'boost' && !t.l.b.bin.includes(14)) return 'Установи ускоритель'
-    if (r.kind === 'drill' && (!t.l.b.bin.includes(10) || !w.ores.length)) return 'Нужны бур и руда'
+    if (r.kind === 'drill' && (!t.l.b.bin.includes(10) || !w.ores.length)) return 'Нужны пила и руда'
     if (r.kind === 'detour' && (!w.walls.length || (!w.home && !w.marker.active)))
       return 'Нужны стена и метка или база'
     if (r.kind === 'detour' && visible(w, t, w.marker.active ? w.marker : w.home!))

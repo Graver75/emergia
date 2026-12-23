@@ -243,8 +243,10 @@ export function project(state, fog, owner, side) {
   const point = q => sees(q.x, q.y)
   const pair = ([x,y]) => sees(x,y)
   const {living} = state
+  const oreBreaks = state.oreBreaks?.filter(point)
   return {
     ...state,
+    oreBreaks: oreBreaks?.length ? oreBreaks : undefined,
     ...(state.loot && { loot: state.loot.filter(pair) }),
     fog,
     players: state.players.map((p,i) => i === owner ? p : {

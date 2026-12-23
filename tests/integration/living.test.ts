@@ -48,7 +48,7 @@ function advance(w: World, ticks: number) {
 const count = (w: World) => w.ores.flatMap((o) => o.chunks).length
 const spores = (w: World) => w.loot.filter((x) => x.spores)
 
-test('new veins form one connected body; reserves do not grow back', () => {
+test('new veins form one connected body and ambient replenishment does not duplicate ore', () => {
   const w = make('cradle')
   const { dist } = geometry(w.side)
   for (const v of w.ores) {
@@ -87,7 +87,7 @@ test('oasis transfer conserves material supply and starter caches, even without 
     expect(gain).toBeGreaterThan(0)
   }
 })
-test('drilling from both sides pays once; the sensor index is invalidated and the tunnel stays open', () => {
+test('cutting from both sides pays once and the tunnel closes after the delay even on a sleeping map', () => {
   const w = make('cradle')
   w.deposits = []
   const v = w.ores.find((o) => o.chunks.length > 1)!
@@ -112,10 +112,14 @@ test('drilling from both sides pays once; the sensor index is invalidated and th
   expect(w.terrain!.revision).toBe(1)
   expect(observed()).toBe(false)
   w.tanks = []
+  idleLiving(w, 14)
+  expect(v.chunks.some((c) => geometry(w.side).dist(p, c) < 1)).toBe(false)
+  idleLiving(w, 1)
+  expect(v.chunks.filter((c) => geometry(w.side).dist(p, c) < 1)).toEqual([{ x: p.x, y: p.y }])
   idleLiving(w, 3600)
   expect(count(w)).toBeLessThanOrEqual(w.living!.oreCap)
   expect(count(w)).toBeGreaterThan(size)
-  expect(w.ores.flatMap((o) => o.chunks).some((c) => geometry(w.side).dist(p, c) < 1)).toBe(false)
+  expect(w.ores.flatMap((o) => o.chunks).filter((c) => geometry(w.side).dist(p, c) < 1)).toHaveLength(1)
 })
 test('drill heats while idle, quadratically with power, and unlocks after cooling', () => {
   const w = practice('cradle'),

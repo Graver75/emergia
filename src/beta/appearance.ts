@@ -5,7 +5,9 @@ export function appearance(s: Spec) {
   return {
     color: '#' + s.color.map((x) => x.toString(16).padStart(2, '0')).join(''),
     inputs: s.inputs.filter((k) => ['dome', 'memory', 'touch', 'ring', 'body', 'marker'].includes(k)),
-    outputs: s.outputs.filter((k) => ['fx', 'fy', 'turn', 'fire', 'bolt', 'divide', 'boost'].includes(k)),
+    outputs: s.outputs.filter((k) =>
+      ['fx', 'fy', 'turn', 'fire', 'bolt', 'divide', 'boost', 'drill'].includes(k),
+    ),
     hidden: s.hidden,
     activations: s.activations,
     kit: {

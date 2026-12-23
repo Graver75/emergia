@@ -308,9 +308,9 @@ export function trialPanel(
     const hard = config.rules.filter((r) => r.required)
     const issues = hard.map((r) => {
       if (r.kind === 'boost' && !b.bin.includes(14)) return 'У этой сети нет команды ускорителя.'
-      if (r.kind === 'drill' && !b.bin.includes(10)) return 'У этой сети нет команды бура.'
+      if (r.kind === 'drill' && !b.bin.includes(10)) return 'У этой сети нет команды пилы.'
       if (select === 'world' && world) {
-        if (r.kind === 'drill' && !world.ores.length) return 'Для бурения нужна жила.'
+        if (r.kind === 'drill' && !world.ores.length) return 'Для распила нужна жила.'
         if (r.kind === 'detour' && !world.walls.length) return 'Для объезда нужна стена.'
         if (r.kind === 'marker' && !world.marker.active) return 'Сначала поставь метку.'
         if (['return', 'delivery', 'group'].includes(r.kind) && !world.home && !world.bases?.length)

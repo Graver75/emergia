@@ -47,8 +47,8 @@ export const catalogBase = {
 export const outputs = [
   ...defaults.snapshot.catalog.outputs,
   ...switches.map((key, i) => ({ key, label: 'Модуль ' + (i + 1), kind: 'binary' })),
-  { key: 'drill', label: 'Бур', kind: 'binary' },
-  { key: 'drillPower', label: 'Мощность бура', kind: 'continuous' },
+  { key: 'drill', label: 'Пила', kind: 'binary' },
+  { key: 'drillPower', label: 'Мощность пилы', kind: 'continuous' },
   { key: 'pickup', label: 'Подбор', kind: 'binary' },
   { key: 'heal', label: 'Лечение', kind: 'binary' },
   { key: 'boost', label: 'Ускоритель', kind: 'binary' },

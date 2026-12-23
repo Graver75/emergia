@@ -8,6 +8,8 @@ import { exportModel } from '../storage/codec'
 import { geometry } from '../engine/geometry'
 import { observeTransfers } from '../engine/physics'
 import { stats, widthOf } from '../engine/design'
+import { episodePose } from './pose'
+import { recentOreBreaks } from '../engine/oreBreak'
 
 const net = (m) => create(structuredClone(m.spec), { seed: 1 }, m.weights)
 export function simulation(c, start, changed, only, diagnostic) {
@@ -196,7 +198,8 @@ export function simulation(c, start, changed, only, diagnostic) {
   function view(state) {
     return {
       ...state,
-      poses: w.tanks.map((t) => [t.id, t.x, t.y, t.angle, t.material, t.hp]),
+      poses: w.tanks.map((t) => episodePose(t, w.worldId)),
+      oreBreaks: recentOreBreaks(w),
       pilots: players.map(position),
       loot: w.loot.map((m) => [m.x, m.y, m.spores]),
       ...(w.worldId && {

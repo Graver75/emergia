@@ -331,7 +331,7 @@ export async function openScenario(ctx: Context) {
         for (const [key, text, cmd] of [
           ['KeyV', 'Рывок · V', 'boost'],
           ['KeyG', 'Подбор · G', 'pickup'],
-          ['KeyB', 'Бур · B', 'drill'],
+          ['KeyB', 'Пила · B', 'drill'],
           ['ShiftLeft', 'Малая мощность · Shift', 'drillPower'],
           ['KeyX', 'Огонь · X', 'fire'],
           ['KeyF', 'Лечение · F', 'heal'],

@@ -166,6 +166,8 @@ function mixList(list, previous, t, arena) {
     if (item.angle != null && old.angle != null) {
       copy.angle = lerpAngle(old.angle, item.angle, t);
     }
+    if (item.sawPower && item.sawAngle != null && old.sawAngle != null)
+      copy.sawAngle = lerpAngle(old.sawAngle, item.sawAngle, t);
     return copy;
   });
 }
@@ -174,6 +176,7 @@ function blend(t) {
   if (!curr) return null;
   return {
     snap: curr,
+    effectTick: curr.ticks + (curr.paused ? 0 : t * Math.min(4, Math.max(0, curr.ticks - (prev?.snap.ticks ?? curr.ticks)))),
     tanks: mixList(curr.tanks, prev && prev.tanks, t, curr.arena),
     bullets: mixList(curr.bullets, prev && prev.bullets, t, curr.arena),
     bolts: mixList(curr.bolts, prev && prev.bolts, t, curr.arena),
@@ -1180,6 +1183,9 @@ function drawArenaBodies(view, ox, oy, scale, visual, tanks, camera) {
       ctx.fill();
     }
   }
+  for (const cut of snap.oreBreaks || [])
+    if (visible(cut.x + ox,cut.y + oy,56))
+      window.livingView?.drawOreBreak(ctx,cut,view.effectTick ?? snap.ticks,scale);
   for (const item of view.loot) {
     if (!visible(item.x + ox, item.y + oy, 40)) continue;
     if (item.spores) {
@@ -1282,22 +1288,24 @@ function sprite(tank,snap,visual){
     }
   }
   const radius=tank.radius??snap.tankR;
-  const mounts=tankRecipe(snap,tank.species).kit?.mounts;
-  const key=tank.species+":"+(mounts||[]).join(",")+":"+radius+":"+Number(radius*visual>=14);
+  const recipe=tankRecipe(snap,tank.species);
+  const mounts=recipe.kit?.mounts;
+  const detail=radius*visual>=14;
+  const key=tank.species+":"+(mounts||[]).join(",")+":"+radius+":"+Number(detail);
   let tile=bodies.get(key);
   const reach=radius*Math.max(mounts?1.75:1,1+snap.barrelL/snap.tankR)+10;
   if(!tile){
     tile=document.createElement("canvas");
     tile.width=tile.height=256;
-    const saved=ink;
-    ink=tile.getContext("2d");
-    ink.translate(128,128);
-    ink.scale(128/reach,128/reach);
-    try{drawTank({id:tank.id,species:tank.species,x:0,y:0,angle:0},snap)}
-    finally{ink=saved}
+    const pen=tile.getContext("2d");
+    pen.translate(128,128);
+    pen.scale(128/reach,128/reach);
+    window.tankArt.paintHull(pen,{x:0,y:0,angle:0},recipe,snap.colors[tank.species] || "#888888",detail,snap);
     if (bodies.size>=64) bodies.clear();
     bodies.set(key,tile);
   }
+  // The rotating blade is individual even when many units share a hull sprite.
+  window.tankArt.paintSaw(ctx,tank,recipe,detail,snap);
   ctx.save();
   ctx.translate(tank.x,tank.y);
   ctx.rotate(tank.angle);
@@ -1419,7 +1427,7 @@ function drawTankHud(tank, snap, selected) {
   const point = worldToCss(tank.x, tank.y);
   const reach = recipeHas(recipe.outputs, "fire")
     ? body + (snap.barrelL / snap.tankR) * body
-    : body;
+    : recipeHas(recipe.outputs, "drill") ? body * 1.55 : body;
   if (window.localArena) {
     if (document.body.classList.contains("focus")) return;
     const [x,y] = point;
@@ -1473,6 +1481,8 @@ function drawTankHud(tank, snap, selected) {
 
 const rewardNames = {
   fullPickup: "мешок полон",
+  drillProgress: "распил", drillIdle: "пила вхолостую", drillOverheat: "перегрев пилы",
+  drillFull: "пила при полном мешке", руда: "фрагмент добыт",
   pointProgress: "дистанция до точки", markerToward: "к маркеру", markerAway: "от маркера", markerAvoid: "к маркеру",
   markerLeave: "от маркера", markerStay: "дистанция",
   подход_материал: "к материалу", подход_руда: "к руде",
@@ -1509,8 +1519,8 @@ function drawRewardLabels(view) {
     const [x,y] = worldToCss(point.x,point.y);
     if (x < -100 || x > canvas.clientWidth+100 || y < 0 || y > canvas.clientHeight+200) continue;
     const body = Math.max(8,(tank?.radius??snap.tankR)*cssScale());
-    const barrel = tank && recipeHas(tankRecipe(snap,tank.species).outputs,"fire");
-    const reach = body + (barrel ? body * snap.barrelL / snap.tankR : 0);
+    const outputs = tank && tankRecipe(snap,tank.species).outputs;
+    const reach = body * (recipeHas(outputs,"fire") ? 1 + snap.barrelL / snap.tankR : recipeHas(outputs,"drill") ? 1.55 : 1);
     const offset = id === followId || y + reach + 35 > canvas.clientHeight - 76 ? 38 : 8;
     let slot = 0;
     for (const {event,amount,age} of [...rows.values()].sort((a,b)=>a.age-b.age)) {
@@ -2345,17 +2355,12 @@ function hasMaterialSensor(row) {
   });
 }
 
-function worldHasOre(snap) {
-  if (snap && snap.env && snap.env.autoOre) return true;
-  return !!(snap && Array.isArray(snap.ores) && snap.ores.length);
-}
-
-function speciesFlags(row, snap) {
+function speciesFlags(row) {
   const fire = hasOutput(row, "fire");
   return {
     fire: fire,
     divide: hasOutput(row, "divide"),
-    ore: fire && worldHasOre(snap),
+    ore: hasOutput(row, "drill"),
     sensor: hasMaterialSensor(row),
   };
 }
@@ -2370,7 +2375,7 @@ function speciesFacts(row, snap) {
   const death = String(lines[3] || "смерть —").replace(/^смерть\s*/, "") || "—";
   const evaluation = String(lines[4] || "").replace(/^оценка\s*/, "") || "—";
   const snapshot = String(lines[5] || "").replace(/^снимок\s*/, "") || "—";
-  const flags = speciesFlags(row, snap);
+  const flags = speciesFlags(row);
   const grid = [
     ["Живые", life[0] || String(row.alive)],
     ["Рождения", piece(life, "рожд")],
@@ -2382,7 +2387,7 @@ function speciesFacts(row, snap) {
     grid.push(["Свои", piece(combat, "св")]);
     grid.push(["Чужие", piece(combat, "чуж")]);
   }
-  if (flags.ore) grid.push(["В руду", piece(combat, "руда")]);
+  if (flags.ore) grid.push(["Распилено фрагментов", piece(combat, "руда")]);
   if (flags.divide) grid.push(["Деления", (material.match(/дел\s+(\S+)/) || [])[1] || "—"]);
   if (flags.sensor) {
     const seen = row.sensor ? Number(row.sensor.seen) || 0 : 0;
@@ -2391,7 +2396,7 @@ function speciesFacts(row, snap) {
     grid.push(["Взято из сенсора", taken + "/" + seen + "  " + pct]);
   }
   const wide = [];
-  if (flags.ore) wide.push(["Выбито своё·чужое", mined.replace("·", " · ")]);
+  if (flags.ore) wide.push(["Фрагментов за 100 с", mined.split("·")[0]]);
   wide.push(["Подобрано своё·чужое", picked.replace("·", " · ")]);
   return {
     grid: grid,

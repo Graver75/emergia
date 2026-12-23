@@ -31,7 +31,7 @@ function initial(values, outputs) {
   if (values.boostTicks) check(outputs.includes('boost'), 'Нет ускорителя')
   if (values.gunHeat || values.gunCooldown || values.gunLocked)
     check(outputs.includes('fire'), 'Нет пушки')
-  if (values.drillHeat || values.drillLocked) check(outputs.includes('drill'), 'Нет бура')
+  if (values.drillHeat || values.drillLocked) check(outputs.includes('drill'), 'Нет пилы')
 }
 
 export function validateDiagnosticRef(r, tech) {
@@ -278,7 +278,7 @@ export function diagnosticTool(t, name, args, tech) {
       if (args.initial) initial(args.initial, d.outputs)
       const state = { ...previous.initial, ...args.initial }
       initial(state, d.outputs)
-      check(!state.drillLocked || state.drillHeat > 35, 'Проверь нагрев заблокированного бура')
+      check(!state.drillLocked || state.drillHeat > 35, 'Проверь нагрев заблокированной пилы')
       check(!state.gunLocked || state.gunHeat > 40, 'Проверь нагрев заблокированной пушки')
       const layout = structuredClone(args.layout ?? previous.layout)
       if (args.move) {

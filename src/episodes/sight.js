@@ -77,6 +77,7 @@ export function observedScene(c, state) {
     poses: state.poses.filter(([id, x, y]) => c.actors[id].owner === owner || visible(x, y)),
     pilots: state.pilots.map((p, i) => (p && (i === owner || point(p)) ? p : null)),
     loot: state.loot.filter(pair),
+    oreBreaks: state.oreBreaks?.filter(point),
     shots: state.shots?.filter(pair),
     living: living && {
       nests: living.nests.filter(point),

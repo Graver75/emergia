@@ -42,6 +42,129 @@ export function largeVein(rng: Stream) {
   }
 }
 
+export const practiceCrystals = () => largeVein(stream(900))({ x: 1100, y: 800 }, Math.PI / 2)
+
+export const renewalDelay = 15 * 60
+
+// Only upgrade real maps on the server, never a replay or a player's fog-of-war
+// copy. The first point in a large vein's reserve is its central crystal.
+export function upgradeExpeditionVeins(w: World) {
+  if (w.renewingVeins || !w.worldId || !w.terrain || !w.deposits) return
+  w.renewingVeins = []
+  for (const { id, reserve } of w.terrain.veins) {
+    const active = w.ores.find((o) => o.id === id)?.chunks ?? []
+    if (active.length >= reserve.length) continue
+    const large = w.terrain.largeVeins?.includes(id)
+    const chunks: Ore['chunks'] = []
+    let spore: number | undefined
+    for (const p of reserve) {
+      if (active.some((c) => c.x === p.x && c.y === p.y)) continue
+      const { x, y } = p
+      if (!large || p !== reserve[0]) {
+        chunks.push({ x, y })
+        continue
+      }
+      const event = w.livingEvents
+        ?.slice()
+        .reverse()
+        .find((e) => e.type === 'drill' && e.ore === id && e.x === x && e.y === y)
+      if (event?.spores && Array.isArray(event.loot)) spore = event.loot.at(-1)
+      chunks.push({ x, y, core: true, hasSpore: event ? !!event.spores : undefined })
+    }
+    if (chunks.length) w.renewingVeins.push({ id, chunks, spore, at: w.ticks + renewalDelay })
+  }
+}
+
+// Old practice saves only recorded the coordinates of mined crystals. Match
+// the fixed lesson layout, never infer hidden cores from a surveyed map.
+export function upgradePracticeVeins(w: World) {
+  if (
+    w.renewingVeins ||
+    !w.living ||
+    w.deposits ||
+    w.chart ||
+    w.worldId !== 'cradle' ||
+    !w.id.startsWith('living-')
+  )
+    return
+  const shape = practiceCrystals()
+  const matches = (p: Point) => shape.some((c) => p.x === c.x && p.y === c.y)
+  const ore = w.ores.find((o) => o.chunks.some(matches))
+  const spent = w.living.spent ?? []
+  const chunks = shape.filter((p) => spent.some((c) => c.x === p.x && c.y === p.y))
+  if (!ore && !chunks.length) return
+  w.living.spent = spent.filter((p) => !matches(p))
+  const spore = chunks.some((c) => c.core) ? w.loot.find((m) => m.spores)?.id : undefined
+  w.renewingVeins = chunks.length
+    ? [{ id: ore?.id ?? w.obj++, chunks, spore, at: w.ticks + renewalDelay }]
+    : []
+}
+
+// Loose material can stop in the excavated tunnel. Move only pieces that
+// would be buried to a free spot on the rim, preserving their IDs and amounts.
+function clearTunnelLoot(w: World, chunks: Point[]) {
+  const { dist, wrap } = geometry(w.side)
+  let moved = false
+  next: for (const m of w.loot) {
+    if (m.spores || m.lure || !chunks.some((c) => dist(m, c) < 16)) continue
+    for (let r = 16; r < w.side / 2; r += 16) {
+      for (let i = 0; i < 8; i++) {
+        const angle = (((i + m.id) % 8) * Math.PI) / 4
+        const p = { x: wrap(m.x + r * Math.cos(angle)), y: wrap(m.y + r * Math.sin(angle)) }
+        if (
+          contact(w, p, 6) ||
+          w.ores.some((o) => o.chunks.some((c) => dist(c, p) < 18)) ||
+          w.tanks.some((t) => dist(t, p) < extent(t.l.b.s.kit) + 8) ||
+          w.loot.some((q) => q !== m && dist(q, p) < 12)
+        )
+          continue
+        Object.assign(m, p)
+        moved = true
+        continue next
+      }
+    }
+  }
+  // The expedition's stationary material index is keyed by this array.
+  if (moved) w.loot = w.loot.slice()
+}
+
+export function renewVeins(w: World, drivers: (Point & { collisionRadius?: number })[] = []) {
+  const pending = w.renewingVeins
+  if (!pending?.length) return
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const vein = pending[i]
+    if (w.ticks < vein.at) continue
+    // Keep an escape route for the miner and a return route for a full bag.
+    // Retry once a second rather than scanning the whole tunnel every tick.
+    vein.at = w.ticks + 60
+    vein.blocked = true
+    const spores = w.loot.filter((m) => m.spores)
+    if (vein.spore != null && spores.some((m) => m.id === vein.spore)) continue
+    const { dist } = geometry(w.side)
+    if (
+      vein.chunks.some(
+        (c) =>
+          w.tanks.some((t) => dist(t, c) < extent(t.l.b.s.kit) + 32) ||
+          drivers.some((d) => dist(d, c) < (d.collisionRadius ?? 24) + 32) ||
+          w.living?.mobs.some((m) => dist(m, c) < m.r + 12) ||
+          (w.operator && dist(w.operator, c) < 56) ||
+          contact(w, c, 10) ||
+          spores.some((m) => dist(m, c) < 16),
+      )
+    )
+      continue
+    let ore = w.ores.find((o) => o.id === vein.id)
+    if (!ore) {
+      ore = { id: vein.id, chunks: [] }
+      w.ores.push(ore)
+    }
+    ore.chunks.push(...vein.chunks)
+    clearTunnelLoot(w, vein.chunks)
+    pending.splice(i, 1)
+    if (w.terrain) w.terrain.revision++
+  }
+}
+
 // On live maps this also runs once when opening a pre-upgrade checkpoint.
 // Never re-seed excavated deposits, rewrite old episodes or advance the gameplay RNG.
 export function addLargeVeins(w: World) {

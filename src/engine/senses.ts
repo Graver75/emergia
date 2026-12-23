@@ -1,7 +1,7 @@
 import { hasBarriers, contact, ray, visible } from './walls'
 import type { SensingIndex } from './spatial'
 import { geometry } from './geometry'
-import { drillContact } from './living'
+import { drillContact, fullDrillPenalty } from './living'
 import { load } from './cargo'
 import type { RingFilter } from './design'
 import { extent, widthOf, channels, spans, pointSignal, stats } from './design'
@@ -502,6 +502,7 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
     angles: Record<number, number> = {}
   for (const k of [3, 0]) {
     if (k && stopMaterialSearch(w, t, p)) continue
+    if (!k && t.l.b.bin.includes(10) && fullDrillPenalty(w, t, p) > 0) continue
     const gain = k ? rate('approachMaterial') : rate('approachOre')
     const nr = [60, 69, 78].filter((i) => wires.includes(i + k)).length,
       nd = [0, 7, 14].filter((i) => wires.includes(i + k)).length

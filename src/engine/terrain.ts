@@ -459,6 +459,7 @@ export function replenish(w: World, r: Terrain, idle = false) {
   if (w.worldId) return
   if (w.ticks % 900 === 0)
     for (const v of r.veins) {
+      if (w.renewingVeins?.some((pending) => pending.id === v.id)) continue
       let o = w.ores.find((o) => o.id === v.id)
       if (o && o.chunks.length >= v.reserve.length) continue
       const p = v.reserve.find(
@@ -473,7 +474,7 @@ export function replenish(w: World, r: Terrain, idle = false) {
         o = { id: v.id, chunks: [] }
         w.ores.push(o)
       }
-      o.chunks.push(p)
+      o.chunks.push({ x: p.x, y: p.y })
       r.revision++
     }
 }

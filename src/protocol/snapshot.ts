@@ -3,6 +3,7 @@ import { timings } from '../training/demo'
 import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
 import { center } from '../engine/ore'
+import { recentOreBreaks } from '../engine/oreBreak'
 import defaults from './defaults.json'
 import { boosting } from '../engine/boost'
 import { catalogBase, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
@@ -244,7 +245,9 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     material: t.material,
     spores: t.spores,
     armor: t.l.b.s.kit?.armor,
-    drilling: t.action[10] >= 0.5 && !t.drillLocked,
+    drilling: !!t.sawPower && !t.drillLocked,
+    sawPower: t.sawPower,
+    sawAngle: t.sawAngle,
     drillHeat: t.drillHeat,
     boostTicks: t.boostTicks,
     boostAngle: boosting(t.boostTicks) ? Math.atan2(t.vy, t.vx) : undefined,
@@ -275,7 +278,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
       matFrac: (t.material + (t.spores ?? 0)) / 12,
       ret: t.score.toFixed(2),
       shots: String(t.shots),
-      ore: t.oreHits + ' · ' + (t.shots ? Math.round((t.oreHits / t.shots) * 100) + '%' : '—'),
+      ore: String(t.oreHits),
       hits: t.friendly + ' · ' + t.enemy,
       splits: String(t.splits),
       ppo: String(t.l.updates),
@@ -289,7 +292,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
       'выстр ' +
         g.shots +
         ' · руда ' +
-        (g.shots ? Math.round((g.oreHits * 100) / g.shots) + '%' : '—') +
+        g.oreHits +
         ' · св ' +
         g.friendly +
         ' · чуж ' +
@@ -319,13 +322,16 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
         blindRewards: (
           [
             ['материал', 'material', [3, 10, 17, 63, 72, 81, 45, 49, 53]],
-            ['руду', 'ore', [0, 7, 14, 60, 69, 78, 42, 46, 50]],
+            ['руду', 'ore', [0, 7, 14, 60, 69, 78, 42, 46, 50, 113]],
           ] as const
         )
           .filter(
             ([, key, indices]) =>
               w.rewardsEnabled &&
-              (g.overrides[key] ?? w.sheet.rewards.find((r) => r.key === key && r.on)?.value ?? 0) > 0 &&
+              (key !== 'ore' || body.outputs.includes('drill')) &&
+              (key === 'ore' ? ['ore', 'drillProgress'] : [key]).some(
+                (k) => (g.overrides[k] ?? w.sheet.rewards.find((r) => r.key === k && r.on)?.value ?? 0) > 0,
+              ) &&
               !indices.some((i) => body.wires.includes(i)),
           )
           .map(([label]) => label),
@@ -438,6 +444,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     loot: w.loot,
     living: w.living,
     livingTick: w.ticks,
+    oreBreaks: recentOreBreaks(w),
     deliveredSpores: w.deliveredSpores,
     popups: discovered
       ? w.popups

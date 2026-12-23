@@ -8,10 +8,10 @@ import { contact, tileAt, visible } from './walls'
 import { reachable } from './maps'
 import { launch, mote } from './physics'
 import { replenish } from './terrain'
-import { recordLiving, spawnSpore } from './cargo'
+import { load, recordLiving, spawnSpore } from './cargo'
 import { type Mob, type Nest, initNests, stepNests, occupiedLane } from './migo'
 import { initPatrols, type Patrol } from './patrol'
-import { addLargeVeins, largeVein } from './deposits'
+import { addLargeVeins, practiceCrystals, renewalDelay, renewVeins } from './deposits'
 
 export { migoHit, damageMigo, type Mob, type Limb, type Nest } from './migo'
 export type Meteor = Point & {
@@ -63,33 +63,56 @@ function oreAtDrill(w: World, t: Tank) {
 export function drillContact(w: World, t: Tank) {
   return !!oreAtDrill(w, t)
 }
+export function fullDrillPenalty(w: World, t: Tank, p: Record<string, number>) {
+  return load(t) >= 12 ? value(w, t, p, 'drillFull') : 0
+}
+const chunkWork = 36
 // One supply of material per physical chunk. Wear belongs to the chunk, so
 // switching miners or changing decision frequency never resets progress.
-export function drill(w: World, t: Tank, power: number) {
+export function drill(w: World, t: Tank, power: number, p?: Record<string, number>) {
   power = Number.isFinite(power) ? Math.max(0, Math.min(1, power)) : 0
+  t.sawPower = 0
   if (!power || t.drillLocked || t.hp <= 0) {
     t.drillHeat = Math.max(0, (t.drillHeat ?? 0) - 18 * dt)
     if (t.drillHeat <= 35) t.drillLocked = false
     return
   }
+  // Integrate the shaft angle at the simulation rate, including partial power.
+  // Changing the throttle or stopping must never snap the blade to a new phase.
+  t.sawAngle = ((t.sawAngle ?? 0) + tau * dt * 1.25 * power) % tau
+  t.sawPower = power
   t.drillHeat = Math.min(100, (t.drillHeat ?? 0) + 25 * dt * power ** 2)
   if (t.drillHeat >= 100 - 1e-8) {
     t.drillHeat = 100
     t.drillLocked = true
+    t.sawPower = 0
   }
   const hit = oreAtDrill(w, t)
-  if (!hit) return
+  const scoring = w.rewardsEnabled ? (p ?? rates(w)) : null
+  // Locked ticks return above, so a lockout costs exactly once.
+  if (scoring && t.drillLocked) reward(w, t, -value(w, t, scoring, 'drillOverheat'), 'drillOverheat')
+  if (!hit) {
+    if (scoring)
+      reward(w, t, -value(w, t, scoring, 'drillIdle') * power * dt, 'drillIdle', undefined, true)
+    return
+  }
   const { ore, chunk } = hit
-  chunk.wear = (chunk.wear ?? 0) + power
-  if (chunk.wear < 36) return
+  const before = chunk.wear ?? 0
+  chunk.wear = Math.min(chunkWork, before + power)
+  const penalty = scoring ? fullDrillPenalty(w, t, scoring) : 0
+  if (penalty > 0) reward(w, t, -penalty * power * dt, 'drillFull', undefined, true)
+  else if (scoring) {
+    // Credit only the remaining work, even for fractional or shared hits.
+    const share = (chunk.wear - before) / chunkWork
+    reward(w, t, value(w, t, scoring, 'drillProgress') * share, 'drillProgress', undefined, true)
+  }
+  if (chunk.wear < chunkWork) return
   ore.chunks = ore.chunks.filter((c) => c !== chunk)
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
-  if (w.living && !w.terrain?.veins.some((v) => v.id === ore.id))
-    (w.living.spent ??= []).push({ x: chunk.x, y: chunk.y })
   t.oreHits++
   w.groups[t.species].oreHits++
-  if (w.rewardsEnabled) reward(w, t, value(w, t, rates(w), 'ore'), 'руда')
+  if (scoring && !penalty) reward(w, t, value(w, t, scoring, 'ore'), 'руда')
   const count = 1 + below(w.stream, 3),
     start = w.loot.length
   const { delta } = geometry(w.side)
@@ -101,8 +124,27 @@ export function drill(w: World, t: Tank, power: number) {
   }
   // Only the central crystal can release a spore. It has already left the
   // collision list, even if a second miner drills on this very tick.
-  const found = chunk.core && (w.id.startsWith('living-') || below(w.stream, 3) === 0)
-  if (found) spawnSpore(w, chunk)
+  const found =
+    !!chunk.core && (chunk.hasSpore ?? (w.id.startsWith('living-') || below(w.stream, 3) === 0))
+  const spore = found ? spawnSpore(w, chunk) : undefined
+  // Older recorded expeditions without a renewal queue retain their original rules.
+  if (w.renewingVeins) {
+    let pending = w.renewingVeins.find((v) => v.id === ore.id)
+    if (!pending) {
+      pending = { id: ore.id, chunks: [], at: 0 }
+      w.renewingVeins.push(pending)
+    }
+    const restored: Ore['chunks'][number] = { x: chunk.x, y: chunk.y }
+    if (chunk.core) {
+      restored.core = true
+      if (!w.id.startsWith('living-')) restored.hasSpore = found
+      pending.spore = spore
+    }
+    pending.chunks.push(restored)
+    pending.at = w.ticks + renewalDelay
+    pending.blocked = false
+  } else if (w.living && !w.terrain?.veins.some((v) => v.id === ore.id))
+    (w.living.spent ??= []).push({ x: chunk.x, y: chunk.y })
   recordLiving(w, {
     type: 'drill',
     ...(found ? { spores: 1 } : {}),
@@ -114,10 +156,14 @@ export function drill(w: World, t: Tank, power: number) {
   })
 }
 
-const oreCount = (w: World) => w.ores.reduce((sum, o) => sum + o.chunks.length, 0)
+// Meteorites cannot spend the capacity reserved for mined crystals.
+const oreCount = (w: World) =>
+  w.ores.reduce((sum, o) => sum + o.chunks.length, 0) +
+  (w.renewingVeins?.reduce((sum, v) => sum + v.chunks.length, 0) ?? 0)
 const rainPeriod = 90 * 60
 export function initLiving(w: World, lesson?: { nest: Point; turret: Point } | 'chase') {
   if (w.living || !w.worldId) return
+  w.renewingVeins ??= []
   w.living = {
     rulesVersion: 1,
     meteors: [],
@@ -152,6 +198,7 @@ function openSite(w: World, s: LivingState, chunks: Point[], drivers: Driver[]) 
       (w.operator && dist(w.operator, p) < 36) ||
       w.loot.some((m) => dist(m, p) < 20) ||
       w.ores.some((o) => o.chunks.some((c) => dist(c, p) < 30)) ||
+      w.renewingVeins?.some((v) => v.chunks.some((c) => dist(c, p) < 44)) ||
       w.terrain?.veins.some((v) => v.reserve.some((c) => dist(c, p) < 44)) ||
       s.spent?.some((c) => dist(c, p) < 44) ||
       s.mobs.some((m) => dist(m, p) < m.r + 56) ||
@@ -194,8 +241,7 @@ export function livingLesson(w: World, chase = false) {
     y: cradle ? 750 : 710,
   }))
   w.ores.push({ id: w.obj++, chunks })
-  if (cradle)
-    w.ores.push({ id: w.obj++, chunks: largeVein(stream(900))({ x: 1100, y: 800 }, Math.PI / 2) })
+  if (cradle) w.ores.push({ id: w.obj++, chunks: practiceCrystals() })
   if (chase && w.worldId === 'frontier') {
     // Lab-only pickup exercise. No deposits, threats or timers.
     initLiving(w, 'chase')
@@ -304,6 +350,7 @@ function weather(w: World, s: LivingState, drivers: Driver[]) {
 }
 
 export function stepLiving(w: World, drivers: Driver[] = []) {
+  if (w.renewingVeins?.length) renewVeins(w, drivers)
   const s = w.living
   if (!s || s.chase) return
   weather(w, s, drivers)
@@ -314,10 +361,18 @@ export function nextLivingTick(w: World) {
   if (!s) return Infinity
   return Math.min(
     s.nextRain,
+    ...nextRenewals(w),
     ...s.meteors.map((m) => m.at),
     ...s.nests.map((n) => n.next),
     ...(w.terrain?.sources ?? []).map((src) => src.next),
   )
+}
+function nextRenewals(w: World) {
+  // Don't wake a sleeping map every second for a stationary obstacle.
+  // Weather, the next visit or any active tick will retry the clearance check.
+  return (w.renewingVeins ?? [])
+    .filter((v) => !v.blocked && (v.spore == null || !w.loot.some((m) => m.id === v.spore)))
+    .map((v) => v.at)
 }
 // Inactive worlds have no combatants. Jump between physical events; keep
 // repair paths, cooldowns and scheduled weather, never simulate player income.
@@ -331,10 +386,13 @@ export function idleLiving(w: World, seconds: number) {
     if (oreCount(w) >= s.oreCap && s.nextRain <= target)
       s.nextRain += (1 + Math.floor((target - s.nextRain) / rainPeriod)) * rainPeriod
     const ticks =
-      Math.min(target, Math.max(w.ticks + 1, Math.min(s.nextRain, ...s.meteors.map((m) => m.at)))) -
-      w.ticks
+      Math.min(
+        target,
+        Math.max(w.ticks + 1, Math.min(s.nextRain, ...s.meteors.map((m) => m.at), ...nextRenewals(w))),
+      ) - w.ticks
     w.ticks += ticks
     w.time += ticks * dt
+    if (w.renewingVeins?.length) renewVeins(w)
     if (w.terrain) replenish(w, w.terrain, true)
     if (s.nests.length) stepNests(w, s, ticks, true, [])
     weather(w, s, [])

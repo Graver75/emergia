@@ -2482,6 +2482,9 @@
     advisor.className = "net-advisor";
     ruleDraft(rules,draft.reference==="courier"?"Материал":undefined, advisor);
     buildCallouts(leaders, callouts, draftRecipe());
+    gear.addEventListener("input", (event) => {
+      if (event.target.dataset.parameter === "radius") buildCallouts(leaders, callouts, draftRecipe());
+    });
 
     const main = document.createElement("div");
     main.className = "editor-main";
@@ -2715,11 +2718,19 @@
     const hidden = recipe.hidden || [];
     const has = (list, key) => list.indexOf(key) !== -1;
     const items = [];
+    const bodyRadius = recipe.kit?.radius ?? 16;
+    const drill = has(outputs, "drill");
+    if (drill) {
+      items.push({
+        part: "drill", label: "Пила · B", at: polar(bodyRadius * 1.35, previewAngle - .66),
+        labelAt: [18, 8],
+      });
+    }
     if (has(outputs, "boost")) {
       items.push({ part: "boost", label: "Ускоритель", at: polar(-20, previewAngle), labelAt: [76, 80] });
     }
     if (has(outputs, "fire")) {
-      items.push({ part: "fire", label: "Выстрел", at: pct(16 + 25, 0), labelAt: pct(16 + 25 + 18, 0) });
+      items.push({ part: "fire", label: "Выстрел", at: pct(bodyRadius * 41 / 16, 0), labelAt: [50, 10] });
     }
     if (has(outputs, "bolt")) {
       items.push({ part: "bolt", label: "Молния", at: pct(0, -22), labelAt: pct(0, -40) });
@@ -2778,7 +2789,7 @@
     if (has(outputs, "divide")) {
       items.push({ part: "divide", label: "Деление", at: pct(0, -12), labelAt: [30, 86] });
     }
-    if(has(inputs,"point"))items.push({part:"point",label:"Точка",at:pct(0,-16),labelAt:[50,12]});
+    if(has(inputs,"point"))items.push({part:"point",label:"Точка",at:pct(0,-bodyRadius),labelAt:[drill ? 18 : 50,24]});
     if(window.localArena){
       const left=items.filter(x=>x.labelAt[0]<50),right=items.filter(x=>x.labelAt[0]>=50)
       for(const side of [left,right])side.sort((a,b)=>a.labelAt[1]-b.labelAt[1]).forEach((item,i)=>{
@@ -2800,14 +2811,14 @@
       line.setAttribute("y1", String(item.at[1]));
       line.setAttribute("x2", String(item.labelAt[0]));
       line.setAttribute("y2", String(item.labelAt[1]));
-      line.setAttribute("stroke", "rgba(28, 36, 44, 0.8)");
+      line.setAttribute("stroke", item.part === "drill" ? "#ffbc58" : "rgba(28, 36, 44, 0.8)");
       line.setAttribute("stroke-width", "0.35");
       svg.append(line);
       const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
       dot.setAttribute("cx", String(item.at[0]));
       dot.setAttribute("cy", String(item.at[1]));
       dot.setAttribute("r", "0.7");
-      dot.setAttribute("fill", "#1c242c");
+      dot.setAttribute("fill", item.part === "drill" ? "#ffdf90" : "#1c242c");
       svg.append(dot);
     });
   }
@@ -2876,6 +2887,8 @@
   function paintTally(focus) {
     const host=document.getElementById("draft-rules");
     ruleDraft(host,focus);
+    const frame = editor.querySelector(".stage-frame");
+    if (frame) buildCallouts(frame.querySelector(".leaders"), frame.querySelector(".callouts"), draftRecipe());
     const section=[...document.querySelectorAll('#equipment details')].find(x=>x.querySelector("summary").textContent===focus)
     if(section){ section.open=true;section.scrollIntoView({block:"nearest"}) }
     else if(focus&&host)host.querySelector("details[data-focused]")?.scrollIntoView({block:"nearest"});
@@ -3120,20 +3133,20 @@
         button.setAttribute("aria-pressed", draft.outputs[item.key] ? "true" : "false");
         button.dataset.live = draft.outputs[item.key] ? "1" : "0";
         if (item.key === "drill") col.replaceWith(columnOutputs());
-        paintTally(mount?"Модули корпуса":"Действия");
+        paintTally(mount?"Модули корпуса":item.key.startsWith("drill")?"Руда и пила":"Действия");
         refreshLinks();
       }, "out-" + item.key, true);
       if (item.key === "drillPower" && !draft.outputs.drill) {
         button.disabled = true;
-        button.title = "Сначала подключи команду «Бур»";
+        button.title = "Сначала подключи команду «Пила»";
       } else {
         const tip = {
           fire: "Курсовая пушка стреляет вдоль носа, пока не перегреется. Для прицеливания добавь «Поворот».",
           boost: "Устанавливает ускоритель на корпус. Дай тягу и включи рывок на 0,6 с. Скорость до ×3, перезарядка 5 с. В показе — V.",
           pickup: "С командой юнит подбирает предметы только по решению сети. Подключи сигналы касания.",
           heal: "Сеть решает, когда потратить материал из мешка на лечение.",
-          drill: "Бур разрабатывает жилу у носа. При перегреве ждёт охлаждения.",
-          drillPower: "Непрерывная регулировка мощности включённого бура.",
+          drill: "В показе удерживай B (И) и коснись жилы любой стороной корпуса. После перегрева пила снова заработает при 35% нагрева.",
+          drillPower: "Управляет скоростью вращения диска и добычи. В показе удерживай Shift+B для половины мощности.",
         }[item.key];
         if (tip) button.title = tip;
       }

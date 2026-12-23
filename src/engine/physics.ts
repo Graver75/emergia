@@ -580,15 +580,11 @@ function advance(w: World, b: Projectile, p: Rates, drivers: DriverBody[]) {
     return false
   }
   if (hit && 'chunks' in hit) {
-    if (w.worldId) return false
+    // Keep the sandbox's ambient debris events, never credit a unit for them.
+    if (w.worldId || !ambient) return false
     const removed = hit.chunks.filter((c) => dist(c, b) <= 16)
     hit.chunks = hit.chunks.filter((c) => dist(c, b) > 16)
     w.ores = w.ores.filter((o) => o.chunks.length)
-    if (owner) {
-      owner.oreHits++
-      w.groups[owner.species].oreHits++
-      reward(w, owner, value(w, owner, p, 'ore'), 'руда', b.demo ?? b.decision)
-    }
     const count = 1 + below(w.stream, 3)
     for (let j = 0; j < count; j++)
       launch(w, removed[j % removed.length] ?? b, Math.atan2(-b.vy, -b.vx), 18, b.species)

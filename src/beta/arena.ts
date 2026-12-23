@@ -29,6 +29,7 @@ import originalCourier from '../protocol/courier-v1.json'
 import { worldRules, type WorldId } from './worlds'
 import { initLiving } from '../engine/living'
 import { spawnSpore, recordLiving } from '../engine/cargo'
+import { recentOreBreaks } from '../engine/oreBreak'
 
 export function newArena(seed = 71831, worldId?: WorldId) {
   const w = world(seed, 'shared', 'Месторождение', [], 4096)
@@ -491,6 +492,7 @@ export function frame(a: Arena) {
     time: Math.floor(w.time),
     worldId: w.worldId,
     tick: w.ticks,
+    oreBreaks: recentOreBreaks(w),
     living: w.living && {
       ...w.living,
       spent: undefined,
@@ -531,25 +533,30 @@ export function frame(a: Arena) {
       earned: p.earned ?? 0,
       personal: p.personal ?? 0,
     })),
-    tanks: w.tanks.map((t) => [
-      t.id,
-      Math.round(t.x),
-      Math.round(t.y),
-      owners[t.species],
-      Math.round(t.material * 10) / 10,
-      t.l.b.s.kit!.radius,
-      t.angle,
-      t.species,
-      Math.ceil(t.hp),
-      t.spores ?? 0,
-      Math.round(t.drillHeat ?? 0),
-      Math.round(t.gunHeat ?? 0),
-      Number(t.drillLocked ?? false),
-      Number(t.gunLocked ?? false),
-      t.action[10] >= 0.5 ? 1 : 0,
-      t.healed ?? 0,
-      ...(boosting(t.boostTicks) ? [Math.atan2(t.vy, t.vx)] : []),
-    ]),
+    tanks: w.tanks.map((t) => {
+      const row = [
+        t.id,
+        Math.round(t.x),
+        Math.round(t.y),
+        owners[t.species],
+        Math.round(t.material * 10) / 10,
+        t.l.b.s.kit!.radius,
+        t.angle,
+        t.species,
+        Math.ceil(t.hp),
+        t.spores ?? 0,
+        Math.round(t.drillHeat ?? 0),
+        Math.round(t.gunHeat ?? 0),
+        Number(t.drillLocked ?? false),
+        Number(t.gunLocked ?? false),
+        Math.round((t.sawPower ?? 0) * 1000) / 1000,
+        t.healed ?? 0,
+        ...(boosting(t.boostTicks) ? [Math.atan2(t.vy, t.vx)] : []),
+      ]
+      // Leave slot 16 for a live boost. An unused slot serializes to null.
+      if (t.sawAngle != null) row[17] = Math.round(t.sawAngle * 1000) / 1000
+      return row
+    }),
     loot: w.loot.filter((m) => !m.spores).map((m) => [Math.round(m.x), Math.round(m.y)]),
   }
 }

@@ -40,7 +40,7 @@ export function thumbnail(style?: Appearance) {
   canvas.width = canvas.height = 144
   const ctx = canvas.getContext('2d')!
   ctx.translate(72, 72)
-  const scale = 43 / Math.max(1, style.kit.radius)
+  const scale = (style.outputs.includes('fire') ? 26 : 43) / Math.max(1, style.kit.radius)
   ctx.scale(scale, scale)
   window.tankArt.paint(
     ctx,
@@ -258,6 +258,7 @@ type Report = {
   material: number
   spores?: number
   drillHeat?: number
+  sawPower?: number
   gunHeat?: number
   drillLocked?: boolean
   gunLocked?: boolean

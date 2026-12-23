@@ -3,6 +3,7 @@ import { sampleLimit } from '../training/results'
 import { tile } from '../engine/walls'
 import { geometry } from '../engine/geometry'
 import { exploredMask, recoverSurveyUnits } from '../engine/chart'
+import { upgradePracticeVeins } from '../engine/deposits'
 import { create, type Net, type Params, type Spec } from '../brain/net'
 import { type Session, release } from '../protocol/session'
 import { snapshot } from '../protocol/snapshot'
@@ -353,6 +354,8 @@ export function upgrade(s: Session) {
   for (const w of s.runs) {
     if (w.chart && w.terrain && !(w.terrain.revealed instanceof Uint8Array))
       w.terrain.revealed = exploredMask(w.chart.mask, w.side)
+    upgradePracticeVeins(w)
+    w.renewingVeins ??= []
     if (w.walls === undefined) w.walls = []
     w.ground ??= []
     if (w.side === undefined) w.side = 1600
@@ -373,14 +376,17 @@ export function upgrade(s: Session) {
     w.home ??= null
     w.delivered ??= 0
     w.reports ??= []
-    for (const row of defaults.sheet.rewards)
-      if (
-        ['delivery', 'pointProgress', 'pointMin', 'searchMax'].includes(row.key) &&
-        !w.sheet.rewards.some((r) => r.key === row.key)
-      )
-        w.sheet.rewards.push({ ...row })
-    if (!w.sheet.penalties.some((r) => r.key === 'fullPickup'))
-      w.sheet.penalties.push({ ...defaults.sheet.penalties.find((r) => r.key === 'fullPickup')! })
+    for (const k of ['rewards', 'penalties'] as const)
+      for (const row of defaults.sheet[k]) {
+        const existing = w.sheet[k].find((r) => r.key === row.key)
+        if (existing && row.key.startsWith('drill')) existing.label = row.label
+        if (
+          (row.key.startsWith('drill') ||
+            ['delivery', 'pointProgress', 'pointMin', 'searchMax', 'fullPickup'].includes(row.key)) &&
+          !existing
+        )
+          w.sheet[k].push({ ...row })
+      }
     w.drill ??= null
     if (w.drill)
       check(

@@ -1,5 +1,6 @@
 import { pilotSample, contactSnapshot, equipment } from '../src/beta/operator.ts'
 import { stats } from '../src/engine/design.ts'
+import { episodePose } from '../src/episodes/pose.js'
 
 // One shared tape per arena. Only retain older chunks while a death can still be saved.
 export class Recorder {
@@ -70,22 +71,8 @@ export class Recorder {
         frame.shots = w.shots.map((b) => [b.x, b.y, b.vx, b.vy, +!!b.migo])
       }
     }
-    for (const t of alive) {
-      if (k % 6 === 0 || !c.frames.length)
-        frame.poses.push([
-          t.id,
-          t.x,
-          t.y,
-          t.angle,
-          t.material,
-          t.hp,
-          Math.hypot(t.vx, t.vy),
-          +!!t.hullContact,
-          ...(w.worldId
-            ? [t.spores ?? 0, t.drillHeat ?? 0, t.gunHeat ?? 0, +!!t.drillLocked, +!!t.gunLocked]
-            : []),
-        ])
-    }
+    if (k % 6 === 0 || !c.frames.length)
+      for (const t of alive) frame.poses.push(episodePose(t, w.worldId))
     const revision = w.terrain?.revision
     const lastEvent = w.livingEvents?.at(-1)?.eventId ?? 0
     step(a)
