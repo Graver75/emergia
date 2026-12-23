@@ -994,7 +994,7 @@ export function setupLibrary(
         if (proof.version === n.pub) actions(el('small', proof.summary))
     }
     actions(el('h3', 'Управление'))
-    if (migoDiscovered)
+    if (migoDiscovered && (!uid || (w.colonyLimits?.ids || me.tech).includes('diagnose')))
       actions(
         btn('Обсудить с ассистентом', () => {
           root.hidden = true

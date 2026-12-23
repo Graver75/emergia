@@ -22,7 +22,8 @@ import { analysisOptions, availableModes, describeAnalysis } from '../analysis/c
 import { research } from '../beta/tree'
 import { migoDiscovered } from './discovery'
 import { mapContext } from '../assistant/mapCommands'
-import { mapTools, missingMapTech } from '../assistant/lessonMap'
+import { asksCapabilities, capabilities, lessonGoals } from '../assistant/capabilities'
+import { missingMapTech } from '../assistant/lessonMap'
 import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
@@ -135,7 +136,8 @@ export function setupScience(index, colony) {
     refreshTimer,
     tariffs = []
   const diagnostic = () => refs.find((r) => r.type === 'diagnostic')
-  const tech = () => replay?.tech ?? diagnostics.tech(diagnostic()) ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
+  let serverTech
+  const tech = () => serverTech ?? replay?.tech ?? diagnostics.tech(diagnostic()) ?? window.colonyLimits?.ids ?? (colony ? [] : research.map((t) => t.id))
   const diagnostics = diagnosticChat({button,node,dialog,text,answer,tech,price,render,refs:()=>refs})
   let analysisOwner = colony ? null : 'sandbox'
   let freshAnalysis
@@ -623,13 +625,6 @@ export function setupScience(index, colony) {
                       return refresh.onclick()
                     }),
                   )
-                for (const id of Object.keys(mapTools))
-                  if (!tech().includes(id))
-                    controls.append(
-                      button('Изучить · ' + research.find((t) => t.id === id).name, () =>
-                        manual({ type: 'tech', id }, 'researchPath'),
-                      ),
-                    )
                 stage.append(controls)
               }
               if (box === answer || auto) stage.scrollIntoView({ block: 'nearest' })
@@ -777,9 +772,88 @@ export function setupScience(index, colony) {
       )
     list.scrollIntoView({ block: 'nearest' })
   }
+  function showCapabilities(explicit) {
+    log.querySelector('.mentorWelcome')?.remove()
+    const card = panel('reply', 'Что я умею', 'Доступно твоей колонии')
+    card.classList.add('mentorWelcome')
+    card.append(node('p', 'Выбери задачу. Открытие инструментов бесплатно. Вопросы модели оплачиваются отдельно.'))
+    const icons = { design: '⌬', episode: '◷', stats: '↗', research: '✧', kit: '✓', fleet: '◈', skills: '◎', map: '◇', analysis: '∿' }
+    for (const [id, title, description] of capabilities(tech(), analysisAllowed())) {
+      const b = button('', () => startCapability(id))
+      b.className = 'topic'
+      const copy = node('span')
+      copy.append(node('b', title), node('small', description))
+      b.append(node('i', icons[id]), copy, node('i', '›'))
+      card.append(b)
+    }
+    log.append(card)
+    if (explicit) {
+      reading(false)
+      $('#sLab').open = false
+      $('#sList').replaceChildren()
+      out.textContent = 'Справка · 0 кр.'
+      card.scrollIntoView({ block: 'start' })
+    }
+  }
+  async function startCapability(id) {
+    reading(false)
+    out.textContent = ''
+    if (id === 'research' || id === 'design') {
+      if (text.value.trim() && !confirm('Заменить набранный вопрос?')) return
+      text.value = id === 'design'
+        ? 'Какие сигналы нужны юниту, чтобы собирать материал и возвращаться на базу?'
+        : 'Какие исследования помогут моему виду лучше обходить препятствия?'
+      price()
+      text.focus()
+      return
+    }
+    if (id === 'episode') {
+      const clip = refs.find(r => r.type === 'episode')
+      return clip ? manual(clip, 'episodeSummary') : chooseClip()
+    }
+    const eligible = r => {
+      if (id === 'stats') return r.type === 'version' && r.pub != null
+      if (id === 'map') return r.type === 'blueprint' || r.type === 'local'
+      if (id === 'analysis' && r.type === 'episode') return true
+      if (id !== 'skills' && id !== 'analysis' && r.type === 'blueprint') return true
+      return r.type === 'local' || r.type === 'version'
+    }
+    const runFor = async r => {
+      if (id === 'map') {
+        $('#sLab').open = true
+        out.textContent = 'Выбери упражнение и нажми «План урока».'
+        $('#sManual select')?.focus()
+        return
+      }
+      $('#sLab').open = false
+      if (id === 'analysis') return analysis.show(answer, r, analysisOptions(r, tech()), true)
+      return manual(r, id === 'stats' ? 'expeditionStats' : id === 'skills' ? 'compareFrozen' : 'inspectSpecies')
+    }
+    const source = refs.find(eligible)
+    if (source) return runFor(source)
+    const list = $('#sList')
+    list.replaceChildren()
+    if (id !== 'stats' && index && !editor)
+      list.append(button('Текущая сеть', async () => {
+        await attach({ type: 'local' })
+        const copy = refs.find(eligible)
+        if (copy) await runFor(copy)
+      }))
+    for (const r of items.filter(eligible))
+      list.append(button(r.label, async () => {
+        await attach(r)
+        await runFor(refs.find(x => x.id === r.id))
+      }))
+    if (!list.childElementCount)
+      list.append(node('p', id === 'stats' ? 'Сначала опубликуй версию вида для экспедиции.' : 'Открой Ассистента из лаборатории и прикрепи текущую сеть.'))
+    list.scrollIntoView({ block: 'nearest' })
+  }
   function quick() {
     const line = $('#sQuick')
     line.replaceChildren()
+    if (colony && !tech().includes('diagnose')) return
+    if (colony)
+      line.append(button('Что ты умеешь?', () => showCapabilities(true)))
     if (diagnostic() && tech().includes('diagnose')) {
       diagnostics.quick(line,diagnostic())
       return
@@ -799,23 +873,15 @@ export function setupScience(index, colony) {
         }),
       )
     if (colony) line.append(button('Выбрать эпизод', chooseClip))
-    if (colony && !tech().includes('diagnose')) {
-      line.append(button('Как открыть Ассистента',()=>manual({type:'tech',id:'diagnose'},'researchPath')))
-      return
-    }
     if (editor && refs.some((r) => r.id === editor.id)) {
       line.append(
-        !tech().includes('mentorMaps')
-          ? button('Изучить учебные карты', () =>
-              manual({ type: 'tech', id: 'mentorMaps' }, 'researchPath'),
-            )
-          : button('Карта возврата', () =>
+        ...(tech().includes('mentorMaps') ? [button('Карта возврата', () =>
               manual(
                 refs.find((r) => r.id === editor.id),
                 'planLesson',
                 { goal: 'delivery', loaded: true, distance: 120, repeats: 1, seed: 731 },
               ),
-            ),
+            )] : []),
         button('Настроить возврат', () => {
           const patch = returnPatch(editor.spec)
           if (!Object.keys(patch).length) {
@@ -917,36 +983,19 @@ export function setupScience(index, colony) {
       }
       if (r.type === 'blueprint') {
         add('inspectSpecies')
-        const next = ['mentorKit', 'mentorFleet'].find((id) => !tech().includes(id))
-        if (next)
-          line.append(
-            button(next === 'mentorKit' ? 'Изучить аудит схемы' : 'Изучить расчёт роя', () =>
-              manual({ type: 'tech', id: next }, 'researchPath'),
-            ),
-          )
       }
       if (r.type === 'local') {
         add('inspectSpecies')
         if (tech().includes('skills')) add('compareFrozen')
       }
       if (r.type === 'local' || r.type === 'blueprint') {
-        if (!tech().includes('mentorMaps')) {
-          line.append(
-            button('Как открыть карты', () =>
-              manual({ type: 'tech', id: 'mentorMaps' }, 'researchPath'),
-            ),
-          )
-          continue
-        }
+        if (!tech().includes('mentorMaps')) continue
         const goal = node('select'),
           loaded = node('input'),
           distance = number(200, 90),
           repeats = number(20),
           seed = number(1e6, 731)
-        for (const [k, v] of Object.entries(goals)) {
-          if(k==='pickup' && !['mentorResources','density'].every(x=>tech().includes(x)))continue
-          goal.add(new Option(v, k))
-        }
+        for (const k of lessonGoals(tech())) goal.add(new Option(goals[k], k))
         goal.onchange=()=>{
           loaded.disabled=goal.value==='pickup'
           if(loaded.disabled)loaded.checked=false
@@ -973,14 +1022,6 @@ export function setupScience(index, colony) {
       }
       if (r.type === 'episode') {
         add('episodeSummary')
-        if (!tech().includes('diagnose')) {
-          line.append(
-            button('Как открыть анализ восприятия', () =>
-              manual({ type: 'tech', id: 'diagnose' }, 'researchPath'),
-            ),
-          )
-          continue
-        }
         const kind = node('select'),
           i = number(124),
           l = number(5),
@@ -990,12 +1031,7 @@ export function setupScience(index, colony) {
         if (tech().includes('intervention')) {
           kind.add(new Option('Нейрон', 'neuron'))
           kind.add(new Option('Связь', 'link'))
-        } else
-          line.append(
-            button('Открыть нейроны и связи', () =>
-              manual({ type: 'tech', id: 'intervention' }, 'researchPath'),
-            ),
-          )
+        }
         const probe = node('section')
         const start = number(30, 0),
           end = number(30, 30)
@@ -1058,7 +1094,7 @@ export function setupScience(index, colony) {
     const q = search.value.replace(/^@/, '').toLowerCase()
     $('#sList').replaceChildren(
       ...items
-        .filter((x) => x.label.toLowerCase().includes(q))
+        .filter((x) => (x.type !== 'tech' || tech().includes(x.id)) && x.label.toLowerCase().includes(q))
         .slice(0, 40)
         .map((x) => button(x.label, () => attach(x))),
     )
@@ -1076,7 +1112,13 @@ export function setupScience(index, colony) {
     const m = tariffs.find((x) => x.id === models.value)
     dialog.classList.toggle('processing', !!current)
     $('#sPause').hidden = $('#sCancel').hidden = !current
-    $('#sSend').disabled = !m || !!current
+    const help = tech().includes('diagnose') && asksCapabilities(text.value)
+    $('#sSend').disabled = !!current || (!m && !help)
+    $('#sSend').textContent = help ? 'Показать возможности' : 'Спросить'
+    if (help) {
+      $('#sInfo').textContent = 'Бесплатно · вопрос не отправляется модели'
+      return
+    }
     const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
     $('#sInfo').textContent = m
       ? m.description +
@@ -1092,6 +1134,8 @@ export function setupScience(index, colony) {
       selected = thread
     const data = await request({ action: 'list', thread })
     if (token !== epoch || selected !== thread || !dialog.open) return
+    serverTech = data.researchIds
+    dialog.classList.toggle('mentorLocked', !tech().includes('diagnose'))
     if (analysisOwner !== data.analysisOwner) {
       analysis.clear()
       analysisOwner = data.analysisOwner
@@ -1114,40 +1158,12 @@ export function setupScience(index, colony) {
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
     log.replaceChildren()
-    if (!data.tasks.length && diagnostic()) diagnostics.welcome(log,diagnostic())
-    else if (!data.tasks.length) {
-      const start = panel('reply', 'Что исследуем?', null)
-      start.classList.add('mentorWelcome')
-      start.append(
-        node('p', 'Выбери тему, чтобы подставить вопрос. Перед отправкой его можно изменить.'),
-      )
-      for (const [icon, title, prompt] of [
-        [
-          '⌬',
-          'Конструкция',
-          'Какие сигналы нужны юниту, чтобы собирать материал и возвращаться на базу?',
-        ],
-        [
-          '◷',
-          'Разбор эпизода',
-          'Почему юнит застрял в этом эпизоде? Какие сигналы повлияли на его решение?',
-        ],
-        ['✧', 'Исследования', 'Какие исследования помогут моему виду лучше обходить препятствия?'],
-      ]) {
-        const b = button('', () => {
-          if (text.value.trim() && !confirm('Заменить набранный вопрос?')) return
-          reading(false)
-          text.value = prompt
-          price()
-          text.focus()
-          if (title === 'Разбор эпизода' && !refs.some((r) => r.type === 'episode')) chooseClip()
-        })
-        b.className = 'topic'
-        b.append(node('i', icon), node('span', title), node('i', '↗'))
-        start.append(b)
-      }
-      log.append(start)
+    if (!tech().includes('diagnose')) {
+      log.append(node('p', 'Изучи «Ассистент» за 1 спору в дереве исследований.'))
+      return
     }
+    if (!data.tasks.length && diagnostic()) diagnostics.welcome(log,diagnostic())
+    else if (!data.tasks.length && tech().includes('diagnose')) showCapabilities(false)
     for (const t of data.tasks) {
       const question = node('article', '', 'question')
       question.append(node('p', t.text))
@@ -1350,6 +1366,11 @@ export function setupScience(index, colony) {
     }
   }
   $('#sSend').onclick = guard(() => {
+    if (tech().includes('diagnose') && asksCapabilities(text.value)) {
+      text.value = ''
+      price()
+      return showCapabilities(true)
+    }
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
     const missing = missingMapTech(text.value, tech())
     if (missing) {
@@ -1447,6 +1468,7 @@ export function setupScience(index, colony) {
       answer.replaceChildren()
     }
     reading(false)
+    serverTech = undefined
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
     origin = null
@@ -1481,6 +1503,7 @@ export function setupScience(index, colony) {
         sync(),
       ])
       if (token !== epoch || !dialog.open) return
+      if (!tech().includes('diagnose')) return
       episodes = clips.map((x) => ({
         type: 'episode',
         id: x.id,

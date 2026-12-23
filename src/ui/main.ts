@@ -397,7 +397,6 @@ if (colony != null) {
       const changed = discovered !== migoDiscovered
       sporeBalance(p.spores, discovered)
       if (changed) {
-        if (discovered) enableScience()
         describeScenario()
       }
       el('network').textContent = '● На связи'
@@ -713,7 +712,6 @@ worker.onmessage = ({ data }) => {
   if (data.type === 'access') {
     if (data.migoDiscovered && !migoDiscovered) {
       setDiscovery(true)
-      enableScience()
       describeScenario()
     }
     diagnosticOwner = data.uid
@@ -731,6 +729,7 @@ worker.onmessage = ({ data }) => {
       (data.uid ? 'lab-v7:' + data.uid : 'lab:' + data.name + ':' + colony)
     const access = (window.colonyLimits = limits(data.tech))
     const has = (id: string) => access.ids.includes(id)
+    if (migoDiscovered && has('diagnose')) enableScience()
     el('available').hidden = false
     const visible = visibleResearch(migoDiscovered)
     el('available').textContent =

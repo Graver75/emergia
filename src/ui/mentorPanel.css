@@ -601,6 +601,9 @@
   outline: 2px solid #6be4db;
   outline-offset: 1px;
 }
+#science.mentorLocked :is(footer, #sResults, #sRead, header + section) {
+  display: none;
+}
 #science .mentorWelcome {
   background:
     linear-gradient(125deg, #113339a6, #0d2133e6),
@@ -627,6 +630,19 @@
 #science .topic:hover {
   background: #123a42;
   border-color: #45afa9;
+}
+#science .topic span {
+  display: grid;
+  gap: 3px;
+  white-space: normal;
+  line-height: 1.35;
+}
+#science .topic span small {
+  color: #a7c3d6;
+  font-weight: 400;
+}
+#science .topic {
+  height: auto;
 }
 #science .topic i {
   font: 18px/1.2 system-ui;

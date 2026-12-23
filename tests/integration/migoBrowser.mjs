@@ -51,7 +51,9 @@ try {
   profile.migoDiscovered = true
   await p.waitForSelector('#sporeBalance', { state: 'attached' })
   assert.equal(await p.locator('#sporeBalance').textContent(), '✺ 0')
-  assert.equal(await p.locator('#labScience').count(), 1)
+  assert.equal(await p.locator('#labScience').count(), 0)
+  profile.tech.push('diagnose')
+  await p.waitForSelector('#labScience', { state: 'attached' })
   assert.match(await scenarios.textContent(), /Ми-Го/)
   await p.waitForFunction(() => document.body.textContent.includes('Практика · Погоня за спорами'))
   if (process.env.VITE_NEURO_ANALYSIS !== 'off') await analysis.waitFor()

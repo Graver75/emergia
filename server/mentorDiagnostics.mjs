@@ -125,6 +125,8 @@ function tool(name, description, props, required = []) {
   }
 }
 export function diagnosticTools(layout, tech) {
+  const intervention = tech.includes('intervention')
+  const available = intervention ? kinds : [...signals, 'input']
   const tools = [
     tool('readDiagnostic', 'Проверенные данные, условия и ограничения всех доступных наблюдений', {}),
     tool(
@@ -134,14 +136,15 @@ export function diagnosticTools(layout, tech) {
     ),
     tool(
       'probeDecision',
-      'Одна копия снимка. Убрать материал, направление к базе, обе группы, переключить готовность ускорителя, изменить вход или убрать нейрон / связь. Для input index — номер подключённого входа. Для нейронов и связей номера с нуля.',
-      probe,
+      intervention ? 'Одна копия снимка. Убрать материал, направление к базе, обе группы, переключить готовность ускорителя, изменить вход или убрать нейрон / связь. Для input index — номер подключённого входа. Для нейронов и связей номера с нуля.'
+        : 'Изменить вход на копии снимка и сравнить команды. index — номер подключённого входа.',
+      { ...probe, kind: { type: 'string', enum: available } },
       ['kind'],
     ),
     tool(
       'planPairedRuns',
       'Подготовить сравнение по выбранной цели. material отключает сигнал, removeMaterial убирает россыпь с карты. Заезды подтвердит игрок.',
-      { ...probe, kind: { type: 'string', enum: [...kinds, 'removeMaterial'] } },
+      { ...probe, kind: { type: 'string', enum: [...available, 'removeMaterial'] } },
       ['kind'],
     ),
   ]

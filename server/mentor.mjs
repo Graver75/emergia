@@ -9,6 +9,7 @@ import {
 } from '../src/assistant/mapCommands.ts'
 import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
+import { capabilities, lessonGoals } from '../src/assistant/capabilities.js'
 import { arrange, kinds, mapTools, describeLayout, mapReply } from '../src/assistant/lessonMap.ts'
 import { navigation, playerText } from '../src/assistant/mentorLanguage.js'
 import { analysisOptions, availableModes, chatSummary } from '../src/analysis/chat.js'
@@ -671,6 +672,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       }
     }
     return {
+      возможностиАссистента: capabilities(tech, analysisEnabled()).map(([, title, description]) => title + ' · ' + description),
       лимитСтартов: labCapacity(tech),
       лидар: lidarStatus(tech),
       вложения: view,
@@ -756,6 +758,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           models,
           analysisOwner: analysisEnabled() ? uid : null,
           needsResearch: !tech.includes('diagnose'),
+          researchIds: tech,
           balance,
           cap: c.cap,
           login: !!u.login,
@@ -959,6 +962,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           'Используй только доступные инструменты и объекты. Координаты карты от центра в пределах ±720, вправо и вниз. ' +
           'Входы 55 — заполнение мешка, 63 — материал, 66 — дальность, 67,68 — направление, 95,96 — направление к точке, 124 — готовность ускорителя.' +
           diagnosticHint
+        t.messages[0].content +=
+          ' Учитывай список возможностиАссистента даже без вложений. Не предлагай закрытые функции. Если нет нужного вложения, предложи прикрепить его. Не утверждай, что видел игру без данных.'
         if (t.analysis)
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
@@ -1020,10 +1025,20 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           ? {
               tools: tools.filter(
                 ({ function: { name } }) =>
+                  (name !== 'compareFrozen' || tech.includes('skills')) &&
                   (name !== 'planLesson' || tech.includes('mentorMaps')) &&
                   (name !== 'analyzeNetwork' ||
                     (t.analysis && analysisEnabled() && tech.includes('neuroMap'))),
-              ),
+              ).map(tool => {
+                const fn = tool.function
+                if (fn.name !== 'measureSignal' && fn.name !== 'planLesson') return tool
+                const copy = structuredClone(tool)
+                const properties = copy.function.parameters.properties
+                if (fn.name === 'measureSignal' && !tech.includes('intervention'))
+                  properties.kind.enum = ['input', 'material']
+                if (fn.name === 'planLesson') properties.goal.enum = lessonGoals(tech)
+                return copy
+              }),
             }
           : {}),
         max_tokens: 900,

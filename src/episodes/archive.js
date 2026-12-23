@@ -519,7 +519,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
           },
         )
       })
-      if (migoDiscovered && (stage === 1 || pair)) $('#close').before(discuss)
+      if (migoDiscovered && tech.includes('diagnose') && (stage === 1 || pair)) $('#close').before(discuss)
     }
     function playback(start, end, paint, pair = false) {
       $('footer').innerHTML =

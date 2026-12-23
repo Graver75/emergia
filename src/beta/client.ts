@@ -251,7 +251,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
   me = p
   surveyProgress()
   sporeBalance(me.spores, me.migoDiscovered)
-  discuss.hidden = !me.migoDiscovered
+  discuss.hidden = !me.migoDiscovered || !me.tech.includes('diagnose')
   updateAccess(p)
   if (changed) {
     observed = 0
@@ -1002,7 +1002,7 @@ function connect() {
     const discovery = !!own.migoDiscovered && !me.migoDiscovered
     if (discovery) {
       me.migoDiscovered = true
-      discuss.hidden = false
+      discuss.hidden = !me.tech.includes('diagnose')
       goal = mapGoal(me)
       void refreshProfile()
     }
