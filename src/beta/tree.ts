@@ -1,4 +1,5 @@
 import { expansions } from './swarm'
+import { drivePowerFactor } from '../engine/design'
 export const branches = [
   'Восприятие',
   'Интеллект',
@@ -108,8 +109,25 @@ b('turn', 'Маневрирование', 'Подключает команду �
 b('mass1', 'Облегчение', 'Минимальная масса корпуса 8', 150, 1, 0)
 b('mass2', 'Композит', 'Минимальная масса корпуса 6', 2200, 2, 0, 'mass1')
 b('heavy', 'Усиление', 'Максимальная масса 24', 950, 2, 1, 'mass1')
-b('size1', 'Размер I', 'Радиус от 14 единиц', 300, 2, -2, 'turn')
-b('size2', 'Размер II', 'Радиус от 12 единиц', 5400, 3, -2, 'size1', basic)
+export const sizeRadii = { size1: 14, size2: 12, size3: 10, size4: 8, size5: 6, size6: 4 }
+function sizeNode(
+  id: keyof typeof sizeRadii,
+  name: string,
+  cost: number,
+  tier: number,
+  parent: string,
+  trials: Trial[] = [],
+  currency?: Tech['currency'],
+) {
+  const radius = sizeRadii[id]
+  const saving = Math.round((1 - drivePowerFactor(radius)) * 100)
+  const info = saving
+    ? `Радиус от ${radius}. На минимуме двигатель расходует на ${saving}% меньше энергии, чем при радиусе 12. Расход сенсоров и сети прежний.`
+    : `Радиус от ${radius} единиц`
+  sector(2, currency)(id, name, info, cost, tier, -2, parent, trials)
+}
+sizeNode('size1', 'Размер I', 300, 2, 'turn')
+sizeNode('size2', 'Размер II', 5400, 3, 'size1', basic)
 b('thrust1', 'Тяга I', 'Усиливает тягу до 375', 400, 2, -1, 'turn')
 b('thrust2', 'Тяга II', 'Усиливает тягу до 450', 5500, 3, -1, 'thrust1', precision)
 b('core1', 'Ядро I', 'Вычисления до 2500 ед/с', 210, 1, 1)
@@ -506,6 +524,10 @@ sector(1, 'spores')(
   'hz',
 )
 sector(2, 'spores')('bio', 'Биокомпозит', 'Минимальная масса корпуса 5 вместо 6.', 15, 3, 0, 'mass2')
+sizeNode('size3', 'Размер III', 8500, 4, 'size2')
+sizeNode('size4', 'Размер IV', 12000, 5, 'size3')
+sizeNode('size5', 'Размер V', 12, 6, 'size4', [], 'spores')
+sizeNode('size6', 'Размер VI', 24, 7, 'size5', [], 'spores')
 
 const materialResearch = research.filter((t) => t.currency !== 'spores')
 export function visibleResearch(migoDiscovered = false) {

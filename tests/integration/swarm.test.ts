@@ -10,7 +10,8 @@ import {
   frame,
   unlock,
 } from '../../src/beta/arena'
-import { starter, budget, research, labCapacity } from '../../src/beta/policy'
+import { starter, budget, research, labCapacity, limits, validateSpecies } from '../../src/beta/policy'
+import { visibleResearch } from '../../src/beta/tree'
 import { capacity, emptyUsage, expansions } from '../../src/beta/swarm'
 import { create } from '../../src/brain/net'
 import { exportModel } from '../../src/storage/codec'
@@ -62,6 +63,54 @@ test('research increases every budget, applies each bonus once and preserves old
   }
   expect(budget(all)).toEqual({ count: 50, mass: 540.5, energy: 362.25, compute: 92000 })
   expect(labCapacity(all)).toBe(8)
+})
+test('miniaturisation unlocks two material and two hidden spore tiers in order', () => {
+  const { p } = setup()
+  p.tech = ['turn', 'size1', 'size2']
+  p.bank = 20500
+  p.spores = 36
+  expect(visibleResearch().filter(t => t.id.startsWith('size')).map(t => t.id))
+    .toEqual(['size1', 'size2', 'size3', 'size4'])
+  expect(() => unlock(p, 'size4', p.revision)).toThrow()
+  for (const [i, radius] of [10, 8, 6, 4].entries()) {
+    const id = 'size' + (i + 3)
+    if (id === 'size5') {
+      expect(p.bank).toBe(0)
+      expect(p.spores).toBe(36)
+      expect(() => unlock(p, id, p.revision)).toThrow()
+      p.migoDiscovered = true
+    }
+    const spec = structuredClone(starter.spec)
+    spec.kit!.radius = radius
+    expect(() => validateSpecies(spec, p.tech)).toThrow()
+    unlock(p, id, p.revision)
+    expect(limits(p.tech).ranges.radius).toEqual([radius, 16])
+    expect(() => validateSpecies(spec, p.tech)).not.toThrow()
+  }
+  expect(p.spores).toBe(0)
+  const invalid = structuredClone(starter.spec)
+  invalid.kit!.radius = 3
+  expect(() => validateSpecies(invalid, all)).toThrow()
+})
+test('50 miniature couriers fit the last expansion without extra budgets', () => {
+  const a = newArena(71831, 'cradle')
+  const p = join(a, 'P', 'Рой')
+  p.tech = all.filter(id => !['mass', 'energy', 'compute', 'pop7'].includes(id))
+  const model = structuredClone(starter)
+  Object.assign(model.spec.kit!, { radius: 4, hull: 8, ring: 240, thrust: 375 })
+  p.models.push(model)
+  const unit = validateSpecies(model.spec, p.tech)
+  expect(unit.mass).toBeCloseTo(9)
+  expect(unit.energy).toBeCloseTo(6.15)
+  expect(unit.load).toBe(850)
+  expect(() => deploy(a, p, 1, 50)).toThrow()
+  p.tech.push('pop7')
+  expect(capacity(budget(p.tech), emptyUsage, 0, unit).count).toBe(50)
+  deploy(a, p, 1, 50)
+  for (let i = 0; i < 240; i++) step(a)
+  expect(a.w.tanks).toHaveLength(50)
+  expect(a.w.tanks.every(t => Number.isFinite(t.x + t.y) && t.decisionNo! > 0)).toBe(true)
+  expect(() => deploy(a, p, 1, 1)).toThrow()
 })
 test('actual designs use the same upper bound for forecast and server', () => {
   const { p, a } = setup()

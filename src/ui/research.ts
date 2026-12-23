@@ -3,6 +3,7 @@ import { cosIcon } from './cosmos'
 import { limits } from '../beta/policy'
 import {
   research,
+  sizeRadii,
   visibleResearch,
   researchInfo,
   researchPrice,
@@ -158,15 +159,18 @@ const symbols: Record<string, string> = {
   extend: 'plus',
   retrain: 'history',
 }
+function glyph(t: Tech) {
+  return sizeRadii[t.id as keyof typeof sizeRadii] ?? icons[research.indexOf(t)]
+}
 function techIcon(t: Tech, size: number) {
   return symbols[t.id]
     ? cosIcon(symbols[t.id], size)
-    : '<span class="techGlyph">' + icons[research.indexOf(t)] + '</span>'
+    : '<span class="techGlyph">' + glyph(t) + '</span>'
 }
 function svgIcon(t: Tech, size: number) {
   return symbols[t.id]
     ? cosIcon(symbols[t.id], size).replace('<svg ', '<svg x="' + -size / 2 + '" y="' + -size / 2 + '" ')
-    : '<text class="icon" y="7">' + icons[research.indexOf(t)] + '</text>'
+    : '<text class="icon" y="7">' + glyph(t) + '</text>'
 }
 function sporeMark(hub: boolean, mentor: boolean, selected: boolean) {
   const r = hub ? 54 : mentor ? (selected ? 44 : 33) : 27
@@ -393,7 +397,7 @@ export function setupResearch(
     r4: [-310, -485],
     far: [48, -535],
     swift: [246, -510],
-    hz2: [696, -64],
+    hz2: [670, -161],
     bio: [258, 334],
     risk: [365, -420],
     filters: [-58, -525],
@@ -406,6 +410,10 @@ export function setupResearch(
     turn: [278, 104],
     size1: [425, 76],
     size2: [580, 86],
+    size3: [821, -87],
+    size4: [832, -222],
+    size5: [766, -365],
+    size6: [660, -475],
     thrust1: [385, 241],
     thrust2: [561, 308],
     drill: [-85, 455],
@@ -424,6 +432,7 @@ export function setupResearch(
     gun: 'C 390 112 426 199',
     thrust1: 'Q 293 220',
     size1: 'Q 324 68',
+    size3: 'Q 704 -36',
     core2: 'Q 9 228',
     filters: 'C -32 -235 -50 -375',
     risk: 'C 88 -176 200 -269',
@@ -438,7 +447,7 @@ export function setupResearch(
     if (fieldNodes[t.id]) return fieldNodes[t.id]
     if (swarmNodes[t.id]) return swarmNodes[t.id]
     if (t.branch === 7) return mentorNodes[t.id]
-    if (t.branch === 6) return learnt() ? school[t.slot] : [755, 46]
+    if (t.branch === 6) return learnt() ? school[t.slot] : [863, 22]
     if (t.id === 'operator' && !hasPilot()) return [-755, 46]
     if (operatorNodes[t.id]) return operatorNodes[t.id]
     const angle = ((-90 + 72 * t.branch + t.slot * (t.tier === 1 ? 22 : 14)) * Math.PI) / 180
@@ -795,7 +804,7 @@ export function setupResearch(
           '<text class="sector" x="' +
           Math.cos(a) * 440 * 1.52 +
           '" y="' +
-          Math.sin(a) * 440 +
+          (i === 1 ? -262 : Math.sin(a) * 440) +
           '" fill="' +
           hues[i] +
           '">' +
@@ -1032,7 +1041,8 @@ export function setupResearch(
           (p.pin === chosen ? 'Снять цель' : 'Закрепить на карте') +
           '</button>') +
       '</div>'
-    if (!map?.firstResearch) impact.display(get('.impact-slot'), t.id, (p as Profile & { uid?: string }).uid ?? key)
+    if (!map?.firstResearch)
+      impact.display(get('.impact-slot'), t.id, (p as Profile & { uid?: string }).uid ?? key, p.tech)
     for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-need]')) {
       const id = btn.dataset.need!
       const trace = () => {

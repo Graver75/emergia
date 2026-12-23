@@ -99,6 +99,9 @@ try {
   assert.equal(await speed.first().innerText(), stats(second).speed.toFixed(1))
   await p.selectOption('#impactVersion', 'older')
   await p.locator('[data-tech=size1] circle.halo').click()
+  assert.match(await p.locator('.impact-fleet b').innerText(), /\d+ → \d+ из 50/)
+  assert.equal(await p.locator('[data-tech=size3],[data-tech=size4]').count(), 2)
+  assert.equal(await p.locator('[data-tech=size5],[data-tech=size6]').count(), 0)
   const smaller = structuredClone(first)
   smaller.kit.radius = 14
   const before = stats(first).speed
@@ -170,6 +173,11 @@ try {
     await checkConnections(p, '.axon.shared')
     if (target.id === 'drill')
       assert.equal(await p.locator('#netTech [data-from=drill][data-to=drillPower]').count(), 1)
+    if (target.id === 'size6') {
+      assert.equal(await p.locator('#netTech .selected .icon').textContent(), '4')
+      assert.equal(await p.locator('.tech-impact tr', { hasText: 'Радиус' }).locator('td').nth(1).innerText(), '4.0')
+      if (process.env.PREVIEW) await p.screenshot({path: '.tools/size6.png'})
+    }
     if (target.currency === 'spores') {
       assert.match(await p.locator('#unlock').innerText(), /✺/)
       assert.match(await p.locator('#costLabel').innerText(), /✺/)

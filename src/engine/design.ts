@@ -98,7 +98,7 @@ export function standard(scale = 1): Kit {
 }
 export const bounds = {
   hull: [2, 100],
-  radius: [10, 32],
+  radius: [4, 32],
   thrust: [30, 900],
   core: [100, 100000],
   ring: [16, 512],
@@ -150,6 +150,11 @@ export const spans: Record<Channel, [number, number]> = {
   lidar: [97, 107],
   field: [107, 124],
 }
+// Miniaturisation saves propulsion power. Sensors, modules and the network
+// still consume the same amount at a given configuration.
+export function drivePowerFactor(radius: number) {
+  return Math.min(1, radius / 12)
+}
 export function describe(
   s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit'>,
   kit = s.kit ?? standard(),
@@ -199,7 +204,7 @@ export function describe(
   const speed = Math.min(300, acceleration / 2)
   const energy =
     powerAdded +
-    kit.thrust / 100 +
+    (kit.thrust / 100) * drivePowerFactor(kit.radius) +
     kit.core / 1000 +
     (hz * links) / 1000 +
     sensors.reduce((n, x) => n + x.power, 0)

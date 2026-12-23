@@ -498,6 +498,25 @@
   margin-top: 7px;
   color: #b6cfdf;
 }
+#labTech .impact-fleet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid #2b485c;
+  margin-top: 6px;
+  padding-top: 9px;
+  font-size: 13px;
+}
+#labTech .impact-fleet small {
+  margin-top: 2px;
+}
+#labTech .impact-fleet b {
+  color: var(--cos-t);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #labTech .tech-impact {
   margin-top: 12px;
   width: 100%;

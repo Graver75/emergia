@@ -8,14 +8,15 @@ export const starter = {
   spec: courier.spec as Spec,
   weights: courier.weights,
 }
-import { legacy, type Access } from './tree'
+import { legacy, sizeRadii, type Access } from './tree'
 export { research } from './tree'
 export function limits(access: Access) {
   const ids = typeof access === 'number' ? legacy(access) : access
   const has = (id: string) => ids.includes(id)
   const ranges: Record<string, number[]> = {}
   if (has('core1')) ranges.core = [1000, has('core2') ? 9000 : 2500]
-  if (has('size1')) ranges.radius = [has('size2') ? 12 : 14, 16]
+  for (const [id, radius] of Object.entries(sizeRadii))
+    if (has(id)) ranges.radius = [radius, 16]
   if (has('mass1') || has('heavy'))
     ranges.hull = [has('bio') ? 5 : has('mass2') ? 6 : has('mass1') ? 8 : 10, has('heavy') ? 24 : 10]
   if (has('thrust1')) ranges.thrust = [300, has('thrust2') ? 450 : 375]

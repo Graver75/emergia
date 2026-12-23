@@ -33,6 +33,8 @@ test('Assistant, relay and advanced equipment require spores, material cannot fu
     'swift',
     'hz2',
     'bio',
+    'size5',
+    'size6',
   ])
   expect(research.every((t) => t.branch !== 7 || t.currency === 'spores')).toBe(true)
   const p = join(newArena(), 'a', 'a')

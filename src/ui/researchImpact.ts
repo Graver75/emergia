@@ -1,4 +1,6 @@
 import { starter } from '../beta/policy'
+import { capacity, emptyUsage, swarmBudget } from '../beta/swarm'
+import { sizeRadii } from '../beta/tree'
 import type { Spec } from '../brain/net'
 import { stats } from '../engine/design'
 import { cosIcon } from './cosmos'
@@ -8,7 +10,7 @@ import { server, type Catalog, type Node as Version } from './speciesStore'
 const changes: Record<string, (s: Spec) => void> = {}
 const settings = {
   hull: { mass1: 8, mass2: 6, bio: 5, heavy: 24 },
-  radius: { size1: 14, size2: 12 },
+  radius: sizeRadii,
   core: { core1: 2500, core2: 9000 },
   thrust: { thrust1: 375, thrust2: 450 },
   ring: { r1: 120, r2: 240, r3: 320, r4: 400 },
@@ -59,7 +61,7 @@ function deltaLabel(delta: number | null) {
   return `<span class="impact-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${value}%</span>`
 }
 
-function comparison(id: string, source: Spec) {
+function comparison(id: string, source: Spec, tech: string[]) {
   const spec = structuredClone(source)
   changes[id](spec)
   const before = stats(source)
@@ -74,6 +76,15 @@ function comparison(id: string, source: Spec) {
   ]
   const field = fields.find((k) => Object.hasOwn(settings[k], id))
   if (field && field !== 'hz') rows.push([labels[field], source.kit![field], spec.kit![field]])
+  let fleet = ''
+  if (field === 'radius') {
+    const budget = swarmBudget([...tech, 'pop7'])
+    const count = (unit: typeof before) => capacity(budget, emptyUsage, 0, unit).count
+    fleet = `<div class="impact-fleet">
+      <span>С «Расширением VII»<small>С текущими бонусами роя</small></span>
+      <b>${count(before)} → ${count(after)} из ${budget.count}</b>
+    </div>`
+  }
   const changed = rows.some(([, a, b]) => a !== b)
   const note =
     /^r[1-4]$/.test(id) && !before.sensors.some((s) => s.key === 'ring' && s.count)
@@ -93,7 +104,7 @@ function comparison(id: string, source: Spec) {
       <td class="${a === b ? '' : 'changed'}">${b.toFixed(1)}</td><td>${deltaLabel(percentChange(a, b))}</td></tr>`,
       )
       .join('')}</tbody>
-  </table>${note ? '<small>' + note + '</small>' : ''}`
+  </table>${fleet}${note ? '<small>' + note + '</small>' : ''}`
 }
 
 export function setupImpact() {
@@ -114,6 +125,7 @@ export function setupImpact() {
   const versions = root.querySelector<HTMLSelectElement>('#impactVersion')!
   const output = root.querySelector<HTMLElement>('.impact-values')!
   const groups = new Map<string, Version[]>()
+  let unlocked: string[] = []
   let tech = '',
     key = '',
     revision = 0
@@ -127,7 +139,7 @@ export function setupImpact() {
         /* Session only. */
       }
     }
-    output.innerHTML = comparison(tech, selected?.spec ?? starter.spec)
+    output.innerHTML = comparison(tech, selected?.spec ?? starter.spec, unlocked)
   }
   function fillVersions(saved?: string) {
     const nodes = groups.get(families.value) ?? []
@@ -209,9 +221,10 @@ export function setupImpact() {
       key = ''
       root.querySelector(':scope > button')?.remove()
     },
-    display(host: HTMLElement, id: string, scope: string) {
+    display(host: HTMLElement, id: string, scope: string, ids: string[]) {
       if (!changes[id]) return
       tech = id
+      unlocked = ids
       host.append(root)
       const storageKey = 'research-example:' + scope
       if (key !== storageKey) void load(storageKey)
