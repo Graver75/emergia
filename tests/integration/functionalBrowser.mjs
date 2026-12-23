@@ -19,7 +19,7 @@ try {
   await p.goto(url)
   await p.waitForSelector('#toggle:enabled')
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Курьер', exact: true }).click()
+  await p.selectOption('#editor #designFamily', 'courier')
   await p.getByText('Выпустить на арену', { exact: true }).click()
   await p.waitForFunction(() => document.querySelector('#model').options.length === 4)
   await p.keyboard.press('Escape')
@@ -35,7 +35,7 @@ try {
   const units = p.locator('.neuron[data-effect]')
   const full = quick.getByRole('button', { name: /Весь анализ/ })
   const check = quick.getByRole('button', { name: 'Проверить в заездах' })
-  assert.equal(await units.count(), 6)
+  assert.equal(await units.count(), 5)
   const widths = await units.evaluateAll((items) =>
     items.map((item) => parseFloat(item.parentElement.style.getPropertyValue('--influence'))),
   )

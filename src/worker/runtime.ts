@@ -233,6 +233,11 @@ function reference(weights?: string) {
   if (weights === 'courier') return create(courierModel.spec as Spec, { seed: 1 }, courierModel.weights)
   return weights ? s.reference : undefined
 }
+function savedNet(parent?: { model: { spec: Spec; weights: Record<string, number[]> } }) {
+  if (!parent) return
+  const { spec, weights } = parent.model
+  return create(spec, { seed: 1 }, weights)
+}
 function shelf(data: any) {
   const active = s.runs[s.active]
   let w = active
@@ -244,7 +249,8 @@ function shelf(data: any) {
     const { spec, index, weights } = blueprint
     const base = index == null ? undefined : active.groups[index]
     if (index != null && (!base || base.b.s.removed)) throw Error('Открой исходный вид заново')
-    const source = base && canInherit(base.b.s, spec) ? base.b : reference(weights)
+    const netParent = base?.b ?? savedNet(data.parent)
+    const source = netParent && canInherit(netParent.s, spec) ? netParent : reference(weights)
     fresh = !source
     const net = source
       ? inherit(source, spec)
@@ -252,7 +258,7 @@ function shelf(data: any) {
     if (lab) validateSpecies(net.s, tech)
     w = world(active.seed, active.id, active.name, [net])
     w.sheet = structuredClone(active.sheet)
-    if (base) w.groups[0].lineage = base.lineage
+    w.groups[0].lineage = base?.lineage ?? data.parent?.id
     data.index = 0
   }
   const g = w.groups[data.index]
@@ -439,8 +445,7 @@ function shelf(data: any) {
     s.paused = true
   } else if (data.action === 'design') {
     const m = data.message
-    const base = g?.b
-    const source = base ?? reference(m.weights)
+    const source = g?.b ?? savedNet(data.parent) ?? reference(m.weights)
     const transfer = source && canInherit(source.s, m.spec)
     if (source && !transfer && !data.accept) return { reset: true }
     const b = transfer
@@ -448,7 +453,7 @@ function shelf(data: any) {
       : create(m.spec, { seed: crypto.getRandomValues(new Uint32Array(1))[0] })
     if (lab) validateSpecies(b.s, tech)
     const extended = transfer && (source.s.wires.length !== b.s.wires.length || source.s.outputs.length !== b.s.outputs.length)
-    return { model: JSON.parse(exportModel(b)), id: g?.lineage, fresh: !transfer, extended }
+    return { model: JSON.parse(exportModel(b)), id: g?.lineage ?? data.parent?.id, fresh: !transfer, extended }
   } else if (data.action === 'recover') {
     return w.groups.filter((g) => g.b.s.removed).map(fromGroup)
   }

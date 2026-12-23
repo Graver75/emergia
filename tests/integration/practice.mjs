@@ -19,7 +19,7 @@ try {
     }
   })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Курьер', exact: true }).click()
+  await p.selectOption('#editor #designFamily', 'courier')
   await p.uncheck('.weight-opt input')
   await p.click('.route-preset')
   await p.getByText('Выпустить на арену', { exact: true }).click()
@@ -52,7 +52,7 @@ try {
   await p.waitForFunction(() => window.snap.teacher === null)
   await p.screenshot({ path: '.tools/practice.png' })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Курьер', exact: true }).click()
+  await p.selectOption('#editor #designFamily', 'courier')
   await p.click('#newCourierLesson')
   await p.waitForFunction(
     () =>

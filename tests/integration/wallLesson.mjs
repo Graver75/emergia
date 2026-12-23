@@ -1,4 +1,5 @@
 import { launch } from './launch.mjs'
+import { markerDraft } from './markerDraft.mjs'
 import assert from 'node:assert/strict'
 const { browser, url, close } = await launch()
 try {
@@ -15,7 +16,7 @@ try {
     }
   })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Последователь', exact: true }).click()
+  await markerDraft(p)
   await p.click('.sensor-select[data-sensor=lidar]')
   await p.locator('[data-sensor=lidar] .signal-all').click()
   await p.getByText('Выпустить на арену', { exact: true }).click()

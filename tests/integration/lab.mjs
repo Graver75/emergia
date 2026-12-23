@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch } from './launch.mjs'
+import { markerDraft } from './markerDraft.mjs'
 const { browser, url, close } = await launch()
 const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
 const errors = []
@@ -22,7 +23,7 @@ try {
     }
   })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Последователь', exact: true }).click()
+  await markerDraft(p)
   await p.waitForSelector('#draft-rules [data-rule="markerToward"] input')
   await screen('followerEditor')
   await p.getByText('Выпустить на арену', { exact: true }).click()

@@ -1577,6 +1577,7 @@
     outputs: { fx: true, fy: true, turn: false, fire: false, divide: false, bolt: false },
     color: "#f14e54",
     editing: null,
+    versionId: null,
     reference: null,
     wantWeights: false,
   };
@@ -1592,7 +1593,8 @@
   let previewTimer = 0;
   let baseline = null;
   let originalDraft="",pendingRelease=null;
-  function changed(){return !!window.colonyLimits&&view==="edit"&&!!originalDraft&&originalDraft!==JSON.stringify(draft)}
+  function hasEdits(){return view==="edit"&&!!originalDraft&&originalDraft!==JSON.stringify(draft)}
+  function changed(){return !!window.colonyLimits&&hasEdits()}
   function discard(){return !changed()||confirm("В конструкторе есть несохранённые изменения. Выйти без них?")}
 
   let watch = null;
@@ -1865,30 +1867,12 @@
   }
 
   function captureBaseline() {
-    baseline = {
-      name: draft.name,
-      population: draft.population,
-      color: draft.color,
-      kit:structuredClone(draft.kit),editing: draft.editing, rules:{...draft.rules},
-      inputs: Object.assign({}, draft.inputs),
-      wires: draft.wires ? Object.assign({}, draft.wires) : null,
-      outputs: Object.assign({}, draft.outputs),
-      hidden: draft.hidden.slice(),
-      activations: draft.activations.slice(),
-    };
+    baseline = structuredClone(draft);
   }
 
   function undoDraft() {
     if (!baseline) return;
-    draft.kit=structuredClone(baseline.kit);draft.name = baseline.name;
-    draft.population = baseline.population;
-    draft.color = baseline.color;
-    draft.editing = baseline.editing;draft.rules={...baseline.rules};
-    draft.inputs = Object.assign({}, baseline.inputs);
-    draft.wires = baseline.wires ? Object.assign({}, baseline.wires) : null;
-    draft.outputs = Object.assign({}, baseline.outputs);
-    draft.hidden = baseline.hidden.slice();
-    draft.activations = baseline.activations.slice();
+    Object.assign(draft, structuredClone(baseline));
     notice = "";
     renderEdit();
   }
@@ -1909,6 +1893,7 @@
     draft.population = 2;
     draft.color = palette()[0];
     draft.editing = null;
+    draft.versionId = null;
     draft.inputs = { dome: false, memory: false, touch: false, ring: true, body: false };
     draft.wires = starterWires();
     draft.hidden = [4];
@@ -1926,15 +1911,16 @@
     return "#" + channel(color[0]) + channel(color[1]) + channel(color[2]);
   }
 
-  function applyReference(item) {
+  function applyVersion(item) {
     selectedSensor = undefined;
     const spec = (item && item.spec) || {};
     draft.kit=structuredClone(spec.kit);draft.name = spec.name || item.name || "вид";
-    draft.population = spec.population || 4;
+    draft.population = Math.min(window.colonyLimits?.count ?? 24, spec.population || 1);
     draft.color = rgbToHex(spec.color);
     draft.editing = null;
-    draft.reference = item.id;
-    draft.rules = item.id==="follower"?{markerToward:1,markerLeave:.5}:{};
+    draft.versionId = item.versionId ?? null;
+    draft.reference = item.id ?? null;
+    draft.rules = {};
     draft.wantWeights = !!item.hasWeights;
     draft.inputs = {};
     catalog().inputs.forEach((entry) => {
@@ -2006,6 +1992,7 @@
     draft.color = row.color || palette()[0];
     selectedSensor = undefined;
     draft.editing = row.index; draft.rules={...row.overrides};
+    draft.versionId = null;
     draft.reference = null;
     draft.wantWeights = false;
     draft.inputs = {};
@@ -2073,13 +2060,15 @@
       openFresh();
     });
     body.append(fresh);
-    const references = document.createElement("details");
-    references.className = "references";
-    const summary = document.createElement("summary");
-    summary.textContent = "Эталоны";
-    references.append(summary);
-    renderReferences(references);
-    if(!window.colonyLimits)body.append(references);
+    if (!window.colonyLimits && snap.references?.some(item => item.hasWeights)) {
+      const references = document.createElement("details");
+      references.className = "references";
+      const summary = document.createElement("summary");
+      summary.textContent = "Снимок сети";
+      references.append(summary);
+      renderReferences(references);
+      body.append(references);
+    }
     if (window.speciesTree) {
       const add = document.createElement("button");
       add.type = "button";
@@ -2094,13 +2083,11 @@
   }
 
   function renderReferences(body) {
-    const refs = (snap && snap.references) || [];
-
     const note = document.createElement("p");
     note.className = "alive";
     note.textContent = "Веса и настройки мира можно загрузить отдельно.";
     body.append(note);
-    refs.forEach((item) => {
+    snap.references.filter(item => item.hasWeights).forEach((item) => {
       const card = document.createElement("article");
       card.className = "reference-card";
       const text = document.createElement("div");
@@ -2124,7 +2111,7 @@
         return button;
       }
       actions.append(
-        act("выпустить", () => send({ op: "reference", action: "release", id: item.id })),
+        act("выпустить", () => send({ op: "reference", action: "release", id: item.id, weights: true })),
         act("взять веса", () => {
           if (picked == null) {
             blurb.textContent = "Сначала выбери вид в каталоге.";
@@ -2141,14 +2128,7 @@
           send({ op: "reference", action: "pin", id: item.id, index: picked });
         })
       );
-      if (!item.hasWeights) {
-        const missing = document.createElement("div");
-        missing.className = "alive";
-        missing.textContent = "Веса ещё не сохранены. Выбери вид и нажми «зафиксировать».";
-        text.append(name, blurb, missing, actions);
-      } else {
-        text.append(name, blurb, actions);
-      }
+      text.append(name, blurb, actions);
       card.append(text);
       body.append(card);
     });
@@ -2296,6 +2276,7 @@
   }
 
   function renderEdit() {
+    if (editor.hidden) window.speciesTree?.refreshCatalog();
     if (draft.editing == null && !draft.wires) draft.wires = starterWires();
     if (!baseline) captureBaseline();
     stopPreview();
@@ -2347,7 +2328,7 @@
     release.className = "primary";
     release.textContent = window.colonyLimits?"Выпустить в лаборатории":"Выпустить на арену";
     release.addEventListener("click", ()=>releaseDraft());
-    if(window.openTuning&&snap.species.some(x=>!x.gone)&&(!window.colonyLimits||window.colonyLimits.ids.some(k=>k==="gain"||k==="threshold"))){
+    if(!draft.versionId&&window.openTuning&&snap.species.some(x=>!x.gone)&&(!window.colonyLimits||window.colonyLimits.ids.some(k=>k==="gain"||k==="threshold"))){
       const tune = document.createElement("button");
       tune.id = "tuneNetwork";
       tune.type = "button";
@@ -2361,6 +2342,7 @@
 
     const stage = document.createElement("div");
     stage.className = "stage";
+    stage.style.setProperty("--glint", draft.color);
     const frame = document.createElement("div");
     frame.className = "stage-frame";
     const canvas = document.createElement("canvas");
@@ -2386,12 +2368,11 @@
     const gear=document.createElement("section");gear.id="equipment";stage.append(gear,rules);
     const advisor = document.createElement("div");
     advisor.className = "net-advisor";
-    ruleDraft(rules,draft.reference==="follower"?"Маркер":draft.reference==="courier"?"Материал":undefined, advisor);
+    ruleDraft(rules,draft.reference==="courier"?"Материал":undefined, advisor);
     buildCallouts(leaders, callouts, draftRecipe());
 
     const main = document.createElement("div");
     main.className = "editor-main";
-    if (draft.editing == null) main.append(referencePicker());
     const name = document.createElement("label");
     name.className = "field";
     const nameText = document.createElement("span");
@@ -2413,7 +2394,9 @@
     colorText.textContent = "Цвет";
     const swatches = document.createElement("div");
     swatches.className = "swatches";
-    palette().forEach((color) => {
+    const colors = [...palette()];
+    if (!colors.some(c => c.toLowerCase() === draft.color.toLowerCase())) colors.unshift(draft.color);
+    colors.forEach((color) => {
       const swatch = document.createElement("button");
       swatch.type = "button";
       swatch.className = "swatch";
@@ -2423,6 +2406,7 @@
       swatch.setAttribute("aria-pressed", color.toLowerCase() === String(draft.color).toLowerCase() ? "true" : "false");
       swatch.addEventListener("click", () => {
         draft.color = color;
+        stage.style.setProperty("--glint", color);
         swatches.querySelectorAll(".swatch").forEach((node) => {
           node.setAttribute("aria-pressed", node.dataset.color.toLowerCase() === color.toLowerCase() ? "true" : "false");
         });
@@ -2567,6 +2551,7 @@
           const chosen=draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:snap.references?.find(item=>item.id===draft.reference);
           return {
             index:draft.editing,
+            versionId:draft.versionId,
             weights:draft.wantWeights&&chosen?.hasWeights&&referenceExtends(chosen)?draft.reference:undefined,
             spec:structuredClone({...draftRecipe(),name,color:hexToRgb(draft.color),population:1,wires:enabledWires()})
           };
@@ -2578,7 +2563,7 @@
     }
     const body = document.createElement("div");
     body.className = "editor-body";
-    body.append(stage, main);
+    body.append(versionPicker(), stage, main);
     editor.append(bar, body);
     requestAnimationFrame(() => drawLinks(graph, svg));
     born.clear();
@@ -2781,7 +2766,7 @@
     else if(focus&&host)host.querySelector("details[data-focused]")?.scrollIntoView({block:"nearest"});
     const tally = document.getElementById("schema-tally");
     if (tally) tally.textContent = schemaTally();
-    editor.querySelector(".weight-opt")?.updateWeights?.();
+    editor.querySelector(".design-source")?.updateWeights?.();
   }
 
   let selectedSensor;
@@ -3112,9 +3097,10 @@
     const chosen = draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:((snap && snap.references) || []).find((item) => item.id === draft.reference);
     const withWeights = !!(draft.wantWeights && chosen && chosen.hasWeights && referenceExtends(chosen));
     if (lesson!==true && draft.wantWeights && chosen?.hasWeights && !withWeights &&
-        !confirm("Изменилась схема. Выпустить версию со случайными весами? Эталон останется доступен.")) return;
+        !confirm("Изменилась схема. Выпустить версию со случайными весами? Исходная сеть сохранится.")) return;
     const message={
       op: "release",overrides:draft.rules,
+      versionId:draft.versionId,
       weights: withWeights ? draft.reference : undefined,
       spec: {
         kit:draft.kit, name: draft.name.trim() || "вид",
@@ -3127,8 +3113,10 @@
         outputs: outputs,
       },
     };
-    if(window.speciesTree && (lesson==="save"||(!lesson&&draft.editing!=null))){
+    if(window.speciesTree && (lesson==="save"||(!lesson&&(draft.editing!=null||draft.versionId)))){
+      editor.inert = true;
       window.speciesTree.design(draft.editing,message,()=>{originalDraft=JSON.stringify(draft);close()},!lesson)
+        .finally(()=>{ editor.inert = false });
       return
     }
     message.parentIndex=draft.editing
@@ -3141,94 +3129,135 @@
     }
   }
 
-  function referencePicker() {
+  function versionPicker() {
     const field = document.createElement("div");
-    field.className = "field";
-    const label = document.createElement("span");
-    label.textContent = "Эталон";
-    const picks = document.createElement("div");
-    picks.className = "ref-picks";
-    const blank = document.createElement("button");
-    blank.type = "button";
-    blank.textContent = "пустой";
-    blank.setAttribute("aria-pressed", draft.reference ? "false" : "true");
-    blank.addEventListener("click", () => {
-      resetDraft();
-      notice = "";
-      renderEdit();
-    });
-    picks.append(blank);
-    const l=window.colonyLimits;
-    if(l){
-      const info=document.createElement("small");
-      info.style.color="#66dfca";
-      info.textContent="Колония · до "+l.layers+" × "+l.width+" · входы "+l.wires.length+" · команды "+l.outputs.length;
-      picks.prepend(info);
+    field.className = "design-source";
+    const choices = document.createElement("div");
+    choices.className = "design-choices";
+    function select(id, title) {
+      const label = document.createElement("label");
+      const input = document.createElement("select");
+      input.id = id;
+      label.append(title, input);
+      choices.append(label);
+      return input;
     }
-    if(window.behavior){
-      const follower=document.createElement("button");
-      follower.textContent="Последователь";
-      follower.setAttribute("aria-pressed",String(draft.reference==="follower"));
-      follower.onclick=()=>{
-        applyReference({id:"follower",spec:{name:"Последователь",population:4,color:[85,223,200],inputs:["marker","body"],wires:[58,59,87,88,89,90,91,92],hidden:[8,8],activations:["tanh","tanh"],outputs:["fx","fy"]}});
-        renderEdit();
-      };
-      if(!window.colonyLimits||window.colonyLimits.ids.includes("receptor"))picks.append(follower);
-      if(snap.courier){
-        const courier=document.createElement("button");
-        courier.textContent="Курьер";
-        courier.setAttribute("aria-pressed",String(draft.reference==="courier"));
-        courier.onclick=()=>{applyReference({id:"courier",hasWeights:true,spec:snap.courier});renderEdit()};
-        picks.append(courier);
+    const family = select("designFamily", "Вид");
+    const version = select("designVersion", "Версия");
+    const { families, nodes } = window.speciesTree?.catalog() ?? { families: [], nodes: [] };
+    const groups = new Map();
+    for (const n of nodes) {
+      if (!groups.has(n.family)) groups.set(n.family, []);
+      groups.get(n.family).push(n);
+    }
+    // Generation order differs from version order when a player forks an earlier version.
+    for (const list of groups.values()) list.sort((a,b) => b.num - a.num);
+    const latest = (list) => list.find(n => !n.arch) || list[0];
+    const current = nodes.find(n => n.id === draft.versionId);
+    family.add(new Option("＋ Новый вид", ""));
+    if (draft.editing != null) {
+      family.add(new Option(snap.species[draft.editing]?.name + " · на карте", "live"));
+      family.value = "live";
+    }
+    const courier = !window.colonyLimits && snap.courier;
+    if (courier) family.add(new Option("Курьер", "courier"));
+    const available = families.filter(f => groups.has(f.id));
+    const archived = (f) => !!latest(groups.get(f.id)).arch;
+    const time = (f) => latest(groups.get(f.id)).created;
+    available.sort((a,b) => Number(archived(a)) - Number(archived(b)) ||
+      Number(!!b.fav) - Number(!!a.fav) || time(b) - time(a));
+    const counts = new Map();
+    for (const f of available) counts.set(f.name, (counts.get(f.name) || 0) + 1);
+    const ordinals = new Map();
+    for (const f of available) {
+      ordinals.set(f.name, (ordinals.get(f.name) || 0) + 1);
+      const key = counts.get(f.name) > 1 ? " · " + ordinals.get(f.name) + " из " + counts.get(f.name) : "";
+      family.add(new Option((f.fav ? "★ " : "") + f.name + key + (archived(f) ? " · архив" : ""), f.id));
+    }
+    if (current) {
+      family.value = current.family;
+      for (const n of groups.get(current.family)) {
+        const status = n.arch ? "архив" : n.pub === 0 ? "заводская" : n.active ? "опубликована" : "";
+        version.add(new Option(["v" + n.num, n.spec.name, status].filter(Boolean).join(" · "), n.id));
       }
+      version.value = current.id;
+      version.title = version.selectedOptions[0].text;
+    } else {
+      if (draft.reference === "courier" && courier) family.value = "courier";
+      version.add(new Option(family.value === "courier" ? "Заводская" : "Черновик", ""));
+      version.disabled = true;
     }
-    ((snap && snap.references) || []).forEach((item) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = item.name;
-      button.setAttribute("aria-pressed", draft.reference === item.id ? "true" : "false");
-      button.addEventListener("click", () => {
-        applyReference(item);
-        renderEdit();
-      });
-      if(!window.colonyLimits)picks.append(button);
-    });
-    field.append(label, picks);
-    const chosen = draft.reference==="courier"?{hasWeights:true,spec:snap.courier}:((snap && snap.references) || []).find((item) => item.id === draft.reference);
-    if(draft.reference==="courier"){
-      const note=document.createElement("small");
-      note.textContent="Обучен собирать материал и возвращаться. При выпуске с весами база появится в центре, если её ещё нет. Перенести можно через «Рой».";
+    const previous = family.value;
+    function switchTo(n, focus) {
+      if (hasEdits() && !confirm("В черновике есть изменения. Переключиться без сохранения правок?")) {
+        family.value = previous;
+        version.value = current?.id ?? "";
+        return;
+      }
+      if (n) applyVersion({versionId:n.id, spec:n.spec});
+      else if (family.value === "courier") applyVersion({id:"courier",hasWeights:true,spec:courier});
+      else resetDraft();
+      notice = "";
+      picked = null;
+      rememberPath("/create");
+      renderEdit();
+      originalDraft = JSON.stringify(draft);
+      document.getElementById(focus)?.focus({preventScroll:true});
+    }
+    family.onchange = () => {
+      const list = groups.get(family.value);
+      switchTo(list && latest(list), family.id);
+    };
+    version.onchange = () => switchTo(nodes.find(n => n.id === version.value), version.id);
+    field.append(choices);
+    if (current) {
+      const note = document.createElement("small");
+      note.setAttribute("role", "status");
+      field.updateWeights = () => {
+        const fits = referenceExtends(current);
+        note.classList.toggle("reset", !fits);
+        note.textContent = fits
+          ? "Правки в копии · веса сохранятся"
+          : "Схема изменилась · у копии будут новые веса";
+      };
+      field.updateWeights();
       field.append(note);
-      const lesson=document.createElement("button");
-      lesson.id="newCourierLesson";
-      lesson.textContent="Урок с нуля";
-      lesson.title="Новый учебный мир со случайными весами. Выбор сохранённых весов относится только к выпуску на арену.";
-      lesson.onclick=()=>releaseDraft(true);
-      field.append(lesson);
     }
-    if (chosen && chosen.hasWeights) {
+    const limits = window.colonyLimits;
+    if (limits) {
+      const info = document.createElement("small");
+      info.className = "design-limits";
+      info.textContent = "Лимиты колонии · слои " + limits.layers + " × " + limits.width +
+        " · входы " + limits.wires.length + " · команды " + limits.outputs.length;
+      field.append(info);
+    }
+    if (draft.reference === "courier" && courier) {
       const opt = document.createElement("label");
       opt.className = "weight-opt";
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.addEventListener("change", () => {
-        draft.wantWeights = box.checked;
-        paintTally();
-      });
+      box.onchange = () => { draft.wantWeights = box.checked; paintTally(); };
       const text = document.createElement("span");
-      opt.updateWeights=()=>{
-        const fits = referenceExtends(chosen);
+      field.updateWeights = () => {
+        const item = {spec:courier};
+        const fits = referenceExtends(item);
         box.checked = !!(draft.wantWeights && fits);
         box.disabled = !fits;
-        text.textContent = !fits
-          ? "Новая сеть со случайными весами. Для переноса сохрани слои, входы и команды эталона."
-          : referenceFits(chosen)
-            ? "Подставить сохранённые веса"
-            : "Перенести веса эталона. Новые входы и команды начнут с нуля.";
+        text.textContent = !fits ? "Новая сеть со случайными весами"
+          : referenceFits(item) ? "Подставить сохранённые веса"
+          : "Перенести веса. Новые входы и команды начнут с нуля.";
       };
-      opt.updateWeights();
+      field.updateWeights();
       opt.append(box, text);
       field.append(opt);
+    }
+    if (current?.pub === 0 || (draft.reference === "courier" && courier)) {
+      const lesson = document.createElement("button");
+      lesson.id = "newCourierLesson";
+      lesson.textContent = "Урок с нуля";
+      lesson.title = "Открыть новый учебный мир с этой схемой и случайными весами";
+      lesson.onclick = () => releaseDraft(true);
+      field.append(lesson);
     }
     return field;
   }
@@ -3789,7 +3818,18 @@
   window.emptyEnvName = () => String(emptyName || "").trim() || "пустая";
   window.addEventListener("tech-access",()=>{if(view==="edit"&&!editor.hidden)renderEdit();if(view==="catalog")renderCatalog();if(view==="world")renderWorld()});
   window.studio = {
-    editorDraft:()=>view==="edit" && originalDraft && originalDraft!==JSON.stringify(draft)?structuredClone(draft):null,
-    resumeDraft:data=>{openFresh();Object.assign(draft,data);renderEdit()},
+    editorDraft:()=>hasEdits()?structuredClone(draft):null,
+    refreshVersions:()=>{if(view==="edit")editor.querySelector(".design-source")?.replaceWith(versionPicker())},
+    resumeDraft:data=>{
+      openFresh();
+      const source=window.speciesTree?.catalog().nodes.find(n=>n.id===data.versionId);
+      if(source){
+        applyVersion({versionId:source.id,spec:source.spec});
+        renderEdit();
+        originalDraft=JSON.stringify(draft);
+      }
+      Object.assign(draft,data);
+      renderEdit();
+    },
     fresh:openFresh, dirty:changed, open: open, openNet: openNet, sync: sync };
 })();

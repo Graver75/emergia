@@ -1,4 +1,5 @@
 import { launch } from './launch.mjs'
+import { markerDraft } from './markerDraft.mjs'
 import assert from 'node:assert/strict'
 const { browser, url, close } = await launch()
 try {
@@ -19,7 +20,7 @@ try {
     }
   })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Последователь', exact: true }).click()
+  await markerDraft(p)
   await p.locator('[aria-label="Функция слоя 1"]').selectOption('gru')
   await p.getByText('Выпустить на арену', { exact: true }).click()
   await p.waitForFunction(() => window.snap?.species[3]?.body.activations[0] === 'gru')

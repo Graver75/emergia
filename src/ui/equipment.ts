@@ -61,7 +61,6 @@ function equipment(
   const kit = draft.kit ?? standard(draft.editing == null ? 1 : snap.ring / 64)
   kit.lidar ??= 256
   kit.scans.lidar ??= 10
-  if (!draft.kit && draft.reference === 'follower') kit.core = 2500
   if (draft.editing == null) draft.kit = kit
   const title = element('strong', 'Конструкция')
   const summary = element('div')

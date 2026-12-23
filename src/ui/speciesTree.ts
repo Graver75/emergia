@@ -204,6 +204,18 @@ export function setupLibrary(
     lastSnap?.species.filter((r) => !r.gone && find(r.lineage)?.id === n.id) ?? []
   const deployed = (n: Version) => n.pub != null && me.slots?.some((s: any) => s.version === n.pub)
   const read = (id: string) => store.api({ action: 'read', id })
+  // The catalogue is enough for the editor preview. Only transfer the immutable
+  // parent network to the worker when creating a model or starting a lesson.
+  let cachedVersion: { id: string; model: Model } | undefined
+  async function versionSource(id?: string) {
+    if (!id) return
+    const node = find(id)
+    if (!node) throw Error('Исходная версия недоступна. Выбери её заново.')
+    if (cachedVersion?.id === node.id) return cachedVersion
+    const source = { id: node.id, model: await read(node.id) }
+    cachedVersion = source
+    return source
+  }
   const analysisSource = async (index: number) => {
     const d: Draft = await rpc('snapshot', { index })
     const saved = uid && d.id && normalized(d.model) === normalized(await read(d.id))
@@ -237,13 +249,21 @@ export function setupLibrary(
       if (!r.gone) await local(await rpc('snapshot', { index: r.index }))
   }
   const occupants = async () => new Set(((await rpc('occupants')) as string[]).map((id) => find(id)?.id))
-  const refresh = async () => {
-    cat = await store.api()
+  let catalogRevision = 0
+  const refreshCatalog = async () => {
+    const revision = ++catalogRevision
+    const data = await store.api()
+    if (revision !== catalogRevision) return
+    cat = data
     indexById.clear()
     for (const n of cat.nodes) {
       indexById.set(n.id, n)
       if (n.pub != null) indexById.set('pub:' + n.pub, n)
     }
+    w.studio?.refreshVersions()
+  }
+  const refresh = async () => {
+    await refreshCatalog()
     if (uid) me = await fetch('/api/me').then((r) => r.json())
     if (!status.textContent) status.textContent = uid ? 'Сохранено в колонии' : 'На устройстве'
     document
@@ -379,7 +399,9 @@ export function setupLibrary(
   }
   async function design(index: number | null, message: any, done: () => void, launch = false) {
     if (index != null) await local(await rpc('snapshot', { index }))
-    let d = await rpc('design', { index, message })
+    const parent = await versionSource(message.versionId)
+    const request = { index, message, parent }
+    let d = await rpc('design', request)
     if (d.reset) {
       if (
         !confirm(
@@ -387,7 +409,7 @@ export function setupLibrary(
         )
       )
         return
-      d = await rpc('design', { index, message, accept: true })
+      d = await rpc('design', { ...request, accept: true })
     } else if (
       index != null &&
       !confirm((d.extended
@@ -395,6 +417,10 @@ export function setupLibrary(
         : 'Совместимые веса сохранятся. ') + 'Создать версию без замены популяции?')
     )
       return
+    if (parent && find(parent.id)?.arch) {
+      if (!confirm('Версия в архиве. Восстановить её для сохранения правок?')) return
+      await store.api({ action: 'meta', id: parent.id, arch: false })
+    }
     const id = await save({ ...d, name: d.model.spec.name }, 'manual')
     if (launch)
       await rpc('add', {
@@ -404,7 +430,7 @@ export function setupLibrary(
     editorCopy = null
     await store.write('editor', null)
     if (launch) w.studio.open('catalog')
-    else await open(id)
+    else await open(id, true)
   }
   function renderList() {
     list.replaceChildren()
@@ -1220,6 +1246,7 @@ export function setupLibrary(
       if (tabLabel) tabLabel.textContent = 'Мои виды'
       const bridge = {
         open,
+        refreshCatalog,
         remove,
         design,
         saveLessonDraft: async () => {
@@ -1229,7 +1256,9 @@ export function setupLibrary(
           editorCopy = { draft, lineage: lastSnap?.species[draft.editing]?.lineage }
           await store.write('editor', editorCopy)
         },
-        science: (data: any) => rpc('science', data),
+        science: async (data: any) => rpc('science', {
+          ...data, parent: await versionSource(data.blueprint?.versionId),
+        }),
         save: async (index: number) => open(await saveGroup(index)),
         copy: async (index: number) => rpc('add', { items: [await rpc('snapshot', { index })] }),
         restart: async (index: number) => {
@@ -1256,6 +1285,7 @@ export function setupLibrary(
         ]),
       )
       w.speciesTree.science = bridge.science
+      w.speciesTree.catalog = () => cat
       w.speciesTree.label = (id: string) => {
         const n = find(id)
         return n ? family(n).name + ' · v' + n.num + ' · копия' : 'Черновик на устройстве'

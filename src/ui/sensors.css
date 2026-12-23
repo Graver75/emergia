@@ -521,14 +521,6 @@ body:has(#sensors.compact:not([hidden])) #stats {
   white-space: nowrap;
   font: inherit;
 }
-#editor .editor-main > .field:has(#newCourierLesson) {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-#editor .editor-main > .field:has(#newCourierLesson) small {
-  order: 5;
-  color: var(--sub);
-}
 
 #sceneCard {
   background: #122c36;

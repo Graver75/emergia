@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch } from './launch.mjs'
+import { markerDraft } from './markerDraft.mjs'
 const { browser, url, close } = await launch()
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
@@ -19,7 +20,7 @@ try {
   await p.waitForSelector('#toggle:enabled')
   await attach()
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Последователь', exact: true }).click()
+  await markerDraft(p)
   await p.getByText('Выпустить на арену', { exact: true }).click()
   await p.waitForFunction(() => window.snap?.species[3]?.overrides?.markerToward === 1)
   await p.keyboard.press('Escape')

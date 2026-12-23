@@ -15,7 +15,7 @@ tools.innerHTML = `
 <div><strong>База</strong><button id="placeHome">Поставить</button><button id="clearHome">Убрать</button></div>
 <p id="stock"></p>
 <fieldset><legend>Получатели сигнала</legend><div id="recipients"></div></fieldset>
-<small>Реакция зависит от обучения. В редакторе есть готовый вид «Последователь».</small>`
+<small>Чтобы юнит реагировал на маркер, подключи его сигналы в Конструкторе и покажи маршрут.</small>`
 hud.append(tools)
 const menu = document.createElement('button')
 menu.id = 'swarm'

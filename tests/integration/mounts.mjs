@@ -16,7 +16,7 @@ try {
     }
   })
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Курьер', exact: true }).click()
+  await p.selectOption('#editor #designFamily', 'courier')
   await p.uncheck('.weight-opt input')
   await p.getByText('Модули корпуса', { exact: true }).click()
   await p.click('[data-module=collector]')

@@ -12,7 +12,7 @@ try {
   await p.goto(url)
   await p.waitForSelector('#toggle:enabled')
   await p.click('[data-view=edit]')
-  await p.getByRole('button', { name: 'Курьер', exact: true }).click()
+  await p.selectOption('#editor #designFamily', 'courier')
   assert.match(await p.innerText('.net-advisor'), /обученными весами/)
   await p.click('#editor .sensor-select[data-sensor=ring]')
   const side = p.locator('#signals-ring .signal-name').filter({ hasText: 'Слева / справа' })

@@ -999,8 +999,13 @@ body #editor .topbar {
 #editor .topbar #editorScience :is(span, b) {
   display: none;
 }
+body #editor .editor-body {
+  grid-template-rows: auto minmax(0, 1fr);
+}
 body #editor .stage {
   --glint: #ff93a7;
+  grid-column: 1;
+  grid-row: 1 / 3;
   background: linear-gradient(140deg, #1d273b, #0d1f2e 46%);
   border: 1px solid var(--cos-line);
   border-radius: 14px;
@@ -1040,7 +1045,7 @@ body #editor .stage #costume-name:after {
     italic 600 12px Consolas,
     monospace;
   letter-spacing: 1px;
-  color: #ed91aa90;
+  color: color-mix(in srgb, var(--glint) 75%, transparent);
   margin-left: auto;
 }
 body #editor .stage-frame {
@@ -1129,6 +1134,95 @@ body #editor .editor-main {
   padding: 14px 17px;
   scrollbar-width: thin;
   scrollbar-color: #34546a transparent;
+}
+#editor .design-source {
+  grid-column: 2;
+  margin: 14px 17px 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px 16px;
+}
+#editor .design-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 512px);
+  gap: 12px;
+}
+#editor .design-choices label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: #b4ccdd;
+}
+#editor .design-choices select {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid #33586f;
+  border-radius: 8px;
+  background: #0e2232;
+  color: #edfbff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#editor #designFamily {
+  background: #0f3036;
+  color: #7ef6e1;
+  border-color: #247266;
+}
+#editor .design-choices select:disabled {
+  opacity: .7;
+  cursor: default;
+}
+#editor .design-choices select:enabled:is(:hover, :focus-visible) {
+  border-color: #58dfd2;
+}
+#editor .design-source small {
+  color: #72dfcd;
+  font-size: 12px;
+}
+#editor .design-source .reset {
+  color: #ffc372;
+}
+#editor .design-source .design-limits {
+  color: #9dbace;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1200px) {
+  #editor .design-source .design-limits {
+    margin-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  body #editor .topbar {
+    position: relative;
+  }
+  body #editor .topbar .crumbs {
+    min-height: 32px;
+  }
+  body #editor .topbar .icon-x {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 32px;
+  }
+  #editor .design-choices label {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #editor .design-choices select {
+    width: 100%;
+  }
 }
 body #editor .design-result,
 #science .proposeDesign [role='status']:not(:empty) {
@@ -1331,6 +1425,18 @@ body #editor .schema .node.bead:focus-visible {
   }
 }
 @media (max-width: 980px) {
+  body #editor .editor-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(300px, 42vh) minmax(550px, 1fr);
+  }
+  body #editor .design-source {
+    grid-column: 1;
+    margin: 10px 10px 0;
+  }
+  body #editor .editor-body .stage {
+    grid-row: 2;
+    min-height: 0;
+  }
   body #editor .topbar {
     flex-wrap: wrap;
     padding: 6px;
