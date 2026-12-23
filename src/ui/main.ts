@@ -447,7 +447,7 @@ function render(next: Snapshot, actual: number) {
     next.tanks[0]
   )
     window.arena.followTank(
-      next.tanks[0].id,
+      next.teacher ?? next.tanks[0].id,
       next.living && next.ores.some((o) => o.chunks.length > 100) ? 920 : undefined,
     )
   snap = next
@@ -556,8 +556,8 @@ worker.onmessage = ({ data }) => {
   }
   if (data.type === 'terrain') {
     ;(window as any).paintTerrain = data.regions
-      ? (ctx: CanvasRenderingContext2D, walls: number[], side: number, zoom: number) =>
-          ground(ctx, data.regions, walls ?? [], side, zoom)
+      ? (ctx: CanvasRenderingContext2D, walls: number[], side: number, zoom: number, seamless = false) =>
+          ground(ctx, data.regions, walls ?? [], side, zoom, seamless)
       : null
     return
   }

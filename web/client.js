@@ -82,19 +82,31 @@ function windowScaling() {
   return width < height ? height : width;
 }
 
+function driving(snap) {
+  return window.localArena && followId != null &&
+    (snap?.teacher === followId || (snap?.mode === "manual" && snap.tanks[0]?.id === followId));
+}
+
+// Limit repeated copies at extreme zoom-out. The overview keeps its own zoom.
+function minZoom() {
+  return driving(curr) ? Math.max(canvas.clientWidth, canvas.clientHeight) / (2 * curr.arena * windowScaling()) : .15;
+}
+
 function scalingFactor() {
-  return fov * windowScaling() * (window.devicePixelRatio || 1);
+  return cssScale() * (window.devicePixelRatio || 1);
 }
 
 function cssScale() {
-  return fov * windowScaling();
+  return Math.max(minZoom(), fov) * windowScaling();
 }
 
+// Offset only the current drawing pass, never the simulation or pointer.
+let tileX = 0, tileY = 0;
 function worldToDevice(x, y) {
   const scale = scalingFactor();
   return [
-    canvas.width / 2 + (x - camX) * scale,
-    canvas.height / 2 + (y - camY) * scale,
+    canvas.width / 2 + (x + tileX - camX) * scale,
+    canvas.height / 2 + (y + tileY - camY) * scale,
   ];
 }
 
@@ -104,13 +116,18 @@ function worldToCss(x, y) {
   return [point[0] / dpr, point[1] / dpr];
 }
 
-function cssToWorld(x, y) {
+function screenPoint(x, y) {
   const dpr = window.devicePixelRatio || 1;
   const scale = scalingFactor();
   return [
     camX + (x * dpr - canvas.width / 2) / scale,
     camY + (y * dpr - canvas.height / 2) / scale,
   ];
+}
+
+function cssToWorld(x, y) {
+  const point = screenPoint(x, y);
+  return driving(curr) ? point.map(v => wrapCoord(v, curr.arena)) : point;
 }
 
 function lerpAngle(a, b, t) {
@@ -550,25 +567,79 @@ function showWholeWorld() {
   fov = fitFov(curr.arena);
 }
 
+function viewTiles(snap, halfW, halfH) {
+  if (!driving(snap)) return [[0, 0]];
+  const side = snap.arena, tiles = [];
+  for (let j = Math.floor((camY - halfH) / side); j <= Math.floor((camY + halfH) / side); j++)
+    for (let i = Math.floor((camX - halfW) / side); i <= Math.floor((camX + halfW) / side); i++)
+      tiles.push([i * side, j * side]);
+  return tiles;
+}
+
 function drawWorld(view) {
   const snap = view.snap;
   const scale = scalingFactor();
   const visual = cssScale();
-  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 - camX * scale, canvas.height / 2 - camY * scale);
-  const halfW = canvas.width / scale / 2 + snap.grid;
-  const halfH = canvas.height / scale / 2 + snap.grid;
-  ctx.fillStyle = darkField() ? "#0c131d" : "#bac5cd";
-  ctx.fillRect(camX - halfW, camY - halfH, halfW * 2, halfH * 2);
+  const loop = driving(snap);
+  const halfW = canvas.width / scale / 2, halfH = canvas.height / scale / 2;
+  const tanks = view.tanks.slice().sort((a, b) => a.y - b.y);
+  hits.tanks = [];
+  lure.seers = lure.on ? lureSeers(snap, tanks, { x: lure.x, y: lure.y }) : [];
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, snap.arena, snap.arena);
-  ctx.clip();
+  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 - camX * scale, canvas.height / 2 - camY * scale);
+  if (!loop) {
+    ctx.fillStyle = darkField() ? "#0c131d" : "#bac5cd";
+    ctx.fillRect(camX - halfW - 1, camY - halfH - 1, halfW * 2 + 2, halfH * 2 + 2);
+    ctx.beginPath();
+    ctx.rect(0, 0, snap.arena, snap.arena);
+    ctx.clip();
+  }
+  const left = camX - halfW - 1, top = camY - halfH - 1;
   ctx.fillStyle = darkField() ? "#162231" : "#dce3e8";
-  ctx.fillRect(0, 0, snap.arena, snap.arena);
+  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
   ctx.globalAlpha = Math.min(0.12, visual * 0.11);
   ctx.fillStyle = ensureGrid(snap.grid);
-  ctx.fillRect(0, 0, snap.arena, snap.arena);
+  ctx.fillRect(left, top, halfW * 2 + 2, halfH * 2 + 2);
   ctx.globalAlpha = 1;
+  // Paint terrain before bodies so a neighbouring tile cannot cut a unit in half.
+  let pad = Math.max(100, 160 / visual, snap.telemetry?.lidar || 0);
+  if (loop) {
+    for (const patch of snap.ground || []) pad = Math.max(pad, patch.r);
+    for (const tank of tanks) {
+      const kit = tankRecipe(snap, tank.species).kit;
+      pad = Math.max(pad, kit?.ring ?? snap.ring, kit?.dome ?? snap.vision);
+    }
+  }
+  const tiles = viewTiles(snap, halfW + pad, halfH + pad);
+  for (const [x, y] of tiles) {
+    ctx.save();
+    ctx.translate(x, y);
+    drawGround(snap, visual, loop);
+    ctx.restore();
+  }
+  for ([tileX, tileY] of tiles) {
+    ctx.save();
+    ctx.translate(tileX, tileY);
+    drawScene(view, tanks, scale, visual, loop);
+    ctx.restore();
+  }
+  ctx.restore();
+  if (!loop) {
+    ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 - camX * scale, canvas.height / 2 - camY * scale);
+    ctx.strokeStyle = darkField() ? "#40586d" : "#8393a2";
+    ctx.lineWidth = 2 / scale;
+    ctx.strokeRect(0, 0, snap.arena, snap.arena);
+  }
+  for ([tileX, tileY] of tiles) {
+    ctx.setTransform(scale, 0, 0, scale, canvas.width / 2 + (tileX - camX) * scale, canvas.height / 2 + (tileY - camY) * scale);
+    drawBullets(view);
+    drawBolts(view);
+    drawWorldHud(view);
+  }
+  tileX = tileY = 0;
+}
+
+function drawGround(snap, visual, loop) {
   for(const p of snap.ground||[]){
     const color=({sand:"236,175,84",moss:"64,212,153",ice:"98,174,255"})[p.kind];
     const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
@@ -582,9 +653,11 @@ function drawWorld(view) {
       ctx.fillRect(p.x+Math.cos(a)*r,p.y+Math.sin(a)*r,p.kind==="ice"?6:2,p.kind==="moss"?5:2);
     }
   }
-  if(darkField()) window.paintTerrain?.(ctx,snap.walls,snap.arena,visual);
-  const tanks = view.tanks.slice().sort((a, b) => a.y - b.y);
-  hits.tanks = [];
+  if(darkField()) window.paintTerrain?.(ctx,snap.walls,snap.arena,visual,loop);
+}
+
+function drawScene(view, tanks, scale, visual, loop) {
+  const snap = view.snap;
   drawArenaBodies(view, 0, 0, scale, visual, tanks);
   if(snap.walls?.length && !(darkField()&&window.paintTerrain)){
     const cols=snap.arena/32;
@@ -609,7 +682,9 @@ function drawWorld(view) {
       const a=origin.angle+(input.index-97)*Math.PI/4,d=scan.lidar*(1-input.value);
       const dx=Math.cos(a)*d,dy=Math.sin(a)*d;
       ctx.strokeStyle=input.value?"#58e2cdcc":"#66c6e14a";
-      for(const ox of [0,dx<0?snap.arena:-snap.arena])for(const oy of [0,dy<0?snap.arena:-snap.arena]){
+      const offsetsX = loop ? [0] : [0, dx < 0 ? snap.arena : -snap.arena];
+      const offsetsY = loop ? [0] : [0, dy < 0 ? snap.arena : -snap.arena];
+      for(const ox of offsetsX) for(const oy of offsetsY){
         const x=origin.x+ox,y=origin.y+oy;
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
         if(input.value){ctx.fillStyle="#ffc366";ctx.beginPath();ctx.arc(x+dx,y+dy,3/visual,0,Math.PI*2);ctx.fill()}
@@ -634,15 +709,11 @@ function drawWorld(view) {
     ctx.fillStyle="#f1fffe";ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-7,-8);ctx.lineTo(-3,0);ctx.lineTo(-7,8);ctx.fill();
     ctx.restore();
   }
-  lure.seers = lure.on ? lureSeers(snap, tanks, { x: lure.x, y: lure.y }) : [];
   if (lure.on) drawLureWorld(view, scale);
-  ctx.restore();
-  ctx.strokeStyle = darkField() ? "#40586d" : "#8393a2";
-  ctx.lineWidth = 2 / scale;
-  ctx.strokeRect(0, 0, snap.arena, snap.arena);
-  drawBullets(view);
-  drawBolts(view);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function drawWorldHud(view) {
+  const snap = view.snap;
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (const tank of view.tanks) {
@@ -2174,7 +2245,7 @@ function drawChrome(snap) {
   if (snap && pointerOn && tool !== "look" && tool !== "lure") {
     ctx.beginPath();
     if(tool==="wall"){
-      const [x,y]=cssToWorld(pointerX,pointerY);
+      const [x,y]=screenPoint(pointerX,pointerY);
       const [a,b]=worldToCss(Math.floor(x/32)*32,Math.floor(y/32)*32);
       ctx.rect(a,b,32*cssScale(),32*cssScale());
     }else ctx.arc(pointerX, pointerY, tool === "erase" ? 16 : 10, 0, Math.PI * 2);
@@ -2682,12 +2753,11 @@ function drawMinimap(snap, viewH) {
   const view = viewSize(snap);
   ctx.strokeStyle = "#86dccc99";
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(
-    x + (camX - view.w / 2) * scale,
-    y + (camY - view.h / 2) * scale,
-    view.w * scale,
-    view.h * scale,
-  );
+  const w = driving(snap) ? Math.min(view.w, snap.arena) : view.w;
+  const h = driving(snap) ? Math.min(view.h, snap.arena) : view.h;
+  for (const [ox, oy] of viewTiles(snap, w / 2, h / 2)) {
+    ctx.strokeRect(x + (camX - ox - w / 2) * scale, y + (camY - oy - h / 2) * scale, w * scale, h * scale);
+  }
   ctx.restore();
   hits.map = { x, y, w: size, h: size };
 }
@@ -2722,7 +2792,13 @@ function frame(now) {
       const arena = shown.snap.arena;
       const dx = tank.x - camX;
       const dy = tank.y - camY;
-      if (dx * dx + dy * dy > arena * arena * 0.25) {
+      if (driving(shown.snap)) {
+        // Shift the camera by a whole period before smoothing the short displacement.
+        camX = tank.x - wrapDelta(dx, arena);
+        camY = tank.y - wrapDelta(dy, arena);
+        goalX = tank.x;
+        goalY = tank.y;
+      } else if (dx * dx + dy * dy > arena * arena * 0.25) {
         camX = goalX = tank.x;
         camY = goalY = tank.y;
       } else {
@@ -2770,6 +2846,7 @@ function paintAt(kind, species, x, y, force) {
   if(kind==="wall"){
     if(world.some(v=>v<0||v>=curr.arena)){lastPaint=null;return}
     const cell=world.map(v=>Math.floor(v/32));
+    if (lastPaint && driving(curr) && cell.some((v,i)=>Math.abs(v-lastPaint[i])>curr.arena/64)) lastPaint=null;
     let [a,b]=lastPaint||cell;
     const dx=cell[0]-a,dy=cell[1]-b,steps=Math.max(Math.abs(dx),Math.abs(dy));
     if(!lastPaint)send({op:"place",kind,x:a*32+16,y:b*32+16});
@@ -2880,11 +2957,11 @@ canvas.addEventListener("wheel", (event) => {
   if (overPanel) return;
   const pointerX = event.clientX - rect.left;
   const pointerY = event.clientY - rect.top;
-  const anchor = cssToWorld(pointerX, pointerY);
+  const anchor = screenPoint(pointerX, pointerY);
   const prev = fov;
-  fov = Math.min(3.2, Math.max(0.15, fov * (event.deltaY > 0 ? 0.9 : 1.1)));
+  fov = Math.min(3.2, Math.max(minZoom(), Math.max(fov, minZoom()) * (event.deltaY > 0 ? 0.9 : 1.1)));
   if (fov === prev) return;
-  const shifted = cssToWorld(pointerX, pointerY);
+  const shifted = screenPoint(pointerX, pointerY);
   const dx = anchor[0] - shifted[0];
   const dy = anchor[1] - shifted[1];
   camX += dx;
