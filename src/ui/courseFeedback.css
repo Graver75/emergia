@@ -1,0 +1,99 @@
+#science .mpFeedback {
+  margin: 0 12px 12px 44px;
+  padding: 11px 12px;
+  border: 1px solid #285361;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 2% 0%, #28b6b32b, transparent 62%),
+    radial-gradient(
+      circle at 85% 0%,
+      transparent 42px,
+      #85ffe61a 43px,
+      transparent 44px,
+      transparent 54px,
+      #85ffe60e 55px,
+      transparent 56px
+    ),
+    #0a1c2a;
+  color: #b7cfe0;
+  display: grid;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#science .mpFeedbackHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #e2fff9;
+}
+#science .mpSeal {
+  flex: 0 0 24px;
+  height: 24px;
+  border: 1px solid #63e7cf9e;
+  color: #72ffe1;
+  background: #0c403f;
+  box-shadow:
+    0 0 0 3px #63e7cf12,
+    0 0 16px #63e7cf26;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+#science .mpSeal::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  background: #b1fff3;
+  box-shadow: 0 0 6px #54efd8;
+  border-radius: 50%;
+}
+#science .mpPracticeStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: #254451;
+  border: 1px solid #254451;
+  border-radius: 8px;
+  overflow: hidden;
+}
+#science .mpStat {
+  flex: 1 1 88px;
+  min-width: 0;
+  padding: 7px 8px;
+  background: #091a28;
+  font-size: 11px;
+}
+#science .mpStatValue {
+  color: #78efda;
+  font-size: 14px;
+  font-weight: 700;
+}
+#science .mpFinding {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+#science .mpFinding svg {
+  color: #76caff;
+  margin-top: 1px;
+  flex: none;
+}
+#science .mpFinding.caution,
+#science .mpFinding.caution svg {
+  color: #ffd094;
+}
+@container (max-width: 340px) {
+  #science .mpFeedback {
+    margin-inline: 10px;
+    padding: 10px;
+  }
+}

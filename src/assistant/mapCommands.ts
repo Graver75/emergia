@@ -1,3 +1,5 @@
+import { escortRates, mapPresets, miningRules } from '../engine/rules'
+import { checkedScoring, scoringSchema } from './lessonRules'
 import {
   kinds,
   pickupPreset,
@@ -9,11 +11,11 @@ import {
   type MapGoal,
 } from './lessonMap'
 import { labCapacity } from '../beta/policy'
-import { checkSchema } from './checks'
+import { checkSchema, examTurns } from './checks'
 import { escortRequest, escortSchema, escortDefaults, escortStage, validateEscortPlan, type EscortConfig } from './escort'
 import { oneLesson } from './course'
 type Item = Parameters<typeof checkLayout>[0][number]
-type Route = { escort?:Partial<EscortConfig>; returnHome?: boolean; followMarker?: boolean; cargo?: number; checks?: string[] }
+type Route = { scoring?: Record<string,number>; escort?:Partial<EscortConfig>; returnHome?: boolean; followMarker?: boolean; cargo?: number; checks?: string[] }
 type Plan = Route & { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
 export const mapTool = {
   type: 'function',
@@ -28,6 +30,7 @@ export const mapTool = {
         commands: { type: 'array', items: { type: 'string' }, maxItems: 40 },
         goal: { type: 'string', enum: ['delivery', 'pickup', 'wall', 'mining', 'ore'] },
         distance: { type: 'integer', minimum: 60, maximum: 200 },
+        scoring: scoringSchema,
         repeats: { type: 'integer', minimum: 1, maximum: 20 },
         unavailable: {
           type: 'string',
@@ -83,7 +86,7 @@ export function lessonTool(ids: string[], outputs?: string[], previous?: Plan) {
         type: 'object',
         additionalProperties: false,
         required: ['commands', 'goal'],
-        properties: { ...stage, title: { type: 'string', maxLength: 64 } },
+        properties: { ...stage, demoOnly:{type:'boolean',description:'Только показ игрока, без начисления наград. По умолчанию false. Если нужно, объясни причину в названии этапа.'}, turns: {type:'array', minItems:3, maxItems:3, items:{type:'integer', minimum:0, maximum:3}, description:'Для зачёта выбери три разных поворота всей карты на 0, 1, 2 или 3 четверти оборота.'}, title: { type: 'string', maxLength: 64 } },
       },
     },
   })
@@ -145,6 +148,7 @@ export function wantsMap(text: string, previous: boolean) {
     )
   )
     return true
+  if (previous && /настрой|измени|увелич|добав|убери|сниз|выстав|постав/i.test(text) && /наград|штраф|поощр/i.test(text)) return true
   if (miningRequest(text) && /урок|упражнение|тренир|научи|хочу|пусть|^поиск|^добыча/i.test(text.trim()))
     return true
   if (withoutHome(text) && (previous || /урок|карта|карту|подбор|стен|препятств/i.test(text)))
@@ -178,7 +182,7 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
     ['mentorMaps','mentorPlan','operator','drill'].every(id=>ids.includes(id)) &&
       'Для сопровождения своего оператора майнером используй commands=[], goal=mining, escort={mode}. Без layout, checks, cargo и других флагов. Режимы follow — держаться на ходу, local — затем распил и сбор рядом с оператором.'+
       (ids.includes('receptor')?' signal — только добыча у метки, switch — сопровождение, добыча у оператора, затем добыча у метки и возврат к оператору после выключения сигнала, delivery — как switch, с полной разгрузкой перед возвратом.':'')+
-      ' В escort можно задать min и max дистанции, speed скорости, hold секунд рядом, delay секунд до метки после подбора, axis поворот всей схемы по часовой стрелке от 0 до 3 четвертей. Других объектов и правил в этом режиме нет. Не подменяй оператора меткой.',
+      ' В escort можно задать min и max дистанции, speed скорости, hold секунд рядом, delay секунд до метки после подбора, axis поворот всей схемы по часовой стрелке от 0 до 3 четвертей. Нельзя менять объекты. Награды и штрафы настраивай через scoring. Не подменяй оператора меткой.',
     'Сам выбери цель и собери урок по описанию через buildMap за один вызов. Не проси выбрать тему. Выходы схемы: ' +
       outputs.join(', ') +
       '. При ошибке повтори исправленную пачку. Если цель или обязательный объект недоступны, верни commands=[] и unavailable с короткой причиной, без подмены задачи.',
@@ -208,6 +212,14 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
       'goal=pickup для подбора без базы с пустым мешком. По умолчанию одна частица, для своей карты добавь material.',
     goals.includes('wall') &&
       'goal=wall для объезда без подбора и базы. Для объезда с подбором используй pickup и добавь wall и material, если разрешены.',
+    'Правила новых учебных карт по умолчанию (без наследования прошлой карты, неуказанные коэффициенты равны 0): '+JSON.stringify(mapPresets)+'. Для delivery pointMin равен начальному грузу, если он задан. beacon заменяет набор при управлении меткой по пути.',
+    goals.includes('mining') && 'По умолчанию распил без сбора '+JSON.stringify(miningRules(false,false,false))+
+      '. У метки или с оператором '+JSON.stringify(miningRules(true,true,false))+
+      '. С возвратом '+JSON.stringify(miningRules(true,true,true))+
+      '. Без метки markerToward и markerAway равны нулю. fullPickup за каждый контакт с отдельным кусочком при 12/12, drillFull в секунду пиления при 12/12 с учётом мощности. Без возврата оба выключены. Не включай их без явного запроса.',
+    ids.includes('operator') && 'Только при сопровождении есть дополнительные коэффициенты '+JSON.stringify(escortRates)+'. Действуют на приближение к кольцу и движение с оператором, в обратном направлении штраф. В режиме follow только они.',
+    plan?.scoring && 'Уже заданные изменения правил '+JSON.stringify(plan.scoring),
+    'Предусмотри показ и самообучение. В scoring каждого урока можно изменить любые доступные правила вида. Штрафы положительными числами, 0 отключает. Пропущенные ключи сохраняют набор урока. Учитывай входы и команды. Для сопровождения scoring допустим вместе с escort. Не придумывай отсутствующие правила.',
     ids.includes('repeat') && 'repeats от 1 до 20 — обновления сети после показа.',
     available.length
       ? 'Для своей карты разрешены только ' +
@@ -251,6 +263,7 @@ export function compileLesson(
   text = '',
 ) {
   const { goal, distance, repeats } = input
+  const scoring = input.scoring === undefined ? undefined : checkedScoring(input.scoring)
   if (
     !Array.isArray(input.commands) ||
     !ids.includes('mentorMaps') ||
@@ -275,7 +288,7 @@ export function compileLesson(
     const config={...escortDefaults,...input.escort}
     validateEscortPlan({goal, escort:config,followMarker:!['local','follow'].includes(config.mode),returnHome:config.mode==='delivery'},ids,0)
     const {title,...stage}=escortStage(config)
-    return stage
+    return scoring ? { ...stage, scoring } : stage
   }
   if(escortRequest(text)) throw Error('Нужен сценарий с оператором. Укажи escort или сообщи, каких условий не хватает')
   if (!previous?.layout?.length) {
@@ -321,6 +334,7 @@ export function compileLesson(
     )
   if (cargo !== undefined) initialCargo(effective ?? 'delivery', input.loaded ?? false, cargo)
   const options = {
+    ...((scoring || (same && previous?.scoring)) && { scoring: { ...(same && previous?.scoring), ...scoring } }),
     ...(cargo !== undefined ? { cargo, loaded: cargo === 12 } : {}),
     ...(checks !== undefined ? { checks } : {}),
     ...(home ? { returnHome: true } : {}),
@@ -360,17 +374,18 @@ export function compileStages(
     oneLesson(text)
   )
     throw Error('Проверь количество этапов и задания')
-  return input.stages.map((s: Parameters<typeof compileLesson>[0] & { title?: string }) => {
+  return input.stages.map((s: Parameters<typeof compileLesson>[0] & { title?: string; turns?:number[]; demoOnly?:boolean }) => {
     if (
       !s ||
       !s.goal ||
       s.edit ||
       s.more ||
       'stages' in s ||
+      (s.demoOnly!==undefined && (typeof s.demoOnly!=='boolean'||(s.demoOnly && s.scoring))) ||
       (s.title !== undefined && (typeof s.title !== 'string' || s.title.length > 64))
     )
       throw Error('Проверь параметры этапа')
-    return { ...compileLesson(s, ids), ...(s.title?.trim() ? { title: s.title.trim() } : {}) }
+    return { ...compileLesson(s, ids), ...(s.demoOnly && {demoOnly:true}), ...(s.turns && {turns:examTurns(s.turns)}), ...(s.title?.trim() ? { title: s.title.trim() } : {}) }
   })
 }
 export function compileMap(

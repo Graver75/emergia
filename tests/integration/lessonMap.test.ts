@@ -151,7 +151,7 @@ test('the mining preset creates real breakable veins, rewards cutting and penali
   expect(w.home).toBeNull()
   expect(w.ores.map((o) => o.chunks.length)).toEqual([5, 6, 7])
   expect(w.loot).toHaveLength(0)
-  expect(w.groups[0].overrides).toEqual(drillPreset)
+  expect(w.groups[0].overrides).toEqual({...drillPreset, drillFull: 0})
   const t = w.tanks[0]
   expect([t.x, t.y, t.material]).toEqual([740, 800, 0])
   drill(w, t, 1)

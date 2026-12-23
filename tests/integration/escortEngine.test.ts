@@ -4,7 +4,7 @@ import { create } from '../../src/brain/net'
 import { escortDefaults, escortRequired, escortStage, type EscortMode } from '../../src/assistant/escort'
 import { arrange } from '../../src/assistant/lessonMap'
 import { startEscort } from '../../src/engine/escort'
-import { kill, physics } from '../../src/engine/loop'
+import { kill, physics, tick } from '../../src/engine/loop'
 import { lessonProgress, startObjectives } from '../../src/engine/objectives'
 import { mote } from '../../src/engine/physics'
 import { steering } from '../../src/engine/senses'
@@ -258,4 +258,35 @@ test('old mining lesson receives the retreat rule once and remembers a manual op
   expect(lessonProgress(loaded.runs[0])?.index).toBe(1)
   g.overrides.awayOre = 0
   expect(importFile(checkpoint(loaded), session()).runs[0].groups[0].overrides.awayOre).toBe(0)
+})
+
+test('course counts completed non-empty recorded demonstrations, independently of replay steps', () => {
+  const { s, w, t } = lab('local')
+  w.course = { id: 'course', thread: 'thread', index: 1, count: 2, goal: 'mining',
+    returnHome: false, followMarker: false, picked: 0, delivered: 0, cuts: 0, reached: false }
+  function show(frames: number) {
+    command(s, { op: 'teach', id: t.id, on: true })
+    for (let i=0; i<frames; i++) tick(w)
+    command(s, { op: 'teach', id: t.id, on: false })
+  }
+  show(0)
+  expect(w.course.demonstrations ?? 0).toBe(0)
+  show(18)
+  show(13)
+  expect(w.course.demonstrations).toBe(2)
+  for (let i=0; i<5; i++) tick(w)
+  expect(w.course.demonstrations).toBe(2)
+  expect(importFile(checkpoint(s), session()).runs[0].course?.demonstrations).toBe(2)
+})
+
+test('restart preserves custom penalties and the two operator coefficients', () => {
+  const {s,w}=lab('local')
+  expect(w.groups[0].overrides).toMatchObject({fullPickup:0,drillFull:0})
+  w.groups[0].overrides.fullPickup=0.25
+  w.escort!.rates={escortPace:0.2,escortRange:0}
+  command(s,{op:'restart'})
+  const saved=importFile(checkpoint(s),session()).runs[0]
+  expect(saved.escort?.rates).toEqual({escortPace:0.2,escortRange:0})
+  expect(saved.groups[0].overrides.fullPickup).toBe(0.25)
+  expect(lab('delivery').w.groups[0].overrides).toMatchObject({fullPickup:0.5,drillFull:0.5})
 })

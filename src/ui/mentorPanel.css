@@ -1573,3 +1573,75 @@
 #hud #context #labLesson[data-escort=marker]:not([hidden]) { --signal: #c9abff }
 #hud #context #labLesson[data-escort=home]:not([hidden]) { --signal: #69ead4 }
 #hud #labLesson[data-escort] b { color: var(--signal) }
+
+#science .mpDemos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 12px 12px clamp(12px, 5vw, 44px);
+  color: #d3e6ee;
+  font-size: 13px;
+}
+#science .mpDemos div { flex: 1 1 120px }
+#science .mpDemos small { display: block; margin-top: 2px; color: #95bbce }
+#science .mpDemos button { width: 36px; padding: 0; font-size: 18px; color: #67edd7 }
+#science .mpDemos input {
+  width: 48px;
+  min-width: 0;
+  height: 36px;
+  text-align: center;
+  padding: 0;
+  font: 600 15px monospace;
+  appearance: textfield;
+}
+#science .mpDemos input::-webkit-inner-spin-button { appearance: none }
+
+#science .mpReview,
+#science .mpRulePanel {
+  --pass: #6eedcf;
+  --fail: #ffac8c;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #2e5067;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #10293a, #0b1928);
+  color: #d7ecfa;
+  font-size: 13px;
+  margin-block: 10px;
+}
+#science .mpRulePanel summary { color:#8ddadd; cursor:pointer }
+#science .mpList .mpReview {margin:10px 12px 12px 44px}
+#science .mpReview .mpExamHead {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#science .mpReview .mpExamHead strong {color:#b6a8ff}
+#science .mpReview.passed .mpExamHead strong, #science .mpReview .ok {color:var(--pass)}
+#science .mpReview:is(.failed,.error) .mpExamHead strong, #science .mpReview .bad {color:var(--fail)}
+#science .mpReview progress {width:100%;height:6px;accent-color:#66e8d1}
+#science .mpList .mpReview details {background:#081924a3;border:1px solid #294457;margin:0}
+#science .mpList .mpReview summary {grid-template-columns: minmax(0,1fr) repeat(3,18px) auto 10px;gap:6px;cursor:pointer}
+#science .mpReview summary span {color:#def0fe;font-weight:600;overflow-wrap:anywhere}
+#science .mpReview summary i {border:1px solid currentColor;font:600 12px/16px sans-serif;text-align:center;border-radius:50%}
+#science .mpReview summary b {font-variant-numeric:tabular-nums;margin:0 6px}
+#science .mpReview details:not([open]) summary:after {transform: rotate(45deg)}
+#science .mpReview .mpTrial {display:grid;grid-template-columns:42px minmax(0,1fr);gap:3px 6px;align-items:baseline;padding:8px 10px;border-top:1px solid #234255}
+#science .mpTrial b {color:#9fc4e2;font-variant-numeric:tabular-nums}
+#science .mpTrial small {grid-column:2}
+#science .mpList .mpReview small {color:#a7bdd3;line-height:1.45}
+#science .mpReview .mpAdvice {margin:6px 10px 10px;padding:4px 10px;border-left:2px solid #ffbd62;line-height:1.45}
+#science .mpReview details button {margin:0 10px 10px;max-width:calc(100% - 20px)}
+@media(max-width:620px){
+  #science .mpList .mpReview {margin:8px;padding:8px}
+  #science .mpList .mpReview summary {gap:3px}
+}
+
+#science .mpList .mpRoute {white-space:pre-line}
+#science .mpList .mpPracticeOptions {margin:8px 12px 10px 44px;background:transparent;border:0}
+#science .mpList .mpPracticeOptions>summary {display:flex;justify-content:space-between;font-size:12px;padding:5px 9px}
+#science .mpList .mpPracticeOptions :is(.mpRoute,.mpDemos) {margin:6px 10px}
+#science .mpList .mpPracticeOptions:not([open])>summary:after {transform:rotate(45deg)}
+@media(max-width:620px){#science .mpList .mpPracticeOptions{margin:8px}}
+
+#hud #context #labCourse[data-state="passed"] {background:#123d3b;color:#77f7db;border-color:#358576}
+#hud #context #labCourse:is([data-state="failed"],[data-state="error"]) {background:#372921;color:#ffc48f;border-color:#91633e}

@@ -113,10 +113,13 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     lessonSettings: { interval: 2, record: true, immortal: false, penalty: 2 },
     objectives: undefined as import('./objectives').Objectives | undefined,
     escort: undefined as import('./escort').EscortState | undefined,
+    practiceStage: undefined as import('../assistant/courseReview').Exercise | undefined,
+    curriculum: undefined as import('../assistant/courseReview').Exercise[] | undefined,
+    review: undefined as import('../assistant/courseReview').Review | undefined,
     course: undefined as {
       id: string; thread: string; index: number; count: number
       goal: string; returnHome: boolean; followMarker: boolean
-      picked: number; delivered: number; cuts: number; reached: boolean
+      picked: number; delivered: number; cuts: number; reached: boolean; demonstrations?: number; finalRetry?: boolean
     } | undefined,
     operator: null as null | (Point & { vx: number; vy: number; angle: number }),
     piloting: false,

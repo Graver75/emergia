@@ -1,3 +1,4 @@
+import { arrange } from '../assistant/lessonMap'
 import { seriesFinished } from '../engine/drills'
 import { watchLab } from '../analysis/telemetry'
 import { inherit } from '../brain/inherit'
@@ -619,12 +620,29 @@ export function command(s: Session, m: Command, tech?: string[]) {
         g.held = []
         Object.assign(g, counters())
       }
+      if (w.course) {
+        next.course = {...w.course,picked:0,delivered:0,cuts:0,reached:false}
+        next.curriculum = w.curriculum
+        next.practiceStage = w.practiceStage
+      }
       if (w.escort && w.objectives) {
         next.objectives = startObjectives(w.objectives.steps)
-        if (w.course) next.course = {...w.course,picked:0,delivered:0,cuts:0,reached:false}
+        const own = next.groups[0].overrides
         startEscort(next, w.escort.config)
+        next.groups[0].overrides = own
+        if (w.escort.rates) next.escort!.rates = {...w.escort.rates}
         spawn(next,0,{x:800,y:800})
         resetEscort(next,true)
+        s.paused = true
+      } else if (tech && next.practiceStage && (next.practiceStage.goal === 'mining' || next.practiceStage.layout)) {
+        const p = next.practiceStage
+        const own = next.groups[0].overrides
+        arrange(next,p.layout,tech,p.distance ?? 90,!!p.loaded,p.goal,p)
+        next.groups[0].overrides = own
+        if (w.objectives) {
+          next.objectives = startObjectives(w.objectives.steps)
+          resetObjectives(next)
+        }
         s.paused = true
       } else if (w.chart) {
         applyChart(next, w.chart)

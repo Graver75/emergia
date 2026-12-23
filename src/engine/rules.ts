@@ -47,6 +47,23 @@ export const drillPreset = {
   drillOverheat: 0.5,
   drillFull: 0.5,
 }
+// Practice, previews and the assistant use the same tables. Zero explicitly overrides a world rule.
+export const escortRates = { escortRange: 1, escortPace: 0.4 }
+export const mapPresets = {
+  pickup: { material: 1, approachMaterial: 0.001 },
+  delivery: { delivery: 5, material: 1, pointProgress: 2, pointMin: 0.01 },
+  wall: { markerToward: 1, markerAway: 1 },
+  beacon: { markerToward: 1, markerAway: 1, pointProgress: 2, pointMin: 0 },
+}
+export function miningRules(collect: boolean, marker: boolean, home: boolean) {
+  return {
+    ...drillPreset,
+    drillFull: home ? drillPreset.drillFull : 0,
+    ...(collect && { searchMax: 12, fullPickup: home ? 0.5 : 0, material: deliveryPreset.material }),
+    ...(marker && { markerToward: 0.5, markerAway: 0.5 }),
+    ...(home && { pointMin: 12, pointProgress: deliveryPreset.pointProgress, delivery: deliveryPreset.delivery }),
+  }
+}
 export const sections: Record<string, string[]> = {
   Точка: ['pointMin', 'pointProgress', 'delivery'],
   Материал: ['searchMax', 'material', 'fullPickup', 'approachMaterial', 'aim', 'aimAway', 'cruise'],

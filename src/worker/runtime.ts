@@ -1,3 +1,7 @@
+import { mapPresets, escortRates } from '../engine/rules'
+import { examine, newReview, passedLesson, type Exercise } from '../assistant/courseReview'
+import type { World } from '../engine/state'
+import { checkedScoring, lessonContext } from '../assistant/lessonRules'
 import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
 import { lessonChecks } from '../assistant/checks'
@@ -129,12 +133,67 @@ function speed() {
     ? 1
     : s.speed
 }
+let examining: { run: World; iterator: ReturnType<typeof examine> } | undefined
+function checkProgram(w: World, stages: Exercise[]) {
+  if (!w.course || !Array.isArray(stages) || stages.length !== w.course.count || stages.length > 4 ||
+      !stages.every(x => x && typeof x === 'object' && JSON.stringify(x).length < 16000) ||
+      stages[w.course.index]?.goal !== w.course.goal) throw Error('Открой исходный план урока')
+  return structuredClone(stages)
+}
+function beginExam(w: World, stages: Exercise[]) {
+  if (!accessIds().includes('mentorPlan') || !accessIds().includes('mentorMaps')) throw Error('Нужно планирование уроков')
+  if (w.teacher !== null || w.piloting) throw Error('Заверши показ перед проверкой')
+  if (examining) throw Error('Дождись завершения проверки')
+  w.curriculum = checkProgram(w, stages)
+  w.review = newReview(w)
+  examining = {run:w, iterator:examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review)}
+  dirty = true
+}
+function progressExam() {
+  const active = s.runs[s.active]
+  if (!examining && active.course && active.curriculum && active.teacher === null && !active.piloting &&
+      (!active.review && passedLesson(active) || active.review?.status === 'running') &&
+      accessIds().includes('mentorPlan') && accessIds().includes('mentorMaps')) {
+    if (!active.groups[0]?.b.s.removed) {
+      try {
+        beginExam(active, active.curriculum)
+        if (!runningWorlds().some(w => w !== active && w.enabled)) s.paused = true
+      } catch (e) {
+        active.review = {...newReview(active), status:'error', error:String(e)}
+        dirty = true
+      }
+    }
+  }
+  if (!examining) return
+  const {run,iterator} = examining
+  if (!s.runs.includes(run) || !run.review) { examining = undefined; return }
+  const deadline = performance.now() + (s.paused ? 7 : 2)
+  try {
+    do {
+      const n = run.review.done
+      const result = iterator.next()
+      if (run.review.done !== n) dirty = true
+      if (result.done) {
+        examining = undefined
+        dirty = true
+        queueSave()
+        return
+      }
+    } while (performance.now() < deadline)
+  } catch (err) {
+    run.review.status = 'error'
+    run.review.error = err instanceof Error ? err.message : 'Не удалось проверить навык'
+    examining = undefined
+    dirty = true
+  }
+}
 function loop() {
   const now = performance.now(),
     elapsed = Math.min(100, now - last)
   last = now
   try {
     progressComparison()
+    progressExam()
     const activeWorlds = runningWorlds().filter((w) => w.enabled)
     const starts = activeWorlds.map((w) => {
       watchLaboratory(w)
@@ -180,7 +239,7 @@ function loop() {
   }
   const cost = performance.now() - now
   const idle = s.paused ? 1 : Math.min(12, (1 - acc) / (speed() * 0.06))
-  setTimeout(loop, s.paused && !comparing ? 20 : Math.max(1, cost * (100 / s.budget - 1), idle))
+  setTimeout(loop, s.paused && !comparing && !examining ? 20 : Math.max(1, cost * (100 / s.budget - 1), idle))
 }
 let comparing:
   | { group: object; test: ReturnType<typeof compareDelivery> | ReturnType<typeof compareWalls> }
@@ -269,6 +328,35 @@ function savedNet(parent?: { model: { spec: Spec; weights: Record<string, number
 }
 function shelf(data: any) {
   const active = s.runs[s.active]
+  if (data.action === 'science' && data.lessonContext) {
+    if (!accessIds().includes('mentorMaps')) throw Error('Нужны учебные карты')
+    const context = lessonContext(active,data.index)
+    if (!data.patchRules) return context
+    if (data.env !== active.id || data.task !== active.course?.id || active.teacher != null ||
+        !data.before || Object.keys(data.before).length !== Object.keys(context.values).length ||
+        Object.entries(context.values).some(([k,v])=>data.before[k] !== v))
+      throw Error('Урок или правила изменились. Обнови разбор после завершения показа.')
+    const {escortRange, escortPace, ...rules} = checkedScoring(data.patchRules, active.groups[data.index].b.s, !!active.escort)
+    if (active.escort && (escortRange!=null || escortPace!=null)) {
+      const current = active.escort.rates ?? escortRates
+      active.escort.rates = {escortRange:escortRange ?? current.escortRange, escortPace:escortPace ?? current.escortPace}
+    }
+    for (const [key,value] of Object.entries(rules))
+      command(s, {op:'rules',index:data.index,key,value})
+    dirty = true
+    queueSave()
+    return true
+  }
+  if (data.action === 'science' && data.exam) {
+    if (!active.course || active.course.id !== data.task || active.id !== data.env) throw Error('Сначала открой карту нужного этапа')
+    const program = data.exam === true ? active.curriculum : data.exam
+    if (!program) throw Error('Запусти первую проверку из плана')
+    const selected = structuredClone(program)
+    if (data.turns) selected[active.course.index].turns = data.turns
+    beginExam(active, selected)
+    if (!runningWorlds().some(w => w !== active && w.enabled)) s.paused = true
+    return true
+  }
   let w = active
   let fresh = false
   const blueprint =
@@ -392,28 +480,42 @@ function shelf(data: any) {
       const course = data.plan.course
       if (course) {
         const { thread, index, count } = course
+        const retry = !!course.retry && active.course?.id === data.task && active.course?.count === count &&
+          active.course?.thread === thread && course.retry === active.id && !blueprint && data.index === 0 &&
+          (active.course?.index === index || active.review?.skills.some(skill=>skill.index===index && !skill.passed))
+        if (course.retry && !retry) throw Error('Открой карту проверенного этапа')
         if (!ids.includes('mentorPlan') || ![thread, data.task].every(x => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(x)) ||
             !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 4 ||
-            index < 0 || index >= count || (index > 0 && (active.course?.id !== data.task ||
+            index < 0 || index >= count || (!retry && index > 0 && (active.course?.id !== data.task ||
             active.course?.index !== index - 1 || data.index !== 0 || blueprint)))
           throw Error('Открой предыдущий этап этого плана')
         next.course = {
+          ...(retry && active.review?.final ? {finalRetry:true} : {}),
           id: data.task, thread, index, count, goal, returnHome: !!data.plan.returnHome,
           followMarker: !!data.plan.followMarker, picked: 0, delivered: 0, cuts: 0, reached: false,
         }
+        if (course.program) next.curriculum = checkProgram(next, course.program)
+        const {course: _meta, ...practice} = data.plan
+        next.practiceStage = structuredClone(practice)
         next.name = 'Этап ' + (index + 1) + '/' + count + ' · ' + next.groups[0].b.s.name
-        if (goal !== 'mining') {
-          const g = next.groups[0]
-          g.overrides = goal === 'wall' ? {markerToward: 1, markerAway: 1}
-            : goal === 'pickup' ? {material: 1, approachMaterial: 0.001}
-            : {delivery: 5, material: 1, pointProgress: 2, pointMin: cargo || 0.01}
-          for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
-        }
       }
-      if (checks?.some(c=>c.startsWith('beacon '))) {
-        next.groups[0].overrides = {markerToward:1,markerAway:1,pointProgress:2,pointMin:0}
+      if (goal === 'delivery' || goal === 'wall' || goal === 'pickup') {
+        next.groups[0].overrides = checks?.some(c=>c.startsWith('beacon ')) ? {...mapPresets.beacon}
+          : goal === 'delivery' ? {...mapPresets.delivery, pointMin: cargo || mapPresets.delivery.pointMin}
+          : {...mapPresets[goal]}
         for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
       }
+      if (course?.retry && active.course?.index === course.index) {
+        next.groups[0].overrides = {...active.groups[0].overrides}
+        if (next.escort && active.escort?.rates) next.escort.rates = {...active.escort.rates}
+      } else if (data.plan.scoring !== undefined) {
+        const learner = next.groups[0]
+        const {escortRange, escortPace, ...rules} = checkedScoring(data.plan.scoring, learner.b.s, !!next.escort)
+        if (next.escort) next.escort.rates = {escortRange:escortRange ?? escortRates.escortRange,escortPace:escortPace ?? escortRates.escortPace}
+        Object.assign(learner.overrides, rules)
+      }
+      next.rewardsEnabled = course?.retry && active.course?.index === course.index
+        ? active.rewardsEnabled : data.plan.demoOnly !== true
       next.mode = 'train'
       next.groups[0].demo.trained = !fresh
       next.groups[0].demo.options = { ...g.demo.options, ...(repeats > 1 ? { steps: repeats } : {}) }
@@ -422,6 +524,8 @@ function shelf(data: any) {
         return {
           fresh,
           approval: approve(key, stamp, [data.task, data.plan]),
+          rewardsEnabled:next.rewardsEnabled,
+          rules: lessonContext(next,0).values,
           ...(next.escort && {escort: next.escort.config}),
           side: next.side,
           start: point(next.tanks[0]),
@@ -441,7 +545,7 @@ function shelf(data: any) {
       if (!data.approval) throw Error('Сначала проверь карту')
       approve(key, stamp, [data.task, data.plan], data.approval)
       sources.delete(key)
-      if (course?.index > 0) active.enabled = false
+      if (course?.index > 0 || course?.retry) active.enabled = false
       s.active = s.runs.push(next) - 1
       s.paused = true
       s.watch = null
@@ -729,7 +833,7 @@ function receive(m: Request) {
       let g = index == null ? undefined : w.groups[index]
       watchLaboratory(w)
       const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
-      command(s, m, m.op === 'practice' || m.op === 'selfLearning' ? accessIds() : undefined)
+      command(s, m, m.op === 'restart' || m.op === 'practice' || m.op === 'selfLearning' ? accessIds() : undefined)
       const active = s.runs[s.active]
       if (m.op === 'wallLab' || m.op === 'drill') {
         const source = w.groups[m.index]

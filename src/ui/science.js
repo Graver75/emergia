@@ -1,3 +1,4 @@
+import { scoringSummary } from '../assistant/lessonRules'
 import {cosIcon} from './cosmos'
 import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
@@ -127,8 +128,12 @@ export function setupScience(index, colony) {
   if (index) document.querySelector('#context')?.prepend(open)
   let replay
   let mapDraft
-  let lessonMode = false, projectMode = false, hasProject = false
+  let lessonMode = false, projectMode = false, hasProject = false, coachTarget
   const canProject = () => colony && !diagnostic() && tech().includes('mentorPlan')
+  const reviewing = () => !lessonMode && !projectMode && !editor && !diagnostic() && index && tech().includes('mentorMaps') &&
+      (coachTarget || (/штраф|награ[дж]|поощр|разбери (итог|проверк|результат)|за что (сня|минус)/i.test(text.value) &&
+        !/созда|составь|сгенерир|нов[уюый]+ (карт|урок)|план обучен|научи|собери/i.test(text.value) &&
+        !refs.some(r=>r.type==='episode'||r.type==='version')))
   const planning = () => canProject() && !lessonMode && (projectMode || wantsProject(text.value, hasProject))
   const lessonSource = () => refs.find(r => r.type === 'blueprint') ?? refs.find(r => r.type === 'local')
   const canPlan = () => colony && !diagnostic() && tech().includes('mentorMaps') && !!(index || lessonSource())
@@ -272,6 +277,19 @@ export function setupScience(index, colony) {
     }
     log.append(group)
   }
+  function rulePreview(plan) {
+    if (plan.rewardsEnabled === false)
+      return node('div','Только показ · начисление наград и штрафов отключено.','mpRulePanel')
+    const details = node('details','','mpRules')
+    const summary = node('summary','Правила урока')
+    const entries = Object.entries(plan.rules).filter(([,n])=>n)
+    const fee = (n,unit)=>n ? '−'+n.toLocaleString('ru-RU')+' '+unit : 'выкл.'
+    const note = node('small','Полный мешок · подбор '+fee(plan.rules.fullPickup,'за кусочек')+' · пила '+fee(plan.rules.drillFull,'в секунду на полной мощности'))
+    details.append(summary,node('p',scoringSummary(Object.fromEntries(entries)) || 'Все настраиваемые правила выключены.'))
+    const panel = node('div','','mpRulePanel')
+    panel.append(note,details)
+    return panel
+  }
   function preview(box, name, v, r, task = uuid(), building = false, auto = true, setup) {
     const row = panel(name, labels[name], r?.label)
     if (name === 'episodeSummary' || name === 'measureSignal') {
@@ -387,6 +405,7 @@ export function setupScience(index, colony) {
           line('Обновлений сети после показа', v.repeats > 1 ? v.repeats : 'По режиму обучения'),
           line('Старт', 'На паузе'),
         )
+        if (v.scoring) row.append(line('Изменения правил', scoringSummary(v.scoring)))
         const cargo = initialCargo(v)
         if (escort) {
           const { min, max, hold, speed, delay, mode } = escort
@@ -400,7 +419,7 @@ export function setupScience(index, colony) {
           if (mode !== 'signal') row.append(line('Без метки', 'Двигайся рядом с оператором'))
           if (v.checks.includes('marker')) row.append(line('По метке', 'Езжай к отмеченной жиле и добывай там'))
           if (v.returnHome) row.append(line('Мешок полон', 'Сдай 12 ◆ на базе'))
-          if (mode !== 'follow') row.append(line('Работа пилы', 'Награда за распил в нужной зоне, штраф за перегрев и холостой ход'))
+          if (mode !== 'follow') row.append(line('Работа пилы', 'Для зачёта распили руду в нужной зоне'))
           row.append(node('small', 'Зачёт получает только юнит, который сам выполнил цели по порядку. Условия действуют на учебной копии.'))
         } else if (v.layout) row.append(line('Расстановка', 'Своя карта · без автосброса'))
         else if (v.goal === 'delivery' && !homeRoute) row.append(line('Дистанция', v.distance + ' ед.'))
@@ -412,9 +431,7 @@ export function setupScience(index, colony) {
           if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
           if (v.followMarker) row.append(line('Метка', 'На первой жиле'))
           if (!chain && v.returnHome) row.append(line('До полного мешка', 'Собрать ещё ' + (12 - cargo) + ' ◆'))
-          row.append(line('Награды', 'Подход к руде и распил' + (v.followMarker ? ', путь к метке' : '') + (v.returnHome ? ', сбор и доставка' : '')),
-            line('Штрафы', 'Холостой ход пилы, перегрев, полный мешок'),
-            node('small', 'Награды действуют на учебной копии. Исходная сеть и её настройки сохранятся.'))
+          row.append(node('small', 'Правила действуют на учебной копии. Исходная сеть и её настройки сохранятся.'))
         }
         if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
         if (chain) {
@@ -598,6 +615,7 @@ export function setupScience(index, colony) {
                   building ? '◈  Сборка карты · шаг ' + building : escort ? 'Полигон · предпросмотр' : 'Схема карты · согласование',
                 ),
                 map,
+                rulePreview(plan),
                 ...(escort ? [] : [node(
                   'small',
                   'Стартов ' +
@@ -1305,26 +1323,33 @@ export function setupScience(index, colony) {
           window.arena.send({op:'env',key:run.env})
         }
       },
-      stage:async (stage,i)=>{
+      coach:run=>{
+        if (text.value.trim() && !confirm('Заменить текст вопроса разбором этапа?')) return
+        text.value = 'Разбери результаты проверки текущего урока. Что получилось, какие штрафы включены и что стоит изменить? Предложи нужный повтор.'
+        coachTarget = run.env
+        reading(false)
+        toggleLesson(false)
+      },
+      stage:async (stage,i,retry)=>{
         if (!index) throw Error('Открой этот диалог из лаборатории')
-        if (i && editor) throw Error('Заверши редактирование и вернись к учебной карте')
+        if ((i || retry) && editor) throw Error('Заверши редактирование и вернись к учебной карте')
         const id = thread
         let r = editor && refs.find(r=>r.id===editor.id)
         if (!r) {
           window.arena.send({op:'stop'})
-          const at = i ? 0 : (local.get(ref.id)?.index ?? index())
+          const at = i || retry ? 0 : (local.get(ref.id)?.index ?? index())
           const d = await window.speciesTree.science({index:at})
           if (id!==thread || !dialog.open) return
           if(local.size>=16)local.delete(local.keys().next().value)
           local.set(d.ticket,{...d,index:at})
           r={type:'local',id:d.ticket,spec:d.model.spec,label:d.model.spec.name+' · копия'}
         }
-        if (!i && r.spec.name!==ref.spec.name)
+        if (!i && !retry && r.spec.name!==ref.spec.name)
           throw Error('Открой вид «'+ref.spec.name+'» в конструкторе или на учебной карте')
-        const setup = i===0 ? courseDesign(r.spec,report.stages,tech()) : null
+        const setup = i===0 && !retry ? courseDesign(r.spec,report.stages,tech()) : null
         answer.replaceChildren()
         reading(true)
-        preview(answer,'planLesson',{...stage,course:{thread,index:i,count:report.stages.length}},
+        preview(answer,'planLesson',{...stage,course:{thread,index:i,count:report.stages.length,program:report.stages,...(retry && {retry:retry.env})}},
           r,t.id,false,true,setup?.notes.length ? setup : null)
         answer.scrollIntoView({block:'start'})
       },
@@ -1346,8 +1371,8 @@ export function setupScience(index, colony) {
     dialog.classList.toggle('processing', !!current)
     $('#sPause').hidden = $('#sCancel').hidden = !current
     const help = tech().includes('diagnose') && asksCapabilities(text.value)
-    const compose = composing() && !help
-    const plan = planning() && !help
+    const compose = !reviewing() && composing() && !help
+    const plan = !reviewing() && planning() && !help
     $('#sPlan')?.setAttribute('aria-pressed',String(projectMode))
     $('#sCompose')?.setAttribute('aria-pressed', String(lessonMode))
     text.placeholder = plan ? hasProject ? 'Что изменить в плане? Например, разбей боевую проверку на два шага.' : 'Какого юнита хочешь создать? Например, бойца, который уклоняется и стреляет.'
@@ -1357,7 +1382,7 @@ export function setupScience(index, colony) {
           : 'Опиши урок своими словами или задай вопрос о юните'
       : 'Почему с полным мешком он не едет домой?'
     $('#sSend').disabled = !!current || (!m && !help)
-    $('#sSend').textContent = help ? 'Показать возможности' : plan ? hasProject ? 'Уточнить план' : 'Составить план' : compose ? 'Собрать урок' : 'Спросить'
+    $('#sSend').textContent = help ? 'Показать возможности' : reviewing() ? 'Разобрать урок' : plan ? hasProject ? 'Уточнить план' : 'Составить план' : compose ? 'Собрать урок' : 'Спросить'
     if (help) {
       $('#sInfo').textContent = 'Бесплатно · вопрос не отправляется модели'
       return
@@ -1447,6 +1472,25 @@ export function setupScience(index, colony) {
       const attached = new Set()
       for (const x of reports) {
         if (t.diagnostic) continue
+        if (x.name === 'reviewLesson') {
+          if (!tech().includes('mentorMaps')) continue
+          const v = x.report
+          const pane = node('div','','mpReview')
+          pane.append(node('b', {passed:'Зачёт',retry:'Рекомендуется повтор',unknown:'Разбор настроек'}[v.verdict]))
+          if (Object.keys(v.scoring).length) {
+            pane.append(node('p', scoringSummary(v.scoring)))
+            const apply = button('Применить к уроку',async ()=>{
+              await window.speciesTree.science({lessonContext:true,env:v.env,task:v.task,index:v.index,before:v.before,patchRules:v.scoring})
+              apply.disabled=true
+              apply.textContent='Изменения применены'
+            })
+            pane.append(apply)
+          }
+          if (v.turns && v.task) pane.append(button('Проверить · '+v.turns.map(n=>n*90+'°').join(' / '),
+            ()=>window.speciesTree.science({exam:true,task:v.task,env:v.env,turns:v.turns})))
+          log.append(pane)
+          continue
+        }
         if (x.name === 'planCourse' || x.name === 'project') {
           if (canProject()) log.append(planPanel(t,x))
           continue
@@ -1547,7 +1591,7 @@ export function setupScience(index, colony) {
     current = id
     price()
     try {
-      if (!t.step && !t.lesson && !t.project && tech().includes('skills'))
+      if (!t.step && !t.lesson && !t.project && !t.coach && tech().includes('skills'))
         for (const ref of t.refs) {
           if (current !== id || token !== epoch) return
           if (['version', 'local'].includes(ref.type) && !ref.check) await manual(ref, 'compareFrozen')
@@ -1573,6 +1617,7 @@ export function setupScience(index, colony) {
           ...(!t.step
             ? {
                 budget: t.budget,
+                ...(t.coach ? {coach:t.coach} : {}),
                 analysis: !!analysisAllowed(),
                 text: t.text,
                 ...(t.lesson ? { lesson: true } : {}),
@@ -1637,9 +1682,13 @@ export function setupScience(index, colony) {
       return showCapabilities(true)
     }
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
-    const project = planning()
-    const lesson = composing()
-    const missing = !project && missingMapTech(text.value, tech(), lesson)
+    const wantsCoach = reviewing()
+    const coach = wantsCoach ? await window.speciesTree.science({lessonContext:true,index:coachTarget?0:index()}) : undefined
+    if (coachTarget && wantsCoach && coach?.env!==coachTarget) throw Error('Открой карту проверяемого этапа')
+    coachTarget = undefined
+    const project = !coach && planning()
+    const lesson = !coach && composing()
+    const missing = !coach && !project && missingMapTech(text.value, tech(), lesson)
     if (missing) {
       out.textContent =
         'Сначала изучи «' + research.find((t) => t.id === missing).name + '». Кредиты не списаны.'
@@ -1655,6 +1704,7 @@ export function setupScience(index, colony) {
         !(canProject() && (escortRequest(text.value) || planCourse(text.value,tech()))))
       throw Error('Подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.')
     return run({
+      coach,
       lesson,
       project,
       projectId: selectedProject ?? recentProject,
@@ -1703,6 +1753,7 @@ export function setupScience(index, colony) {
   $('#sRead').onclick = () => reading(!dialog.classList.contains('reading'))
   $('#sClose').onclick = () => dialog.close()
   dialog.onclose = () => {
+    coachTarget = undefined
     pause()
     replay = null
     diagnostics.clear()

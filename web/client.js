@@ -1480,12 +1480,12 @@ function drawTankHud(tank, snap, selected) {
 }
 
 const rewardNames = {
-  fullPickup: "мешок полон",
+  fullPickup: "подбор при 12/12",
   drillProgress: "распил", drillIdle: "пила вхолостую", drillOverheat: "перегрев пилы",
   drillFull: "пила при полном мешке", руда: "фрагмент добыт",
   pointProgress: "дистанция до точки", markerToward: "к маркеру", markerAway: "от маркера", markerAvoid: "к маркеру",
   markerLeave: "от маркера", markerStay: "дистанция",
-  подход_материал: "к материалу", подход_руда: "к руде",
+  подход_материал: "к материалу", подход_руда: "к руде", от_руды: "от руды",
   ход_без_куска: "ход без материала", ход_от_куска: "ход от материала"
 };
 
@@ -1502,7 +1502,7 @@ function drawRewardLabels(view) {
     // Keep opposite signs separate even if the net change is zero.
     const key = p.reason + Math.sign(p.amount);
     const prev = rows.get(key);
-    rows.set(key, {event:p, age, amount:(prev?.amount || 0) + p.amount});
+    rows.set(key, {event:p, age, count:(prev?.count || 0) + 1, amount:(prev?.amount || 0) + p.amount});
   }
   ctx.save();
   ctx.font = "700 13px Segoe UI, sans-serif";
@@ -1523,8 +1523,9 @@ function drawRewardLabels(view) {
     const reach = body * (recipeHas(outputs,"fire") ? 1 + snap.barrelL / snap.tankR : recipeHas(outputs,"drill") ? 1.55 : 1);
     const offset = id === followId || y + reach + 35 > canvas.clientHeight - 76 ? 38 : 8;
     let slot = 0;
-    for (const {event,amount,age} of [...rows.values()].sort((a,b)=>a.age-b.age)) {
-      const reason = rewardNames[event.reason] || event.reason.replaceAll("_"," ");
+    for (const {event,amount,age,count} of [...rows.values()].sort((a,b)=>a.age-b.age)) {
+      const reason = (rewardNames[event.reason] || event.reason.replaceAll("_"," ")) +
+        (event.reason === "fullPickup" && count > 1 ? " ×" + count : "");
       const value = Math.abs(amount);
       const number = value < .0005 ? "<0.001" : String(+value.toFixed(3));
       const text = reason + (amount > 0 ? " +" : " −") + number;

@@ -3,7 +3,7 @@ import { labCapacity } from '../beta/policy'
 import { extent } from '../engine/design'
 import { mote } from '../engine/physics'
 import { paint } from '../engine/ore'
-import { deliveryPreset, drillPreset } from '../engine/rules'
+import { miningRules } from '../engine/rules'
 import { spawn, type World } from '../engine/state'
 import { contact, visible, addWall } from '../engine/walls'
 
@@ -233,16 +233,7 @@ export function arrange(
     }
     w.name = 'Поиск и добыча руды · ' + g.b.s.name
     // Keep the source network and its reward settings untouched.
-    g.overrides = {
-      ...drillPreset,
-      ...(w.miningRoute && { searchMax: 12, fullPickup: 0.5, material: deliveryPreset.material }),
-      ...(followMarker && { markerToward: 0.5, markerAway: 0.5 }),
-      ...(returnHome && {
-        pointMin: 12,
-        pointProgress: deliveryPreset.pointProgress,
-        delivery: deliveryPreset.delivery,
-      }),
-    }
+    g.overrides = miningRules(!!w.miningRoute, !!followMarker, !!returnHome)
     for (const rule of [...w.sheet.rewards, ...w.sheet.penalties]) rule.on = rule.key === 'approachPopup'
   }
 }

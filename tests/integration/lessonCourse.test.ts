@@ -1,3 +1,5 @@
+import { checkedScoring, lessonRules } from '../../src/assistant/lessonRules'
+import { sections } from '../../src/engine/rules'
 import { test, expect } from 'vitest'
 import { planCourse, wantsProject } from '../../src/assistant/course'
 import {
@@ -139,4 +141,15 @@ test('model stages validate research, length, command permissions and route opti
   ]) {
     expect(() => compileStages({ stages }, ids)).toThrow()
   }
+})
+
+test('the assistant can tune every species rule, with no arbitrary keys or values', () => {
+  const rules = Object.fromEntries(lessonRules.map(r => [r.key, r.max]))
+  expect(new Set(Object.keys(rules))).toEqual(new Set(Object.values(sections).flat()))
+  expect(checkedScoring(rules)).toEqual(rules)
+  const scoring = { approachOre: 0.001, awayOre: 0.0007, drillIdle: 0 }
+  expect(compileLesson({commands:[], goal:'mining', scoring}, ['mentorMaps','drill'])).toMatchObject({scoring})
+  expect(() => checkedScoring(scoring, {outputs:['drill'], wires:[55]})).toThrow(/Руда/)
+  for (const bad of [{awayOre: -1}, {awayOre: 1}, {death: Infinity}, {other: 1}, {ore:'5'}, null])
+    expect(() => checkedScoring(bad)).toThrow()
 })

@@ -1,3 +1,6 @@
+import { reviewPanel } from './courseExam'
+import { courseFeedback } from './courseFeedback'
+import { scoringSummary } from '../assistant/lessonRules'
 import { cosIcon } from './cosmos'
 import { routeCost } from '../assistant/science'
 import { checkLabel } from '../assistant/checks'
@@ -13,7 +16,7 @@ const refreshCourse = new WeakMap()
 export function trackCourses(rows) {
   results = rows
   const active = rows.find((x) => x.active)
-  const key = active ? [active.id, active.index, active.env, active.passed, active.training, active.rewardsEnabled].join(':') : ''
+  const key = active ? [active.id, active.index, active.env, active.passed, active.training, active.rewardsEnabled, active.demonstrations, active.review?.status, active.review?.done, active.outdated, JSON.stringify(active.rules)].join(':') : ''
   const changed = key !== lastActive
   if (changed) {
     lastActive = key
@@ -57,7 +60,7 @@ export function trackLesson(progress) {
   lastLesson = key
   lessonBadge.hidden = false
   lessonBadge.classList.toggle('passed', passed)
-  const label = passed ? '✓ Урок пройден' : checkLabel(done)
+  const label = passed ? '✓ Цель на карте' : checkLabel(done)
   const current = amount ? (done.startsWith('deliver ') ? ' · рекорд ' : ' · уже ') + amount.toLocaleString('ru-RU') : ''
   lessonBadge.firstChild.textContent = (showing ? 'Показ ' : '') + step + '/' + count
   lessonBadge.lastChild.textContent = status || label + current
@@ -81,8 +84,15 @@ export function courseShortcut(open, button, resume) {
   updateBadge = (active) => {
     b.hidden = !active
     if (!active) return
-    b.textContent = (active.passed ? '✓ ' : '') + 'План ' + (active.index + 1) + '/' + active.count
-    b.title = active.passed ? 'Задача выполнена. Посмотреть результаты' : 'Показать ход обучения'
+    const state = active.review?.status
+    const r = active.review
+    const wins = r?.skills.reduce((sum,skill)=>sum+skill.trials.filter(v=>v.passed).length,0)
+    b.dataset.state = active.outdated ? 'old' : state ?? ''
+    b.textContent = state === 'running' ? 'Проверка · '+r.done+'/'+r.total
+      : state === 'error' ? 'Ошибка проверки'
+      : state ? (active.outdated ? 'Прошлый итог' : state==='passed' ? '✓ Зачёт' : 'Разбор')+' · '+wins+'/'+r.total
+      : 'План ' + (active.index + 1) + '/' + active.count
+    b.title = active.review ? 'Посмотреть проверку навыков' : 'Показать ход обучения'
   }
   updateBadge(results.find((x) => x.active))
 }
@@ -98,6 +108,45 @@ const labels = {
   lesson: 'Урок',
   check: 'Проверка',
   prep: 'Подготовка',
+}
+const targets = new Map()
+function demonstrationGoal(id, index, step) {
+  const key = 'emergia:plan:demos:' + id + ':' + index
+  const min = step.demoOnly ? 1 : 0
+  let saved = targets.get(key)
+  try { saved ??= localStorage.getItem(key) } catch {}
+  const row = el('div', 'mpDemos')
+  const field = el('input', '')
+  field.type = 'number'
+  field.min = String(min)
+  field.max = '99'
+  field.inputMode = 'numeric'
+  field.setAttribute('aria-label', 'План показов · ' + step.title)
+  const status = el('small', '')
+  const less = el('button', '', '−'), more = el('button', '', '+')
+  less.type = more.type = 'button'
+  less.setAttribute('aria-label', 'Уменьшить число показов')
+  more.setAttribute('aria-label', 'Увеличить число показов')
+  function set(value, store = true) {
+    const n = Math.min(99, Math.max(min, Math.round(Number(value) || 0)))
+    field.value = String(n)
+    less.disabled = n === min
+    more.disabled = n === 99
+    status.textContent = step.demonstrations == null ? 'План' :
+      n ? 'Записано ' + step.demonstrations + ' из ' + n : 'Без обязательных показов'
+    if (store) {
+      targets.set(key, n)
+      try { localStorage.setItem(key, String(n)) } catch {}
+    }
+  }
+  less.onclick = () => set(+field.value - 1)
+  more.onclick = () => set(+field.value + 1)
+  field.onchange = () => set(field.value)
+  set(saved ?? 1, false)
+  const label = el('div', '')
+  label.append(el('b', '', 'Ручные показы'), status)
+  row.append(label, less, field, more)
+  return row
 }
 function shell(t, title, steps, button, edit) {
   const card = el('article', 'mentorPlan')
@@ -125,7 +174,16 @@ function shell(t, title, steps, button, edit) {
     )
     if (s.result) body.append(el('span', 'mpResult', s.result))
     line.append(el('span', 'mpDot', s.done ? '✓' : String(i + 1)), body)
-    details.append(line, el('p', '', s.detail))
+    details.append(line)
+    if (s.feedback) details.append(s.feedback)
+    const settings = s.feedback ? el('details','mpPracticeOptions') : details
+    if (s.feedback) {
+      settings.append(el('summary','','Цели, награды и ручные показы'))
+      details.append(settings)
+    }
+    settings.append(el('p', 'mpRoute', s.detail))
+    if (s.kind === 'lesson') settings.append(demonstrationGoal(t.id, i, s))
+    if (s.panel) details.append(s.panel)
     if (s.actions?.length) {
       const actions = el('div', 'mpActions')
       for (const [label, fn] of s.actions) actions.append(button(label, fn))
@@ -239,23 +297,28 @@ export function courseCard(t, report, options) {
     // The timer and counters change much more often than the steps or their actions.
     if (!changed) {
       const step = card.querySelector('.mpList').children[active.index + 1]
+      step?.querySelector('.mpFeedback')?.refresh?.(active)
       const result = step?.querySelector('.mpResult')
       if (result && result.textContent !== line) result.textContent = line
       return
     }
     const updated = buildCourse(t, report, options)
-    const previous = card.querySelectorAll('.mpList details')
-    updated.querySelectorAll('.mpList details').forEach((details, i) => {
+    const previous = card.querySelectorAll('.mpList > li > details')
+    updated.querySelectorAll('.mpList > li > details').forEach((details, i) => {
       const old = previous[i]
-      const next = details.parentNode.className === 'now' && old.parentNode.className !== 'now'
-      details.open = old.open || next
+      const opts = details.querySelector('.mpPracticeOptions')
+      if (opts) opts.open = !!old?.querySelector('.mpPracticeOptions')?.open
+      const next = details.parentNode.className === 'now' && old?.parentNode.className !== 'now'
+      details.open = old?.open || next || (active?.id === t.id && active.index + 1 === i && !!active.review)
     })
     card.replaceChildren(...updated.childNodes)
   })
   return card
 }
-function buildCourse(t, report, { button, edit, stage, back, unit }) {
+function buildCourse(t, report, { button, edit, stage, back, unit, coach }) {
   const runs = results.filter((x) => x.id === t.id)
+  const final = runs.findLast(r => r.review?.final || r.finalRetry)
+  const approved = r => r?.review ? r.review.status === 'passed' && !r.outdated : r?.passed && !r.program
   const steps = [
     {
       title: 'Подготовить копию · ' + unit,
@@ -271,37 +334,57 @@ function buildCourse(t, report, { button, edit, stage, back, unit }) {
     },
   ]
   for (const [i, s] of report.stages.entries()) {
-    const run = runs.findLast((x) => x.index === i)
+    const run = runs.find(x=>x.index === i && x.active) ?? runs.findLast((x) => x.index === i)
+    const skill = final?.review?.skills.find(x=>x.index===i)
+    const done = skill && ['passed','failed'].includes(final.review.status) ? skill.passed && !final.outdated : approved(run)
+    const state = run?.review?.status
     const prior = runs.findLast((x) => x.index === i - 1)
     const actions = []
-    if (!run && (!i || prior?.passed)) {
+    if (!run && (!i || approved(prior))) {
       if (i && !prior.active) actions.push(['К предыдущей карте', () => back(prior)])
       else actions.push([i ? 'Продолжить с этими весами' : 'Посмотреть первую карту', () => stage(s, i)])
     }
     if (run) actions.push([run.active ? 'Вернуться к уроку' : 'Открыть карту этапа', () => back(run)])
+    if (run?.active && state !== 'running') {
+      actions.push([state ? 'Проверить ещё раз' : i===report.stages.length-1 ? 'Проверить весь план' : 'Проверить навык',
+        () => window.speciesTree.science({exam:run.program ? true : report.stages,task:t.id,env:run.env})])
+      actions.push(['Разобрать с ИИ',()=>coach(run)])
+      if (run.rules?.fullPickup || run.rules?.drillFull) {
+        actions.push(['Убрать штрафы за полный мешок',async ()=>{
+          const rpc = args=>window.speciesTree.science({lessonContext:true,index:0,...args})
+          const v = await rpc({})
+          if (v.env !== run.env) throw Error('Открой карту нужного этапа')
+          await rpc({env:run.env,task:t.id,before:v.values,patchRules:{fullPickup:0,drillFull:0}})
+        }])
+      }
+    }
     const mining = s.goal === 'mining' && s.escort?.mode !== 'follow'
+    const demoOnly = run ? run.rewardsEnabled === false : !!s.demoOnly
     const method = run?.training === false ? 'Обучение выключено'
-      : run?.rewardsEnabled === false ? 'Только показ · награды выключены'
+      : demoOnly ? 'Только показ · награды выключены'
       : 'Показ + самообучение'
-    const hint = !mining || run?.rewardsEnabled === false || run?.training === false || (!run && s.warning?.includes('руду под пилой')) ? '' : run?.oreSensor === false
+    const fees = run?.rules ?? s.scoring
+    const hint = !mining || demoOnly || run?.training === false || (!run && s.warning?.includes('руду под пилой')) ? '' : run?.oreSensor === false
       ? 'Нет входа «Руда». Для обучения подходу подключи его в круге или куполе.'
-      : s.escort
-        ? 'Когда пора пилить, сближение с видимой жилой в заданной зоне даёт очки, удаление от неё снимает. При сборе и возврате штрафа нет.'
-        : 'Приближение к видимой руде даёт очки, удаление от неё снимает.'
+      : (s.escort ? 'Во время распила в целевой зоне' : 'Для видимой руды') +
+        ' · подход ' + (fees?.approachOre === 0 ? 'без бонуса' : 'даёт очки') + ', отход ' +
+          (fees?.awayOre === 0 ? 'без штрафа.' : 'снимает очки.')
     steps.push({
       title: s.title,
-      method,
+      method, demoOnly,
+      demonstrations: run?.demonstrations ?? 0,
       kind: 'lesson',
-      done: !!run?.passed,
-      status: run?.passed
-        ? 'цель достигнута'
-        : run?.active
-          ? 'на карте'
-          : !run && i && !prior?.passed
-            ? 'после этапа ' + i
-            : '',
+      done: !!done,
+      feedback: run && (run.passed || run.review) && courseFeedback(run,s),
+      panel: run?.review && reviewPanel(run,report.stages,button,stage),
+      status: state==='running' ? 'идёт проверка' : state==='error' ? 'проверка прервана'
+        : run?.outdated ? 'обнови проверку' : skill && !skill.passed ? 'повторить навык' : state==='failed' && !run.review.final ? 'нужен повтор'
+        : done ? (state || skill ? 'зачёт' : 'цель достигнута') : run?.active ? 'на карте'
+        : !run && i && !approved(prior) ? 'после этапа ' + i : '',
       live: !!actions.length && (!run || run.active),
-      detail: [s.criterion, hint, s.warning].filter(Boolean).join(' '),
+      detail: [s.criterion, hint, scoringSummary(run ? Object.fromEntries(Object.keys(s.scoring ?? {}).map(k=>[k,run.rules?.[k]])) : s.scoring),
+        run && mining && !demoOnly ? 'При полном мешке · подбор ' + (run.rules?.fullPickup ? '−'+run.rules.fullPickup+' за кусочек' : 'без штрафа') +
+          ', пила ' + (run.rules?.drillFull ? '−'+run.rules.drillFull+' в секунду на полной мощности.' : 'без штрафа.') : '', s.warning].filter(Boolean).join('\n'),
       result: run && resultLine(run),
       actions,
     })
@@ -312,7 +395,7 @@ function buildCourse(t, report, { button, edit, stage, back, unit }) {
     el(
       'small',
       'mpHint',
-      'Можешь показать пример или сразу нажать «Старт». Для зачёта юнит должен справиться сам. Веса переходят на следующий этап.',
+      'Число показов — ориентир. Можно сразу нажать «Старт». Для зачёта юнит должен справиться сам. Веса переходят на следующий этап.',
     ),
   )
   if (report.warning) bar.after(el('p', 'mpWarn', report.warning))

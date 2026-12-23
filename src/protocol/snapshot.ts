@@ -1,3 +1,4 @@
+import { passedLesson } from '../assistant/courseReview'
 import { eligible, sharingProgress, sharingInterval } from '../training/sharing'
 import { timings } from '../training/demo'
 import { totals } from '../engine/rules'
@@ -429,13 +430,9 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     courseResults: s.runs.flatMap(run => {
       const c = run.course
       if (!c || run.groups[0]?.b.s.removed) return []
-      const passed = run.objectives ? run.objectives.passed : c.goal === 'mining'
-        ? c.cuts > 0 && (!c.returnHome || c.delivered >= 12) && (!c.followMarker || c.reached)
-        : c.goal === 'delivery' ? c.delivered > 0
-        : c.goal === 'pickup' ? c.picked > 0
-        : c.goal === 'wall' ? c.reached
-        : false
-      return [{ ...c, rewardsEnabled: run.rewardsEnabled !== false, training: run.mode === 'train',
+      const passed = passedLesson(run)
+      return [{ ...c, program: !!run.curriculum, review: run.review, outdated: !!run.review && run.ticks !== run.review.ticks,
+        rules: {...run.groups[0].overrides,...run.escort?.rates}, rewardsEnabled: run.rewardsEnabled !== false, training: run.mode === 'train',
         ...(c.goal === 'mining' && { oreSensor: run.groups[0].b.s.wires.some(i => [0,7,14,60,69,78].includes(i)) }),
         ...(run.escort && {escort:true, progress:lessonProgress(run)}), passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
     }),

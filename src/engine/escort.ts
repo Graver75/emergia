@@ -10,7 +10,7 @@ import { load } from './cargo'
 import { resetMemory } from '../brain/net'
 import { geometry } from './geometry'
 import { paint } from './ore'
-import { deliveryPreset, drillPreset } from './rules'
+import { miningRules, escortRates } from './rules'
 import { dt, reward, type Point, type Tank, type World } from './state'
 
 export const escortKinds = [
@@ -24,6 +24,7 @@ export const escortKinds = [
 export type EscortKind = (typeof escortKinds)[number]
 export type EscortState = {
   config: EscortConfig
+  rates?: typeof escortRates
   startTick: number
   signalAt: number | null
   // The example can trigger the very same events but never advances the test.
@@ -42,6 +43,7 @@ export function validEscort(w: World) {
   const { config, startTick, signalAt, demo } = state
   const expected = escortSteps(config)
   return (
+    (!state.rates || [state.rates.escortRange,state.rates.escortPace].every(v => Number.isFinite(v) && v>=0 && v<=5)) &&
     w.side === 1600 &&
     !w.worldId &&
     !w.deposits &&
@@ -89,20 +91,7 @@ export function startEscort(w: World, config: EscortConfig) {
   w.miningRoute = { returnHome: delivery, followMarker: hasSignal(config) }
   for (const row of [...w.sheet.rewards, ...w.sheet.penalties])
     row.on = config.mode !== 'follow' && row.key === 'approachPopup'
-  w.groups[0].overrides = {
-    ...(config.mode !== 'follow' && {
-      ...drillPreset,
-      material: deliveryPreset.material,
-      searchMax: 12,
-      fullPickup: 0.5,
-    }),
-    ...(hasSignal(config) && { markerToward: 0.5, markerAway: 0.5 }),
-    ...(delivery && {
-      pointMin: 12,
-      pointProgress: deliveryPreset.pointProgress,
-      delivery: deliveryPreset.delivery,
-    }),
-  }
+  w.groups[0].overrides = config.mode === 'follow' ? {} : miningRules(true, hasSignal(config), delivery)
   resetEscort(w, false)
 }
 
@@ -240,10 +229,11 @@ export function escortDelivery(w: World, t: Tank) {
 export function escortReward(w: World, t: Tank, before: number, after: number) {
   if (!w.rewardsEnabled || t.species !== 0 || w.marker.active || (w.home && load(t) >= 12)) return
   const { min, max, speed } = w.escort!.config
+  const rates = w.escort!.rates ?? escortRates
   const error = (d: number) => Math.max(0, d - max, min - d)
   const progress = (error(before) - error(after)) / 150
   if (progress)
-    reward(w, t, Math.max(-dt, Math.min(dt, progress)), 'дистанция_оператора', undefined, true)
+    reward(w, t, Math.max(-dt, Math.min(dt, progress)) * rates.escortRange, 'дистанция_оператора', undefined, true)
   if (error(after) > 0) return
   // Encourage matching velocity during escort. Once mining begins, staying
   // safely near the moving pilot is enough, so stopping at the ore is valid.
@@ -252,5 +242,5 @@ export function escortReward(w: World, t: Tank, before: number, after: number) {
   if (o?.steps[current?.index ?? 0] !== 'escort') return
   const op = w.operator!
   const alignment = Math.max(-1, Math.min(1, (op.vx * t.vx + op.vy * t.vy) / (speed * speed)))
-  reward(w, t, alignment * dt * 0.4, 'сопровождение', undefined, true)
+  reward(w, t, alignment * dt * rates.escortPace, 'сопровождение', undefined, true)
 }

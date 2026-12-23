@@ -1,3 +1,5 @@
+import { coachTool, prepareCoach, coachReport } from './mentorCoach.mjs'
+import { checkedScoring, scoringSchema } from '../src/assistant/lessonRules.ts'
 import {
   lessonTool,
   compileLesson,
@@ -8,7 +10,7 @@ import {
   simplePickupEdit,
   withoutHome,
 } from '../src/assistant/mapCommands.ts'
-import { checkSchema, checkLabel, lessonChecks } from '../src/assistant/checks.ts'
+import { checkSchema, checkLabel, lessonChecks, examTurns } from '../src/assistant/checks.ts'
 import { initialCargo, checkRoute } from '../src/assistant/lessonMap.ts'
 import { escortSchema, escortDefaults, escortRequest, escortRequired, escortStage, validateEscortPlan } from '../src/assistant/escort.ts'
 import { planCourse, wantsProject } from '../src/assistant/course.ts'
@@ -86,6 +88,9 @@ const fields = {
   checks: checkSchema,
   distance: fixed,
   repeats: fixed,
+  scoring: scoringSchema,
+  demoOnly: {type:'boolean',description:'Режим без начисления наград и штрафов. По умолчанию false.'},
+  turns: {type:'array', minItems:3, maxItems:3, items:{type:'integer', minimum:0, maximum:3}},
   seed: fixed,
   layout: {
     type: 'array',
@@ -127,7 +132,7 @@ const defs = {
   measureSignal: ['ref', 'kind', 'index', 'layer', 'from', 'start', 'end'],
   compareFrozen: ['ref'],
   previewWorld: ['ref'],
-  planLesson: ['ref', 'goal', 'escort', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
+  planLesson: ['ref', 'demoOnly', 'scoring', 'turns', 'goal', 'escort', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
   proposeDesign: ['ref', 'patch'],
 }
 const tools = Object.entries(defs).map(([name, keys]) => ({
@@ -253,7 +258,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   }
   for (const r of await q("select uid,data from ai_tasks where data->>'state'='running'"))
     await tx(() => end(r.uid, r.data, 'uncertain'))
-  const publicTask = ({ messages, device, mapMode, projectMode, ...t }) => t
+  const publicTask = ({ messages, coachMode, device, mapMode, projectMode, ...t }) => t
   const cost = (m, i, o) => Math.ceil(((i * m.input + o * m.output) * m.markup) / 1000)
   const lock = (fn) => serial(() => tx(fn))
   async function admin(b) {
@@ -505,6 +510,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         return {
           goal,
           loaded,
+          ...(args.demoOnly === true && {demoOnly:true}),
+          ...(args.turns !== undefined && tech.includes('mentorPlan') ? {turns:examTurns(args.turns)} : {}),
+          ...(args.scoring !== undefined ? { scoring: checkedScoring(args.scoring, copy, !!args.escort) } : {}),
           ...(args.cargo !== undefined ? {cargo} : {}),
           ...(checks ? {checks} : {}),
           distance,
@@ -788,7 +796,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     )
     if (
       t.state !== 'done' ||
-      t.diagnostic ||
+      t.diagnostic || t.coachMode ||
       !withoutHome(t.text) ||
       t.reports?.some((r) => r.name === 'planLesson') ||
       !tech.includes('mentorMaps')
@@ -967,18 +975,19 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         }
         const reports = []
         const diagnostic = b.refs.some(r => r.type === 'diagnostic')
+        const coach = !diagnostic && b.coach ? prepareCoach(b.coach,b.text,tech) : null
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
-        const escortIntent = !diagnostic && b.project!==true && escortRequest(b.text)
-        const project = tech.includes('mentorPlan') && !diagnostic && b.lesson !== true &&
+        const escortIntent = !coach && !diagnostic && b.project!==true && escortRequest(b.text)
+        const project = !coach && tech.includes('mentorPlan') && !diagnostic && b.lesson !== true &&
           (b.project === true || wantsProject(b.text, !!previousProject))
-        const lesson = !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+        const lesson = !coach && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           (b.lesson === true || wantsMap(b.text, !!previousMap))
         const course = lesson && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
         if (
-          !course && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
-          !/сигнал|метк|маркер|маяк|исчез/i.test(b.text) &&
+          !coach && !course && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          !/сигнал|метк|маркер|маяк|исчез|наград|штраф|поощр|коэффициент/i.test(b.text) &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
           /домой|возвра|к базе|на базу/i.test(b.text) &&
@@ -994,7 +1003,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             note = 'Проверь параметры карты. ' + e.message
           }
         } else if (
-          !lesson && !project && !requestsLidar(b.text) &&
+          !coach && !lesson && !project && !requestsLidar(b.text) &&
           !/карт|урок|тренир|упражнен/i.test(b.text) &&
           ref >= 0 &&
           /сделай|настрой|собери|подготовь|добавь|исправь|переделай/i.test(b.text) &&
@@ -1077,7 +1086,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
         const needed = escortIntent && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
-        if (needed) {
+        if (coach) {
+          t.coachMode = coach.scope
+          t.messages = coach.messages
+        } else if (needed) {
           const label={mentorMaps:'Учебные карты',mentorPlan:'Планирование',operator:'Оператор',receptor:'Рецептор',drill:'Пила'}[needed]
           t.answer = 'Для урока сопровождения сначала изучи «'+label+'». Кредиты не списаны.'
           t.researchId=needed
@@ -1186,7 +1198,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           : {}),
         max_tokens: 900,
       }
-      if (t.diagnostic) {
+      if (t.coachMode) {
+        need(tech.includes('mentorMaps') && (!t.coachMode.task || tech.includes('mentorPlan')))
+        payload.tools = [coachTool]
+        payload.tool_choice = 'required'
+      } else if (t.diagnostic) {
         if (payload.tools && !t.noMoreTools) payload.tools = diagnosticTools(fields.layout, tech)
         else delete payload.tools
       } else if (t.projectMode) {
@@ -1255,7 +1271,18 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         })
         t.spent = Math.min(t.budget, t.spent + fee)
         const message = response.choices?.[0]?.message
-        if (t.projectMode) {
+        if (t.coachMode) {
+          const call = message?.tool_calls?.[0]?.function
+          try {
+            need(!t.stop && call.name==='reviewLesson' && call.arguments.length<=5000)
+            const { answer, ...report } = coachReport(t.coachMode,JSON.parse(call.arguments))
+            t.reports = [{name:'reviewLesson',version:1,args:{},report}]
+            t.answer = answer
+          } catch {
+            t.answer = 'Не удалось проверить предложение по уроку. Правила и веса остались без изменений.'
+          }
+          state = t.stop ? 'cancelled' : 'done'
+        } else if (t.projectMode) {
           const call = message?.tool_calls?.[0]?.function
           try {
             need(!t.stop && call.name === 'buildProject' && call.arguments.length <= 12000)
@@ -1311,7 +1338,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 t.answer =
                   (report.layout ? describeLayout(report.layout, report.goal, report) : report.criterion) +
                   (report.layout && report.checks ? '\n\n' + report.criterion : '') +
-                  '\n\nПроверь схему и нажми **«Открыть на паузе»**. Показ остаётся за тобой.'
+                  '\n\nПроверь схему и нажми **«Открыть на паузе»**. Можешь показать пример или запустить самообучение.'
                 state = 'done'
               }
             }

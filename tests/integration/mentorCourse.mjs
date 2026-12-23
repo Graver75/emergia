@@ -29,6 +29,7 @@ const ai = await mentor(
   (fn) => fn(),
   async (payload) => {
     calls.push(payload)
+    const coach = payload.tools?.[0]?.function.name === 'reviewLesson'
     const project = payload.tools?.[0]?.function.name === 'buildProject'
     const message =
       payload.messages.at(-1).role === 'tool'
@@ -40,8 +41,8 @@ const ai = await mentor(
                 type: 'function',
                 id: 'test',
                 function: {
-                  name: project ? 'buildProject' : 'inspectSpecies',
-                  arguments: JSON.stringify(project ? revision : { ref: 0 }),
+                  name: coach ? 'reviewLesson' : project ? 'buildProject' : 'inspectSpecies',
+                  arguments: JSON.stringify(coach ? {answer:'Два касания',verdict:'passed',scoring:{fullPickup:0,drillFull:0},turns:[2,0,3]} : project ? revision : { ref: 0 }),
                 },
               },
             ],
@@ -225,4 +226,14 @@ assert.equal(calls.length, 1)
 console.log(
   'OK: 8 miner requests without model calls, combat project, saved step, revision and research gates',
 )
+await research(['mentorPlan'])
+const coach = {index:0,env:'practice-2',course:{id:'miner',count:2,index:1},check:{status:'failed'},outputs:['drill'],wires:[60],values:{fullPickup:0.5,drillFull:0.5},stats:{fullPickup:{count:2,sum:-1}}}
+const analyzed = await run({action:'step',step:0,text:'Почему штраф за полный мешок?',refs:[],id:'check_bag_002',thread,model:model.id,budget:10,device:'local-test',coach})
+assert.equal(analyzed.answer,'Два касания')
+assert.equal(analyzed.reports[0].report.verdict,'retry')
+assert.deepEqual(analyzed.reports[0].report.scoring,{fullPickup:0,drillFull:0})
+assert.deepEqual(analyzed.reports[0].report.turns,[2,0,3])
+assert.ok(calls.at(-1).messages.at(-1).content.includes('"count":2'))
+assert.ok(!analyzed.coachMode)
+console.log('OK: current rules, score delta, controlled correction and exam proposal')
 await db.close?.()

@@ -135,3 +135,14 @@ export function lessonChecks(p: Lesson, ids: string[], cargo: number) {
     throw Error('Нужна разгрузка или возвращение к базе')
   return steps
 }
+
+export function examTurns(turns: unknown): number[] {
+  if (turns === undefined) return [0,1,3]
+  if (!Array.isArray(turns) || turns.length!==3 || new Set(turns).size!==3 ||
+    !turns.every(x=>Number.isInteger(x) && x>=0 && x<=3)) throw Error('Нужны три разных направления проверки')
+  return turns
+}
+export function missedLabel(kind: string) {
+  return kind === 'wall' ? 'Задел стену' : kind === 'lost' ? 'Юнит погиб'
+    : kind === 'marker' ? 'Дойти до метки' : checkLabel(kind)
+}
