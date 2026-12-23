@@ -20,6 +20,59 @@
 #game #openWorlds[hidden] {
   display: none;
 }
+#game #launchMap:not([hidden]) {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  white-space: normal;
+  text-align: left;
+  color: #94d9ff;
+}
+#game #launchMap.away {
+  color: #63ffdf;
+  background: #0b3537;
+  border-color: #3ab4a2;
+}
+#game #partialRecall:not([hidden]) {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+  border-top: 1px solid #264255;
+  padding-top: 10px;
+}
+#partialRecall label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#game #partialRecall select {
+  width: 72px;
+}
+#partialRecall small {
+  color: #a4bfd0;
+  line-height: 1.4;
+}
+#worldPicker .world-fleet div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px,100%),1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+#worldPicker .world-fleet button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  white-space: normal;
+}
+#worldPicker .world-fleet button[aria-pressed=true] {
+  color: #7ef6dc;
+  border-color: #2cb699;
+  background: #103339;
+}
+#worldPicker .world-fleet span {
+  font-size: 12px;
+  color: #b0c9d9;
+}
 #openWorlds strong {
   color: #d3eaf9;
   font-size: 12px;

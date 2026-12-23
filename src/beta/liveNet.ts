@@ -6,6 +6,7 @@ import { systemsReadout } from '../ui/livingView'
 type Frame = {
   id: number
   version: number
+  versionLabel: string
   tick?: number
   decision?: number
   speed: number
@@ -138,7 +139,7 @@ export function liveNet(
       if (!tank) return
       snap.species[tank.species] = {
         index: tank.species,
-        name: b.s.name + ' · v' + d.version,
+        name: b.s.name + ' · ' + d.versionLabel,
         body: b.s,
         color: snap.species[tank.species].color,
       }

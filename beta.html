@@ -81,6 +81,11 @@
             <button id="recall" title="После отзыва груз останется на карте">Отозвать всех</button>
           </div>
           <div id="fleets"></div>
+          <div id="partialRecall" hidden>
+            <label>Вернуть с карты <select id="returnCount" aria-label="Сколько юнитов отозвать"></select></label>
+            <button type="button" id="returnPart">Отозвать часть</button>
+            <small>Сначала вернутся пустые юниты. Груз останется на карте.</small>
+          </div>
         </div>
         <div class="cos-card" id="usedBudget" hidden>
           <div class="cos-title" data-glyph="layer">Ресурсы роя<i class="cos-stripes"></i></div>
@@ -93,6 +98,7 @@
         <div id="pilotFee" class="cos-card" hidden></div>
         <div class="cos-card" id="launcher">
           <div class="cos-title" data-glyph="pilot">Выпуск роя<i class="cos-stripes"></i></div>
+          <button type="button" id="launchMap" hidden></button>
           <div class="model-picker">
             <div id="portrait" class="map-dial" hidden></div>
             <div>

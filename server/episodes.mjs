@@ -18,26 +18,26 @@ export async function episodes({ q }, pool, lib) {
         "select id,created::float8 created,meta - 'rocks' as meta,octet_length(tape) bytes from episodes where uid=$1 order by created desc",
         uid,
       )
-      const families = new Map(
-        (await q('select id,family from species_versions where uid=$1', uid)).map((x) => [
-          x.id,
-          x.family,
-        ]),
+      const versions = new Map(
+        (await q('select id,family,num from species_versions where uid=$1', uid)).map((x) => [x.id, x]),
       )
       for (const { meta } of rows) {
-        meta.family = families.get(meta.parent)
+        const node = versions.get(meta.parent)
+        meta.family = node?.family
+        meta.num = node?.num
         if (meta.exam) meta.exam.family = meta.family
       }
       return rows
     }
     if (typeof id !== 'string' || !/^[-\w]{8,64}$/.test(id)) throw Error('Неверный номер записи')
     const [row] = await q(
-      "select meta - 'rocks' as meta" +
+      "select meta - 'rocks' as meta, (select num from species_versions v where v.uid=$1 and v.id=episodes.meta->>'parent') as num" +
         (action === 'read' ? ',tape' : '') +
         ' from episodes where uid=$1 and id=$2',
       uid,
       id,
     )
+    if (row) row.meta.num = row.num
     if (action === 'save') {
       if (row) return row.meta
       const [quota] = await q(
@@ -93,6 +93,7 @@ export async function episodes({ q }, pool, lib) {
         at: Math.max(0, Math.min(end - start, (at ?? 0) * 6 - 180)),
         parent,
         family: node.family,
+        num: node.num,
         version,
         name: clip.models[version].spec.name,
         seconds: (end - start + 1) / 60,

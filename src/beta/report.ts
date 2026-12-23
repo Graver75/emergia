@@ -6,6 +6,7 @@ import type { Player } from './arena'
 import { byId } from './tree'
 import { migoDiscovered, sampleAmount } from '../ui/discovery'
 import './report.css'
+import { versionLabel, type VersionNumbers } from './versionLabel'
 
 type Life = NonNullable<Player['lives']>[number]
 type Stat = {
@@ -25,6 +26,7 @@ type Entry = {
   data?: {
     version?: number
     count?: number
+    map?: string
     x?: number
     y?: number
     price?: number
@@ -35,11 +37,12 @@ type Entry = {
     id?: string
   }
 }
-type Report = {
+type Report = VersionNumbers & {
   versions: Record<number, { name: string; look?: Appearance }>
   stats: Record<number, Stat>
   total: number
   active: number | null
+  activeMaps?: Record<number, { name: string; startedAt?: number; currentTanks: number[] }>
   startedAt?: number
   currentTanks: number[]
   lives: Life[]
@@ -116,10 +119,11 @@ function missions(data: Report) {
     if (!row.versions.includes(life.version)) row.versions.push(life.version)
   }
   if (data.active != null) add(data.active, data.startedAt)
+  for (const [run, map] of Object.entries(data.activeMaps ?? {})) add(+run, map.startedAt)
   return [...list.values()].sort((a, b) => b.id - a.id)
 }
 function version(data: Report, id: number) {
-  return (data.versions[id]?.name || 'Вид') + ' · v' + id
+  return (data.versions[id]?.name || 'Вид') + ' · ' + versionLabel(data, id)
 }
 function badge(title: string, live = false) {
   return text(title, 'rh-badge' + (live ? ' on' : ''))
@@ -138,11 +142,12 @@ function empty(message: string) {
   return div('rh-empty', icon('history', 30), message)
 }
 function missionPanel(data: Report, run: Mission) {
-  const live = run.id === data.active
+  const map = data.activeMaps?.[run.id]
+  const live = !!map || run.id === data.active
   const head = div(
     'rh-head',
     element('h3', '', 'Экспедиция №' + run.id),
-    badge(live ? 'На карте' : 'Завершена', live),
+    badge(map?.name ?? (live ? 'На карте' : 'Завершена'), live),
   )
   const panel = div('rh-detail', head)
   if (run.startedAt)
@@ -168,7 +173,7 @@ function missionPanel(data: Report, run: Mission) {
     const row = element('details', 'rh-crew-row')
     const summary = element('summary', 'rh-grid')
     const name = div('rh-name', element('strong', '', '№' + t.tank), text(version(data, t.version)))
-    if (live && data.currentTanks.includes(t.tank)) name.classList.add('present')
+    if (live && (map?.currentTanks ?? data.currentTanks).includes(t.tank)) name.classList.add('present')
     const amount = div('rh-amount', money(t.delivered), meter(max ? t.delivered / max : 0, false))
     summary.append(name, text(duration(t.seconds)), text(num(t.trips)), amount, icon('down', 15))
     const facts = div('rh-facts')
@@ -278,16 +283,17 @@ function journal(data: Report) {
       case 'deploy':
         glyph = 'pilot'
         title = 'Выпуск роя'
-        note = [v, d?.count && unitCount(d.count)].filter(Boolean).join(' · ')
+        note = [d?.map, v, d?.count && unitCount(d.count)].filter(Boolean).join(' · ')
         break
       case 'recall':
         glyph = 'back'
-        title = v ? 'Группа отозвана' : 'Рой отозван'
-        note = v
+        title = v || d?.count ? 'Часть роя отозвана' : 'Отряд отозван'
+        note = [d?.map, v, d?.count && unitCount(d.count)].filter(Boolean).join(' · ')
         break
       case 'expired':
         glyph = 'clock'
         title = 'Экспедиция завершена'
+        note = d?.map ?? ''
         break
       case 'marker':
         glyph = 'flag'
@@ -488,7 +494,7 @@ export function openReport(request: (path: string) => Promise<Report>, uid: stri
       right.scrollTop = 0
     }
     for (const row of items) {
-      const active = runs && row.id === data.active
+      const active = runs && (row.id === data.active || !!data.activeMaps?.[row.id])
       const btn = button('', '', () => choose(row.id), 'rh-option')
       const identity = div('rh-ident', element('strong', '', label(row)))
       if (active) identity.append(badge('На карте', true))
@@ -502,7 +508,7 @@ export function openReport(request: (path: string) => Promise<Report>, uid: stri
         const caption = mission.startedAt
           ? day(mission.startedAt) + ' · ' + time(mission.startedAt)
           : row.versions.map((v) => version(data, v)).join(', ')
-        identity.append(text(caption, 'rh-sub'))
+        identity.append(text([data.activeMaps?.[row.id]?.name, caption].filter(Boolean).join(' · '), 'rh-sub'))
       }
       btn.title =
         sort === 'rate'

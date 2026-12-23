@@ -528,6 +528,15 @@ sizeNode('size3', 'Размер III', 8500, 4, 'size2')
 sizeNode('size4', 'Размер IV', 12000, 5, 'size3')
 sizeNode('size5', 'Размер V', 12, 6, 'size4', [], 'spores')
 sizeNode('size6', 'Размер VI', 24, 7, 'size5', [], 'spores')
+c(
+  'split',
+  'Разделение роя',
+  'Отправляй отряды на разные карты открытых миров. Места, масса, энергия и вычисления общие. Разные версии требуют «Смешанного роя».',
+  3200,
+  3,
+  -2,
+  'pop2',
+)
 
 const materialResearch = research.filter((t) => t.currency !== 'spores')
 export function visibleResearch(migoDiscovered = false) {

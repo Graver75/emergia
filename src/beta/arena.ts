@@ -61,6 +61,7 @@ export type Player = {
   personal?: number
   deliveries?: number[]
   expeditionNo?: number
+  expeditionSerial?: number
   expeditionStartedAt?: number
   lives?: {
     expedition: number
@@ -303,7 +304,10 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
   const free = capacity(lim, swarmUsage(a, p), p.slots.length + p.locks.length, stats(b.s))
   if (count > free.count)
     throw Error('Бюджет колонии исчерпан. Уменьши численность или отзови экспедицию.')
-  if (!p.slots.length) p.expeditionNo = (p.expeditionNo ?? 0) + 1
+  if (!p.slots.length) {
+    p.expeditionNo = Math.max(p.expeditionSerial ?? 0, p.expeditionNo ?? 0) + 1
+    p.expeditionSerial = p.expeditionNo
+  }
   for (let j = 0; j < count; j++) {
     let id = w.groups.findIndex((g) => g.b.s.removed)
     if (id < 0) id = w.groups.length
@@ -320,13 +324,24 @@ export function deploy(a: Arena, p: Player, version: number, count: number) {
     if (delay || !respawn(a, id)) slot.launchAt = w.time + (delay || 0.25)
   }
 }
-export function recall(a: Arena, p: Player, expired = false, version?: number) {
+export function recall(a: Arena, p: Player, expired = false, version?: number, count?: number) {
   if (version !== undefined && (!Number.isInteger(version) || !p.tech.includes('mixed')))
     throw Error('Нужен смешанный рой')
   const w = a.w
-  if (!expired && position(p) && p.slots.every((s) => version === undefined || s.version === version))
+  let selected: Set<Player['slots'][number]> | undefined
+  if (count !== undefined) {
+    const eligible = p.slots.filter(s => version === undefined || s.version === version)
+    if (!p.tech.includes('split') || !Number.isInteger(count) || count < 1 || count > eligible.length)
+      throw Error('Проверь число юнитов для отзыва и исследование «Разделение роя»')
+    // Return empty units first. A slot in repair cannot immediately be reused.
+    const cargo = new Map(w.tanks.map(t => [t.species, t.material + (t.spores ?? 0) * 100]))
+    const loss = (s: Player['slots'][number]) => s.repair ? Infinity : (cargo.get(s.id) ?? 0)
+    selected = new Set(eligible.sort((a,b) => loss(a)-loss(b)).slice(0, count))
+  }
+  if (!expired && position(p) && p.slots.every(s => selected ? selected.has(s) : version === undefined || s.version === version))
     throw Error('Сначала заверши эвакуацию Оператора')
   p.slots = p.slots.filter((s) => {
+    if (selected && !selected.has(s)) return true
     if (version !== undefined && s.version !== version) return true
     if (expired && s.until > w.time) return true
     const t = w.tanks.find((t) => t.species === s.id)

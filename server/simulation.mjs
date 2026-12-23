@@ -1,4 +1,5 @@
 import { appearance } from '../src/beta/appearance.ts'
+import { applyFleetDelta } from './fleet.mjs'
 import { Recorder } from './recorder.mjs'
 import { Survey } from './fog.mjs'
 import { applyAnalysisGrant } from './analysisGrant.mjs'
@@ -222,17 +223,25 @@ function request({ op, map, key, data }) {
     if (previous >= 0 && previous !== slot) snap.baseRelocated = true
     return snap
   } else if (!p) return null
-  else if (op === 'model') return p.models.at(-1)
-  else if (op === 'report') return expeditionReport(p)
+  else if (op === 'syncFleet') {
+    applyFleetDelta(p, data.delta)
+    if (data.model) p.models.push(data.model)
+    return
+  } else if (op === 'report') return expeditionReport(p)
   else if (op === 'account') return account(a, p)
   else if (op === 'observe') return read(a, p, data)
   else if (op === 'recover') recover(a, p, data.token, data.price)
   else if (op === 'change') {
     change(p, data)
+    if (data.path === 'model') {
+      // Capture the publication before snapshot releases an expired slot.
+      const publication = { key, version: p.models.length - 1, model: p.models.at(-1) }
+      return { ...snapshot(r), publication }
+    }
   } else if (op === 'recall') {
     r.surveys.get(key).observe(a,p)
-    recall(a, p, false, data.version)
-    r.events.push([key, 'recall', { version: data.version }])
+    recall(a, p, false, data.version, data.count)
+    r.events.push([key, 'recall', { version: data.version, count: data.count }])
   } else if (op === 'operator') {
     if (!data.msg) return release(p, data.driver)
     const result = control(a, p, data.driver, data.msg)

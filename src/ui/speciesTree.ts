@@ -83,7 +83,7 @@ type Draft = { training?: Version['training']; id?: string; name: string; model:
 export function setupLibrary(
   worker: Worker,
   snapshot: () => Snapshot | undefined,
-  go: (v: number) => void,
+  go: (v: number, num: number) => void,
 ) {
   let uid = '',
     legacy = false,
@@ -202,7 +202,8 @@ export function setupLibrary(
   const family = (n: Version) => cat.families.find((f) => f.id === n.family)!
   const placed = (n: Version) =>
     lastSnap?.species.filter((r) => !r.gone && find(r.lineage)?.id === n.id) ?? []
-  const deployed = (n: Version) => n.pub != null && me.slots?.some((s: any) => s.version === n.pub)
+  const deployed = (n: Version) => n.pub != null &&
+    (me.fleetVersions?.includes(n.pub) ?? me.slots?.some((s: any) => s.version === n.pub))
   const read = (id: string) => store.api({ action: 'read', id })
   // The catalogue is enough for the editor preview. Only transfer the immutable
   // parent network to the worker when creating a model or starting a lesson.
@@ -310,7 +311,7 @@ export function setupLibrary(
     const { pub } = await store.api({ action: 'publish', id, confirmRisk })
     await refresh()
     draw()
-    status.textContent = 'Опубликовано · № ' + pub
+    status.textContent = 'Опубликована версия v' + find(id)!.num
     return pub
   }
   async function place(nodes: Version[]) {
@@ -800,9 +801,9 @@ export function setupLibrary(
         n.arch
           ? 'Архив'
           : deployed(n)
-            ? 'В экспедиции · № ' + n.pub
+            ? 'В экспедиции · v' + n.num
             : n.active
-              ? 'Опубликована · № ' + n.pub
+              ? 'Опубликована · v' + n.num
               : uid
                 ? 'Сохранено в колонии'
                 : 'На устройстве',
@@ -879,7 +880,7 @@ export function setupLibrary(
                 'В экспедицию →',
                 () => {
                   close()
-                  go(n.pub!)
+                  go(n.pub!, n.num)
                 },
                 'tree-accent',
               ),

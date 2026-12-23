@@ -3,6 +3,7 @@ import { worldCatalog } from './worldCatalog.mjs'
 import { operatorSocket } from './operator.mjs'
 import { account, newArena, join } from '../src/beta/arena.ts'
 import { change } from './simulation.mjs'
+import { applyFleetDelta, checkFleet, colonyRecord, fleetDelta, localPlayer } from './fleet.mjs'
 import { project, visibleLoot, Survey } from './fog.mjs'
 const lobby = newArena()
 // The waiting screen has no expedition or permanent progress.
@@ -23,6 +24,9 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     clients = new Set()
   const catalog = await worldCatalog(db, maps, settings)
   const { waiting, offer } = catalog
+  // active is the camera/Operator destination. Membership is independent:
+  // every room keeps simulating its own part of the same fleet.
+  const deployed = (key) => [...maps.values()].filter(r => r.records.has(key))
   async function loadChart(uid, arena) {
     const [row] = await db.q('select state from fog_charts where uid=$1 and arena=$2', uid, arena)
     return row?.state
@@ -114,10 +118,17 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     if (!row && (owners.some(Boolean) || meta.asleep)) throw Error('Не удалось загрузить карту')
     if (workers.length < Math.min(3, maps.size + 1)) workers.push(thread())
     const run = workers[maps.size % workers.length]
-    const r = { id, owners, loot: new Map(), call: (...args) => run(id, ...args) }
-    const players = await Promise.all(owners.map((k) => (k ? db.load(k) : null)))
+    const r = { id, owners, loot: new Map(), records: new Map(), call: (...args) => run(id, ...args) }
+    const players = await Promise.all(owners.map(async key => {
+      if (!key) return null
+      const saved = await db.load(key)
+      const player = localPlayer(saved, id)
+      const { models, ...record } = player
+      r.records.set(key, record)
+      if (!active.has(key) || saved.lastArena === id) active.set(key, r)
+      return player
+    }))
     const charts = new Map(await Promise.all(owners.filter(Boolean).map(async k => [k, await loadChart(k,id)])))
-    for (const p of players) if (p) p.lastArena = id
     const opened = await r.call('open', null, {
       state: row?.state,
       players,
@@ -128,7 +139,6 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     })
     r.legacy = opened.legacy
     maps.set(id, r)
-    for (const key of owners) if (key) active.set(key, r)
     return r
   }
   for (const row of catalog.active) await open(row.id, row.owners)
@@ -208,7 +218,14 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       }
     })
   }
-  async function store(r, snap, extra) {
+  function show(key, room) {
+    if (room === active.get(key)) return
+    if (room) active.set(key, room)
+    else active.delete(key)
+    for (const c of clients) if (c.uid === key) void refresh(c)
+  }
+  async function store(r, snap, extra, focusKey) {
+    const changes = []
     try {
       await db.tx(async () => {
         await db.q(
@@ -223,21 +240,50 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
           snap.asleep,
           snap.nextEvent,
         )
-        for (const p of snap.people) await db.save(p, r.id)
+        for (const p of snap.people) {
+          const key = p.key
+          const previous = r.records.get(key)
+          const current = active.get(key)
+          if (p.slots.length) r.records.set(key, p)
+          else r.records.delete(key)
+          const fleet = deployed(key)
+          const siblings = fleet.filter(other => other !== r)
+          if (siblings.length) {
+            const delta = fleetDelta(p, previous, current === r)
+            const model = snap.publication?.key === key ? snap.publication.model : undefined
+            for (const other of siblings) {
+              await other.call('syncFleet', key, { delta, model })
+              applyFleetDelta(other.records.get(key), delta)
+            }
+          }
+          const focus = key === focusKey && r.records.has(key) ? r
+            : fleet.includes(current) ? current : fleet[0]
+          await db.save(focus ? colonyRecord(fleet, focus, key) : p, focus?.id)
+          changes.push({ key, focus, changed: previous?.slots.length !== p.slots.length })
+        }
         for (const [uid,chart] of snap.charts)
           await db.q('insert into fog_charts values($1,$2,$3) on conflict(uid,arena) do update set state=excluded.state',uid,r.id,Buffer.from(chart))
-        for (const row of snap.events) await db.event(...row)
+        for (const [uid, kind, data] of snap.events) {
+          const scoped = ['deploy', 'recall', 'expired'].includes(kind)
+          await db.event(uid, kind, scoped ? { ...data, map: catalog.destination(r.id).name } : data)
+        }
+        if (snap.publication) {
+          const { key, version, model } = snap.publication
+          await db.q('insert into models values($1,$2,$3)', key, version, JSON.stringify(model))
+        }
         await extra?.()
       })
     } catch (e) {
       fail(e)
     }
-    const before = r.owners
     r.owners = snap.owners
-    for (const k of before) if (k && !r.owners.includes(k)) active.delete(k)
-    for (const k of r.owners) if (k) active.set(k, r)
     catalog.get(r.id).asleep = snap.asleep
-    for (const c of clients) if (before.includes(c.uid) !== r.owners.includes(c.uid)) void refresh(c)
+    for (const {key, focus, changed} of changes) {
+      if (active.get(key) !== focus) show(key, focus)
+      else if (changed && r !== focus)
+        for (const c of clients)
+          if (c.uid === key && c.readyState === 1) c.send(JSON.stringify({fleetChanged:true}))
+    }
     if (!r.owners.some(Boolean)) await unload(r)
   }
   async function info(key) {
@@ -247,13 +293,61 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
       const p = await db.load(key)
       profile = account({ ...lobby, players: [p] }, p)
     }
+    const detachments = []
+    const fleetVersions = []
+    for (const room of deployed(key)) {
+      const local = room === r ? profile : await room.call('account', key)
+      if (!local?.slots.length) continue
+      if (room !== r) {
+        for (const k of ['mass','energy','compute']) profile.used[k] += local.used[k]
+      }
+      fleetVersions.push(...local.slots.map(s => s.version))
+      detachments.push({
+        ...catalog.destination(room.id), count: local.slots.length,
+        seconds: Math.max(0, Math.ceil(Math.max(...local.slots.map(s=>s.until)) - local.time)),
+      })
+    }
     return {
       ...profile,
+      detachments, fleetVersions,
       uid: key,
       arena: r?.id,
       location: catalog.destination(r?.id ?? profile.lastArena),
       queue: await catalog.queue(key),
     }
+  }
+  async function liveReport(key) {
+    const focus = active.get(key)
+    if (!focus) return
+    const report = await focus.call('report', key)
+    if (!report) return
+    report.activeMaps = {}
+    for (const room of deployed(key)) {
+      const local = room === focus ? report : await room.call('report', key)
+      if (local?.active == null) continue
+      const { active: run, currentTanks, startedAt } = local
+      report.activeMaps[run] = { name: catalog.destination(room.id).name, currentTanks, startedAt }
+      if (room !== focus) {
+        Object.assign(report.versions, local.versions)
+        report.lives = report.lives.filter(l => l.expedition !== run)
+          .concat(local.lives.filter(l => l.expedition === run))
+      }
+    }
+    return report
+  }
+  async function checkSwitch(key, current) {
+    if (!current) return
+    const profile = await current.call('account', key)
+    if (!profile?.tech.includes('split')) throw Error('Для другой карты изучи «Разделение роя»')
+    if (profile.operating) throw Error('Сначала заверши эвакуацию Оператора')
+  }
+  async function recallAll(key) {
+    const current = active.get(key)
+    if (current && (await current.call('account', key))?.operating)
+      throw Error('Сначала заверши эвакуацию Оператора')
+    for (const r of deployed(key)) await store(r, await r.call('recall', key, {}))
+    await catalog.cancel(key)
+    await offer()
   }
   async function command(key, path, body, id, after) {
     let r = active.get(key)
@@ -261,16 +355,6 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     const extra = async () => {
       if (id) await db.q('insert into operations values($1,$2)', key, id)
       if (path === 'deploy') await catalog.cancel(key)
-      if (path === 'model') {
-        const p = await r.call('account', key)
-        const model = await r.call('model', key)
-        await db.q(
-          'insert into models values($1,$2,$3)',
-          key,
-          p.versions.length - 1,
-          JSON.stringify(model),
-        )
-      }
       await after?.()
       if (path === 'world') await db.event(key, path, { worldId: body.worldId, price: body.price })
       else if (!['deploy', 'recall', 'tank-repair'].includes(path))
@@ -279,8 +363,29 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     if (id && (await db.q('select 1 from operations where uid=$1 and id=$2', key, id)).length) return
     if (path === 'world' && !id) throw Error('Нужен идентификатор покупки')
     if (path === 'world') catalog.requireLaunch(body.worldId)
+    if (path === 'focus') {
+      const next = maps.get(body.target)
+      if (!next?.records.has(key)) throw Error('На этой карте нет твоего отряда')
+      if (next !== r) {
+        await checkSwitch(key, r)
+        await store(r, await r.call('save'))
+        if (!next.records.has(key)) throw Error('Экспедиция завершена')
+        await store(next, await next.call('save'), extra, key)
+      }
+      return
+    }
+    if (['recall', 'tank-repair'].includes(path) && body.arena != null && body.arena !== r?.id)
+      throw Error('Текущая карта изменилась. Обнови данные')
     if (path === 'deploy') {
+      const switching = r && ((body.target != null && body.target !== r.id) ||
+        (body.worldId != null && body.worldId !== catalog.get(r.id).world))
+      if (switching) {
+        await checkSwitch(key, r)
+        await store(r, await r.call('save'))
+        r = body.target ? deployed(key).find(m => m.id === body.target) : undefined
+      }
       const player = await db.load(key)
+      if (player.tech.includes('split')) checkFleet(player, body)
       if (r) {
         const entry = catalog.check(player, r.id)
         if (r.legacy)
@@ -296,9 +401,13 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
         r = maps.get(entry.id) ?? (await open(entry.id))
       }
       try {
-        const chart = active.has(key) ? undefined : await loadChart(key, r.id)
+        const chart = r.records.has(key) ? undefined : await loadChart(key, r.id)
+        // The worker must never receive another arena's group indices or marker.
+        player.slots = []
+        player.marker = null
+        delete player.detachments
         const snap = await r.call('deploy', key, { player, chart, version: body.version, count: body.count })
-        await store(r, snap, extra)
+        await store(r, snap, extra, key)
         if (snap.baseRelocated) result = { baseRelocated: true }
       } catch (e) {
         if (!r.owners.some(Boolean) && maps.has(r.id)) await unload(r)
@@ -354,7 +463,9 @@ export async function rooms(db, settings, serial, inCourse = () => false) {
     clients,
     attach,
     info,
+    liveReport,
     command,
+    recallAll,
     async stop() {
       stopping = true
       clearInterval(timer)

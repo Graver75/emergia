@@ -363,7 +363,7 @@ from firsts group by mobile`,
             )
           if (op === 'history/report') {
             rate(uid + 'report', 30)
-            const live = await pool.active.get(uid)?.call('report', uid)
+            const live = await pool.liveReport(uid)
             const report = live ?? expeditionReport(await db.load(uid))
             const events = await q(
               `select at,kind,data from events where uid=$1 and kind in
@@ -371,7 +371,7 @@ from firsts group by mobile`,
                'tank_recovery','operator_launch','operator_death','spore_delivery') order by at desc limit 60`,
               uid,
             )
-            return send({ ...report, events })
+            return send({ ...report, events, versionNumbers: await lib.versionNumbers(uid) })
           }
           if (op === 'history')
             return send(
@@ -464,7 +464,7 @@ from firsts group by mobile`,
                   )))
               )
                 throw Error('Проверь подтверждение')
-              await pool.command(uid, 'recall', {})
+              await pool.recallAll(uid)
               await tx(async () => {
                 await q('delete from events where uid=$1', uid)
                 await q('delete from accounts where id=$1', uid)
@@ -497,7 +497,7 @@ from firsts group by mobile`,
           }
           if (op === 'cancel-queue') {
             rate(uid + 'writes', 80)
-            if (pool.active.has(uid)) throw Error('Рой уже отправлен. Обнови данные')
+            if (pool.active.has(uid) && !pool.waiting.has(uid)) throw Error('Рой уже отправлен. Обнови данные')
             await pool.catalog.cancel(uid)
             await pool.catalog.offer()
           } else if (op === 'accept' || (op === 'join' && body.invite)) {
@@ -508,7 +508,7 @@ from firsts group by mobile`,
           } else if (op !== 'join' && (op !== 'trial' || proof)) {
             rate(uid + 'writes', 80)
             if (op === 'model') rate(uid + 'models', 12)
-            if (!['deploy', 'recall', 'tank-repair', 'trial', 'model', 'pin', 'unlock', 'world'].includes(op))
+            if (!['deploy', 'focus', 'recall', 'tank-repair', 'trial', 'model', 'pin', 'unlock', 'world'].includes(op))
               return send({}, 404)
             const id = req.headers['idempotency-key']
             if (id && !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) throw Error('Неверный идентификатор')
@@ -530,7 +530,7 @@ from firsts group by mobile`,
         const profile = await pool.info(uid)
         const invitation = pool.catalog.destination(target)
         if (invitation) invitation.locked = !canVisit(profile, invitation.worldId)
-        send({ ...profile, login, code, target, invitation, baseRelocated, onboarding: await course.required(uid) })
+        send({ ...profile, login, code, target, invitation, baseRelocated, onboarding: await course.required(uid), versionNumbers: await lib.versionNumbers(uid) })
       })
     } catch (e) {
       if (!res.headersSent)

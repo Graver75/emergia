@@ -11,6 +11,10 @@ type Profile = {
   time: number
   worlds?: WorldId[]
   arena?: string
+  tech?: string[]
+  budget?: { count: number }
+  blocked?: number[]
+  detachments?: (Destination & { count: number; seconds: number })[]
   location?: Destination
   invitation?: Destination
   queue?: { arenaId?: string; worldId: WorldId }
@@ -33,6 +37,7 @@ export function worldPicker(
   btn.innerHTML = '<span>Миры</span><strong></strong><span>›</span>'
   document.getElementById('queue')!.before(btn)
   const sector = document.getElementById('mapSector')!
+  const launch = document.getElementById('launchMap')!
   const modal = document.createElement('dialog')
   modal.id = 'worldPicker'
   modal.setAttribute('aria-labelledby', 'worldsTitle')
@@ -43,6 +48,7 @@ export function worldPicker(
       <button type="button" aria-label="Закрыть">×</button>
     </header>
     <div class="world-body">
+      <section class="world-fleet" hidden><h3></h3><div></div></section>
       <div class="world-cards" role="group" aria-label="Выбор мира"></div>
       <div class="world-intel"></div>
       <div class="world-warning"></div>
@@ -62,17 +68,19 @@ export function worldPicker(
   let pending = false
   let refreshTimer = 0
   let revision = 0
+  const split = () => latest.tech?.includes('split') === true
+  const here = (id: string) => latest.arena === id || !!latest.detachments?.some(d => d.arenaId === id)
   const others = (row: ArenaListing) =>
-    Math.max(0, row.population - Number(latest.arena === row.arenaId))
+    Math.max(0, row.population - Number(here(row.arenaId)))
   const canJoin = (row: ArenaListing) =>
     others(row) > 0 &&
     !row.reason &&
     !row.paused &&
     row.population < row.capacity &&
-    !latest.arena &&
+    (!latest.arena || split()) && !here(row.arenaId) &&
     canVisit(latest, row.worldId)
   function priority(row: ArenaListing) {
-    if (row.arenaId === invitation?.arenaId || row.arenaId === latest.arena) return 3
+    if (row.arenaId === invitation?.arenaId || here(row.arenaId)) return 3
     if (canJoin(row)) return 2
     return others(row) ? 1 : 0
   }
@@ -84,6 +92,11 @@ export function worldPicker(
   function summary() {
     const here = latest.arena ? latest.location : selected
     btn.hidden = false
+    const n = latest.detachments?.length ?? 0
+    btn.querySelector('span')!.textContent = n > 1 ? 'Карты · ' + n : 'Миры'
+    launch.hidden = !split()
+    launch.textContent = 'Куда · ' + display(selected) + '  ›'
+    launch.classList.toggle('away', !!latest.arena && latest.arena !== selected?.arenaId)
     btn.querySelector('strong')!.textContent = display(here)
     if (here && !canVisit(latest, here.worldId)) btn.querySelector('strong')!.append(' · закрыто')
     sector.classList.add('choose-world')
@@ -92,6 +105,37 @@ export function worldPicker(
     sector.tabIndex = 0
     sector.childNodes[1].textContent = worldById(here?.worldId ?? 'cradle').title
     sector.querySelector('span')!.textContent = here?.name ?? 'Автоподбор'
+  }
+  async function focus(id: string) {
+    const next = await request('focus', { target: id })
+    selected = next.location
+    invitation = undefined
+    profile(next)
+    modal.close()
+  }
+  function drawFleet() {
+    const box = find('.world-fleet')
+    const groups = latest.detachments ?? []
+    box.hidden = !split() || !groups.length
+    if (box.hidden) return
+    const used = groups.reduce((n, d) => n + d.count, 0)
+    const free = Math.max(0, (latest.budget?.count ?? 0) - used - (latest.blocked?.length ?? 0))
+    find('.world-fleet h3').textContent = 'Мои отряды · ' + used + ' юн. · свободных мест ' + free
+    find('.world-fleet div').replaceChildren(...groups.map(d => {
+      const current = d.arenaId === latest.arena
+      const button = document.createElement('button')
+      button.dataset.squad = d.arenaId
+      button.setAttribute('aria-pressed', String(current))
+      const name = document.createElement('b')
+      name.textContent = d.name + ' · ' + d.count + ' юн.'
+      const details = document.createElement('span')
+      details.textContent = worldById(d.worldId).title + ' · до ' + Math.ceil(d.seconds/60) + ' мин'
+      const action = document.createElement('small')
+      action.textContent = current ? 'Сейчас здесь' : 'Перейти →'
+      button.append(name, details, action)
+      button.onclick = () => current ? modal.close() : void run(() => focus(d.arenaId))
+      return button
+    }))
   }
   async function run(task: () => Promise<void>) {
     if (pending) return
@@ -112,6 +156,7 @@ export function worldPicker(
     const w = worldById(viewed),
       unlocked = canVisit(latest, w.id)
     find('.balance').textContent = latest.bank.toFixed(2) + ' ◆'
+    drawFleet()
     find('.world-cards').replaceChildren(
       ...worlds.map((world, i) => {
         const card = document.createElement('button')
@@ -156,7 +201,9 @@ export function worldPicker(
     if (paused)
       warnings.push('Выпуск в этот мир временно приостановлен. Активные экспедиции продолжаются.')
     if (invitation) warnings.push('Приглашение на карту «' + display(invitation) + '».')
-    if (latest.slots.length) {
+    if (latest.slots.length && split()) {
+      warnings.push('Выбери карту для нового отряда. У всех отрядов общий бюджет. Если мест нет, отзови часть юнитов в панели «Рой».')
+    } else if (latest.slots.length) {
       const left = Math.max(0, Math.ceil((Math.max(...latest.slots.map((s) => s.until)) - clock()) / 60))
       warnings.push(
         `Рой на карте «${latest.location?.name}» · юнитов ${latest.slots.length} · последний вернётся через ${left} мин. Для смены карты дождись возвращения или нажми «Отозвать всех». При отзыве груз останется на карте.`,
@@ -217,14 +264,14 @@ export function worldPicker(
         population.className = 'occupancy'
         if (neighbors) {
           const signal = document.createElement('b')
-          signal.textContent = (latest.arena === row.arenaId ? 'Ещё ' : '') + swarms(neighbors)
+          signal.textContent = (here(row.arenaId) ? 'Ещё ' : '') + swarms(neighbors)
           population.append(signal, ' · ')
         }
         population.append(
           `Базы ${row.population}/${row.capacity}` + (row.reserved ? ' · бронь ' + row.reserved : ''),
         )
         description.append(name, population)
-        if (row.reason && latest.arena !== row.arenaId) {
+        if (row.reason && !here(row.arenaId)) {
           const reason = document.createElement('span')
           reason.className = 'wait'
           reason.textContent = row.reason
@@ -233,7 +280,9 @@ export function worldPicker(
         const choose = document.createElement('button')
         choose.classList.toggle('primary', join)
         choose.textContent =
-          latest.arena === row.arenaId
+          here(row.arenaId) && latest.arena !== row.arenaId
+            ? 'Перейти'
+            : latest.arena === row.arenaId && current
             ? 'Рой здесь'
             : !unlocked
               ? 'Закрыто'
@@ -242,9 +291,12 @@ export function worldPicker(
                 : current
                   ? 'Выбрано'
                   : 'Выбрать'
-        choose.disabled = !unlocked || !!latest.arena || row.paused
+        choose.disabled = here(row.arenaId)
+          ? latest.arena === row.arenaId && (current || !split())
+          : !unlocked || (!!latest.arena && !split()) || row.paused
         choose.onclick = () =>
           void run(async () => {
+            if (here(row.arenaId) && row.arenaId !== latest.arena) return focus(row.arenaId)
             if (latest.queue && latest.queue.arenaId !== row.arenaId) {
               if (!confirm('Покинуть текущую очередь и выбрать «' + row.name + '»?')) return
               profile(await request('cancel-queue', {}))
@@ -253,7 +305,7 @@ export function worldPicker(
             invitation = undefined
             summary()
             modal.close()
-            if (join) {
+            if (join || split()) {
               document.getElementById('expedition')!.click()
               document.getElementById('toLaunch')!.click()
             }
@@ -306,7 +358,7 @@ export function worldPicker(
   modal.onclose = () => {
     if (!modal.open) clearInterval(refreshTimer)
   }
-  btn.onclick = sector.onclick = open
+  launch.onclick = btn.onclick = sector.onclick = open
   sector.onkeydown = (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -318,18 +370,19 @@ export function worldPicker(
   return {
     update(p: Profile) {
       if (!p.uid) return
+      const switched = latest?.arena !== p.arena
       if (p.uid !== latest?.uid) selected = invitation = undefined
       latest = p
       if (p.invitation) invitation = p.invitation
       if (p.arena && p.arena === invitation?.arenaId) invitation = undefined
-      if (p.arena) selected = p.location
-      else if (invitation) selected = invitation
-      else if (p.queue?.arenaId)
+      if (p.queue?.arenaId)
         selected = entries.find((m) => m.arenaId === p.queue?.arenaId) ?? {
           arenaId: p.queue.arenaId,
           worldId: p.queue.worldId,
           name: 'Очередь',
         }
+      else if (p.arena && (switched || !split() || !selected)) selected = p.location
+      else if (invitation && !p.arena) selected = invitation
       else selected ??= p.location
       summary()
       if (p.invitation) open()

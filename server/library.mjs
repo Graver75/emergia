@@ -208,7 +208,7 @@ export async function library(db, pool) {
         check(v)
         if (action === 'unpublish') {
           check(
-            v.pub > 0 && !profile.slots.some((s) => s.version === v.pub),
+            v.pub > 0 && !(profile.fleetVersions?.includes(v.pub) ?? profile.slots.some(s => s.version === v.pub)),
             'Сначала отзови группу в экспедиции',
           )
           await q('update publications set active=false where node=$1', id)
@@ -247,6 +247,15 @@ export async function library(db, pool) {
     command,
     canPublish,
     migrate,
+    // Publication ids address models in the simulation. The number visible to
+    // the player belongs to the family and can skip unpublished revisions.
+    async versionNumbers(uid) {
+      const rows = await q(
+        'select p.version,v.num from publications p join species_versions v on v.id=p.node where p.uid=$1',
+        uid,
+      )
+      return Object.fromEntries(rows.map(({version,num}) => [version,num]))
+    },
     async checkActive(uid, version) {
       await migrate(uid)
       check(

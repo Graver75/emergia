@@ -57,6 +57,7 @@ function message(goal, a, b, short) {
   }
   return outcome + ' ' + description[goal]
 }
+const episodeVersion = (m) => m.version === 0 ? 'Заводская' : 'v' + (m.num ?? m.version)
 async function api(action, id, data = {}, route = 'episodes') {
   const r = await fetch('/api/' + route, {
     method: 'POST',
@@ -272,7 +273,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
     )
     for (const { meta: m } of rows) {
       if (!Array.from($('select').options).some((o) => o.value === String(m.version)))
-        $('select').add(new Option(m.name + ' · v' + m.version, m.version))
+        $('select').add(new Option(m.name + ' · ' + episodeVersion(m), m.version))
       if (!Array.from($('#type').options).some((o) => o.value === m.kind))
         $('#type').add(new Option(m.kind))
     }
@@ -294,8 +295,8 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
         card.innerHTML =
           '<canvas></canvas><strong>' +
           safe(m.name) +
-          ' · v' +
-          m.version +
+          ' · ' +
+          safe(episodeVersion(m)) +
           ' · ' +
           fmt(m.seconds) +
           ' с</strong><h3>' +
@@ -608,7 +609,7 @@ export function archive(uid, tech, id, guest, discussOnOpen = false) {
       shell(
         1,
         `<div class="cos-card metrics">
-          <div class="cos-title">${cosIcon('hex', 20)}<b>${safe(m.name)} · № ${c.tank} · v${m.version}</b><span id="velocity"></span></div>
+          <div class="cos-title">${cosIcon('hex', 20)}<b>${safe(m.name)} · № ${c.tank} · ${safe(episodeVersion(m))}</b><span id="velocity"></span></div>
           <div id="state">
             <canvas id="portrait" aria-hidden="true"></canvas>
             <div class="vital"><div class="row">Здоровье <b></b></div><div class="cos-meter"><i></i></div></div>

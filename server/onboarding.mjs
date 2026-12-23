@@ -138,8 +138,8 @@ export async function onboarding(db, pool, lib, serial, setting = '') {
       const active = nodes.filter((x) => x.active)
       if (active.length >= 32)
         v.retirable = active
-          .filter((x) => x.pub > 0 && !profile.slots.some((slot) => slot.version === x.pub))
-          .map((x) => ({ id: x.id, version: x.pub, name: x.spec.name }))
+          .filter((x) => x.pub > 0 && !(profile.fleetVersions?.includes(x.pub) ?? profile.slots.some(s => s.version === x.pub)))
+          .map((x) => ({ id: x.id, version: x.num, name: x.spec.name }))
     }
     return v
   }

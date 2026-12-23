@@ -12,7 +12,7 @@ import type { sensorFrame } from '../protocol/snapshot'
 import { biomes } from '../engine/maps'
 import { descriptions, pigments } from '../ui/landscape'
 
-type Profile = ReturnType<typeof account>
+type Profile = ReturnType<typeof account> & { fleetVersions?: number[] }
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, value = '') {
   const item = document.createElement(tag)
@@ -98,12 +98,14 @@ function budget(target: HTMLElement, b: Profile['budget'], usage: Profile['used'
 }
 export function forecast(p: Profile, spec?: Spec) {
   const count = el('count') as HTMLInputElement
-  const seats = Math.max(0, p.budget.count - p.slots.length - (p.blocked?.length ?? 0))
-  const fit = spec && capacity(p.budget, p.used, p.slots.length + (p.blocked?.length ?? 0), stats(spec))
+  const versions = p.fleetVersions ?? p.slots.map(s => s.version)
+  const occupied = versions.length + (p.blocked?.length ?? 0)
+  const seats = Math.max(0, p.budget.count - occupied)
+  const fit = spec && capacity(p.budget, p.used, occupied, stats(spec))
   const free = fit?.count ?? seats
   const mixed =
     !p.tech.includes('mixed') &&
-    p.slots.some((s) => s.version !== (el('version') as HTMLSelectElement).selectedIndex)
+    versions.some((v) => v !== (el('version') as HTMLSelectElement).selectedIndex)
   count.max = String(free)
   const fill = el('fillFleet') as HTMLButtonElement
   el('fleetFit').hidden = !fit || mixed || !seats
@@ -130,7 +132,7 @@ export function forecast(p: Profile, spec?: Spec) {
   count.disabled = free === 0
   let warning =
     !free && seats && fit
-      ? 'Не помещается даже одна юнита. Ограничение — ' + fit.limits.join(', ') + '.'
+      ? 'Не помещается даже один юнит. Ограничение — ' + fit.limits.join(', ') + '.'
       : free && !valid
         ? 'Допустимое количество юнитов — от 1 до ' + free + '.'
         : ''
@@ -140,7 +142,7 @@ export function forecast(p: Profile, spec?: Spec) {
       a = stats(spec),
       { used } = p
     const usage = usageWith(used, a, n)
-    el('slotPreview').textContent = n + p.slots.length + ' / ' + b.count + ' мест'
+    el('slotPreview').textContent = n + occupied + ' / ' + b.count + ' мест'
     budget(el('nextBudget'), b, usage)
   }
   if (mixed && seats) warning = 'Для запуска разных версий вместе изучи «Смешанный рой».'
@@ -247,6 +249,7 @@ export function initMapPanels() {
 type Report = {
   id: number
   version: number
+  versionLabel: string
   decision?: number
   contact?: boolean
   speed: number
@@ -278,7 +281,7 @@ export function telemetry(d: Report, name: string, spec?: Spec, look?: Appearanc
   const first = element('div', 'line')
   const info = element('div', '')
   info.append(
-    span(d.version ? 'Версия v' + d.version : 'Заводская · v0', 'cos-label'),
+    span(d.version ? 'Версия ' + d.versionLabel : 'Заводская', 'cos-label'),
     line('Скорость', d.speed.toFixed(1) + ' ед/с'),
     line('Здоровье', Math.ceil(d.hp) + ' HP'),
   )

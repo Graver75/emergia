@@ -23,7 +23,8 @@ declare global {
     colonyLimits?: ReturnType<typeof limits>
   }
 }
-type Profile = ReturnType<typeof account>
+import { versionLabel, type VersionNumbers } from '../beta/versionLabel'
+type Profile = ReturnType<typeof account> & VersionNumbers
 const tiers = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 const plural = new Intl.PluralRules('ru')
 function resourceAmount(t: Tech, amount: number) {
@@ -117,6 +118,7 @@ const icons = [
   '50',
 ]
 const symbols: Record<string, string> = {
+  split: 'tree',
   r4: 'eye',
   far: 'search',
   swift: 'pulse',
@@ -186,7 +188,7 @@ function trialPanel(t: Tech, profile: Profile, onboarding: boolean) {
   const proofs = profile.proofs.filter((r) => r.scenario === 1)
   const passed = proofs.some((r) => t.trials.some((id) => r.passed.includes(id)))
   const rows = t.trials.map((id) => {
-    const earned = proofs.filter((r) => r.passed.includes(id)).map((r) => 'v' + r.version)
+    const earned = proofs.filter((r) => r.passed.includes(id)).map((r) => versionLabel(profile, r.version))
     const proof = earned[0]
     return `<li data-goal="${id}" class="${proof ? 'cleared' : ''}">
       <span class="trial-mark" role="img" aria-label="${proof ? 'Зачтено' : 'Не пройдено'}">${proof ? cosIcon('check', 14) : ''}</span>
@@ -388,6 +390,7 @@ export function setupResearch(
     marker: [-745, -102],
   }
   const swarmNodes: Record<string, number[]> = {
+    split: [-711, -8],
     pop4: [-604, -208],
     pop5: [-643, -305],
     pop6: [-577, -396],
@@ -429,6 +432,7 @@ export function setupResearch(
   // Keep the three branches from "turn" separate, and route the other
   // long local links through the gaps between neighbouring branches.
   const fieldBends: Record<string, string> = {
+    split: 'C -514 -47 -580 -97',
     gun: 'C 390 112 426 199',
     thrust1: 'Q 293 220',
     size1: 'Q 324 68',
@@ -1110,7 +1114,7 @@ export function setupResearch(
     const versions = panel.querySelector<HTMLSelectElement>('#trialVersion')
     if (versions) {
       p.versions.forEach((v, i) => {
-        if (i) versions.add(new Option('v' + i + ' · ' + v, String(i)))
+        if (i) versions.add(new Option(versionLabel(p!, i) + ' · ' + v, String(i)))
       })
       versions.value = old && Number(old) < p.versions.length ? old : String(p.versions.length - 1)
       const trial = get<HTMLButtonElement>('#trial')
@@ -1119,7 +1123,7 @@ export function setupResearch(
         // Keep colony-wide credit visible when the selected version did not earn it.
         for (const id of t.trials) {
           const badge = panel.querySelector<HTMLElement>('[data-goal="' + id + '"] b')
-          if (badge) badge.textContent = proof?.passed.includes(id) ? 'v' + proof.version : badge.dataset.first!
+          if (badge) badge.textContent = proof?.passed.includes(id) ? versionLabel(p!, proof.version) : badge.dataset.first!
         }
         const report = get('#score')
         trial.disabled = busy || !!proof
@@ -1132,7 +1136,7 @@ export function setupResearch(
         const count = t.trials.filter((id) => proof.passed.includes(id)).length
         const details = document.createElement('details')
         const heading = document.createElement('summary')
-        heading.textContent = `Отчёт v${proof.version} · пройдено ${count} из ${t.trials.length}`
+        heading.textContent = `Отчёт ${versionLabel(p!, proof.version)} · пройдено ${count} из ${t.trials.length}`
         details.append(heading, proof.summary)
         report.replaceChildren(details)
       }

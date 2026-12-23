@@ -366,13 +366,134 @@ try {
   const returned = (await migrated.query('select state from arenas where id=$1', [b.arenaId])).rows[0]
   assert.equal(deserialize(returned.state).w.worldId, 'cradle')
   assert.ok(deserialize(returned.state).w.living)
-  const chart = deserialize((await migrated.query('select state from fog_charts where uid=$1 and arena=$2', [owner.uid, b.arenaId])).rows[0].state)
+  const chart = deserialize(
+    (
+      await migrated.query('select state from fog_charts where uid=$1 and arena=$2', [
+        owner.uid,
+        b.arenaId,
+      ])
+    ).rows[0].state,
+  )
   assert.equal(chart.homeIndex, 1)
   assert.equal(chart.bases[0], null)
   assert.equal(chart.bases[1].name, owner.name)
+  await migrated.query(`update colonies set data=data || '{"bank":12000}'::jsonb where uid=$1`, [
+    owner.uid,
+  ])
+  await migrated.query(`update research set data=data || '["pop1","pop2"]'::jsonb where uid=$1`, [
+    owner.uid,
+  ])
+  // Publication 1 points to revision 6. Intermediate revisions need not be published.
+  await migrated.query('insert into models select uid,1,data from models where uid=$1 and version=0', [
+    owner.uid,
+  ])
+  await migrated.query(
+    `insert into species_versions(uid,id,family,num,hash,created,generation)
+    select v.uid,'revision-six',family,6,hash,created+1,2 from species_versions v
+    join publications p on p.node=v.id where v.uid=$1 and p.version=0`,
+    [owner.uid],
+  )
+  await migrated.query("insert into publications(uid,node,version) values($1,'revision-six',1)", [
+    owner.uid,
+  ])
   await migrated.close()
+  await start()
+  await api(0, 'admin', { limit: 3 })
+  const solo = await deploy(0, a)
+  await deploy(0, b, 400)
+  const unlocked = await api(0, 'unlock', { id: 'split', revision: solo.revision })
+  const credit = unlocked.bank - unlocked.total
+  const duo = await deploy(0, b)
+  await api(0, 'deploy', { target: a.arenaId, version: 1, count: 1 }, 400)
+  assert.equal(duo.arena, b.arenaId)
+  assert.equal(duo.slots.length, 1)
+  assert.deepEqual(duo.fleetVersions, [0, 0])
+  assert.equal(duo.used.mass, 2 * solo.used.mass)
+  assert.equal(duo.expeditionNo, solo.expeditionNo + 1)
+  await api(1, 'focus', { target: a.arenaId }, 400)
+  await api(0, 'recall', { arena: a.arenaId }, 400)
+  const third = await api(0, 'deploy', { target: belt.arenaId, count: 3, version: 0 })
+  assert.equal(third.detachments.length, 3)
+  assert.equal(third.fleetVersions.length, 5)
+  await deploy(0, a, 400)
+  const reduced = await api(0, 'recall', { arena: belt.arenaId, count: 2 })
+  assert.equal(reduced.slots.length, 1)
+  assert.equal(reduced.fleetVersions.length, 3)
+  const switched = await api(0, 'focus', { target: a.arenaId })
+  assert.equal(switched.arena, a.arenaId)
+  assert.equal(switched.expeditionNo, solo.expeditionNo)
+  assert.deepEqual(switched.base, solo.base)
+  const upgrade = await api(0, 'unlock', { id: 'mass1', revision: switched.revision })
+  await stop()
+  await start()
+  const resumedFleet = await api(0, 'me')
+  assert.equal(resumedFleet.arena, a.arenaId)
+  assert.equal(resumedFleet.detachments.length, 3)
+  assert.equal(resumedFleet.slots[0].until, solo.slots[0].until)
+  assert.equal(resumedFleet.used.mass, 3 * solo.used.mass)
+  assert.equal(resumedFleet.revision, upgrade.revision)
+  const report = await api(0, 'history/report')
+  assert.equal(Object.keys(report.activeMaps).length, 3)
+  assert.equal(report.activeMaps[solo.expeditionNo].name, resumedFleet.location.name)
+  assert.equal(report.versionNumbers[1], 6)
+  if (browser) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 840 } })
+    await context.addCookies([{ name: 'emergia', value: clients[0].split('=')[1], url }])
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    await page.goto(url)
+    await page.locator('#openWorlds').click()
+    const squad = page.locator('[data-squad="' + b.arenaId + '"]')
+    await squad.waitFor()
+    await page.locator('#worldPicker .world-map').first().waitFor()
+    assert.equal(await page.locator('[data-squad]').count(), 3)
+    if (process.env.WORLD_SHOTS) await page.screenshot({ path: '.tools/split-fleet.png' })
+    await squad.click()
+    await page.locator('#worldPicker').waitFor({ state: 'hidden' })
+    assert.equal((await api(0, 'me')).arena, b.arenaId)
+    await context.close()
+  }
+  for (const map of [b, a, belt]) {
+    const seen = await api(0, 'focus', { target: map.arenaId })
+    assert.ok(seen.tech.includes('mass1'))
+    assert.ok(Math.abs(seen.bank - seen.total - (credit - 150)) < 0.00001)
+    const remaining = await api(0, 'recall', { arena: map.arenaId })
+    assert.equal(remaining.detachments.length, seen.detachments.length - 1)
+    assert.equal(remaining.fleetVersions.length, remaining.detachments.length)
+  }
+  assert.equal((await api(0, 'me')).arena, undefined)
+  const numbered = await api(0, 'deploy', { target: a.arenaId, version: 1, count: 1 })
+  assert.equal(numbered.slots[0].version, 1)
+  assert.equal(numbered.versionNumbers[1], 6)
+  if (browser) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 840 } })
+    await context.addCookies([{ name: 'emergia', value: clients[0].split('=')[1], url }])
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    await page.goto(url)
+    await page.locator('#population .tank-choice[role=button] strong:has-text("v6")').waitFor()
+    assert.match(await page.locator('#version option:checked').textContent(), /^v6 /)
+    await page.locator('#population .tank-choice').first().click()
+    await page.locator('#telemetry .cos-label:has-text("v6")').waitFor()
+    await page.locator('#expedition').click()
+    await page.locator('#launchMap').click()
+    await page.locator('[data-arena="' + b.arenaId + '"] button:last-child').click()
+    await page.locator('#launchMap.away').waitFor()
+    await page.locator('#count').fill('2')
+    await page.locator('#deploy').click()
+    await page.locator('#partialRecall').waitFor()
+    assert.deepEqual((await api(0, 'me')).fleetVersions, [1, 1, 1])
+    await page.locator('#returnPart').click()
+    await page.locator('#partialRecall').waitFor({ state: 'hidden' })
+    assert.deepEqual((await api(0, 'me')).fleetVersions, [1, 1])
+    await page.locator('#recall').click()
+    await page.locator('#swarmCount:has-text("1 / 5 на карте")').waitFor()
+    assert.equal((await api(0, 'me')).arena, a.arenaId)
+    await context.close()
+  }
+  await api(0, 'recall', {})
   console.log(
-    'OK worlds, persistent favorites, billing, invites, reservation routing, overnight idle, live spores',
+    'OK worlds, favorites, billing, invites, queues, idle, spores, split squads, family version numbers',
   )
 } finally {
   await browser?.close()

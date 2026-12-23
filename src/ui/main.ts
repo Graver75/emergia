@@ -132,11 +132,13 @@ function send(m: Command) {
 import { setupTuning } from './tuning'
 setupTuning(worker)
 import { setupLibrary } from './speciesTree'
+import { versionLabel } from '../beta/versionLabel'
 const shelf = setupLibrary(
   worker,
   () => snap,
-  (v) => {
+  (v, num) => {
     published = v
+    publishedLabel = v ? 'v' + num : 'заводскую версию'
     returnToMap()
   },
 )
@@ -275,6 +277,7 @@ el('makeMap').onclick = () =>
 let leaving = false,
   confirmed = false,
   published = -1,
+  publishedLabel = '',
   stepButton: HTMLButtonElement | undefined
 let labKey = ''
 function saveLabView() {
@@ -528,7 +531,7 @@ function render(next: Snapshot, actual: number) {
     )
     stepButton.hidden = next.teacher != null || (published < 0 && !trained)
     if (published >= 0) {
-      stepButton.textContent = 'Выбрать v' + published + ' на карте →'
+      stepButton.textContent = 'Выбрать ' + publishedLabel + ' на карте →'
       stepButton.onclick = returnToMap
     } else if (trained) {
       stepButton.textContent =
@@ -696,12 +699,13 @@ worker.onmessage = ({ data }) => {
         const p = await res.json()
         if (res.ok && stepButton) {
           published = p.versions.length - 1
+          publishedLabel = versionLabel(p, published)
           stepButton.hidden = false
-          stepButton.textContent = 'Выбрать v' + published + ' на карте →'
+          stepButton.textContent = 'Выбрать ' + publishedLabel + ' на карте →'
           stepButton.onclick = returnToMap
         }
         if (!res.ok) settings(true)
-        status(res.ok ? 'Опубликована версия v' + (p.versions.length - 1) : p.error, !res.ok)
+        status(res.ok ? 'Опубликована версия ' + versionLabel(p, p.versions.length - 1) : p.error, !res.ok)
       })
       .catch(() => status('Сервер недоступен', true))
   }

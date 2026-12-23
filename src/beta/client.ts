@@ -63,7 +63,9 @@ import { pigments, landscapeLayer, veinArt, station } from '../ui/landscape'
 const ground = landscapeLayer()
 const colors = ['#5ce2ca', '#ff8e84', '#e2a0ff', '#80b8ff'],
   zones = pigments
-let me: ReturnType<typeof account>, live: ReturnType<typeof frame> | undefined, ws: WebSocket
+import { versionLabel, type VersionNumbers } from './versionLabel'
+type Colony = ReturnType<typeof account> & VersionNumbers & { arena?: string; fleetVersions?: number[] }
+let me: Colony, live: ReturnType<typeof frame> | undefined, ws: WebSocket
 let scene: Scene | undefined
 let exploration: Exploration | undefined
 const progress = document.createElement('small')
@@ -280,7 +282,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
   el('game').hidden = false
   el('colony').textContent = p.name
   version.replaceChildren(
-    ...p.versions.map((v, i) => new Option((i ? 'v' + i : 'Заводская') + ' · ' + v, String(i))),
+    ...p.versions.map((v, i) => new Option(versionLabel(p, i) + ' · ' + v, String(i))),
   )
   version.selectedIndex = selected < 0 ? (p.slots[0]?.version ?? 0) : selected
   const b = p.budget
@@ -308,7 +310,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
     }
     tick()
   }
-  const free = Math.max(0, b.count - p.slots.length - (p.blocked?.length ?? 0))
+  const free = Math.max(0, b.count - (me.fleetVersions?.length ?? p.slots.length) - (p.blocked?.length ?? 0))
   input('count').max = String(free)
   input('count').value = String(Math.max(1, Math.min(free, input('count').valueAsNumber || 1)))
   el('colonyNav').hidden = false
@@ -322,13 +324,22 @@ function profile(p: typeof me & { onboarding?: boolean }) {
   }
   if (started) el('left').scrollTop = 0
   el('recall').hidden = !p.slots.length
+  const split = p.tech.includes('split')
+  el('recall').textContent = (me.fleetVersions?.length ?? 0) > p.slots.length ? 'Отозвать отсюда' : 'Отозвать всех'
+  el('partialRecall').hidden = !split || p.slots.length < 2
+  if (split) {
+    const select = el<HTMLSelectElement>('returnCount')
+    const saved = select.value
+    select.replaceChildren(...p.slots.slice(1).map((_, i) => new Option(String(i+1), String(i+1))))
+    if (+saved > 0 && +saved < p.slots.length) select.value = saved
+  }
   const groups = el('fleets')
   groups.replaceChildren()
   if (p.tech.includes('mixed'))
     for (const v of new Set(p.slots.map((x) => x.version))) {
       const btn = document.createElement('button')
       btn.textContent =
-        'Отозвать v' + v + ' · ' + p.versions[v] + ' × ' + p.slots.filter((x) => x.version === v).length
+        'Отозвать ' + p.versions[v] + ' · ' + versionLabel(p, v) + ' × ' + p.slots.filter((x) => x.version === v).length
       btn.onclick = () => void action('recall', { version: v })
       groups.append(btn)
     }
@@ -355,7 +366,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
     const published = new URLSearchParams(location.search).get('published')
     if (published && p.versions[Number(published)]) {
       version.selectedIndex = Number(published)
-      const deployed = p.slots.some((slot) => slot.version === Number(published))
+      const deployed = me.fleetVersions?.includes(Number(published)) ?? p.slots.some((slot) => slot.version === Number(published))
       note(
         p.versions[Number(published)] +
           (deployed ? ' · рой уже на карте' : ' · проверь численность и отправь на карту'),
@@ -387,6 +398,7 @@ function renderPopulation(p: typeof me, state?: Frame) {
   })
   el('swarm').hidden = !rows.length && !locks.length
   const key = JSON.stringify([
+    p.arena, p.fleetVersions?.length,
     locks,
     monitor.hidden ? 0 : observed,
     rows.map(({ slot, tank, repair }) => [
@@ -404,10 +416,9 @@ function renderPopulation(p: typeof me, state?: Frame) {
     if (rows.length) el('recall').before(archiveButton)
     else el('accountActions').prepend(archiveButton)
     el('swarmCount').textContent =
-      rows.filter((r) => r.tank).length +
-      ' / ' +
-      p.budget.count +
-      ' на карте' +
+      ((p.fleetVersions?.length ?? 0) > rows.length
+        ? rows.length + ' здесь · ' + p.fleetVersions!.length + ' / ' + p.budget.count + ' всего'
+        : rows.filter((r) => r.tank).length + ' / ' + p.budget.count + ' на карте') +
       (own?.launching ? ' · стартуют ' + own.launching : '')
     list.replaceChildren()
     for (const { slot, tank, repair } of rows) {
@@ -427,7 +438,7 @@ function renderPopulation(p: typeof me, state?: Frame) {
         line.classList.toggle('selected', !monitor.hidden && observed === tank[0])
       }
       const hp = Math.ceil(tank?.[8] ?? 100)
-      const name = p.versions[slot.version] + (slot.version ? ' · v' + slot.version : '')
+      const name = p.versions[slot.version] + (slot.version ? ' · ' + versionLabel(p, slot.version) : '')
       const label = element('strong', '', name)
       label.title = name
       const status = element('span', 'tank-health', tank ? hp + ' HP' : 'Выпуск')
@@ -485,7 +496,8 @@ async function action(path: string, body: unknown = {}) {
       !confirm('Гостевая колония станет недоступна. Выйти без сохранения доступа?')
     )
       return
-    const p = await request(path, body)
+    const p = await request(path, path === 'recall' || path === 'tank-repair'
+      ? { ...body as object, arena: me.arena } : body)
     if (path === 'logout') return location.reload()
     if (path === 'deploy' && p.slots.length) document.body.dataset.sheet = ''
     if (p.secret) {
@@ -527,6 +539,7 @@ el('copy').onclick = async () => {
   }
 }
 for (const op of ['recall', 'logout']) el(op).onclick = () => void action(op)
+el('returnPart').onclick = () => void action('recall', { count: Number(el<HTMLSelectElement>('returnCount').value) })
 el('deploy').onclick = () => {
   const dest = picker.destination()
   if (dest) void action('deploy', { ...expedition(), ...dest })
@@ -789,6 +802,7 @@ async function observe() {
     view = el('telemetry')
   try {
     const d = await request('observe/' + id)
+    if (!d.empty) d.versionLabel = versionLabel(me, d.version)
     if (!d.empty && !d.sensors) d.sensors = await legacySensors(d)
     if (observed !== id || monitor.hidden || arena !== (me as any).arena) return
     el('feedState').hidden = el('allSignals').hidden = !!d.empty
@@ -796,7 +810,7 @@ async function observe() {
     saveClip.hidden = !!d.empty || !(me as any).uid
     el('showNet').hidden = !!d.empty
     el('serverEyes').hidden = !d.sensors
-    eye.update(d.sensors ?? null, 'Карта · v' + d.version)
+    eye.update(d.sensors ?? null, d.empty ? 'Карта' : 'Карта · ' + d.versionLabel)
     el('deepView').hidden = !!d.empty
     if (d.empty) {
       el('focusTitle').textContent = 'Нет юнита'
@@ -927,6 +941,7 @@ function connect() {
   }
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data)
+    if (m.fleetChanged) return void refreshProfile()
     if (m.operatorAck) return pilotAck(m.operatorAck)
     if (m.protocol && m.protocol !== 2) {
       ws.close()
