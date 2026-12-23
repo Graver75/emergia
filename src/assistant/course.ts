@@ -1,0 +1,125 @@
+import { lessonGoals, miningRequest, pickupPreset, type MapGoal, type Placement } from './lessonMap'
+
+type Stage = {
+  title: string
+  goal: MapGoal
+  distance: number
+  loaded: boolean
+  returnHome?: boolean
+  followMarker?: boolean
+  layout?: Placement[]
+}
+
+export function oneLesson(text: string) {
+  return /вс[её]\s+сразу|за\s+раз(?:\s|$)|(?:од(?:ин|на|но|ном|ной|ну|ним)|един(?:ом|ой|ую))\s+(?:урок|карт|полигон|этап|упражнен)|без\s+(?:этап|разби|деления)|не\s+(?:дели|разбив)/i.test(
+    text,
+  )
+}
+
+// Requests for a new build or a revision of an existing plan. Don't turn
+// ordinary questions, map commands or an acknowledgement into a new project.
+export function wantsProject(text: string, previous = false) {
+  const q = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
+  if (
+    !q ||
+    /^(?:а |ну |и |привет[, ]+|подскажи[, ]+|скажи[, ]+)*(?:что|где|почему|зачем|когда|сколько|како|каки|чем|как |можно ли|расскажи|объясни|покажи|стоит ли|хочу (?:узнать|понять|посмотреть))/.test(
+      q,
+    )
+  )
+    return false
+  if (
+    /не (?:создавай|делай|планируй|составляй)|(?:создай|сделай|составь|подготовь|собери|хочу|нуж(?:на|ен)?) (?:мне )?(?:учебн[а-я]+ )?(?:карт|полигон|урок|тренировк|упражнен)|^(?:урок|тренировка|упражнение|учебная карта)/.test(
+      q,
+    )
+  )
+    return false
+  if (
+    previous &&
+    /(?:^|[^а-я])(?:давай|лучше|вместо|замени|убер|исключи|добав|поменяй|измен|передел|доработ|уточни|исправ|обнови|упрост|расширь|сократи|поправ|разбей|учти|включи|предложи друг|больше|меньше|дешевле|без |пусть|не (?:хочу|нуж|надо)|хочу |нуж[еан]|сделай|теперь |нет[, ]|а если )/.test(
+      q,
+    )
+  )
+    return true
+  if (
+    /(?:составь|предложи|спланируй|разработай|нужен|хочу|сделай|создай|давай) (?:мне |подробный )?план(?: |$)/.test(
+      q,
+    )
+  )
+    return true
+  const object =
+    /(?:^|[^а-я])(?:юнит|танк|танчи|вид(?:а|у|ом|ы)?(?:$|[^а-я])|ро[йяю]|машин|разведчик|бойц|воин|штурмов|атакующ|боев|защитник|добытчик|шахтер|рудокоп|курьер|перевозчик|сборщик|охотник|истребител|охранник|майнер|сапер|снайпер|дрон|бот(?:а|у|ом|ы)?(?:$|[^а-я]))/.test(
+      q,
+    )
+  const intent =
+    /(?:^|[^а-я])(?:хочу|нуж(?:ен|на|но|ны)|надо|давай|помоги|придумай|спланируй|разработай|спроектируй|собери|сделай|создай|настрой|подбери|прокачай|улучши|развей|преврати|переделай|собрать|создать|сделать|научить|обучить)/.test(
+      q,
+    )
+  return object && intent
+}
+
+// Only compose standard exercises locally. Specific layouts, counts and unusual
+// constraints belong to the planner, which can explicitly report limitations.
+export function planCourse(
+  text: string,
+  ids: string[],
+): { stages: Stage[]; warning: string } | undefined {
+  const goals = lessonGoals(ids)
+  if (
+    !goals.length ||
+    /\d|[?]|почему|объясни|можно ли|как (?:мне )?научить|убери|измен|передел|сдвин|добав|перенес|спавн|расста|размест|постав|расстоян|лев[ао]|прав[ао]|сверху|снизу|коридор|текстур|песо|мох|(?:^|[^а-яё])л[её]д|несколько|пару |две |три |враг|стрел|атак|ускорител|затор|застре|без (?:пил|добыч|руд)|не (?:создавай|делай|добыва)/i.test(
+      text,
+    )
+  )
+    return
+  const mining = miningRequest(text)
+  const wall = /стен|препятств/i.test(text)
+  const marker = /марк[её]р|метк|меточк|маяк/i.test(text) && !/без (?:маркера|метки|маяка)/i.test(text)
+  const home =
+    /достав|домой|баз[уе]|возвра|верн[ыу]|прив[ое][зс]/i.test(text) &&
+    !/без (?:своей )?(?:базы|возврат|доставк)|не (?:возвращ|доставл)/i.test(text)
+  const pickup =
+    /материал|кусоч|частиц/i.test(text) && /подб|подоб|сбор|соб[ие]|собр|искать|поиск|найти/i.test(text)
+  const stages: Stage[] = []
+  let warning = ''
+  const returnTrip: Stage = {
+    title: 'Возврат с полным мешком',
+    goal: 'delivery',
+    loaded: true,
+    distance: 120,
+  }
+  if (mining && !wall && goals.includes('mining') && (home || marker)) {
+    const follow = marker && ids.includes('receptor')
+    if (marker && !follow)
+      warning = 'Для движения по метке изучи «Рецептор». Пока карта собрана без метки.'
+    const first: Stage = { title: 'Поиск и добыча руды', goal: 'mining', loaded: false, distance: 60 }
+    stages.push(first)
+    if (home) stages.push(returnTrip)
+    if (home || follow)
+      stages.push({
+        ...first,
+        title: follow ? (home ? 'Метка, добыча и доставка' : 'Добыча у метки') : 'Добыча и доставка',
+        ...(home ? { returnHome: true } : {}),
+        ...(follow ? { followMarker: true } : {}),
+      })
+  } else if (!mining && !marker && pickup && goals.includes('pickup') && (wall || home)) {
+    if (wall && !goals.includes('wall')) return
+    stages.push({
+      title: 'Подбор материала',
+      goal: 'pickup',
+      loaded: false,
+      distance: 90,
+      layout: pickupPreset(90),
+    })
+    if (wall) stages.push({ title: 'Объезд стены', goal: 'wall', loaded: false, distance: 90 })
+    if (home) stages.push(returnTrip)
+    const barrier: Placement = { kind: 'wall', x: home ? 64 : 0, y: 0, size: 5, vertical: true }
+    stages.push({
+      title: wall ? (home ? 'Доставка в обход стены' : 'Подбор за стеной') : 'Сбор и доставка',
+      goal: home ? 'delivery' : 'pickup',
+      loaded: false,
+      distance: 160,
+      ...(wall ? { layout: [barrier, { kind: 'material' as const, x: home ? 230 : 120, y: 0 }] } : {}),
+    })
+  } else return
+  return { stages: !ids.includes('mentorPlan') || oneLesson(text) ? stages.slice(-1) : stages, warning }
+}

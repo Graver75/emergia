@@ -423,6 +423,17 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     home: w.home,
     delivered: w.delivered,
     drill: w.drill,
+    courseResults: s.runs.flatMap(run => {
+      const c = run.course
+      if (!c || run.groups[0]?.b.s.removed) return []
+      const passed = c.goal === 'mining'
+        ? c.cuts > 0 && (!c.returnHome || c.delivered >= 12) && (!c.followMarker || c.reached)
+        : c.goal === 'delivery' ? c.delivered > 0
+        : c.goal === 'pickup' ? c.picked > 0
+        : c.goal === 'wall' ? c.reached
+        : false
+      return [{ ...c, passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]
+    }),
     lessonSources: s.runs.flatMap((run, from) =>
       run.groups.flatMap((g, species) =>
         g.demo.replay.length && !g.b.s.removed

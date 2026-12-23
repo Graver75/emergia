@@ -129,7 +129,7 @@ test('construction and research limits', () => {
   expect(() => design(starter.spec, { ring: 120 }, [])).toThrow()
   expect(design(starter.spec, { ring: 120 }, ['r1']).reset).toBe(false)
   expect(design(starter.spec, { hidden: [4] }, []).reset).toBe(true)
-  expect(route('intervention', ['diagnose'])).toMatchObject({ total: 0, spores: 6 })
+  expect(route('intervention', ['diagnose'])).toMatchObject({ total: 0, spores: 1 })
 })
 test('full bag with distractions on each reset', () => {
   const b = create(starter.spec, { seed: 1 }, starter.weights),

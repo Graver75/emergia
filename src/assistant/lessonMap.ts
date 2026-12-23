@@ -2,7 +2,7 @@ import { labCapacity } from '../beta/policy'
 import { extent } from '../engine/design'
 import { mote } from '../engine/physics'
 import { paint } from '../engine/ore'
-import { drillPreset } from '../engine/rules'
+import { deliveryPreset, drillPreset } from '../engine/rules'
 import { spawn, type World } from '../engine/state'
 import { addWall } from '../engine/walls'
 
@@ -133,28 +133,42 @@ export function arrange(
   distance: number,
   loaded: boolean,
   goal: MapGoal = 'delivery',
+  options: { returnHome?: boolean; followMarker?: boolean } = {},
 ) {
   const mining = goal === 'mining'
+  const { returnHome = false, followMarker = false } = options
+  if (
+    typeof returnHome !== 'boolean' ||
+    typeof followMarker !== 'boolean' ||
+    (!mining && (returnHome || followMarker))
+  )
+    throw Error('Проверь параметры маршрута добычи')
   if (mining) {
     if (!lessonGoals(ids).includes('mining')) throw Error('Нужны «Учебные карты» и «Пила»')
+    if (followMarker && !ids.includes('receptor')) throw Error('Для метки нужен «Рецептор»')
     if (!w.groups[0].b.s.outputs.includes('drill')) throw Error('Подключи выход «Пила» в конструкторе')
     if (loaded) throw Error('Для поиска и добычи нужен пустой мешок')
   }
   const items = mining && layout === undefined ? miningPreset() : checkLayout(layout ?? [], ids)
   if (mining && !items.some((p) => p.kind === 'ore')) throw Error('Нужна хотя бы одна жила руды')
-  const noBase = goal !== 'delivery'
+  const noBase = goal !== 'delivery' && !returnHome
   if (noBase && items.some((p) => p.kind === 'home')) throw Error('Для урока без базы убери объект базы')
   if (goal === 'pickup' && (loaded || !items.some((p) => p.kind === 'material')))
     throw Error('Нужны материал и пустой мешок для подбора')
   if (goal === 'wall' && !items.some((p) => p.kind === 'wall')) throw Error('Нужна стена для объезда')
   const at = (p: Placement) => ({ x: 800 + p.x, y: 800 + p.y })
   const base = items.find((p) => p.kind === 'home')
-  const center = base ? at(base) : { x: 800, y: 800 }
+  const center = base ? at(base) : { x: returnHome ? 520 : 800, y: 800 }
   w.home = noBase ? null : center
+  w.miningRoute = returnHome || followMarker ? { returnHome, followMarker } : undefined
   w.marker.active = false
   const starts = items.filter((p) => p.kind === 'spawn').map(at)
   if (!starts.length)
-    starts.push({ x: center.x + (noBase || center.x > 800 ? -distance : distance), y: center.y })
+    starts.push(
+      mining
+        ? { x: 800 - distance, y: 800 }
+        : { x: center.x + (noBase || center.x > 800 ? -distance : distance), y: center.y },
+    )
   w.drill = null
   w.tanks = []
   w.loot = []
@@ -174,9 +188,27 @@ export function arrange(
   }
   placeObjects(w, items)
   if (mining) {
+    if (
+      returnHome &&
+      w.ores.some((o) => o.chunks.some((c) => Math.hypot(c.x - center.x, c.y - center.y) < 70))
+    )
+      throw Error('Раздвинь базу и руду, чтобы юнит мог разгрузиться')
+    if (followMarker) {
+      const vein = items.find((p) => p.kind === 'ore')!
+      w.marker = { ...at(vein), active: true, vx: 0, vy: 0, at: -1, targets: [0] }
+    }
     w.name = 'Поиск и добыча руды · ' + g.b.s.name
     // Keep the source network and its reward settings untouched.
-    g.overrides = { ...drillPreset }
+    g.overrides = {
+      ...drillPreset,
+      ...(w.miningRoute && { searchMax: 12, fullPickup: 0.5, material: deliveryPreset.material }),
+      ...(followMarker && { markerToward: 0.5, markerAway: 0.5 }),
+      ...(returnHome && {
+        pointMin: 12,
+        pointProgress: deliveryPreset.pointProgress,
+        delivery: deliveryPreset.delivery,
+      }),
+    }
     for (const rule of [...w.sheet.rewards, ...w.sheet.penalties]) rule.on = false
   }
 }
@@ -225,9 +257,14 @@ const names = {
   sand: 'Песок',
   moss: 'Мох',
 }
-export function describeLayout(items: Placement[], goal: MapGoal = 'delivery') {
-  const relative = goal === 'delivery'
-  const base = items.find((p) => p.kind === 'home') ?? { x: 0, y: 0 }
+export function describeLayout(
+  items: Placement[],
+  goal: MapGoal = 'delivery',
+  options: { returnHome?: boolean } = {},
+) {
+  const routeHome = goal === 'mining' && options.returnHome
+  const relative = goal === 'delivery' || routeHome
+  const base = items.find((p) => p.kind === 'home') ?? { x: routeHome ? -280 : 0, y: 0 }
   const objects = items.filter((p) => p.kind !== 'home')
   const locations = objects.slice(0, 10).map((p) => {
     const dx = p.x - base.x,

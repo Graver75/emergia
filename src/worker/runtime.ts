@@ -332,6 +332,8 @@ function shelf(data: any) {
       if (
         !ids.includes('mentorMaps') ||
         !lessonGoals(ids).includes(goal) ||
+        [data.plan.returnHome, data.plan.followMarker].some(x => x !== undefined && typeof x !== 'boolean') ||
+        (goal !== 'mining' && (data.plan.returnHome || data.plan.followMarker)) ||
         (goal === 'pickup' && !data.plan.layout) ||
         (goal === 'ore' && data.plan.layout !== undefined) ||
         typeof loaded !== 'boolean' ||
@@ -374,7 +376,28 @@ function shelf(data: any) {
       }
       if (goal === 'mining' || data.plan.layout !== undefined) {
         if (goal === 'ore') throw Error('Для рудного поля нужна генерация')
-        arrange(next, data.plan.layout, ids, distance, loaded, goal)
+        arrange(next, data.plan.layout, ids, distance, loaded, goal, data.plan)
+      }
+      const course = data.plan.course
+      if (course) {
+        const { thread, index, count } = course
+        if (!ids.includes('mentorPlan') || ![thread, data.task].every(x => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(x)) ||
+            !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 4 ||
+            index < 0 || index >= count || (index > 0 && (active.course?.id !== data.task ||
+            active.course?.index !== index - 1 || data.index !== 0 || blueprint)))
+          throw Error('Открой предыдущий этап этого плана')
+        next.course = {
+          id: data.task, thread, index, count, goal, returnHome: !!data.plan.returnHome,
+          followMarker: !!data.plan.followMarker, picked: 0, delivered: 0, cuts: 0, reached: false,
+        }
+        next.name = 'Этап ' + (index + 1) + '/' + count + ' · ' + next.groups[0].b.s.name
+        if (goal !== 'mining') {
+          const g = next.groups[0]
+          g.overrides = goal === 'wall' ? {markerToward: 1, markerAway: 1}
+            : goal === 'pickup' ? {material: 1, approachMaterial: 0.001}
+            : {delivery: 5, material: 1, pointProgress: 2, pointMin: loaded ? 12 : 0.01}
+          for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
+        }
       }
       next.mode = 'train'
       next.groups[0].demo.trained = !fresh
@@ -392,6 +415,8 @@ function shelf(data: any) {
           ground: next.ground,
           ore: next.ores.flatMap((o) => o.chunks.map(point)),
           loot: next.loot.map(point),
+          home: next.home ? point(next.home) : null,
+          marker: next.marker.active ? point(next.marker) : null,
           target: next.marker.active ? point(next.marker) : next.home ? point(next.home) : null,
           walls: next.walls.slice(0, 1500),
           seed: next.seed,
@@ -400,6 +425,7 @@ function shelf(data: any) {
       if (!data.approval) throw Error('Сначала проверь карту')
       approve(key, stamp, [data.task, data.plan], data.approval)
       sources.delete(key)
+      if (course?.index > 0) active.enabled = false
       s.active = s.runs.push(next) - 1
       s.paused = true
       s.watch = null

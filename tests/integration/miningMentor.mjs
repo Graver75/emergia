@@ -9,7 +9,17 @@ if (process.env.DATABASE_URL) throw Error('isolated only')
 process.env.EMERGIA_TEST_DB = 'memory://'
 const db = await connect()
 const user = { id: 'mining-test', login: 'bound' }
-const tech = ['learning', 'orient', 'diagnose', 'mentorMaps', 'drill', 'filters', 'r1']
+const tech = [
+  'learning',
+  'orient',
+  'diagnose',
+  'mentorMaps',
+  'drill',
+  'filters',
+  'r1',
+  'mentorPlan',
+  'receptor',
+]
 await db.q('insert into accounts(id,created) values($1,1)', user.id)
 await db.q('insert into research values($1,$2)', user.id, JSON.stringify(tech))
 let maps = 0
@@ -173,6 +183,36 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#science').innerText.includes('Стены полигона'),
   )
+  assert.equal(maps, 2)
+  await page.click('#sNew')
+  await page.click('#sPlan')
+  assert.equal(await page.getAttribute('#sPlan', 'aria-pressed'), 'true')
+  await page.fill('#science textarea', 'хочу сделать боевого танчика')
+  await page.click('#sSend')
+  const project = page.locator('#sLog .mentorPlan')
+  await project.getByText('Боевой юнит с курсовой пушкой').waitFor()
+  await page.waitForSelector('#sSend:enabled')
+  if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/plan-fight.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth), true)
+  await page.setViewportSize({ width: 1440, height: 940 })
+  await page.click('#sNew')
+  await page.fill(
+    '#science textarea',
+    'создай карту для обучения поиску, добыче руды, доставки домой материала при полном мешке и следованию за маркером',
+  )
+  await page.click('#sSend')
+  await project.getByText('Метка, добыча и доставка').first().waitFor()
+  await page.waitForSelector('#sSend:enabled')
+  if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/plan-ore.png' })
+  await project.getByText('Посмотреть первую карту').click()
+  const first = page.locator('#sResults .planLesson')
+  await first.locator('canvas').waitFor()
+  await first.getByText('Открыть на паузе').click()
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => window.snap.courseResults.some((x) => x.active && x.index === 0))
+  await page.locator('#labCourse').evaluate((b) => b.click())
+  await project.getByText('Распилено 0', { exact: false }).waitFor()
   assert.equal(maps, 2)
   assert.deepEqual(errors, [])
   console.log('OK: manual preset, chat tool, mining preview and paused lab')

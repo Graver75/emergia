@@ -111,6 +111,7 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
   t.oreHits++
+  if (w.course && t.species === 0 && w.teacher !== t.id) w.course.cuts++
   w.groups[t.species].oreHits++
   if (scoring && !penalty) reward(w, t, value(w, t, scoring, 'ore'), 'руда')
   const count = 1 + below(w.stream, 3),

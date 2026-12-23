@@ -1,6 +1,8 @@
 import {cosIcon} from './cosmos'
 import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
+import { courseCard, projectCard, courseShortcut } from './mentorPlan'
+import { planCourse, wantsProject } from '../assistant/course'
 import { lessonRadar } from './lessonRadar'
 import { diagnosticChat } from './diagnosticChat'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
@@ -24,7 +26,7 @@ import { migoDiscovered } from './discovery'
 import { mapContext, wantsMap } from '../assistant/mapCommands'
 import { asksCapabilities, capabilities } from '../assistant/capabilities'
 import { missingMapTech, lessonGoals, miningPreset, miningRequest, pickupPreset } from '../assistant/lessonMap'
-import { returnPatch, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
+import { returnPatch, courseDesign, design, route, inspectDesign, uniqueDesignReports } from '../assistant/science'
 import { repairQuote } from '../beta/economy'
 const uuid = () => crypto.randomUUID()
 const analysisEnabled = import.meta.env?.VITE_NEURO_ANALYSIS !== 'off'
@@ -122,10 +124,12 @@ export function setupScience(index, colony) {
   if (index) document.querySelector('#context')?.prepend(open)
   let replay
   let mapDraft
-  let lessonMode = false
+  let lessonMode = false, projectMode = false, hasProject = false
+  const canProject = () => colony && !diagnostic() && tech().includes('mentorPlan')
+  const planning = () => canProject() && !lessonMode && (projectMode || wantsProject(text.value, hasProject))
   const lessonSource = () => refs.find(r => r.type === 'blueprint') ?? refs.find(r => r.type === 'local')
   const canPlan = () => colony && !diagnostic() && tech().includes('mentorMaps') && !!(index || lessonSource())
-  const composing = () => canPlan() && (lessonMode || wantsMap(text.value, !!mapDraft))
+  const composing = () => canPlan() && !planning() && (lessonMode || wantsMap(text.value, !!mapDraft))
   const saw = r => r?.spec?.outputs.includes('drill') && tech().includes('drill')
   let refs = [],
     editor = null,
@@ -265,7 +269,7 @@ export function setupScience(index, colony) {
     }
     log.append(group)
   }
-  function preview(box, name, v, r, task = uuid(), building = false, auto = true) {
+  function preview(box, name, v, r, task = uuid(), building = false, auto = true, setup) {
     const row = panel(name, labels[name], r?.label)
     if (name === 'episodeSummary' || name === 'measureSignal') {
       row.append(
@@ -388,9 +392,11 @@ export function setupScience(index, colony) {
           )
         if (v.goal === 'mining') {
           if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
-          row.append(line('Награды', 'Подход к руде, распил и добыча'),
+          if (v.followMarker) row.append(line('Метка', 'На первой жиле'))
+          if (v.returnHome) row.append(line('Возврат', 'С полным мешком · 12 ◆'))
+          row.append(line('Награды', 'Подход к руде и распил' + (v.followMarker ? ', путь к метке' : '') + (v.returnHome ? ', сбор и доставка' : '')),
             line('Штрафы', 'Холостой ход пилы, перегрев, полный мешок'),
-            node('small', 'На копии будут действовать только правила «Распил». Исходная сеть и её настройки сохранятся.'))
+            node('small', 'Награды действуют на учебной копии. Исходная сеть и её настройки сохранятся.'))
         }
         if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
         if (v.criterion) row.append(node('p', v.criterion))
@@ -509,11 +515,11 @@ export function setupScience(index, colony) {
             const source = { index: data.index, ticket: r.id, task }
             if (name === 'planLesson') {
               let changed = false
-              if (fromDraft) {
-                if (editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
-                const bp = editor.lessonSource()
-                if (v.loaded && v.goal === 'delivery') {
-                  const patch = returnPatch(bp.spec)
+              if (fromDraft || setup) {
+                if (fromDraft && editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
+                const bp = fromDraft ? editor.lessonSource() : { index:data.index, spec:structuredClone(data.model.spec) }
+                if (setup || (v.loaded && v.goal === 'delivery')) {
+                  const patch = setup?.patch ?? returnPatch(bp.spec)
                   if (Object.keys(patch).length) {
                     const result = design(bp.spec, patch, tech())
                     bp.spec = result.spec
@@ -572,7 +578,7 @@ export function setupScience(index, colony) {
                   ? [
                       node(
                         'blockquote',
-                        'Только на копии настроим мешок, направление на базу и тягу X/Y.',
+                        setup ? 'На копии добавим ' + setup.notes.join(', ') + '.' : 'Только на копии настроим мешок, направление на базу и тягу X/Y.',
                       ),
                     ]
                   : []),
@@ -582,7 +588,7 @@ export function setupScience(index, colony) {
                 node(
                   'small',
                   'Синий — старт · ' +
-                    (plan.target ? 'бирюзовый — цель' : 'без базы') +
+                    (plan.home ? 'бирюзовая база' : 'без базы') + (plan.marker ? ' · сиреневая метка' : '') +
                     ' · груз ' +
                     plan.cargo +
                     ' ◆ · зерно ' +
@@ -618,6 +624,8 @@ export function setupScience(index, colony) {
                     thread,
                     ref: r.id,
                     goal: v.goal,
+                    returnHome:v.returnHome,
+                    followMarker:v.followMarker,
                     layout: v.layout,
                     loaded: v.loaded,
                     distance: v.distance,
@@ -789,7 +797,7 @@ export function setupScience(index, colony) {
     const card = panel('reply', 'Что я умею', 'Доступно твоей колонии')
     card.classList.add('mentorWelcome')
     card.append(node('p', 'Выбери задачу. Открытие инструментов бесплатно. Вопросы модели оплачиваются отдельно.'))
-    const icons = { design: '⌬', episode: '◷', stats: '↗', research: '✧', kit: '✓', fleet: '◈', skills: '◎', map: '◇', analysis: '∿' }
+    const icons = { project:'☷', design: '⌬', episode: '◷', stats: '↗', research: '✧', kit: '✓', fleet: '◈', skills: '◎', map: '◇', analysis: '∿' }
     for (const [id, title, description] of capabilities(tech(), analysisAllowed())) {
       const b = button('', () => startCapability(id))
       b.className = 'topic'
@@ -810,6 +818,7 @@ export function setupScience(index, colony) {
   async function startCapability(id) {
     reading(false)
     out.textContent = ''
+    if (id === 'project') return toggleProject(true)
     if (id === 'map' && canPlan()) return toggleLesson(true)
     if (id === 'research' || id === 'design') {
       lessonMode = false
@@ -857,7 +866,17 @@ export function setupScience(index, colony) {
       list.append(node('p', id === 'stats' ? 'Сначала опубликуй версию вида для экспедиции.' : 'Открой Ассистента из лаборатории и прикрепи текущую сеть.'))
     list.scrollIntoView({ block: 'nearest' })
   }
+  function toggleProject(on) {
+    projectMode = on
+    lessonMode = false
+    reading(false)
+    $('#sLab').open = false
+    $('#sList').replaceChildren()
+    price()
+    text.focus()
+  }
   function toggleLesson(on) {
+    projectMode = false
     lessonMode = on
     $('#sLab').open = false
     $('#sList').replaceChildren()
@@ -888,6 +907,11 @@ export function setupScience(index, colony) {
           price()
         }),
       )
+    if (canProject()) {
+      const plan = button('Планирование', () => toggleProject(!projectMode))
+      plan.id = 'sPlan'
+      line.append(plan)
+    }
     if (canPlan()) {
       const compose = button('Урок по описанию', () => toggleLesson(!lessonMode))
       compose.id = 'sCompose'
@@ -1150,22 +1174,119 @@ export function setupScience(index, colony) {
     }
   }
   $('#sLocal').onclick = guard(() => attach({ type: 'local', editorIndex: editor?.editorIndex }))
+  function planPanel(t,x) {
+    const report = x.report
+    const edit = () => {
+      if (x.name === 'project') toggleProject(true)
+      else {
+        if (!text.value.trim()) text.value = t.text
+        toggleLesson(true)
+      }
+    }
+    const showTech = id => {
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('science-tech', {detail:id}))
+    }
+    if (x.name==='project') return projectCard(t,report,{
+      button,tech:tech(),edit,study:showTech,
+      toggle:async (i,done)=>{
+        const id = thread
+        await request({action:'projectStep',id:t.id,thread:id,index:i,done})
+        if(dialog.open && thread===id) {
+          report.steps[i].done=done
+          const old = [...log.querySelectorAll('.mentorPlan')].find(card=>card.dataset.task===t.id)
+          old?.replaceWith(planPanel(t,x))
+        }
+      },
+      draft:s=>{
+        if(text.value.trim() && !confirm('Заменить набранный текст заданием урока?'))return
+        text.value=('Собери урок. '+s.title+'. '+s.detail).slice(0,text.maxLength)
+        toggleLesson(true)
+      },
+      build: index && window.studio && (() => {
+        dialog.close()
+        if (!editor) window.studio.open('edit')
+      }),
+      train: index && !editor && (() => {
+        dialog.close()
+        const scenario = document.getElementById('livingScenario')
+        if(document.getElementById('settings').hidden) document.getElementById('options').click()
+        scenario.value='frontier'
+        scenario.dispatchEvent(new Event('change'))
+        const details = document.getElementById('livingPractice')
+        details.open=true
+        details.scrollIntoView({block:'center'})
+      }),
+    })
+    const ref = t.refs[x.args.ref]
+    return courseCard(t,report,{
+      button, edit, unit:ref.spec.name,
+      back:run=>{
+        dialog.close()
+        if(!run.active) {
+          window.arena.send({op:'stop'})
+          window.arena.send({op:'env',key:run.env})
+        }
+      },
+      stage:async (stage,i)=>{
+        if (!index) throw Error('Открой этот диалог из лаборатории')
+        if (i && editor) throw Error('Заверши редактирование и вернись к учебной карте')
+        const id = thread
+        let r = editor && refs.find(r=>r.id===editor.id)
+        if (!r) {
+          window.arena.send({op:'stop'})
+          const at = i ? 0 : (local.get(ref.id)?.index ?? index())
+          const d = await window.speciesTree.science({index:at})
+          if (id!==thread || !dialog.open) return
+          if(local.size>=16)local.delete(local.keys().next().value)
+          local.set(d.ticket,{...d,index:at})
+          r={type:'local',id:d.ticket,spec:d.model.spec,label:d.model.spec.name+' · копия'}
+        }
+        if (!i && r.spec.name!==ref.spec.name)
+          throw Error('Открой вид «'+ref.spec.name+'» в конструкторе или на учебной карте')
+        const setup = i===0 ? courseDesign(r.spec,report.stages,tech()) : null
+        answer.replaceChildren()
+        reading(true)
+        preview(answer,'planLesson',{...stage,course:{thread,index:i,count:report.stages.length}},
+          r,t.id,false,true,setup?.notes.length ? setup : null)
+        answer.scrollIntoView({block:'start'})
+      },
+    })
+  }
+  if (index) courseShortcut(open,button,async run=>{
+    if (!run) return
+    thread=run.thread
+    text.value=''
+    await show()
+    const card=[...log.querySelectorAll('.mentorPlan')].find(x=>x.dataset.task===run.id)
+    if(card) {
+      reading(true)
+      card.scrollIntoView({block:'start'})
+    } else out.textContent='Диалог плана недоступен. Учебная карта сохранена.'
+  })
   function price() {
     const m = tariffs.find((x) => x.id === models.value)
     dialog.classList.toggle('processing', !!current)
     $('#sPause').hidden = $('#sCancel').hidden = !current
     const help = tech().includes('diagnose') && asksCapabilities(text.value)
     const compose = composing() && !help
+    const plan = planning() && !help
+    $('#sPlan')?.setAttribute('aria-pressed',String(projectMode))
     $('#sCompose')?.setAttribute('aria-pressed', String(lessonMode))
-    text.placeholder = canPlan()
+    text.placeholder = plan ? hasProject ? 'Что изменить в плане? Например, разбей боевую проверку на два шага.' : 'Какого юнита хочешь создать? Например, бойца, который уклоняется и стреляет.'
+      : canPlan()
       ? saw(lessonSource()) ? 'Например, сделай урок поиска и добычи руды. Начни с близкой жилы.'
         : lessonMode ? 'Опиши задачу, обстановку и что юнит должен сделать'
           : 'Опиши урок своими словами или задай вопрос о юните'
       : 'Почему с полным мешком он не едет домой?'
     $('#sSend').disabled = !!current || (!m && !help)
-    $('#sSend').textContent = help ? 'Показать возможности' : compose ? 'Собрать урок' : 'Спросить'
+    $('#sSend').textContent = help ? 'Показать возможности' : plan ? hasProject ? 'Уточнить план' : 'Составить план' : compose ? 'Собрать урок' : 'Спросить'
     if (help) {
       $('#sInfo').textContent = 'Бесплатно · вопрос не отправляется модели'
+      return
+    }
+    if (compose && planCourse(text.value,tech())) {
+      $('#sInfo').textContent = 'Готовые упражнения · без списания ИИ-кредитов'
       return
     }
     const extra = diagnostic() ? new TextEncoder().encode(JSON.stringify(diagnostic().diagnostic)).length : 0
@@ -1207,6 +1328,7 @@ export function setupScience(index, colony) {
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
     log.replaceChildren()
+    hasProject = data.tasks.some(t => t.reports?.some(x=>x.name==='project'))
     if (!tech().includes('diagnose')) {
       log.append(node('p', 'Изучи «Ассистент» за 1 спору в дереве исследований.'))
       return
@@ -1242,6 +1364,10 @@ export function setupScience(index, colony) {
       const attached = new Set()
       for (const x of reports) {
         if (t.diagnostic) continue
+        if (x.name === 'planCourse' || x.name === 'project') {
+          if (canProject()) log.append(planPanel(t,x))
+          continue
+        }
         if (x.name === 'analyzeNetwork') {
           if (
             analysisAllowed() &&
@@ -1316,6 +1442,9 @@ export function setupScience(index, colony) {
     price()
     const area = $('main')
     area.scrollTop = data.tasks.length || answer.childElementCount ? area.scrollHeight : 0
+    const newest = data.tasks.at(-1)
+    if (newest?.reports?.some(x=>x.name==='planCourse'||x.name==='project'))
+      log.querySelectorAll('.mentorPlan').item(log.querySelectorAll('.mentorPlan').length-1)?.scrollIntoView({block:'start'})
     const latest = log.querySelector('.reply:last-of-type')
     if (
       latest &&
@@ -1335,7 +1464,7 @@ export function setupScience(index, colony) {
     current = id
     price()
     try {
-      if (!t.step && !t.lesson && tech().includes('skills'))
+      if (!t.step && !t.lesson && !t.project && tech().includes('skills'))
         for (const ref of t.refs) {
           if (current !== id || token !== epoch) return
           if (['version', 'local'].includes(ref.type) && !ref.check) await manual(ref, 'compareFrozen')
@@ -1364,6 +1493,7 @@ export function setupScience(index, colony) {
                 analysis: !!analysisAllowed(),
                 text: t.text,
                 ...(t.lesson ? { lesson: true } : {}),
+                ...(t.project ? { project: true } : {}),
                 refs: t.refs,
                 thread,
                 ...(mapDraft?.thread === thread &&
@@ -1385,8 +1515,8 @@ export function setupScience(index, colony) {
         if (current !== id || token !== epoch) break
         if (!t.step) {
           if (text.value === t.text) text.value = ''
-          lessonMode = false
-          if (!t.lesson && !editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
+          lessonMode = projectMode = false
+          if (!t.project && !t.lesson && !editor && !diagnostic() && !refs.some((r) => r.type === 'episode')) refs = []
           answer.replaceChildren()
           render()
           $('#sLab').open = false
@@ -1423,8 +1553,9 @@ export function setupScience(index, colony) {
       return showCapabilities(true)
     }
     if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
+    const project = planning()
     const lesson = composing()
-    const missing = missingMapTech(text.value, tech(), lesson)
+    const missing = !project && missingMapTech(text.value, tech(), lesson)
     if (missing) {
       out.textContent =
         'Сначала изучи «' + research.find((t) => t.id === missing).name + '». Кредиты не списаны.'
@@ -1436,10 +1567,12 @@ export function setupScience(index, colony) {
       if (!dialog.open || !lessonSource()) return
       $('#sLab').open = false
     }
-    if (lesson && miningRequest(text.value) && !saw(lessonSource()))
+    if (lesson && miningRequest(text.value) && !saw(lessonSource()) &&
+        !(canProject() && planCourse(text.value,tech())))
       throw Error('Подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.')
     return run({
       lesson,
+      project,
       id: uuid(),
       model: { id: models.value },
       step: 0,
@@ -1501,7 +1634,8 @@ export function setupScience(index, colony) {
     pause()
     analysis.clear()
     thread = id
-    lessonMode = false
+    hasProject = false
+    lessonMode = projectMode = false
     refs = diagnostic() ? [diagnostic()] : editor
       ? refs.filter((r) => r.type !== 'episode' && r.type !== 'tech')
       : replay
@@ -1531,7 +1665,7 @@ export function setupScience(index, colony) {
     }
     reading(false)
     serverTech = undefined
-    lessonMode = false
+    lessonMode = projectMode = false
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
     origin = null

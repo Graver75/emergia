@@ -1,4 +1,4 @@
-import { mapTools } from '../assistant/lessonMap'
+import { availableObjects } from '../assistant/lessonMap'
 const labels = {
   home: 'База',
   spawn: 'Старт',
@@ -23,7 +23,18 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     tools = element('div')
   canvas.width = 800
   canvas.height = 520
-  canvas.setAttribute('aria-label', 'Радар учебной карты')
+  // Older previews had just one target. A marker is never a substitute for home.
+  const home = 'home' in plan ? plan.home : plan.marker ? null : plan.target
+  const pins = [
+    { point: home, label: 'База', color: '#62f0d7', icon: new Path2D('M0 -14L12 -7V7L0 14L-12 7V-7Z') },
+    {
+      point: plan.marker,
+      label: 'Метка',
+      color: '#cfadff',
+      icon: new Path2D('M-4 9V-10M-4 -10L10 -5L-4 1Z'),
+    },
+  ].filter((p) => p.point)
+  canvas.setAttribute('aria-label', ['Радар учебной карты', ...pins.map((p) => p.label)].join(' · '))
   const ctx = canvas.getContext('2d')
   const tanks = plan.starts.map(([x, y], id) => ({
     x,
@@ -36,7 +47,6 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
   const snap = {
     arena: plan.side,
     tanks,
-    home: plan.target && { x: plan.target[0], y: plan.target[1] },
     walls: plan.walls,
     loot: plan.loot.map(([x, y]) => ({ x, y, kind: 'material' })),
     ores: [{ chunks: plan.ore, color: '#ff8d43' }].filter(() => plan.ore.length),
@@ -62,7 +72,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
       (k % (plan.side / 32)) * 32 + 16,
       Math.floor(k / (plan.side / 32)) * 32 + 16,
     ]),
-    ...(plan.target ? [plan.target] : []),
+    ...pins.map((p) => p.point),
     ...plan.ground.flatMap((p) => [
       [p.x - p.r, p.y - p.r],
       [p.x + p.r, p.y + p.r],
@@ -85,6 +95,89 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     vertical = element('input'),
     selection = element('select')
   const screen = (x, y) => [400 + (x - cx) * zoom, 260 + (y - cy) * zoom]
+  function drawPins() {
+    if (!pins.length) return
+    const occupied = pins.map(({ point }) => [...screen(...point), 18, 18, 100])
+    for (const p of plan.starts) {
+      const r = Math.max(12, plan.radius * zoom)
+      occupied.push([...screen(...p), r, r, 100])
+    }
+    for (const p of [...plan.ore, ...plan.loot]) {
+      const r = Math.max(5, 8 * zoom)
+      occupied.push([...screen(...p), r, r, 1])
+    }
+    ctx.save()
+    ctx.font = 'bold 23px system-ui'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    for (const { point, label, color, icon } of pins) {
+      const [x, y] = screen(...point)
+      if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) continue
+      ctx.save()
+      ctx.translate(x, y)
+      if (point === home) {
+        ctx.fillStyle = '#091b29'
+        ctx.fill(icon)
+        ctx.strokeStyle = color
+        ctx.lineWidth = 3
+        ctx.stroke(icon)
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.arc(0, 0, 5, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        ctx.strokeStyle = '#091b29'
+        ctx.lineWidth = 9
+        ctx.stroke(icon)
+        ctx.fillStyle = color
+        ctx.fill(icon)
+        ctx.strokeStyle = color
+        ctx.lineWidth = 3
+        ctx.stroke(icon)
+      }
+      ctx.restore()
+      // Keep labels clear of one another, the unit, and nearby veins when zooming or panning.
+      const w = Math.ceil(ctx.measureText(label).width / 2) + 10
+      const h = 18
+      const candidates = [
+        [0, -1],
+        [0, 1],
+        [1, 0],
+        [-1, 0],
+        [1, 1],
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+      ]
+      let best = Infinity,
+        px,
+        py
+      for (const [dx, dy] of candidates) {
+        const a = x + dx * (w + 24),
+          b = y + dy * (h + 24)
+        if (a < w || a > canvas.width - w || b < h || b > canvas.height - h) continue
+        const cost = occupied.reduce(
+          (n, [u, v, r, s, weight]) =>
+            n + (Math.abs(u - a) < w + r + 4 && Math.abs(v - b) < h + s + 4 ? weight : 0),
+          0,
+        )
+        if (cost >= best) continue
+        best = cost
+        px = a
+        py = b
+        if (!cost) break
+      }
+      occupied.push([px, py, w, h, 1000])
+      ctx.fillStyle = '#091b29f2'
+      ctx.beginPath()
+      ctx.roundRect(px - w, py - h, w * 2, h * 2, 8)
+      ctx.fill()
+      ctx.fillStyle = color
+      ctx.fillText(label, px, py)
+    }
+    ctx.restore()
+  }
   function draw() {
     ctx.fillStyle = '#10161c'
     ctx.fillRect(0, 0, 800, 520)
@@ -104,6 +197,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     ctx.scale(2, 2)
     window.monitor.paintRadar(ctx, snap, [tanks[focus]], zoom / 2, ox / 2, oy / 2)
     ctx.restore()
+    drawPins()
     const item = layout[selected]
     if (item) {
       const [x, y] = screen(800 + item.x, 800 + item.y)
@@ -246,11 +340,10 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
   if (update) {
     mode.add(new Option('Выбор и перенос', ''))
     mode.setAttribute('aria-label', 'Инструмент радара')
-    for (const [id, kinds] of Object.entries(mapTools))
-      if (tech.includes(id)) for (const k of kinds) {
-        if (k === 'home' && !plan.target) continue
-        mode.add(new Option('+ ' + labels[k], k))
-      }
+    for (const k of availableObjects(tech)) {
+      if (k === 'home' && !home) continue
+      mode.add(new Option('+ ' + labels[k], k))
+    }
     if (mode.length > 1) {
       size.type = 'number'
       size.min = 1

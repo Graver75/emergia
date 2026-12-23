@@ -298,9 +298,11 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     accelerate(t, t.action[0], t.action[1], acceleration * (active ? 6 : 1), speed * (active ? 3 : 1))
     if (t.boostTicks) t.boostTicks--
     const gain = value(w, t, p, 'pointProgress')
+    const returning = w.miningRoute?.returnHome && t.species === 0
     const target =
-      gain && load(t) >= value(w, t, p, 'pointMin') && t.l.b.s.wires.some((i) => i >= 94 && i <= 96)
-        ? pointTarget(w, t)
+      gain && load(t) >= value(w, t, p, 'pointMin') &&
+      (returning || t.l.b.s.wires.some((i) => i >= 94 && i <= 96))
+        ? returning ? w.home : pointTarget(w, t)
         : null
     const before = target ? dist(t, target) : 0
     // A boosted small hull can cross the midpoint of a dark cell in one
@@ -811,6 +813,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       t.hp += heal
       if (heal) transferEvent(w, t, 'healed', heal)
       t.material += stored
+      if (stored > 0 && w.course && t.species === 0 && w.teacher !== t.id) w.course.picked += stored
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       transferEvent(w, t, 'picked', stored + heal / 15)
       g.collected += stored + heal / 15
@@ -845,10 +848,13 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
         if (t.spores) transferEvent(w, t, 'deliveredSpores', t.spores)
         unloadSpores(w, t)
         if (w.deposits) w.deposits[t.species] = (w.deposits[t.species] ?? 0) + t.material
-        if (w.mode === 'train') collectSuccess(w, t)
+        // A short trip still unloads cargo but does not pass the full-bag lesson.
+        const passed = !w.miningRoute?.returnHome || t.species !== 0 || total >= 12
+        if (passed && w.course && t.species === 0 && w.teacher !== t.id) w.course.delivered += total
+        if (passed && w.mode === 'train') collectSuccess(w, t)
         w.delivered += t.material
         transfers.get(w)?.(t, 'delivered', total)
-        reward(w, t, value(w, t, p, 'delivery') * total, 'доставка')
+        if (passed) reward(w, t, value(w, t, p, 'delivery') * total, 'доставка')
         t.material = 0
       }
     }

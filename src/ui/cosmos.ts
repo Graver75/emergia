@@ -41,6 +41,7 @@ const paths: Record<string, string> = {
   star: 'M12 2l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   bars: 'M3 6h18M3 12h18M3 18h18',
+  plan: 'M3 5l2 2 3-4M3 12l2 2 3-4M3 19l2 2 3-4M12 5h9M12 12h9M12 19h6',
 }
 
 // Keys come from the interface, never from a player's label.

@@ -110,6 +110,11 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     teacher: null as number | null,
     pressed: {} as Partial<Control>,
     lessonSettings: { interval: 2, record: true, immortal: false, penalty: 2 },
+    course: undefined as {
+      id: string; thread: string; index: number; count: number
+      goal: string; returnHome: boolean; followMarker: boolean
+      picked: number; delivered: number; cuts: number; reached: boolean
+    } | undefined,
     operator: null as null | (Point & { vx: number; vy: number; angle: number }),
     piloting: false,
     bases: undefined as Point[] | undefined,
@@ -133,6 +138,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     },
     reports: [] as (Point & { from: number; at: number })[],
     marker: { active: false, x: 0, y: 0, vx: 0, vy: 0, at: -1, targets: null as number[] | null },
+    miningRoute: undefined as { returnHome: boolean; followMarker: boolean } | undefined,
     nextPenalty: 0,
     control: { fx: 0, fy: 0 } as Control,
     updates: 0,

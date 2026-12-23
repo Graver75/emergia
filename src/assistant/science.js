@@ -115,6 +115,36 @@ export function returnPatch(spec) {
   if (spec.kit.source !== 'home') patch.source = 'home'
   return patch
 }
+// Prepare the same set of signals for every stage, before the first lesson starts.
+export function courseDesign(spec, stages, tech) {
+  const wants = new Set(spec.wires)
+  const patch = {}
+  const add = (...ids) => ids.forEach(id => wants.add(id))
+  const home = stages.some(p => p.returnHome || p.goal === 'delivery')
+  const mining = stages.some(p => p.goal === 'mining')
+  const marker = stages.some(p => p.followMarker || (p.goal === 'wall' && !p.layout))
+  const pickup = stages.some(p => p.goal === 'pickup' || (p.goal === 'delivery' && !p.loaded) || p.returnHome)
+  const outputs = [...new Set(['fx','fy',...spec.outputs,...(mining ? ['drill'] : [])])]
+  const notes = []
+  if (outputs.length !== spec.outputs.length) patch.outputs = outputs
+  if (home) {
+    add(55,95,96)
+    if (spec.kit.source !== 'home') patch.source = 'home'
+  }
+  if (marker && tech.includes('receptor')) add(87,89,90)
+  if (mining && tech.includes('filters')) add(60,67,68)
+  if (pickup) add(63,67,68)
+  if (wants.size !== spec.wires.length) patch.wires = [...wants].sort((a,b)=>a-b)
+  const added = [...wants].filter(i => !spec.wires.includes(i))
+  if (added.includes(55)) notes.push('заполнение мешка')
+  if (patch.source || added.some(i=>i===95 || i===96)) notes.push('направление к базе')
+  if (added.some(i=>i>=87 && i<=90)) notes.push('сигналы метки')
+  if (added.some(i=>i>=60 && i<=68)) notes.push('сигналы ближнего круга')
+  if (patch.outputs) notes.push('команды движения' + (mining ? ' и пилы' : ''))
+  const check = design(spec,patch,tech)
+  return {patch, notes, ...check}
+}
+
 export function design(spec, patch, tech) {
   const next = structuredClone(spec)
   for (const [k, v] of Object.entries(patch)) {

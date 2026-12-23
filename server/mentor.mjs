@@ -1,12 +1,15 @@
 import {
   lessonTool,
   compileLesson,
+  compileStages,
   mapPrompt,
   wantsMap,
   mapContext,
   simplePickupEdit,
   withoutHome,
 } from '../src/assistant/mapCommands.ts'
+import { planCourse, wantsProject } from '../src/assistant/course.ts'
+import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
 import { capabilities } from '../src/assistant/capabilities.js'
@@ -25,6 +28,7 @@ import { promisify } from 'node:util'
 import {
   uniqueDesignReports,
   returnPatch,
+  courseDesign,
   signalNames,
   analyze,
   episodeMoment,
@@ -71,6 +75,8 @@ const fields = {
   layer: fixed,
   from: fixed,
   goal: { type: 'string', enum: ['delivery', 'wall', 'ore', 'pickup', 'mining'] },
+  returnHome: { type: 'boolean' },
+  followMarker: { type: 'boolean' },
   loaded: { type: 'boolean' },
   distance: fixed,
   repeats: fixed,
@@ -115,7 +121,7 @@ const defs = {
   measureSignal: ['ref', 'kind', 'index', 'layer', 'from', 'start', 'end'],
   compareFrozen: ['ref'],
   previewWorld: ['ref'],
-  planLesson: ['ref', 'goal', 'loaded', 'distance', 'repeats', 'seed', 'layout'],
+  planLesson: ['ref', 'goal', 'loaded', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
   proposeDesign: ['ref', 'patch'],
 }
 const tools = Object.entries(defs).map(([name, keys]) => ({
@@ -241,7 +247,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   }
   for (const r of await q("select uid,data from ai_tasks where data->>'state'='running'"))
     await tx(() => end(r.uid, r.data, 'uncertain'))
-  const publicTask = ({ messages, device, mapMode, ...t }) => t
+  const publicTask = ({ messages, device, mapMode, projectMode, ...t }) => t
   const cost = (m, i, o) => Math.ceil(((i * m.input + o * m.output) * m.markup) / 1000)
   const lock = (fn) => serial(() => tx(fn))
   async function admin(b) {
@@ -456,6 +462,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           'Для упражнения нужны тяга X и Y',
         )
         const mining = args.goal === 'mining'
+        need([args.returnHome,args.followMarker].every(v => v === undefined || (mining && typeof v === 'boolean')))
         if (mining) need(spec.outputs.includes('drill'), 'Подключи выход «Пила» в конструкторе')
         const { loaded = false, distance = mining ? 60 : 90, repeats = 1, seed = 731 } = args
         const hasLayout = Array.isArray(args.layout)
@@ -478,7 +485,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (mining || 'layout' in args) {
           need((hasLayout || !('layout' in args)) && goal !== 'ore', 'Проверь цель учебной карты')
           const net = create({ ...copy, color: [1, 2, 3], population: 1 }, { seed: 1 })
-          arrange(world(1, 'lesson', 'Проверка', [net]), args.layout, tech, distance, loaded, goal)
+          arrange(world(1, 'lesson', 'Проверка', [net]), args.layout, tech, distance, loaded, goal, args)
         }
         return {
           goal,
@@ -488,8 +495,11 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           seed,
           ...('layout' in args ? { layout: args.layout } : {}),
           ...(Object.keys(patch).length ? { copyReady: true } : {}),
+          ...(args.returnHome ? {returnHome:true} : {}),
+          ...(args.followMarker ? {followMarker:true} : {}),
           criterion: mining
-            ? 'Найди жилу и распили хотя бы один фрагмент. Включай пилу при контакте и выключай, когда отходишь.'
+            ? (args.followMarker ? 'Дойди до метки у жилы' : 'Найди жилу') + ' и распили хотя бы один фрагмент.' +
+              (args.returnHome ? ' Собери 12 ◆ и вернись на базу с полным мешком.' : ' Выключай пилу, когда отходишь.')
             : goal === 'pickup'
               ? args.layout.some((p) => p.kind === 'wall')
                 ? 'Объедь стену и подбери материал. Возвращаться на базу не нужно.'
@@ -533,6 +543,30 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     }
   }
 
+  async function prepareCourse(uid, t, ref, proposal, tech) {
+    const {stages, warning = ''} = proposal
+    need(stages.length && stages.length <= 4 && (stages.length === 1 || tech.includes('mentorPlan')))
+    const original = t.refs[ref]
+    if (!tech.includes('mentorPlan')) {
+      const {title, ...stage} = stages.at(-1)
+      const args = {ref, ...stage}
+      const report = await tool(uid,t,'planLesson',args,tech)
+      report.warning = [warning,report.warning].filter(Boolean).join(' ')
+      return {name:'planLesson', version:1, args, report}
+    }
+    const {spec, patch, notes, reset} = courseDesign(original.spec, stages, tech)
+    const source = {refs: [{...original,spec}]}
+    const validated = []
+    for (const {title, ...stage} of stages) {
+      need(stage.goal !== 'ore' && !(stage.goal === 'wall' && stage.layout), 'Нужен измеримый результат этапа')
+      const report = await tool(uid,source,'planLesson',{...stage,ref:0},tech)
+      validated.push({...report, title: title || ({mining:'Добыча руды', delivery:'Доставка на базу', wall:'Обход стены', pickup:'Сбор материала'})[report.goal]})
+    }
+    return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset}}}
+  }
+  function projectReport(report) {
+    return {name:'project', version:1, args:{}, report}
+  }
   const current = async (uid) => (await q('select data from research where uid=$1', uid))[0].data
   async function validate(uid, refs, tech) {
     need(Array.isArray(refs) && refs.length <= 8)
@@ -704,6 +738,18 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   // proposal against today's research on read, without rewriting the task or charging again.
   async function historyTask(uid, t, tech) {
     const result = equipmentHistory(publicTask(t), tech)
+    if (!tech.includes('mentorPlan'))
+      result.reports = result.reports?.filter(r => !['planCourse','project'].includes(r.name))
+    // Rescue a failed first map from its original description without another model call.
+    if (t.state === 'done' && t.answer?.includes('Нет предыдущей схемы') && !t.reports?.length && tech.includes('mentorMaps')) {
+      const ref = t.refs.findIndex(r=>r.type==='blueprint'||r.type==='local')
+      const plan = planCourse(t.text,tech)
+      if (ref>=0 && plan) try {
+        result.reports = [await prepareCourse(uid,t,ref,plan,tech)]
+        result.answer = 'Восстановил задание из описания. Проверь карту перед запуском. Повторного списания нет.'
+        return result
+      } catch { /* The original source may no longer fit colony limits. */ }
+    }
     result.reports = (result.reports ?? []).filter(
       (r) =>
         r.name !== 'analyzeNetwork' ||
@@ -801,6 +847,14 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         return {}
       }
       let t = await get(uid, b.id)
+      if (b.action === 'projectStep') {
+        need(tech.includes('mentorPlan') && t?.state === 'done' && t.thread === b.thread && natural(b.index, 9) && typeof b.done === 'boolean')
+        const step = t.reports.find(x => x.name === 'project')?.report.steps[b.index]
+        need(step && step.kind !== 'research')
+        step.done = b.done
+        await save(uid,t)
+        return {ok:true}
+      }
       if (b.action === 'rate') {
         need(t && [-1, 1].includes(b.rating))
         t.rating = b.rating
@@ -850,6 +904,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             b.thread,
           )
         ).reverse()
+        const previousProject = tech.includes('mentorPlan')
+          ? prev.flatMap(x => x.reports ?? []).filter(r => r.name === 'project').at(-1)?.report
+          : undefined
         let previousMap =
           tech.includes('mentorMaps') && mapContext(b.text)
             ? prev
@@ -860,12 +917,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (b.mapDraft && tech.includes('mentorMaps')) {
           const ref = b.refs.findIndex((r) => r.id === b.mapDraft.ref)
           need(ref >= 0 && ['blueprint', 'local'].includes(b.refs[ref].type))
-          const { layout, distance, loaded, goal = 'delivery' } = b.mapDraft
+          const { layout, distance, loaded, goal = 'delivery',returnHome,followMarker } = b.mapDraft
           previousMap = await tool(
             uid,
             { refs: b.refs },
             'planLesson',
-            { ref, goal, loaded, distance, ...(layout ? { layout } : {}) },
+            { ref, goal, loaded, distance, returnHome, followMarker, ...(layout ? { layout } : {}) },
             tech,
           )
         }
@@ -874,10 +931,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
-        const lesson = !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+        const project = tech.includes('mentorPlan') && !diagnostic && b.lesson !== true &&
+          (b.project === true || wantsProject(b.text, !!previousProject))
+        const lesson = !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           (b.lesson === true || wantsMap(b.text, !!previousMap))
+        const course = lesson && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
         if (
-          !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          !course && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
           /домой|возвра|к базе|на базу/i.test(b.text) &&
@@ -893,7 +953,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             note = 'Проверь параметры карты. ' + e.message
           }
         } else if (
-          !lesson && !requestsLidar(b.text) &&
+          !lesson && !project && !requestsLidar(b.text) &&
           !/карт|урок|тренир|упражнен/i.test(b.text) &&
           ref >= 0 &&
           /сделай|настрой|собери|подготовь|добавь|исправь|переделай/i.test(b.text) &&
@@ -974,7 +1034,28 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
-        if (lesson && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
+        if (project) {
+          const spec = b.refs[target]?.spec
+          if (!previousProject && /^(?:хочу |давай |помоги |мне |нужен |создать |создай |сделать |сделай |спроектировать |собрать |план для )*боев[а-яё]* (?:юнит|танк|танчик)[а-яё]*[.! ]*$/i.test(b.text.trim())) {
+            t.reports = [projectReport(combatProject(tech,spec))]
+            t.answer = 'План готов. Можно уточнить цель или изменить этапы в этом диалоге.'
+          } else {
+            t.projectMode = {ref:target,completed:previousProject?.steps.filter(s=>s.done)}
+            t.messages = [
+              {role:'system',content:projectPrompt(tech,spec,previousProject)},
+              {role:'user',content:b.text},
+            ]
+          }
+        } else if (course) {
+          try {
+            t.reports = [await prepareCourse(uid,t,target,course,tech)]
+            t.answer = t.reports[0].name === 'planCourse'
+              ? 'Проверь подготовку юнита и начни с первого этапа. Исходная версия останется у тебя.'
+              : 'Собрал задачи на одной карте. Проверь схему перед запуском.'
+          } catch(e) {
+            t.answer = 'Не удалось подготовить копию. ' + e.message + '. Проверь схему в конструкторе. Кредиты не списаны.'
+          }
+        } else if (lesson && miningRequest(b.text) && (!tech.includes('drill') || !b.refs[target].spec.outputs.includes('drill'))) {
           t.answer = tech.includes('drill')
             ? 'Для добычи подключи выход «Пила» в конструкторе и снова открой Ассистента. Кредиты не списаны.'
             : 'Добыча пока недоступна. Кредиты не списаны.'
@@ -1051,8 +1132,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       if (t.diagnostic) {
         if (payload.tools && !t.noMoreTools) payload.tools = diagnosticTools(fields.layout, tech)
         else delete payload.tools
+      } else if (t.projectMode) {
+        need(tech.includes('mentorPlan'))
+        payload.tools = [projectTool]
+        payload.tool_choice = 'required'
       } else if (t.mapMode) {
-        payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs)]
+        payload.tools = [lessonTool(tech, t.refs[t.mapMode.ref].spec.outputs, t.mapMode.previous)]
         payload.tool_choice = 'required'
       }
       const upper = Buffer.byteLength(json(payload)) + 8192
@@ -1112,7 +1197,22 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         })
         t.spent = Math.min(t.budget, t.spent + fee)
         const message = response.choices?.[0]?.message
-        if (t.mapMode) {
+        if (t.projectMode) {
+          const call = message?.tool_calls?.[0]?.function
+          try {
+            need(!t.stop && call.name === 'buildProject' && call.arguments.length <= 12000)
+            const spec = t.refs[t.projectMode.ref]?.spec
+            const project = compileProject(JSON.parse(call.arguments),await current(uid),spec)
+            for(const step of project.steps)
+              if(t.projectMode.completed?.some(s => s.kind===step.kind && s.title===step.title && s.detail===step.detail))
+                step.done=true
+            t.reports = [projectReport(project)]
+            t.answer = 'План готов. Напиши, что изменить, или начни с первого шага.'
+          } catch {
+            t.answer = 'Не удалось собрать план из ответа модели. Уточни цель и главное ограничение.'
+          }
+          state = t.stop ? 'cancelled' : 'done'
+        } else if (t.mapMode) {
           const mode = t.mapMode
           const call = message?.tool_calls?.[0]
           try {
@@ -1127,21 +1227,28 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             const ids = await current(uid)
             if (typeof input.unavailable === 'string' && input.unavailable.trim())
               throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 240))
-            const args = { ref: mode.ref, ...compileLesson(input, ids, mode.previous, t.text) }
-            const report = await tool(uid, t, 'planLesson', args, ids)
-            t.reports = [{ name: 'planLesson', version: 1, args, report }]
-            mode.previous = report
-            if (input.more === true && t.step < 2 && t.spent < t.budget) {
-              t.messages = [
-                { role: 'system', content: lessonPrompt(ids, report, t.refs[mode.ref].spec) },
-                { role: 'user', content: t.text + '\nДополни схему через edit=true. Заверши сборку.' },
-              ]
-              state = 'paused'
-            } else {
-              t.answer =
-                (report.layout ? describeLayout(report.layout, report.goal) : report.criterion) +
-                '\n\nПроверь схему и нажми **«Открыть на паузе»**. Показ остаётся за тобой.'
+            if (input.stages !== undefined) {
+              const stages = compileStages(input, ids, t.text)
+              t.reports = [await prepareCourse(uid,t,mode.ref,{stages},ids)]
+              t.answer = 'Проверь этапы и подготовку копии перед запуском.'
               state = 'done'
+            } else {
+              const args = { ref: mode.ref, ...compileLesson(input, ids, mode.previous, t.text) }
+              const report = await tool(uid, t, 'planLesson', args, ids)
+              t.reports = [{ name: 'planLesson', version: 1, args, report }]
+              mode.previous = report
+              if (input.more === true && report.layout && t.step < 2 && t.spent < t.budget) {
+                t.messages = [
+                  { role: 'system', content: lessonPrompt(ids, report, t.refs[mode.ref].spec) },
+                  { role: 'user', content: t.text + '\nДополни схему через edit=true. Заверши сборку.' },
+                ]
+                state = 'paused'
+              } else {
+                t.answer =
+                  (report.layout ? describeLayout(report.layout, report.goal, report) : report.criterion) +
+                  '\n\nПроверь схему и нажми **«Открыть на паузе»**. Показ остаётся за тобой.'
+                state = 'done'
+              }
             }
           } catch (e) {
             const why =

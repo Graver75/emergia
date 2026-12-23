@@ -480,7 +480,8 @@ export function steering(w: World, t: Tank, p: Record<string, number>, index?: S
     shots = sensed.filter((q) => q.k === 4 && q.shot!.species !== t.species)
   const drip = (v: number, key: string) => reward(w, t, v, key, undefined, true)
   const rate = (key: string) => value(w, t, p, key)
-  if (receives(w, t)) {
+  // Keep the marker visible on the way home, but stop rewarding trips back to the mine.
+  if (receives(w, t) && !(w.miningRoute?.followMarker && t.species === 0 && stopMaterialSearch(w, t, p))) {
     const m = w.marker,
       dx = delta(m.x - t.x),
       dy = delta(m.y - t.y),

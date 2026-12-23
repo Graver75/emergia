@@ -801,7 +801,7 @@
   padding: 5px 9px;
   border-radius: 7px;
 }
-#science #sCompose[aria-pressed='true'] {
+#science #sQuick :is(#sCompose, #sPlan)[aria-pressed='true'] {
   background: #64ebd5;
   color: #072129;
   border-color: #64ebd5;
@@ -1030,4 +1030,256 @@
 }
 #science .analysisError {
   color: #ffadb4;
+}
+
+/* Multi-step plans share one compact timeline for lessons and research. */
+#science .mentorPlan {
+  --step: #63ebd4;
+  --rail: #29475b;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #33526b;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 0 0, #1d465952, transparent 56%), #0d1d2c;
+  box-shadow: inset 0 1px #ffffff08, 0 8px 18px #02091333;
+  font-variant-numeric: tabular-nums;
+}
+#science .mentorPlan :is(.mpHead, .mpFoot, .mpActions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#science .mentorPlan .mpIcon {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  width: 30px;
+  border: 1px solid #396263;
+  border-radius: 9px;
+  color: var(--step);
+  background: #103439;
+}
+#science .mpHead b {
+  font-size: 13px;
+  color: #98e3e3;
+}
+#science .mpHead strong {
+  margin-left: auto;
+  color: #c1e8fa;
+  font: 600 13px/1.3 ui-monospace, monospace;
+}
+#science .mentorPlan h3 {
+  margin: 10px 0;
+  color: #f0f8ff;
+  font: 700 18px/1.25 system-ui;
+  text-wrap: balance;
+}
+#science .mpBar {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 12px;
+}
+#science .mpBar span {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--rail);
+}
+#science .mpBar .done {
+  background: var(--step);
+}
+#science .mpBar .now {
+  background: #b7a0fa;
+}
+#science .mentorPlan .mpWarn {
+  color: #ffd797;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-left: 2px solid #e8ad57;
+  border-radius: 0 6px 6px 0;
+  background: #43322466;
+}
+#science .mpHint {
+  line-height: 1.45;
+  color: #afc8da;
+}
+#science .mpList {
+  position: relative;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+#science .mpList::before {
+  content: '';
+  position: absolute;
+  inset: 30px auto 30px 21px;
+  border-left: 1px solid var(--rail);
+}
+#science .mpList details {
+  position: relative;
+  margin: 3px 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+#science .mpList details[open] {
+  background: #0a1927;
+  border-color: #244054;
+}
+#science .mpList .now details {
+  border-color: #584f83;
+  background: linear-gradient(110deg, #242644, #151f35);
+}
+#science .mpList summary {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 8px;
+  border-radius: inherit;
+  color: #a7bfd2;
+  list-style: none;
+}
+#science .mpList summary::-webkit-details-marker {
+  display: none;
+}
+#science .mpList summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#science .mpList details[open] summary::after {
+  transform: rotate(225deg);
+}
+#science .mpList summary:hover {
+  color: #edfbff;
+  background: #79b4db0b;
+}
+#science .mpDot {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1px solid #395269;
+  background: #102535;
+  border-radius: 50%;
+}
+#science .mpList .done .mpDot {
+  background: #103938;
+  color: var(--step);
+  border-color: #347b71;
+}
+#science .mpList .now .mpDot {
+  background: #ccbaff;
+  color: #211b3c;
+  font-weight: 800;
+  border-color: #e2d9ff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #science .mpList .now .mpDot {
+    animation: mpPulse 3s ease-in-out infinite;
+  }
+}
+@keyframes mpPulse {
+  50% { box-shadow: 0 0 0 4px #bca2ff1f, 0 0 14px #bca2ff55; }
+}
+#science .mpBody small {
+  font-size: 11px;
+  font-weight: 500;
+}
+#science .mpList .now small {
+  color: #cebdff;
+}
+#science .mpBody b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #e6f4ff;
+}
+#science .mpList .later b {
+  color: #bed0df;
+}
+#science .mpResult {
+  display: block;
+  margin-top: 3px;
+  color: var(--step);
+  font: 500 12px/1.5 system-ui;
+}
+#science .mpList p {
+  margin: 0 12px 12px 44px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #c0d3e2;
+}
+#science .mentorPlan .mpActions {
+  margin: 0 12px 12px 44px;
+  flex-wrap: wrap;
+}
+#science .mentorPlan button {
+  white-space: normal;
+  min-height: 36px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+#science .mpList :is(.now, .later) .mpActions button:first-child {
+  background: #63e7cf;
+  border-color: #63e7cf;
+  color: #06282b;
+}
+#science .mpList :is(.now, .later) .mpActions button:first-child:hover {
+  background: #88f6dd;
+}
+#science .mentorPlan .mpFoot {
+  padding-top: 10px;
+  border-top: 1px solid var(--rail);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: #aac3d5;
+  font-size: 12px;
+}
+@container (max-width: 340px) {
+  #science .mentorPlan :is(.mpList p, .mpActions) {
+    margin-inline: 10px;
+  }
+  #science .mentorPlan .mpActions button {
+    flex: 1 1 136px;
+    min-height: 40px;
+  }
+}
+#hud #context #labCourse {
+  flex: none;
+  border: 1px solid #5b5180;
+  background: #252642;
+  color: #d3c4ff;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#hud #context #labCourse:hover {
+  border-color: #bca5fd;
+  background: #343058;
+}
+#hud #context #labCourse[hidden] {
+  display: none;
+}
+@media (max-width: 880px) {
+  #hud #context:has(#labCourse:not([hidden])) {
+    flex: none;
+    gap: 4px;
+  }
+  #hud #context:has(#labCourse:not([hidden])) #labScience {
+    margin: 0;
+    padding: 6px;
+  }
+  #hud #context:has(#labCourse:not([hidden])) #labScience span {
+    display: none;
+  }
+  #hud #context #labCourse {
+    font-size: 12px;
+    padding: 6px;
+  }
 }

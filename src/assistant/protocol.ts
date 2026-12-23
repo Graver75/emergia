@@ -16,6 +16,8 @@ export type ScienceLesson = {
   goal: keyof typeof lessons | 'pickup' | 'mining'
   distance: number
   loaded: boolean
+  returnHome?: boolean
+  followMarker?: boolean
   repeats: number
   seed: number
 }

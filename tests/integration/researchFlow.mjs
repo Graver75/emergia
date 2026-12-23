@@ -155,6 +155,8 @@ try {
   assert.equal(await p.locator('#treeCount').innerText(), '0 / ' + research.length)
   assert.match(await p.locator('#treeResults button').innerText(), /Ретрансляция.*48 ✺/)
   await p.click('#fitTech')
+  assert.equal(await p.locator('#netTech [data-from=diagnose][data-to=mentorPlan] .axon').count(), 1)
+  assert.equal(await p.locator('#netTech [data-tech=mentorPlan] .cos-icon path').count(), 1)
   await checkConnections(p)
   for (let i = 0; i < research.length; i++) {
     const options = research.filter((t) => !player.tech.includes(t.id) && ready(t, player.tech, passed))

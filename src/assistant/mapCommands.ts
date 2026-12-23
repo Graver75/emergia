@@ -8,8 +8,10 @@ import {
   type MapGoal,
 } from './lessonMap'
 import { labCapacity } from '../beta/policy'
+import { oneLesson } from './course'
 type Item = Parameters<typeof checkLayout>[0][number]
-type Plan = { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
+type Route = { returnHome?: boolean; followMarker?: boolean }
+type Plan = Route & { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
 export const mapTool = {
   type: 'function',
   function: {
@@ -30,21 +32,43 @@ export const mapTool = {
         },
         edit: { type: 'boolean' },
         loaded: { type: 'boolean' },
+        returnHome: { type: 'boolean' },
+        followMarker: { type: 'boolean' },
         more: { type: 'boolean' },
       },
     },
   },
 }
-export function lessonTool(ids: string[], outputs?: string[]) {
+export function lessonTool(ids: string[], outputs?: string[], previous?: Plan) {
   const tool = structuredClone(mapTool)
   const props = tool.function.parameters.properties
   props.goal.enum = lessonGoals(ids, outputs)
+  if (!props.goal.enum.includes('mining')) Reflect.deleteProperty(props, 'returnHome')
+  if (!props.goal.enum.includes('mining') || !ids.includes('receptor'))
+    Reflect.deleteProperty(props, 'followMarker')
+  if (!previous?.layout?.length) Reflect.deleteProperty(props, 'edit')
   if (!availableObjects(ids).length) {
     props.commands.maxItems = 0
     Reflect.deleteProperty(props, 'more')
     Reflect.deleteProperty(props, 'edit')
   }
   if (!ids.includes('repeat')) Reflect.deleteProperty(props, 'repeats')
+  if (!ids.includes('mentorPlan') || !ids.includes('mentorMaps')) return tool
+  const stage = structuredClone(props)
+  for (const key of ['edit', 'more', 'unavailable']) Reflect.deleteProperty(stage, key)
+  Object.assign(props, {
+    stages: {
+      type: 'array',
+      minItems: 2,
+      maxItems: 4,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['commands', 'goal'],
+        properties: { ...stage, title: { type: 'string', maxLength: 64 } },
+      },
+    },
+  })
   return tool
 }
 export function withoutHome(text: string) {
@@ -134,9 +158,15 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
     'Сам выбери цель и собери урок по описанию через buildMap за один вызов. Не проси выбрать тему. Выходы схемы: ' +
       outputs.join(', ') +
       '. При ошибке повтори исправленную пачку. Если цель или обязательный объект недоступны, верни commands=[] и unavailable с короткой причиной, без подмены задачи.',
-    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки, только в этом режиме есть база. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Груз только 0 или 12, другие значения недоступны.',
+    ids.includes('mentorPlan') &&
+      ids.includes('mentorMaps') &&
+      'Если несколько навыков проще освоить по очереди, за один вызов передай commands=[] и stages из 2–4 самостоятельных упражнений. У каждого title на русском, goal, commands и настройки. Сначала отдельные навыки, затем совместное применение. Для простой задачи или просьбы «всё сразу» создай одну карту без stages.',
+    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Груз только 0 или 12, другие значения недоступны.',
     goals.includes('mining') &&
-      'goal=mining для поиска и добычи руды пилой (выход drill). Пустой мешок, без базы. Стандартный урок с тремя жилами: commands=[], distance=60. Для своей расстановки обязательно добавь ore, если разрешено.',
+      'goal=mining для поиска и добычи руды пилой (выход drill). Пустой мешок. Для доставки после заполнения мешка добавь returnHome=true, иначе базы нет. Стандартный урок с тремя жилами: commands=[], distance=60. Для своей расстановки обязательно добавь ore, если разрешено.',
+    goals.includes('mining') &&
+      ids.includes('receptor') &&
+      'Только для mining можно добавить followMarker=true для движения по метке к жиле.',
     goals.includes('ore') &&
       'goal=ore для наблюдения за рудным биомом без задания на добычу, только commands=[].',
     goals.includes('pickup') &&
@@ -149,7 +179,7 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
         available.join(' ') +
         '. Центр 0 0, вправо +X, вниз +Y, целые ±720. По умолчанию старт слева в -distance 0 без базы, справа в distance 0 с базой. До ' +
         labCapacity(ids) +
-        ' стартов. Зазоры от старта 80. Команда KIND X Y [N] [v]. N=1..12 длина ряда горизонтально (v вертикально) или радиус текстуры. Шаг стены 32, ресурсов 16. pair KIND X Y [N] [v] зеркально по X. ring KIND X Y R COUNT по окружности. corridor X Y N GAP [v] две стены. Для правки edit=true: move ID X Y, copy ID X Y, del ID. До 40 объектов.'
+        ' стартов. Зазоры от старта 80. Команда KIND X Y [N] [v]. N=1..12 длина ряда горизонтально (v вертикально) или радиус текстуры. Шаг стены 32, ресурсов 16. pair KIND X Y [N] [v] зеркально по X. ring KIND X Y R COUNT по окружности. corridor X Y N GAP [v] две стены. До 40 объектов.'
       : 'Своя расстановка закрыта. Используй только готовые упражнения.',
     plan
       ? 'Предыдущая схема, дистанция ' +
@@ -159,18 +189,22 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
         ', груз ' +
         plan.loaded +
         '\n' +
-        (plan.layout ? compactMap(plan) : 'Готовое упражнение. При изменении создай новое без edit.')
-      : '',
+        (plan.layout?.length
+          ? 'Для правки edit=true: move ID X Y, copy ID X Y, del ID. Для новой карты не используй edit.\n' +
+            compactMap(plan)
+          : 'Готовое упражнение. При изменении создай новое без edit.')
+      : 'Это новая карта. Создай её с нуля.',
   ]
     .filter(Boolean)
     .join('\n')
 }
 export function compileLesson(
-  input: Omit<Parameters<typeof compileMap>[0], 'goal'> & {
-    goal?: MapGoal | 'ore'
-    distance?: number
-    repeats?: number
-  },
+  input: Route &
+    Omit<Parameters<typeof compileMap>[0], 'goal'> & {
+      goal?: MapGoal | 'ore'
+      distance?: number
+      repeats?: number
+    },
   ids: string[],
   previous?: Plan,
   text = '',
@@ -186,10 +220,24 @@ export function compileLesson(
     (distance !== undefined && (!Number.isInteger(distance) || distance < 60 || distance > 200)) ||
     (repeats !== undefined &&
       (!ids.includes('repeat') || !Number.isInteger(repeats) || repeats < 1 || repeats > 20)) ||
-    [input.loaded, input.edit, input.more].some((v) => v !== undefined && typeof v !== 'boolean') ||
+    [input.loaded, input.edit, input.more, input.returnHome, input.followMarker].some(
+      (v) => v !== undefined && typeof v !== 'boolean',
+    ) ||
     (input.loaded && goal && goal !== 'delivery')
   )
     throw Error('Проверь параметры урока')
+  if (!previous?.layout?.length) {
+    if (input.commands.some((c) => typeof c === 'string' && /^\s*(move|copy|del)\s/i.test(c)))
+      throw Error('Нужна новая карта с координатами объектов. Перемещать пока нечего.')
+    if (input.edit) input = { ...input, edit: false }
+  }
+  const effective = goal ?? (input.edit ? previous?.goal : undefined)
+  const home = input.returnHome ?? (input.edit && effective === 'mining' && previous?.returnHome)
+  const marker = input.followMarker ?? (input.edit && effective === 'mining' && previous?.followMarker)
+  if ((home || marker) && (effective !== 'mining' || !lessonGoals(ids).includes('mining')))
+    throw Error('Проверь настройки маршрута добычи')
+  if (marker && !ids.includes('receptor')) throw Error('Нужен «Рецептор» для движения по метке')
+  if (home && withoutHome(text)) throw Error('Нужен урок без базы')
   if (
     miningRequest(text) &&
     !/достав|возвра|на базу/i.test(text) &&
@@ -197,6 +245,8 @@ export function compileLesson(
   )
     throw Error('Нужен урок поиска и добычи руды')
   const options = {
+    ...(home ? { returnHome: true } : {}),
+    ...(marker ? { followMarker: true } : {}),
     ...(distance !== undefined ? { distance } : {}),
     ...(repeats !== undefined ? { repeats } : {}),
   }
@@ -214,10 +264,45 @@ export function compileLesson(
     return { goal, distance: goal === 'mining' ? 60 : 90, loaded: input.loaded ?? false, ...options }
   }
   if (goal === 'ore') throw Error('Нужна генерация рудного поля без расстановки')
-  return { ...compileMap({ ...input, goal }, ids, previous, text), ...options }
+  return { ...compileMap({ ...input, goal, returnHome: home }, ids, previous, text), ...options }
+}
+export function compileStages(
+  input: { stages?: unknown; commands?: unknown; more?: boolean; edit?: boolean },
+  ids: string[],
+  text = '',
+) {
+  if (!ids.includes('mentorPlan')) throw Error('Нужно исследование планирования')
+  if (
+    !Array.isArray(input.stages) ||
+    input.stages.length < 2 ||
+    input.stages.length > 4 ||
+    input.edit ||
+    input.more ||
+    (input.commands !== undefined && (!Array.isArray(input.commands) || input.commands.length)) ||
+    oneLesson(text)
+  )
+    throw Error('Проверь количество этапов и задания')
+  return input.stages.map((s: Parameters<typeof compileLesson>[0] & { title?: string }) => {
+    if (
+      !s ||
+      !s.goal ||
+      s.edit ||
+      s.more ||
+      'stages' in s ||
+      (s.title !== undefined && (typeof s.title !== 'string' || s.title.length > 64))
+    )
+      throw Error('Проверь параметры этапа')
+    return { ...compileLesson(s, ids), ...(s.title?.trim() ? { title: s.title.trim() } : {}) }
+  })
 }
 export function compileMap(
-  input: { commands: string[]; goal?: MapGoal; loaded?: boolean; edit?: boolean; more?: boolean },
+  input: Route & {
+    commands: string[]
+    goal?: MapGoal
+    loaded?: boolean
+    edit?: boolean
+    more?: boolean
+  },
   ids: string[],
   previous?: Plan,
   text = '',
@@ -289,7 +374,11 @@ export function compileMap(
     goal = items.some((p) => p?.kind === 'material') || /материал|подбор/i.test(text) ? 'pickup' : 'wall'
   }
   const layout = checkLayout(
-    items.filter((p): p is Item => p !== null && (goal === 'delivery' || p.kind !== 'home')),
+    items.filter(
+      (p): p is Item =>
+        p !== null &&
+        (goal === 'delivery' || (goal === 'mining' && input.returnHome === true) || p.kind !== 'home'),
+    ),
     ids,
   )
   return {

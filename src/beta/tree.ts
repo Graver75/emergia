@@ -546,6 +546,15 @@ c(
   -2,
   'pop2',
 )
+mentor(
+  'mentorPlan',
+  'Планирование',
+  'Опиши цель для вида. Ассистент составит план исследований, подготовки юнита и уроков. Вместе вы сможете оценить результаты.',
+  1,
+  2,
+  25,
+  'diagnose',
+)
 
 const materialResearch = research.filter((t) => t.currency !== 'spores')
 export function visibleResearch(migoDiscovered = false) {

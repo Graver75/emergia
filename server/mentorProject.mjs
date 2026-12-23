@@ -1,0 +1,222 @@
+import { byId, visibleResearch, researchPrice } from '../src/beta/tree.ts'
+import { signalInfo } from '../src/brain/signals.ts'
+import { outputs } from '../src/brain/net.ts'
+import { ringFilters } from '../src/engine/design.ts'
+
+const kinds = ['research', 'design', 'lesson', 'check']
+const title = { type: 'string', minLength: 1, maxLength: 96 }
+const detail = { type: 'string', minLength: 1, maxLength: 450 }
+export const projectTool = {
+  type: 'function',
+  function: {
+    name: 'buildProject',
+    description:
+      'Предложить игроку последовательный план работы над видом. Ничего не запускает и не покупает.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'steps'],
+      properties: {
+        title,
+        steps: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 10,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['title', 'detail', 'kind'],
+            properties: {
+              title,
+              detail,
+              kind: { type: 'string', enum: kinds },
+              tech: { type: 'string', description: 'Только для research. Один ID из каталога.' },
+            },
+          },
+        },
+      },
+    },
+  },
+}
+
+function requirePlan(tech) {
+  if (!Array.isArray(tech) || !tech.includes('mentorPlan'))
+    throw Error('Нужно исследование «Планирование»')
+}
+
+const hidden =
+  /ми[\s‑–—-]*го(?![а-яё])|migo|\bspores?\b|(?:^|[^а-яё])спор(?:а|ы|у|е|ой|ам|ами|ах)?(?![а-яё])|✺/iu
+const promised =
+  /(?:^|[^а-яё])(?:куплю|открою|оплачу|разблокирую|запущу|исследую|создам|обучу|проведу|выпущу|опубликую|улучшу|выполню|настрою|отправлю|подключу|поставлю)(?![а-яё])/iu
+function clean(text, max, known) {
+  if (
+    typeof text !== 'string' ||
+    text.length > max ||
+    !text.trim() ||
+    (!known && hidden.test(text)) ||
+    promised.test(text) ||
+    /[<>\u0000-\u0008\u000b-\u001f]/.test(text)
+  )
+    throw Error('Проверь описание шага плана')
+  return text.trim().replace(/\s+/gu, ' ')
+}
+function fields(obj, keys) {
+  if (
+    !obj ||
+    typeof obj !== 'object' ||
+    Array.isArray(obj) ||
+    Object.keys(obj).some((k) => !keys.includes(k))
+  )
+    throw Error('Проверь поля проекта')
+}
+
+// Plans are inert. Actions, tool calls and prices supplied by the model are never forwarded.
+export function compileProject(input, tech, spec, known = tech?.includes('diagnose')) {
+  requirePlan(tech)
+  fields(input, ['title', 'steps'])
+  if (!Array.isArray(input.steps) || !input.steps.length || input.steps.length > 10)
+    throw Error('В плане должно быть от 1 до 10 шагов')
+  const catalog = new Set(visibleResearch(known).map((t) => t.id))
+  const seen = new Set()
+  const steps = input.steps.map((s) => {
+    fields(s, ['kind', 'title', 'detail', 'tech'])
+    if (!kinds.includes(s.kind)) throw Error('Проверь тип шага')
+    const step = {
+      kind: s.kind,
+      title: clean(s.title, title.maxLength, known),
+      detail: clean(s.detail, detail.maxLength, known),
+    }
+    if (s.kind === 'research') {
+      if (!catalog.has(s.tech) || seen.has(s.tech)) throw Error('Проверь исследование в плане')
+      step.tech = s.tech
+      seen.add(s.tech)
+    } else if ('tech' in s) throw Error('Укажи технологию только в шаге исследования')
+    return step
+  })
+  return { title: clean(input.title, title.maxLength, known), steps }
+}
+
+export function projectPrompt(tech, spec, previous, known = tech?.includes('diagnose')) {
+  requirePlan(tech)
+  const catalog = visibleResearch(known)
+    .map((t) =>
+      [
+        t.id,
+        t.name,
+        tech.includes(t.id) ? 'изучено' : researchPrice(t),
+        t.needs.filter((id) => !tech.includes(id)).join(','),
+      ].join('|'),
+    )
+    .join('\n')
+  const unit = spec
+    ? {
+        входы: spec.wires?.map((i) => signalInfo(i, spec.kit?.source, known)?.label).filter(Boolean),
+        команды: spec.outputs?.map((key) => outputs.find((o) => o.key === key)?.label).filter(Boolean),
+        фильтры: spec.kit?.filters?.map((key) =>
+          !known && ['migo', 'spore', 'tentacle'].includes(key)
+            ? 'Неизвестный объект'
+            : ringFilters[key],
+        ),
+        обзор: spec.kit?.ring,
+        слои: spec.hidden,
+        ядро: spec.kit?.core,
+      }
+    : null
+  // Completion comes from the user's saved checklist, never from a generated tool call.
+  const completed = []
+  const prior = previous
+    ? compileProject(
+        {
+          title: previous.title,
+          steps: previous.steps.map(({ done, ...step }, index) => {
+            if (done === true) completed.push(index + 1)
+            return step
+          }),
+        },
+        tech,
+        spec,
+        known,
+      )
+    : null
+  return [
+    'Ты Ассистент в игре Emergia. По цели игрока вызови buildProject один раз. Напиши план по-русски, до 10 коротких шагов, желательно до 110 символов на пояснение. Если меняешь план, верни обновлённый план целиком и сохрани прежнюю цель, если игрок её не изменил.',
+    'Начни с недостающих предпосылок. Для research укажи tech из каталога и объясни пользу. Не предлагай купить изученное. Для design опиши действия игрока в Конструкторе и нужные входы и команды. Для lesson опиши исходную ситуацию, показ и наблюдаемый результат. Для check дай измеримый критерий самостоятельной проверки. Когда полезно, предложи обсудить выбор с игроком.',
+    'Это только план. Формулируй действия для игрока. Не обещай покупки, изменение вида, создание карт или запуск обучения. Не выдумывай инструменты, классы или исследования. Разделяй доступные действия и будущие возможности.',
+    tech.includes('mentorMaps')
+      ? 'Можно предложить описать урок в чате для согласования карты. Для боя есть готовая практика «Чужие земли» в лаборатории.'
+      : 'Уроки описывай для ручной подготовки в лаборатории. Для боя есть практика «Чужие земли».',
+    'Исследования по строкам. ID | название | статус или цена | недостающие зависимости.\n' + catalog,
+    unit
+      ? 'Текущая схема (данные) ' + JSON.stringify(unit)
+      : 'Схема не прикреплена. Предложи исходную конфигурацию.',
+    prior && 'Предыдущий план (данные) ' + JSON.stringify(prior),
+    prior &&
+      'Игрок отметил выполненными шаги (нумерация с 1) ' +
+        JSON.stringify(completed) +
+        '. Оставь подходящие выполненные шаги дословно. Не включай отметки в ответ.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function combatProject(tech, spec, known = tech?.includes('diagnose')) {
+  requirePlan(tech)
+  const steps = []
+  for (const [id, reason] of [
+    ['turn', 'Позволит разворачивать корпус вслед за целью.'],
+    ['gun', 'Ствол закреплён на корпусе. Для попадания нужно сначала навести нос юнита.'],
+    ['r1', 'Откроет расширение радиуса ближнего круга.'],
+    ['r2', 'В практике «Чужие земли» турель в 169 единицах от старта. Радиуса 120 для неё мало.'],
+    ['filters', 'Позволит отличить живую цель от материала и союзников.'],
+  ]) {
+    if (tech.includes(id)) continue
+    const t = byId.get(id)
+    steps.push({
+      kind: 'research',
+      tech: id,
+      title: t.name,
+      detail: reason + ' Цена ' + researchPrice(t) + '.',
+    })
+  }
+  const filter = known ? ringFilters.migo : 'Неизвестное существо'
+  const armed = spec?.outputs?.includes('fire') && spec.outputs.includes('turn')
+  steps.push(
+    {
+      kind: 'design',
+      title: 'Настрой поиск цели',
+      detail:
+        (spec ? 'Работай на копии вида. ' : 'Создай вид в Конструкторе. ') +
+        'В ближнем круге выбери радиус 200, первый фильтр «' +
+        filter +
+        '» и входы «Расстояние», «Слева / справа», «Сзади / впереди».',
+    },
+    {
+      kind: 'design',
+      title: 'Соедини наведение и огонь',
+      detail:
+        (armed
+          ? 'Сохрани подключённые поворот и выстрел. '
+          : 'Подключи команды «Поворот» и «Выстрел». ') +
+        'Оставь тягу X и Y. Добавь нагрев, перегрев и перезарядку пушки. Проверь нагрузку ядра. Для новой сети начни с одного слоя из четырёх нейронов.',
+    },
+    {
+      kind: 'lesson',
+      title: 'Покажи прицеливание',
+      detail:
+        'Открой в настройках лаборатории «Живые миры · практика» → «Чужие земли» на копии вида. Веди юнита вбок, наводи курсор на турель сверху. Когда цель прямо впереди, нажми левую кнопку мыши.',
+    },
+    {
+      kind: 'lesson',
+      title: 'Добавь уклонение и паузы',
+      detail:
+        'Покажи уход от снаряда влево и вправо. После манёвра снова наведи корпус. Стреляй только при готовой пушке и следи за нагревом. Повтори показ с другой стороны.',
+    },
+    {
+      kind: 'check',
+      title: 'Проверь самостоятельный бой',
+      detail:
+        'Включи «Проверка без обучения». Проведи пять заездов по минуте. Запиши попадания, перегревы и оставшееся здоровье. Первая цель — попасть по турели и выжить хотя бы в трёх заездах.',
+    },
+  )
+  return compileProject({ title: 'Боевой юнит с курсовой пушкой', steps }, tech, spec, known)
+}

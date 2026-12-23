@@ -236,6 +236,11 @@ export function tick(
     }
   }
   physics(w, p)
+  if (w.course && !w.course.reached && w.marker.active && (w.course.followMarker || w.course.goal === 'wall')) {
+    const { delta } = geometry(w.side)
+    w.course.reached = w.tanks.some(t => t.species === 0 && t.id !== w.teacher && t.hp > 0 &&
+      Math.hypot(delta(t.x - w.marker.x), delta(t.y - w.marker.y)) <= 40)
+  }
   if (w.drill) advanceDrill(w)
   if (w.mode === 'train') {
     // Spend one bounded review slot per world; idle species don't slow down the active learner.

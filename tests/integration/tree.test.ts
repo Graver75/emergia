@@ -9,7 +9,7 @@ import { world } from '../../src/engine/state'
 import { checkpoint, importFile } from '../../src/storage/codec'
 const full = research.map((t) => t.id)
 test('all nodes reachable and alternatives work independently', () => {
-  const extra = byId.has('neuroMap') ? 3 : 0
+  const extra = 1 + (byId.has('neuroMap') ? 3 : 0) // Planning plus optional analysis nodes
   expect(byId.size).toBe(104 + extra)
   expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => research.filter((t) => t.branch === i).length)).toEqual([
     15, 11, 21, 12, 13, 6, 9, 13 + extra, 4,
@@ -55,6 +55,14 @@ test('each Assistant research costs one spore', () => {
   const branch = research.filter(t => t.branch === 7)
   expect(branch.length).toBeGreaterThan(0)
   for (const t of branch) expect(t).toMatchObject({ currency: 'spores', cost: 1 })
+})
+test('planning unlocks after the Assistant and appears only after spore discovery', () => {
+  const plan = byId.get('mentorPlan')!
+  expect(plan).toMatchObject({ name: 'Планирование', branch: 7, needs: ['diagnose'], cost: 1, currency: 'spores' })
+  expect(visibleResearch()).not.toContain(plan)
+  expect(visibleResearch(true)).toContain(plan)
+  expect(ready(plan, [], [])).toBe(false)
+  expect(ready(plan, ['diagnose'], [])).toBe(true)
 })
 test('neuron analysis is purchased in stages, never granted by migration', () => {
   const env = (globalThis as { process?: { env: Record<string, string> } }).process?.env
