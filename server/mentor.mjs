@@ -8,6 +8,8 @@ import {
   simplePickupEdit,
   withoutHome,
 } from '../src/assistant/mapCommands.ts'
+import { checkSchema, checkLabel, lessonChecks } from '../src/assistant/checks.ts'
+import { initialCargo } from '../src/assistant/lessonMap.ts'
 import { planCourse, wantsProject } from '../src/assistant/course.ts'
 import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
@@ -78,6 +80,8 @@ const fields = {
   returnHome: { type: 'boolean' },
   followMarker: { type: 'boolean' },
   loaded: { type: 'boolean' },
+  cargo: {type:'integer', minimum:0,maximum:12},
+  checks: checkSchema,
   distance: fixed,
   repeats: fixed,
   seed: fixed,
@@ -121,7 +125,7 @@ const defs = {
   measureSignal: ['ref', 'kind', 'index', 'layer', 'from', 'start', 'end'],
   compareFrozen: ['ref'],
   previewWorld: ['ref'],
-  planLesson: ['ref', 'goal', 'loaded', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
+  planLesson: ['ref', 'goal', 'loaded', 'cargo', 'checks', 'distance', 'repeats', 'seed', 'layout', 'returnHome', 'followMarker'],
   proposeDesign: ['ref', 'patch'],
 }
 const tools = Object.entries(defs).map(([name, keys]) => ({
@@ -456,15 +460,17 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           lessonGoals(tech).includes(args.goal) &&
             (!('loaded' in args) || typeof args.loaded === 'boolean'),
         )
+        const cargo = initialCargo(args.goal, args.loaded ?? false, args.cargo)
         need(
-          (type === 'blueprint' && args.goal === 'delivery' && args.loaded) ||
+          (type === 'blueprint' && args.goal === 'delivery' && cargo > 0) ||
             ['fx', 'fy'].every((k) => spec.outputs.includes(k)),
           'Для упражнения нужны тяга X и Y',
         )
         const mining = args.goal === 'mining'
         need([args.returnHome,args.followMarker].every(v => v === undefined || (mining && typeof v === 'boolean')))
         if (mining) need(spec.outputs.includes('drill'), 'Подключи выход «Пила» в конструкторе')
-        const { loaded = false, distance = mining ? 60 : 90, repeats = 1, seed = 731 } = args
+        const loaded = cargo === 12
+        const { distance = mining ? 60 : 90, repeats = 1, seed = 731 } = args
         const hasLayout = Array.isArray(args.layout)
         const goal =
           args.goal === 'wall' && hasLayout && args.layout.some((p) => p?.kind === 'material')
@@ -480,7 +486,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             (seed === 731 || tech.includes('procedural')) &&
             (repeats === 1 || tech.includes('repeat')),
         )
-        const patch = type === 'blueprint' && goal === 'delivery' && loaded ? returnPatch(spec) : {}
+        const checks = lessonChecks({...args,goal},tech,cargo)
+        const patch = type === 'blueprint' && goal === 'delivery' && cargo > 0 ? returnPatch(spec) : {}
         const copy = design(spec, patch, tech).spec
         if (mining || 'layout' in args) {
           need((hasLayout || !('layout' in args)) && goal !== 'ore', 'Проверь цель учебной карты')
@@ -490,6 +497,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         return {
           goal,
           loaded,
+          ...(args.cargo !== undefined ? {cargo} : {}),
+          ...(checks ? {checks} : {}),
           distance,
           repeats,
           seed,
@@ -497,7 +506,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           ...(Object.keys(patch).length ? { copyReady: true } : {}),
           ...(args.returnHome ? {returnHome:true} : {}),
           ...(args.followMarker ? {followMarker:true} : {}),
-          criterion: mining
+          criterion: checks ? checks.map(checkLabel).join(' → ') : mining
             ? (args.followMarker ? 'Дойди до метки у жилы' : 'Найди жилу') + ' и распили хотя бы один фрагмент.' +
               (args.returnHome ? ' Собери 12 ◆ и вернись на базу с полным мешком.' : ' Выключай пилу, когда отходишь.')
             : goal === 'pickup'
@@ -516,8 +525,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           warning: [
             mining && !oreBearing(spec) && 'Проверь сенсор руды и направление на неё в одном слоте. Без них поиск будет случайным.',
             goal === 'ore' && !spec.outputs.includes('drill') && 'Без пилы можно только наблюдать за рудой.',
-            (args.followMarker || (goal === 'wall' && !hasLayout)) && ![89,90].every(i => spec.wires.includes(i)) &&
+            (args.followMarker || checks?.some(step=>step.startsWith('beacon ')) || (goal === 'wall' && !hasLayout)) && ![89,90].every(i => spec.wires.includes(i)) &&
               'Для движения по метке подключи оба направления к маркеру.',
+            hasLayout && args.layout.some(row=>row.kind==='wall') && !beams(spec.wires).length && 'Нет подключённых лучей лидара. Проверь, видит ли юнит стену до столкновения.',
+            checks?.includes('home') && (![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') && 'Для возвращения без сигнала подключи оба направления к базе.',
             args.returnHome && (!spec.wires.includes(55) || ![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') &&
               'Для возврата с полным мешком подключи заполнение мешка и оба направления к базе.',
           ].filter(Boolean).join(' '),
@@ -935,12 +946,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (b.mapDraft && tech.includes('mentorMaps')) {
           const ref = b.refs.findIndex((r) => r.id === b.mapDraft.ref)
           need(ref >= 0 && ['blueprint', 'local'].includes(b.refs[ref].type))
-          const { layout, distance, loaded, goal = 'delivery',returnHome,followMarker } = b.mapDraft
+          const { layout, distance, loaded, goal = 'delivery',returnHome,followMarker,cargo,checks } = b.mapDraft
           previousMap = await tool(
             uid,
             { refs: b.refs },
             'planLesson',
-            { ref, goal, loaded, distance, returnHome, followMarker, ...(layout ? { layout } : {}) },
+            { ref, goal, loaded, distance, returnHome, followMarker, cargo, checks, ...(layout ? { layout } : {}) },
             tech,
           )
         }
@@ -956,6 +967,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const course = lesson && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
         if (
           !course && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          !/сигнал|метк|маркер|маяк|исчез/i.test(b.text) &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
           /домой|возвра|к базе|на базу/i.test(b.text) &&
@@ -1141,7 +1153,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                 const properties = copy.function.parameters.properties
                 if (fn.name === 'measureSignal' && !tech.includes('intervention'))
                   properties.kind.enum = ['input', 'material']
-                if (fn.name === 'planLesson') properties.goal.enum = lessonGoals(tech)
+                if (fn.name === 'planLesson') {
+                  properties.goal.enum = lessonGoals(tech)
+                  if (!tech.includes('mentorPlan')) delete properties.checks
+                }
                 return copy
               }),
             }

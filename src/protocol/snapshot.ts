@@ -2,6 +2,7 @@ import { eligible, sharingProgress, sharingInterval } from '../training/sharing'
 import { timings } from '../training/demo'
 import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
+import { lessonProgress } from '../engine/objectives'
 import { center } from '../engine/ore'
 import { recentOreBreaks } from '../engine/oreBreak'
 import defaults from './defaults.json'
@@ -423,10 +424,11 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     home: w.home,
     delivered: w.delivered,
     drill: w.drill,
+    lessonProgress: lessonProgress(w),
     courseResults: s.runs.flatMap(run => {
       const c = run.course
       if (!c || run.groups[0]?.b.s.removed) return []
-      const passed = c.goal === 'mining'
+      const passed = run.objectives ? run.objectives.passed : c.goal === 'mining'
         ? c.cuts > 0 && (!c.returnHome || c.delivered >= 12) && (!c.followMarker || c.reached)
         : c.goal === 'delivery' ? c.delivered > 0
         : c.goal === 'pickup' ? c.picked > 0

@@ -1,6 +1,8 @@
 import { watchLaboratory, scheduleSharing, progressSharing } from '../training/sharing'
 import { seriesFinished } from '../engine/drills'
-import { arrange, lessonGoals } from '../assistant/lessonMap'
+import { lessonChecks } from '../assistant/checks'
+import { startObjectives, resetObjectives } from '../engine/objectives'
+import { arrange, initialCargo, lessonGoals } from '../assistant/lessonMap'
 import { recipe as scienceMap } from '../engine/maps'
 import { lessonPlanner } from '../assistant/lessons'
 import type { AssistantMessage, ScienceLesson } from '../assistant/protocol'
@@ -328,6 +330,7 @@ function shelf(data: any) {
     }
     if (data.action === 'science') {
       const { goal, distance = 90, loaded = false, repeats = 1, seed = 731 } = data.plan as ScienceLesson
+      const cargo = initialCargo(goal, loaded, data.plan.cargo)
       const ids = accessIds()
       if (
         !ids.includes('mentorMaps') ||
@@ -336,7 +339,6 @@ function shelf(data: any) {
         (goal !== 'mining' && (data.plan.returnHome || data.plan.followMarker)) ||
         (goal === 'pickup' && !data.plan.layout) ||
         (goal === 'ore' && data.plan.layout !== undefined) ||
-        typeof loaded !== 'boolean' ||
         !Number.isInteger(distance) ||
         distance < 60 ||
         distance > 200 ||
@@ -356,7 +358,7 @@ function shelf(data: any) {
       command(
         draft,
         goal === 'delivery' || goal === 'mining' || data.plan.layout !== undefined
-          ? { op: 'drill', index: data.index, distance, loaded, auto: true }
+          ? { op: 'drill', index: data.index, distance, loaded: cargo > 0, auto: true }
           : goal === 'wall'
             ? { op: 'wallLab', index: data.index, prepareOnly: true }
             : {
@@ -370,13 +372,19 @@ function shelf(data: any) {
       if (draft.active !== s.runs.length || !next.tanks.length)
         throw Error('Не удалось подготовить карту')
       if (next.teacher !== null) command(draft, { op: 'teach', on: false, id: next.teacher })
-      if (next.drill && loaded) {
-        next.drill.scatter = true
+      if (next.drill && goal === 'delivery' && data.plan.layout === undefined && cargo > 0) {
+        next.drill.cargo = cargo
+        next.drill.scatter = cargo === 12
         advanceDrill(next, true)
       }
       if (goal === 'mining' || data.plan.layout !== undefined) {
         if (goal === 'ore') throw Error('Для рудного поля нужна генерация')
         arrange(next, data.plan.layout, ids, distance, loaded, goal, data.plan)
+      }
+      const checks = lessonChecks(data.plan, ids, cargo)
+      if (checks) {
+        next.objectives = startObjectives(checks)
+        resetObjectives(next)
       }
       const course = data.plan.course
       if (course) {
@@ -395,9 +403,13 @@ function shelf(data: any) {
           const g = next.groups[0]
           g.overrides = goal === 'wall' ? {markerToward: 1, markerAway: 1}
             : goal === 'pickup' ? {material: 1, approachMaterial: 0.001}
-            : {delivery: 5, material: 1, pointProgress: 2, pointMin: loaded ? 12 : 0.01}
+            : {delivery: 5, material: 1, pointProgress: 2, pointMin: cargo || 0.01}
           for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
         }
+      }
+      if (checks?.some(c=>c.startsWith('beacon '))) {
+        next.groups[0].overrides = {markerToward:1,markerAway:1,pointProgress:2,pointMin:0}
+        for (const rule of [...next.sheet.rewards,...next.sheet.penalties]) rule.on = false
       }
       next.mode = 'train'
       next.groups[0].demo.trained = !fresh

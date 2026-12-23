@@ -1,4 +1,6 @@
 import { availableObjects } from '../assistant/lessonMap'
+import { checkLabel } from '../assistant/checks'
+import { cosIcon } from './cosmos'
 const labels = {
   home: 'База',
   spawn: 'Старт',
@@ -14,7 +16,70 @@ function element(tag, text = '') {
   e.textContent = text
   return e
 }
-export function lessonRadar(plan, spec, layout, tech, button, update) {
+const targets = {
+  via: ['aim', '#79cdff', 'Войди в подсвеченную зону. Координаты отсчитываются от центра карты.'],
+  beacon: ['flag', '#c4a4ff', 'Подойди к метке на 40 ед. Она исчезнет, и откроется следующий шаг.'],
+  marker: ['flag', '#c4a4ff', 'Подойди к метке на расстояние до 40 ед.'],
+  home: ['hex', '#68ead1', 'Вернись к базе на расстояние до 40 ед. Груз не требуется.'],
+  cut: ['drill', '#ffb061', 'Подведи пилу к руде. Считаются только полностью распиленные фрагменты.'],
+  collect: ['box', '#ffda7c', 'Подбери материал. Стартовый груз в зачёт сбора не входит.'],
+  deliver: ['hex', '#68ead1', 'Привези нужное количество на базу за один рейс. Несколько разгрузок не складываются.'],
+}
+export function lessonChecks(checks) {
+  const root = element('div')
+  root.className = 'lessonChecks'
+  const rail = element('div')
+  rail.setAttribute('role', 'group')
+  rail.setAttribute('aria-label', 'Цели урока по порядку')
+  const header = element('div')
+  const count = element('small')
+  const heading = element('strong')
+  const hint = element('p')
+  hint.setAttribute('aria-live', 'polite')
+  header.append(element('b', 'Маршрут урока'), count)
+  root.append(header, rail, heading, hint)
+  const steps = checks.map((step) => {
+    const [kind, ...args] = step.split(' ')
+    const [icon, color, detail] = targets[kind] ?? ['aim', '#79cdff', '']
+    return { kind, args: args.map(Number), icon, color, detail, name: checkLabel(step) }
+  })
+  let selected = 0, visible = -1, highlight
+  function show(index) {
+    if (visible === index) return
+    visible = index
+    const step = steps[index]
+    root.style.setProperty('--target', step.color)
+    count.textContent = 'Цель ' + (index + 1) + ' из ' + steps.length
+    heading.textContent = step.name
+    hint.textContent = step.detail
+    for (const [i, button] of buttons.entries()) button.setAttribute('aria-pressed', String(i === index))
+    highlight?.(step)
+  }
+  const buttons = steps.map(({ name, icon, color }, i) => {
+    const b = element('button')
+    b.type = 'button'
+    b.style.setProperty('--signal', color)
+    b.setAttribute('aria-label', 'Цель ' + (i + 1) + '. ' + name)
+    b.innerHTML = cosIcon(icon, 19)
+    b.append(element('span', i + 1))
+    b.onpointerenter = e => { if (e.pointerType === 'mouse') show(i) }
+    b.onfocus = () => show(i)
+    b.onclick = () => { selected = i; show(i) }
+    rail.append(b)
+    return b
+  })
+  rail.onpointerleave = () => show(selected)
+  rail.onfocusout = e => { if (!rail.contains(e.relatedTarget)) show(selected) }
+  show(0)
+  return {
+    root, steps,
+    connect(fn) {
+      highlight = fn
+      fn(steps[visible])
+    },
+  }
+}
+export function lessonRadar(plan, spec, layout, tech, button, update, chain) {
   const root = element('div')
   root.className = 'lessonRadar'
   const canvas = element('canvas'),
@@ -64,7 +129,14 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
       },
     ],
   }
+  const waypoint = ({ args: [x, y] }) => [plan.side / 2 + x, plan.side / 2 + y]
   const points = [
+    ...(chain?.steps ?? []).flatMap(step => {
+      if (!['via', 'beacon'].includes(step.kind)) return []
+      const [x, y] = waypoint(step)
+      const r = step.args[2] ?? 40
+      return [[x - r, y - r], [x + r, y + r]]
+    }),
     ...plan.starts,
     ...plan.loot,
     ...plan.ore,
@@ -178,6 +250,44 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     }
     ctx.restore()
   }
+  let target
+  function drawTarget() {
+    if (!target) return
+    const { kind, color, args } = target
+    const ore = kind === 'cut' || (kind === 'collect' && !plan.loot.length)
+    const objects = ore ? plan.ore : kind === 'collect' ? plan.loot : null
+    const point = ['via', 'beacon'].includes(kind) ? waypoint(target) : kind === 'marker' ? plan.marker : home
+    if (!objects && !point) return
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.fillStyle = color + '1a'
+    ctx.lineWidth = 3
+    ctx.shadowColor = color
+    ctx.shadowBlur = 7
+    if (objects) {
+      for (const p of objects) {
+        ctx.beginPath()
+        ctx.arc(...screen(...p), Math.max(12, 9 * zoom), 0, 2 * Math.PI)
+        ctx.stroke()
+      }
+    } else {
+      const [x, y] = screen(...point)
+      const r = (kind === 'via' ? args[2] : 40) * zoom
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.setLineDash([9, 6])
+      ctx.stroke()
+      ctx.setLineDash([])
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2
+        ctx.beginPath()
+        ctx.arc(x, y, Math.max(r + 7, 26), a - 0.21, a + 0.21)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  }
   function draw() {
     ctx.fillStyle = '#10161c'
     ctx.fillRect(0, 0, 800, 520)
@@ -197,6 +307,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
     ctx.scale(2, 2)
     window.monitor.paintRadar(ctx, snap, [tanks[focus]], zoom / 2, ox / 2, oy / 2)
     ctx.restore()
+    drawTarget()
     drawPins()
     const item = layout[selected]
     if (item) {
@@ -392,6 +503,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update) {
       )
     }
   }
+  chain?.connect(step => { target = step; if (zoom) draw() })
   fit()
   return root
 }

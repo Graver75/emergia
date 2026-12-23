@@ -5,6 +5,7 @@ import { drill, stepLiving } from './living'
 import { spawnSpore } from './cargo'
 import { sensingIndex } from './spatial'
 import { geometry } from './geometry'
+import { objectivePositions, resetObjectives } from './objectives'
 import { actionWidth, isContinuous, deterministic, forward, advanceMemory } from '../brain/net'
 import { stats } from './design'
 import { finishShowing, complete, processLessons, playerAction, review, updateHeld } from '../training/demo'
@@ -47,6 +48,10 @@ export function kill(w: World, t: Tank) {
     launch(w, t, a, 24, t.species)
   }
   w.tanks = w.tanks.filter((x) => x !== t)
+  if (w.objectives && t.species === 0) {
+    delete w.objectives.units[t.id]
+    if (!w.tanks.length) resetObjectives(w)
+  }
   g.deaths++
   g.retiredScore += t.score
   g.retiredAge += t.age
@@ -72,6 +77,7 @@ export function physics(w: World, p = rates(w), drivers: DriverBody[] = [], impa
   if (!w.deposits && (!w.sheet.factors.find((x) => x.key === 'lure')?.on || w.time - w.lureAt > 0.6))
     w.loot = w.loot.filter((m) => !m.lure)
   move(w, p, drivers)
+  if (w.objectives) objectivePositions(w)
   if (w.worldId || w.renewingVeins?.length) stepLiving(w, drivers)
   if (impacts || w.worldId) {
     impacts?.()
@@ -335,7 +341,7 @@ export function advanceDrill(w: World, reset = false) {
     angle: initialHeading(t.l.b, random(w.rng) * tau),
     vx: 0,
     vy: 0,
-    material: d.loaded ? (d.scatter ? 12 : 1) : 0,
+    material: d.cargo ?? (d.loaded ? (d.scatter ? 12 : 1) : 0),
     hp: 100,
     near: {},
     bearings: {},

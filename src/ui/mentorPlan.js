@@ -1,10 +1,13 @@
 import { cosIcon } from './cosmos'
 import { routeCost } from '../assistant/science'
+import { checkLabel } from '../assistant/checks'
 import { research, tests } from '../beta/tree'
 
 let results = []
 let lastActive = ''
 let updateBadge
+let lessonBadge
+let lastLesson = ''
 let lastResult = ''
 const refreshCourse = new WeakMap()
 export function trackCourses(rows) {
@@ -25,11 +28,39 @@ export function trackCourses(rows) {
     if (changed || card.dataset.task === active?.id) refreshCourse.get(card)?.(changed, active, line)
   }
 }
+export function trackLesson(progress) {
+  if (!lessonBadge) return
+  const count = progress?.steps.length
+  if (!count) {
+    if (lastLesson) lessonBadge.hidden = true
+    lastLesson = ''
+    return
+  }
+  const { index, passed, steps, value } = progress
+  const step = passed ? count : index + 1
+  const done = passed ? '' : steps[index]
+  const amount = !passed && value > 0 ? Math.floor(value * 10) / 10 : 0
+  const key = [count, index, done, amount, passed].join(':')
+  if (key === lastLesson) return
+  lastLesson = key
+  lessonBadge.hidden = false
+  lessonBadge.classList.toggle('passed', passed)
+  const label = passed ? '✓ Урок пройден' : checkLabel(done)
+  const current = amount ? ' · уже ' + amount.toLocaleString('ru-RU') : ''
+  lessonBadge.firstChild.textContent = step + '/' + count
+  lessonBadge.lastChild.textContent = label + current
+  lessonBadge.title = steps.map((s, i) => (i + 1) + '. ' + checkLabel(s)).join('\n')
+}
 export function courseShortcut(open, button, resume) {
   const b = button('План', () => resume(results.find((x) => x.active)))
   b.id = 'labCourse'
   b.hidden = true
-  open.after(b)
+  lessonBadge = el('div', '')
+  lessonBadge.id = 'labLesson'
+  lessonBadge.hidden = true
+  lessonBadge.setAttribute('role', 'status')
+  lessonBadge.append(el('b', ''), el('strong', ''))
+  open.after(b, lessonBadge)
   updateBadge = (active) => {
     b.hidden = !active
     if (!active) return

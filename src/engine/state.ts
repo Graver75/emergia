@@ -110,6 +110,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
     teacher: null as number | null,
     pressed: {} as Partial<Control>,
     lessonSettings: { interval: 2, record: true, immortal: false, penalty: 2 },
+    objectives: undefined as import('./objectives').Objectives | undefined,
     course: undefined as {
       id: string; thread: string; index: number; count: number
       goal: string; returnHome: boolean; followMarker: boolean
@@ -132,6 +133,7 @@ export function world(seed = 1, id = 'material', name = 'материал', nets
       attempts: number
       start: number
       loaded: boolean
+      cargo?: number
       scatter?: boolean
       auto: boolean
       last: number

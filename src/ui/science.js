@@ -3,7 +3,7 @@ import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
 import { courseCard, projectCard, courseShortcut } from './mentorPlan'
 import { planCourse, wantsProject } from '../assistant/course'
-import { lessonRadar } from './lessonRadar'
+import { lessonChecks, lessonRadar } from './lessonRadar'
 import { diagnosticChat } from './diagnosticChat'
 import { playerText, returnChecks } from '../assistant/mentorLanguage'
 import {
@@ -74,6 +74,7 @@ const states = {
   error: 'Нет ответа',
 }
 const goals = { mining: 'Поиск и добыча руды', delivery: 'Доставка', pickup: 'Подбор без базы', wall: 'Обход стены', ore: 'Рудное поле' }
+const initialCargo = (lesson) => lesson.cargo ?? (lesson.loaded ? 12 : 0)
 export function setupScience(index, colony) {
   if ((colony && !migoDiscovered) || window.openScience) return
   const device = uuid(),
@@ -363,43 +364,46 @@ export function setupScience(index, colony) {
     } else if (name === 'planLesson' || name === 'proposeDesign') {
       const fromDraft = name === 'planLesson' && r.type === 'blueprint' && editor?.id === r.id
       const data = fromDraft ? { index: 0 } : local.get(r.id)
+      const chain = v.checks?.length ? lessonChecks(v.checks) : null
       if (name === 'planLesson') {
+        const homeRoute = v.goal === 'delivery' && v.checks?.includes('home')
         row.append(
           node(
             'h4',
             v.goal === 'pickup' && v.layout?.some((p) => p.kind === 'wall')
               ? 'Объезд стены и подбор без базы'
-              : goals[v.goal],
+              : homeRoute ? 'Маршрут с возвратом на базу' : goals[v.goal],
           ),
           line(
             'Карта',
-            v.layout || v.goal !== 'delivery'
+            v.layout || homeRoute || v.goal !== 'delivery'
               ? 'Свободная · останови кнопкой «Пауза»'
               : '5 попыток до паузы · до 18 с на каждую',
           ),
           line('Обновлений сети после показа', v.repeats > 1 ? v.repeats : 'По режиму обучения'),
           line('Старт', 'На паузе'),
         )
-        if (v.layout)
-          row.append(
-            line('Расстановка', 'Своя карта · без автосброса'),
-            line('Груз', v.loaded ? '12 ◆' : 'Пустой мешок'),
-          )
-        else if (v.goal === 'delivery')
-          row.append(
-            line('Дистанция', v.distance + ' ед.'),
-            line('Груз', v.loaded ? '12 ◆ · мимо россыпи' : 'Пустой мешок'),
-          )
+        const cargo = initialCargo(v)
+        if (v.layout) row.append(line('Расстановка', 'Своя карта · без автосброса'))
+        else if (v.goal === 'delivery' && !homeRoute) row.append(line('Дистанция', v.distance + ' ед.'))
+        if (v.layout || v.goal === 'delivery' || v.goal === 'mining') {
+          const scatter = v.goal === 'delivery' && !v.layout && cargo === 12
+          row.append(line('Груз на старте', cargo + ' из 12 ◆' + (scatter ? ' · мимо россыпи' : '')))
+        }
         if (v.goal === 'mining') {
           if (!v.layout) row.append(line('Жилы', '3 · первая в ' + v.distance + ' ед.'))
           if (v.followMarker) row.append(line('Метка', 'На первой жиле'))
-          if (v.returnHome) row.append(line('Возврат', 'С полным мешком · 12 ◆'))
+          if (v.returnHome) row.append(line('До полного мешка', 'Собрать ещё ' + (12 - cargo) + ' ◆'))
           row.append(line('Награды', 'Подход к руде и распил' + (v.followMarker ? ', путь к метке' : '') + (v.returnHome ? ', сбор и доставка' : '')),
             line('Штрафы', 'Холостой ход пилы, перегрев, полный мешок'),
             node('small', 'Награды действуют на учебной копии. Исходная сеть и её настройки сохранятся.'))
         }
         if (v.goal === 'ore') row.append(line('Зерно руды', v.seed))
-        if (v.criterion) row.append(node('p', v.criterion))
+        if (chain) row.append(chain.root)
+        else if (v.goal === 'mining' && v.returnHome) {
+          const target = v.followMarker ? 'достичь метки, распилить' : 'распилить'
+          row.append(node('p', 'Для зачёта нужно ' + target + ' хотя бы один фрагмент руды и привезти на базу 12 ◆ за один рейс.'))
+        } else if (v.criterion) row.append(node('p', v.criterion))
         if (v.warning) row.append(node('blockquote', v.warning))
       } else {
         const changes = node('details')
@@ -518,7 +522,7 @@ export function setupScience(index, colony) {
               if (fromDraft || setup) {
                 if (fromDraft && editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
                 const bp = fromDraft ? editor.lessonSource() : { index:data.index, spec:structuredClone(data.model.spec) }
-                if (setup || (v.loaded && v.goal === 'delivery')) {
+                if (setup || (v.goal === 'delivery' && initialCargo(v) > 0)) {
                   const patch = setup?.patch ?? returnPatch(bp.spec)
                   if (Object.keys(patch).length) {
                     const result = design(bp.spec, patch, tech())
@@ -553,6 +557,7 @@ export function setupScience(index, colony) {
                 tech(),
                 button,
                 editable ? update : null,
+                chain,
               )
               const stage = node('section', '', 'lessonStage')
               stage.setAttribute('aria-live', 'polite')
@@ -627,7 +632,9 @@ export function setupScience(index, colony) {
                     returnHome:v.returnHome,
                     followMarker:v.followMarker,
                     layout: v.layout,
-                    loaded: v.loaded,
+                    loaded: initialCargo(v) === 12,
+                    ...(v.cargo != null ? { cargo: v.cargo } : {}),
+                    ...(v.checks ? { checks: v.checks } : {}),
                     distance: v.distance,
                   }
                 const controls = node('div', '', 'radarActions')
@@ -1043,7 +1050,9 @@ export function setupScience(index, colony) {
       if (r.type === 'local' || r.type === 'blueprint') {
         if (!tech().includes('mentorMaps')) continue
         const goal = node('select'),
+          cargo = number(12, 0),
           loaded = node('input'),
+          returnHome = node('input'),
           distance = number(200, 90),
           repeats = number(20),
           seed = number(1e6, 731)
@@ -1051,15 +1060,12 @@ export function setupScience(index, colony) {
         goal.setAttribute('aria-label', 'Готовое упражнение')
         for (const k of choices) goal.add(new Option(goals[k], k))
         if (saw(r)) goal.value = 'mining'
-        goal.onchange = () => {
-          const mining = goal.value === 'mining'
-          loaded.parentNode.hidden = goal.value !== 'delivery'
-          if (loaded.parentNode.hidden) loaded.checked = false
-          distance.parentNode.hidden = ['ore', 'wall'].includes(goal.value)
-          seed.parentNode.hidden = goal.value !== 'ore'
-          distance.value = mining ? 60 : 90
-        }
-        loaded.type = 'checkbox'
+        cargo.min = 0
+        cargo.required = true
+        cargo.inputMode = 'numeric'
+        loaded.type = returnHome.type = 'checkbox'
+        cargo.oninput = () => { loaded.checked = cargo.valueAsNumber === 12 }
+        loaded.onchange = () => { cargo.value = loaded.checked ? 12 : 0 }
         distance.min = 60
         const form = node('section')
         const field = (title, input) => {
@@ -1068,22 +1074,41 @@ export function setupScience(index, colony) {
           return label
         }
         form.className = 'lessonPreset'
-        form.append(goal, field('Груз', loaded), field('Дистанция', distance))
+        const cargoField = field('Груз на старте', cargo)
+        const fullBag = field('Полный мешок', loaded)
+        const withReturn = field('С возвратом', returnHome)
+        form.append(goal, cargoField, field('Дистанция', distance))
         if (tech().includes('repeat')) form.append(field('Шаги', repeats))
         const seedField = field('Зерно руды', seed)
         if (choices.includes('ore')) form.append(seedField)
+        goal.onchange = () => {
+          const mining = goal.value === 'mining'
+          cargoField.hidden = !(mining || goal.value === 'delivery')
+          cargo.max = mining ? 11 : 12
+          if (cargoField.hidden || cargo.valueAsNumber > +cargo.max) cargo.value = 0
+          loaded.checked = cargo.valueAsNumber === 12
+          fullBag.remove()
+          withReturn.remove()
+          if (!cargoField.hidden) cargoField.after(mining ? withReturn : fullBag)
+          distance.parentNode.hidden = ['ore', 'wall'].includes(goal.value)
+          seed.parentNode.hidden = goal.value !== 'ore'
+          distance.value = mining ? 60 : 90
+        }
         goal.onchange()
         form.append(
-          button('План урока', () =>
-            manual(r, 'planLesson', {
+          button('План урока', () => {
+            if (!cargoField.hidden && !cargo.reportValidity()) return
+            return manual(r, 'planLesson', {
               goal: goal.value,
               ...(goal.value === 'pickup' ? { layout: pickupPreset(+distance.value) } : {}),
-              loaded: loaded.checked,
+              ...(!cargoField.hidden ? { cargo: cargo.valueAsNumber } : {}),
+              ...(goal.value === 'mining' && returnHome.checked ? { returnHome: true } : {}),
+              loaded: goal.value === 'delivery' && cargo.valueAsNumber === 12,
               distance: +distance.value,
               repeats: +repeats.value,
               seed: goal.value === 'ore' ? +seed.value : 731,
-            }),
-          ),
+            })
+          }),
         )
         panel.append(form)
       }

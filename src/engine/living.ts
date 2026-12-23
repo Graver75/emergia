@@ -1,5 +1,6 @@
 import { type World, type Tank, type Point, type Ore, damage, dt, rates, reward, tau } from './state'
 import { geometry } from './geometry'
+import { objectiveEvent } from './objectives'
 import { worldRules } from '../beta/worlds'
 import { extent } from './design'
 import { value } from './rules'
@@ -111,6 +112,7 @@ export function drill(w: World, t: Tank, power: number, p?: Record<string, numbe
   if (!ore.chunks.length) w.ores = w.ores.filter((o) => o !== ore)
   if (w.terrain) w.terrain.revision++
   t.oreHits++
+  if (w.objectives) objectiveEvent(w, t, 'cut', 1)
   if (w.course && t.species === 0 && w.teacher !== t.id) w.course.cuts++
   w.groups[t.species].oreHits++
   if (scoring && !penalty) reward(w, t, value(w, t, scoring, 'ore'), 'руда')

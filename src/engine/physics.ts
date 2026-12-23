@@ -5,6 +5,7 @@ import { hasBarriers, contact, slide, ray, visible } from './walls'
 import type { Net } from '../brain/net'
 import { Grid, contactPairs } from './spatial'
 import { geometry } from './geometry'
+import { objectiveEvent } from './objectives'
 import { collectSuccess } from '../training/demo'
 import { pointTarget } from './senses'
 import { capacity, recharge, modules, stats, extent } from './design'
@@ -298,9 +299,10 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     accelerate(t, t.action[0], t.action[1], acceleration * (active ? 6 : 1), speed * (active ? 3 : 1))
     if (t.boostTicks) t.boostTicks--
     const gain = value(w, t, p, 'pointProgress')
-    const returning = w.miningRoute?.returnHome && t.species === 0
+    const scout = w.objectives?.checks.some(c=>c.kind==='beacon') && t.species === 0
+    const returning = (w.miningRoute?.returnHome || scout) && t.species === 0
     const target =
-      gain && load(t) >= value(w, t, p, 'pointMin') &&
+      gain && !(scout && w.marker.active) && load(t) >= value(w, t, p, 'pointMin') &&
       (returning || t.l.b.s.wires.some((i) => i >= 94 && i <= 96))
         ? returning ? w.home : pointTarget(w, t)
         : null
@@ -813,6 +815,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       t.hp += heal
       if (heal) transferEvent(w, t, 'healed', heal)
       t.material += stored
+      if (w.objectives && stored > 0) objectiveEvent(w, t, 'collect', stored)
       if (stored > 0 && w.course && t.species === 0 && w.teacher !== t.id) w.course.picked += stored
       transfers.get(w)?.(t, 'picked', stored + heal / 15, m.id)
       transferEvent(w, t, 'picked', stored + heal / 15)
@@ -844,6 +847,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       const base = w.bases?.[t.species] ?? w.home
       if (base && t.hp > 0 && load(t) > 0 && dist(t, base) <= 40) {
         const total = load(t)
+        if (w.objectives) objectiveEvent(w, t, 'deliver', t.material)
         transferEvent(w, t, 'delivered', t.material)
         if (t.spores) transferEvent(w, t, 'deliveredSpores', t.spores)
         unloadSpores(w, t)

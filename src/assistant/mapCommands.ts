@@ -3,14 +3,16 @@ import {
   pickupPreset,
   availableObjects,
   checkLayout,
+  initialCargo,
   lessonGoals,
   miningRequest,
   type MapGoal,
 } from './lessonMap'
 import { labCapacity } from '../beta/policy'
+import { checkSchema } from './checks'
 import { oneLesson } from './course'
 type Item = Parameters<typeof checkLayout>[0][number]
-type Route = { returnHome?: boolean; followMarker?: boolean }
+type Route = { returnHome?: boolean; followMarker?: boolean; cargo?: number; checks?: string[] }
 type Plan = Route & { goal?: MapGoal; loaded: boolean; distance: number; layout?: Item[] }
 export const mapTool = {
   type: 'function',
@@ -31,7 +33,12 @@ export const mapTool = {
           description: 'Почему урок не собрать, если нет подходящих инструментов',
         },
         edit: { type: 'boolean' },
-        loaded: { type: 'boolean' },
+        loaded: {
+          type: 'boolean',
+          description: 'Только полный мешок. Для точного количества используй cargo.',
+        },
+        cargo: { type: 'integer', minimum: 0, maximum: 12 },
+        checks: checkSchema,
         returnHome: { type: 'boolean' },
         followMarker: { type: 'boolean' },
         more: { type: 'boolean' },
@@ -53,7 +60,10 @@ export function lessonTool(ids: string[], outputs?: string[], previous?: Plan) {
     Reflect.deleteProperty(props, 'edit')
   }
   if (!ids.includes('repeat')) Reflect.deleteProperty(props, 'repeats')
-  if (!ids.includes('mentorPlan') || !ids.includes('mentorMaps')) return tool
+  if (!ids.includes('mentorPlan') || !ids.includes('mentorMaps')) {
+    Reflect.deleteProperty(props, 'checks')
+    return tool
+  }
   const stage = structuredClone(props)
   for (const key of ['edit', 'more', 'unavailable']) Reflect.deleteProperty(stage, key)
   Object.assign(props, {
@@ -79,7 +89,7 @@ export function withoutHome(text: string) {
 export function mapContext(text: string) {
   return (
     withoutHome(text) ||
-    /карт|урок|стен|постав|размест|добав|убер|перенес|сдвин|старт|руд|жил|добы|пил|россып|текстур|материал|объезд|препятств/i.test(
+    /карт|урок|стен|постав|размест|добав|убер|перенес|сдвин|груз|мешок|метк|старт|руд|жил|добы|пил|россып|текстур|материал|объезд|препятств/i.test(
       text,
     )
   )
@@ -137,11 +147,12 @@ export function wantsMap(text: string, previous: boolean) {
   )
     return true
   return (
-    /перегенерируй|переделай|сделай|создай|подготовь|поставь|построй|добавь|нарисуй|собери|убери|удали|перемести|перенеси|сдвинь|размести|расставь|составь/i.test(
+    /перегенерируй|переделай|измени|поменяй|смести|сделай|создай|подготовь|поставь|построй|добавь|нарисуй|собери|убери|удали|перемести|перенеси|сдвинь|размести|расставь|составь/i.test(
       text,
     ) &&
     (/карт|полигон|расставь|поставь стен|размести|спавн/i.test(text) ||
-      (previous && /стен|старт|точк|материал|руд|жил|текстур|баз|лёд|песок|мох|объект/i.test(text)))
+      (previous &&
+        /стен|старт|груз|мешок|метк|точк|материал|руд|жил|текстур|баз|лёд|песок|мох|объект/i.test(text)))
   )
 }
 export function compactMap(plan?: Plan) {
@@ -161,12 +172,21 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
     ids.includes('mentorPlan') &&
       ids.includes('mentorMaps') &&
       'Если несколько навыков проще освоить по очереди, за один вызов передай commands=[] и stages из 2–4 самостоятельных упражнений. У каждого title на русском, goal, commands и настройки. Сначала отдельные навыки, затем совместное применение. Для простой задачи или просьбы «всё сразу» создай одну карту без stages.',
-    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Груз только 0 или 12, другие значения недоступны.',
+    'Для готового упражнения передай commands=[] и goal. distance от 60 до 200. goal=delivery для сбора и доставки. loaded=true для возврата с полным мешком. При своей расстановке укажи все нужные объекты. Стартовый материал укажи числом cargo: 0..12 для delivery, 0..11 для mining, иначе 0. Не ставь loaded при заданном cargo. Для доставки с пустым мешком на своей карте нужен материал. При запросе прохода в стене сделай два отрезка и зазор ≥96 между краями.',
     goals.includes('mining') &&
-      'goal=mining для поиска и добычи руды пилой (выход drill). Пустой мешок. Для доставки после заполнения мешка добавь returnHome=true, иначе базы нет. Стандартный урок с тремя жилами: commands=[], distance=60. Для своей расстановки обязательно добавь ore, если разрешено.',
+      'goal=mining для поиска и добычи руды пилой (выход drill). По умолчанию пустой мешок. Для доставки после заполнения мешка добавь returnHome=true, иначе базы нет. Стандартный урок с тремя жилами: commands=[], distance=60. Для своей расстановки обязательно добавь ore, если разрешено.',
     goals.includes('mining') &&
       ids.includes('receptor') &&
       'Только для mining можно добавить followMarker=true для движения по метке к жиле.',
+    ids.includes('mentorPlan') &&
+      'Для проверки на одной карте доступен checks — массив из 1..8 строк, выполняются по порядку одним юнитом без ручного управления. Не путай с commands расстановки. via X Y R — проехать через свободную точку с радиусом 16..120 на своей карте. collect N — подобрать ещё N материала. deliver N — разгрузить не менее N за рейс, в конце доставки. Не используй checks для wall и ore. Для прохода с грузом укажи via в зазоре, затем deliver.',
+    ids.includes('mentorPlan') &&
+      ids.includes('receptor') &&
+      ids.includes('mentorStarts') &&
+      'Для разведки со снятием сигнала используй goal=delivery, cargo=0, команды базы и одного старта, checks=["beacon X Y","home"]. Сигнал гаснет при подходе, возвращение на базу без груза. Можно добавить via по пути.',
+    ids.includes('mentorPlan') &&
+      goals.includes('mining') &&
+      'В mining обязательно cut N для распила N фрагментов, затем collect N для сбора, если задан. При followMarker поставь marker перед cut. При returnHome последняя проверка deliver 12. При редактировании без изменения целей не передавай checks повторно.',
     goals.includes('ore') &&
       'goal=ore для наблюдения за рудным биомом без задания на добычу, только commands=[].',
     goals.includes('pickup') &&
@@ -187,10 +207,16 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = []) {
         ', цель ' +
         (plan.goal ?? 'delivery') +
         ', груз ' +
-        plan.loaded +
+        (plan.cargo ?? (plan.loaded ? 12 : 0)) +
+        ', маршрут ' +
+        JSON.stringify({
+          returnHome: plan.returnHome,
+          followMarker: plan.followMarker,
+          checks: plan.checks,
+        }) +
         '\n' +
         (plan.layout?.length
-          ? 'Для правки edit=true: move ID X Y, copy ID X Y, del ID. Для новой карты не используй edit.\n' +
+          ? 'Для правки edit=true, сохраняй все остальные объекты и условия: move ID X Y, copy ID X Y, del ID. Для новой карты не используй edit.\n' +
             compactMap(plan)
           : 'Готовое упражнение. При изменении создай новое без edit.')
       : 'Это новая карта. Создай её с нуля.',
@@ -244,7 +270,18 @@ export function compileLesson(
     (goal ?? (input.edit ? previous?.goal : null)) !== 'mining'
   )
     throw Error('Нужен урок поиска и добычи руды')
+  const same = input.edit && previous?.goal === effective
+  const cargo =
+    input.cargo !== undefined
+      ? input.cargo
+      : same && input.loaded === undefined
+        ? previous?.cargo
+        : undefined
+  const checks = input.checks === undefined && same ? previous?.checks : input.checks
+  if (cargo !== undefined) initialCargo(effective ?? 'delivery', input.loaded ?? false, cargo)
   const options = {
+    ...(cargo !== undefined ? { cargo, loaded: cargo === 12 } : {}),
+    ...(checks !== undefined ? { checks } : {}),
     ...(home ? { returnHome: true } : {}),
     ...(marker ? { followMarker: true } : {}),
     ...(distance !== undefined ? { distance } : {}),

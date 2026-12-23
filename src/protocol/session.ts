@@ -6,6 +6,7 @@ import { recording, closeReport, manualReport } from '../training/results'
 import { begin, replayBudget, replaySteps, selectedExamples } from '../training/method'
 import { addWall, tileAt, contact } from '../engine/walls'
 import { geometry } from '../engine/geometry'
+import { resetObjectives } from '../engine/objectives'
 import {
   commandTypes,
   lessonSignature,
@@ -139,6 +140,7 @@ export function endTeaching(w: World) {
     if (t.hp <= 0) kill(w, t)
   }
   w.teacher = null
+  if (w.objectives?.showing) resetObjectives(w)
   w.control = { fx: 0, fy: 0 }
 }
 function switchMode(w: World, mode: Mode) {
@@ -550,6 +552,7 @@ export function command(s: Session, m: Command, tech?: string[]) {
       const t = w.tanks.find((t) => t.id === m.id)
       if (!t || w.mode !== 'train') throw Error('Выберите живого агента в режиме обучения')
       w.teacher = t.id
+      if (w.objectives) resetObjectives(w)
       w.nextPenalty = 0
       const g = w.groups[t.species]
       resetSelf(g)

@@ -183,7 +183,7 @@ const shelf = setupLibrary(
     returnToMap()
   },
 )
-import { trackCourses } from './mentorPlan'
+import { trackCourses, trackLesson } from './mentorPlan'
 import { setupScience } from './science'
 function enableScience() {
   setupScience(() => Number(model.value || 0), colony !== null)
@@ -487,6 +487,7 @@ requestAnimationFrame(frame)
 Object.assign(window, { livingView })
 function render(next: Snapshot, actual: number) {
   trackCourses(next.courseResults ?? [])
+  trackLesson(next.lessonProgress)
   window.arena.ready()
   if (!input('headless').checked) window.arena.ingest(next)
   input('headless').disabled = next.mode === 'manual' || next.teacher !== null || next.piloting

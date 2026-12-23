@@ -400,6 +400,8 @@ export function upgrade(s: Session) {
     if (w.drill)
       check(
         Number.isFinite(w.drill.distance + w.drill.start + w.drill.last) &&
+          (w.drill.cargo === undefined ||
+            (Number.isInteger(w.drill.cargo) && w.drill.cargo >= 0 && w.drill.cargo <= 12)) &&
           w.drill.distance >= 60 &&
           w.drill.distance <= 200 &&
           [0, 1, 2].includes(w.drill.wait) &&

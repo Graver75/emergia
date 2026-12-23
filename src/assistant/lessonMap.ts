@@ -126,6 +126,22 @@ export function oreBearing(spec: { wires: number[]; kit?: { filters?: string[] }
     })
   )
 }
+export function initialCargo(goal: string, loaded: boolean, cargo?: number): number {
+  const amount = cargo === undefined ? (loaded ? 12 : 0) : cargo
+  if (
+    typeof loaded !== 'boolean' ||
+    !Number.isInteger(amount) ||
+    amount < 0 ||
+    amount > 12 ||
+    (loaded && amount !== 12)
+  )
+    throw Error('Укажи целый стартовый груз от 0 до 12. Полный мешок вмещает 12.')
+  if (goal === 'mining' && amount === 12)
+    throw Error('Оставь место для добычи. Стартовый груз от 0 до 11.')
+  if (cargo !== undefined && amount > 0 && goal !== 'delivery' && goal !== 'mining')
+    throw Error('Стартовый груз доступен для доставки и добычи')
+  return amount
+}
 export function arrange(
   w: World,
   layout: Placement[] | undefined,
@@ -133,8 +149,9 @@ export function arrange(
   distance: number,
   loaded: boolean,
   goal: MapGoal = 'delivery',
-  options: { returnHome?: boolean; followMarker?: boolean } = {},
+  options: { returnHome?: boolean; followMarker?: boolean; cargo?: number } = {},
 ) {
+  const cargo = initialCargo(goal, loaded, options.cargo)
   const mining = goal === 'mining'
   const { returnHome = false, followMarker = false } = options
   if (
@@ -147,7 +164,6 @@ export function arrange(
     if (!lessonGoals(ids).includes('mining')) throw Error('Нужны «Учебные карты» и «Пила»')
     if (followMarker && !ids.includes('receptor')) throw Error('Для метки нужен «Рецептор»')
     if (!w.groups[0].b.s.outputs.includes('drill')) throw Error('Подключи выход «Пила» в конструкторе')
-    if (loaded) throw Error('Для поиска и добычи нужен пустой мешок')
   }
   const items = mining && layout === undefined ? miningPreset() : checkLayout(layout ?? [], ids)
   if (mining && !items.some((p) => p.kind === 'ore')) throw Error('Нужна хотя бы одна жила руды')
@@ -184,7 +200,7 @@ export function arrange(
       throw Error('Раздвинь точки старта')
     const tank = spawn(w, 0, p)
     if (!tank) throw Error('Точка старта занята')
-    tank.material = loaded ? 12 : 0
+    tank.material = cargo
   }
   placeObjects(w, items)
   if (mining) {
