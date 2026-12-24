@@ -23,6 +23,9 @@ const tech = [
 await db.q('insert into accounts(id,created) values($1,1)', user.id)
 await db.q('insert into research values($1,$2)', user.id, JSON.stringify(tech))
 let maps = 0
+const waiting = Promise.withResolvers()
+const finish = Promise.withResolvers()
+const pauses = []
 let repairs = 0
 const custom = 'Собери урок для юнита. Маневрируй рывком к сигналу и считывай скорость. Обзор 96.'
 const miningQuestion =
@@ -53,6 +56,10 @@ const ai = await mentor(
     }
     if (map) {
       maps++
+      if (maps === 1) {
+        waiting.resolve()
+        await finish.promise
+      }
       const { goal, commands, checks } = p.tools[0].function.parameters.properties
       assert.deepEqual(goal.enum, maps === 3 ? ['delivery', 'mining', 'pickup'] : ['delivery', 'mining'])
       assert.match(p.messages[0].content, /fx, fy, drill/)
@@ -105,7 +112,7 @@ const config = {
   action: 'configure',
   enabled: true,
   allow: [user.id],
-  cap: 20,
+  cap: 50,
   bonus: 55,
   daily: 100,
   models: [m],
@@ -143,7 +150,9 @@ try {
     if (path === '/api/episodes') return r.fulfill({ json: [] })
     if (path !== '/api/mentor') return r.abort()
     try {
-      return await r.fulfill({ json: await ai.handle(user, r.request().postDataJSON()) })
+      const data = r.request().postDataJSON()
+      if (data.action === 'pause') pauses.push(data.id)
+      return await r.fulfill({ json: await ai.handle(user, data) })
     } catch (e) {
       errors.push(e.stack)
       return r.fulfill({ status: 400, json: { error: e.message } })
@@ -189,12 +198,26 @@ try {
   await panel.getByRole('button', { name: 'План урока' }).click()
   await page.waitForSelector('#sResults .planLesson canvas')
   assert.equal(maps, 0)
+  assert.equal(await panel.locator('#sLimit').getAttribute('max'), '50')
+  assert.equal(await panel.locator('#sLimit').inputValue(), '50')
   await page.fill('#science textarea', 'Поиск и добыча руды')
   assert.equal(await page.textContent('#sSend'), 'Собрать урок')
   await page.click('#sSend')
+  await waiting.promise
+  await page.evaluate(() => {
+    Object.defineProperty(document,'hidden',{configurable:true,value:true})
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  finish.resolve()
   const card = page.locator('#sLog .planLesson').last()
   await card.getByText('Стартов 1 · стен 0 · руды 18 · материала 0').waitFor()
   assert.equal(maps, 1)
+  assert.deepEqual(pauses, [])
+  assert.equal(await panel.locator('.costStrip .usage').last().innerText(), '1 / 50 кр.')
+  await page.evaluate(() => {
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
   assert.equal(await panel.locator('#sLog > .architectureIntro:first-child').count(), 1)
   assert.equal(await panel.locator('#sResults .inspectSpecies').count(), 0)
   if (process.env.MENTOR_CAPTURE) await panel.screenshot({ path: '.tools/mining-chat.png' })

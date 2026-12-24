@@ -271,7 +271,9 @@ await assert.rejects(configure([{ wire:95, to:[0], gate:55 }]), /маршрут/
 // Only the paid provider is stubbed.
 await db.q('update research set data=$1 where uid=$2', JSON.stringify([...tech, 'mentorPlan']), second.id)
 const payloads = []
+let duringRequest
 const agent = await mentor(db, serial, async p => {
+  const invalid = await duringRequest?.()
   payloads.push(p)
   const map = p.tools.some(t => t.function.name === 'buildMap')
   const args = map
@@ -279,7 +281,7 @@ const agent = await mentor(db, serial, async p => {
     : { ref:0, patch:{ routes:pathways } }
   return {
     choices:[{message:{role:'assistant',tool_calls:[{id:'one',type:'function',function:{
-      name:map?'buildMap':'proposeDesign', arguments: JSON.stringify(args),
+      name:map?'buildMap':'proposeDesign', arguments: invalid ? '{' : JSON.stringify(args),
     }}]}}],
     usage:{prompt_tokens:120, completion_tokens:10,total_tokens:130},
   }
@@ -295,5 +297,48 @@ const lesson = await chat('routes-lesson','Сделай урок возврат�
 assert.equal(lesson.reports[0]?.name,'planCourse',JSON.stringify(lesson.answer))
 assert.deepEqual(lesson.reports[0].report.setup.patch.routes, pathways)
 assert.ok(payloads[1].tools[0].function.parameters.properties.equipment.properties.routes)
+// Simulate a pause while the provider is producing a real lesson proposal.
+// The first response is paid for once. A stop remains final even after a late pause.
+await agent.admin({...c, access:'research', cap:50, daily:500})
+const status = () => agent.handle(second, {action:'list',thread:'paused-map'})
+const before = await status()
+assert.equal(before.cap,50)
+const request = {...msg,refs,id:'paused-map',thread:'paused-map',budget:50,
+  text:'Сделай урок возврата с полным мешком. Направь сигналы базы прямо к командам при полном мешке.'}
+await assert.rejects(agent.handle(second,{...request,budget:51}))
+duringRequest = async () => {
+  await agent.handle(second,{action:'pause',id:request.id})
+}
+const received = await agent.handle(second,request)
+assert.equal(received.stop,'pause')
+assert.equal(received.state,'done')
+assert.equal(received.reports[0]?.name,'planCourse')
+assert.equal(received.budget,50)
+assert.equal(received.spent,1)
+assert.equal((await agent.handle(second,request)).duplicate,true)
+assert.equal((await status()).balance,before.balance-1)
+assert.equal((await status()).tasks[0].reports[0].name,'planCourse')
+duringRequest = async () => {
+  await agent.handle(second,{action:'cancel',id:'cancel-map'})
+  await agent.handle(second,{action:'pause',id:'cancel-map'})
+}
+const stopped = await agent.handle(second,{...request,id:'cancel-map',thread:'cancel-map',budget:10})
+assert.equal(stopped.state,'cancelled')
+assert.equal(stopped.stop,'cancel')
+assert.equal(stopped.reports.length,0)
+duringRequest = async () => {
+  await agent.handle(second,{action:'pause',id:'repair-map'})
+  return true
+}
+const retry = {...request,id:'repair-map',thread:'repair-map'}
+const waiting = await agent.handle(second,retry)
+assert.equal(waiting.state,'paused')
+assert.equal(waiting.lessonRepairs,1)
+assert.equal(waiting.stop,'pause')
+duringRequest = undefined
+const resumed = await agent.handle(second,{...retry,step:waiting.step})
+assert.equal(resumed.state,'done')
+assert.equal(resumed.spent,2)
+assert.equal(resumed.reports[0].name,'planCourse')
 console.log('mentor OK')
 process.exit(0)

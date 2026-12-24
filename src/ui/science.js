@@ -98,7 +98,7 @@ export function setupScience(index, colony) {
  <details id="sLab"><summary>Инструменты лаборатории <span>Бесплатно</span></summary><div id="sManual"></div></details>
  <textarea aria-label="Вопрос ассистенту" maxlength="12000" placeholder="Почему с полным мешком он не едет домой?"></textarea>
  <section class="modelBar"><select id="sModels" aria-label="Модель"></select><span id="sBalance" title="Остаток ИИ-кредитов"></span><label>Лимит <input type="number" min="1" id="sLimit"></label></section>
- <small id="sInfo"></small><section class="sendBar"><button id="sPause">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
+ <small id="sInfo"></small><section class="sendBar"><button id="sPause" title="Получить ответ на текущий шаг и приостановить следующие">Пауза</button><button id="sCancel">Стоп</button><button class="primary" id="sSend">Спросить</button></section></footer>`
   const styles = node('style', scienceStyles + mentorStyles + lessonStyles)
   if (index) document.head.append(styles)
   document.body.append(dialog)
@@ -153,6 +153,7 @@ export function setupScience(index, colony) {
     thread = uuid(),
     current,
     consulting = false,
+    awaitingReply,
     job,
     active,
     epoch = 0,
@@ -1598,8 +1599,12 @@ export function setupScience(index, colony) {
     if (!tariffs.length) models.add(new Option(!data.login ? 'Привяжи аккаунт' : data.needsResearch ? 'Изучи «Ассистент»' : 'Модели недоступны', ''))
     $('#sBalance').textContent = data.balance + ' кр.'
     limit.max = data.cap
-    if (!limit.value) limit.value = Math.min(data.cap, 20)
-    if(!current && data.balance>0 && +limit.value>data.balance)limit.value=Math.min(data.balance,data.cap)
+    // A running question temporarily reserves its whole budget. Don't use
+    // that temporary balance to shrink the next question's limit.
+    const holding = current || data.tasks.some(t => t.state === 'running')
+    const ceiling = !holding && data.balance > 0 ? Math.min(data.balance, data.cap) : data.cap
+    if (!limit.value || +limit.value > ceiling) limit.value = Math.min(ceiling, 50)
+    limit.title = 'На весь вопрос, до ' + data.cap + ' кр.'
     threads.replaceChildren(...data.threads.map((x) => new Option(x.title, x.id)))
     if (!data.threads.some((x) => x.id === thread)) threads.add(new Option('Новый диалог', thread))
     threads.value = thread
@@ -1730,6 +1735,16 @@ export function setupScience(index, colony) {
       const status = t.lessonRepairs && t.state==='done' && t.reports?.length
         ? 'Готово · автокоррекций ' + t.lessonRepairs : states[t.state]
       log.append(costStrip(t, calculating ? progress+' · шаг '+(t.step+1) : status))
+      if (t.state === 'cancelled' && t.stop === 'pause' && !t.answer && !current) {
+        log.append(node('p', 'Ответ не сохранился при паузе. Можно вернуть текст вопроса и проверить вложения перед повторной отправкой.'),
+          button('Вернуть вопрос', () => {
+            if (text.value.trim() && text.value !== t.text && !confirm('Заменить текст в поле ввода исходным вопросом?')) return
+            reading(false)
+            text.value = t.text
+            price()
+            text.focus()
+          }))
+      }
       if (t.state === 'paused' && !current)
         log.append(
           button('Продолжить', () => run(t)),
@@ -1777,8 +1792,8 @@ export function setupScience(index, colony) {
           if (current !== id || token !== epoch) return
           if (['version', 'local'].includes(ref.type) && !ref.check) await manual(ref, 'compareFrozen')
         }
-      // Only a read-only discussion of a recording can continue in a background
-      // tab. Training checks, local jobs, actual page exit and explicit pause still stop.
+      // Finish the remote call in flight when switching tabs. Only a recording
+      // consultation may start another step while the page is hidden.
       if (current !== id || token !== epoch) return
       consulting =
         t.refs.some((r) => r.type === 'episode' || r.type === 'diagnostic') &&
@@ -1788,6 +1803,7 @@ export function setupScience(index, colony) {
         const step = t.step
         const probes = t.diagnostic ? await diagnostics.probes(t) : undefined
         if (current !== id || token !== epoch) break
+        awaitingReply = id
         const next = await request({
           action: 'step',
           id,
@@ -1816,11 +1832,13 @@ export function setupScience(index, colony) {
         }).catch(async (error) => {
           // A lost response must never replay a paid call. Read back the committed
           // step of this question, and only advance if it really completed.
-          if (!consulting || current !== id || token !== epoch) throw error
+          if (current !== id || token !== epoch) throw error
           const { tasks } = await request({ action: 'list', thread })
           const saved = tasks.find((x) => x.id === id)
           if (!saved || saved.step !== step + 1 || saved.state === 'running') throw error
           return saved
+        }).finally(() => {
+          if (awaitingReply === id) awaitingReply = undefined
         })
         if (current !== id || token !== epoch) break
         if (!t.step) {
@@ -1863,7 +1881,8 @@ export function setupScience(index, colony) {
       price()
       return showCapabilities(true)
     }
-    if (!text.value.trim() || !limit.reportValidity()) throw Error('Напиши вопрос и проверь лимит')
+    if (!text.value.trim()) throw Error('Напиши вопрос ассистенту.')
+    if (!limit.value || !limit.checkValidity()) throw Error('Укажи лимит от 1 до ' + limit.max + ' кр. на вопрос.')
     const wantsCoach = reviewing()
     const activeLesson = wantsCoach ? await window.speciesTree.science({lessonContext:true,index:coachTarget?0:index()}) : undefined
     const coach = activeLesson && {
@@ -1963,7 +1982,7 @@ export function setupScience(index, colony) {
   addEventListener('pagehide', () => pause())
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (!consulting) pause()
+      if (!consulting && (!current || awaitingReply !== current)) pause()
     } else if (dialog.open && !current) void guard(sync)()
   })
   function change(id) {

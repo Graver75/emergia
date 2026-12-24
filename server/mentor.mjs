@@ -256,7 +256,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         },
       ],
       bonus: 100,
-      cap: 25,
+      cap: 50,
       daily: 500,
     }),
   )
@@ -655,7 +655,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       const report = await tool(uid,source,'planLesson',{...stage,ref:0},tech)
       validated.push({...report, adaptive:report.adaptive??defaultAdaptive(), shows:report.shows??(report.demoOnly?1:0), title: title || ({mining:'Добыча руды', delivery:'Доставка на базу', wall:'Обход стены', pickup:'Сбор материала'})[report.goal]})
     }
-    return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset,equipment:proposal.equipment}}}
+    return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset,...(proposal.equipment !== undefined ? {equipment:proposal.equipment} : {})}}}
   }
   function projectReport(report) {
     return {name:'project', version:1, args:{}, report}
@@ -972,7 +972,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       }
       if (b.action === 'pause' || b.action === 'cancel') {
         need(t)
-        if (t.state === 'running') t.stop = b.action
+        if (t.state === 'running' && t.stop !== 'cancel') t.stop = b.action
         else if (t.state === 'paused' && b.action === 'cancel') t.state = 'cancelled'
         await save(uid, t)
         return publicTask(t)
@@ -1371,21 +1371,24 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         })
         t.spent = Math.min(t.budget, t.spent + fee)
         const message = response.choices?.[0]?.message
-        if (t.coachMode) {
+        // A pause stops the next paid step. Keep the result of the call already
+        // in flight, even if the player closed the panel before it arrived.
+        if (t.stop === 'cancel') state = 'cancelled'
+        else if (t.coachMode) {
           const call = message?.tool_calls?.[0]?.function
           try {
-            need(!t.stop && call.name==='reviewLesson' && call.arguments.length<=5000)
+            need(call.name==='reviewLesson' && call.arguments.length<=5000)
             const { answer, ...report } = coachReport(t.coachMode,JSON.parse(call.arguments))
             t.reports = [{name:'reviewLesson',version:1,args:{},report}]
             t.answer = answer
           } catch {
             t.answer = 'Не удалось проверить предложение по уроку. Правила и веса остались без изменений.'
           }
-          state = t.stop ? 'cancelled' : 'done'
+          state = 'done'
         } else if (t.projectMode) {
           const call = message?.tool_calls?.[0]?.function
           try {
-            need(!t.stop && call.name === 'buildProject' && call.arguments.length <= 12000)
+            need(call.name === 'buildProject' && call.arguments.length <= 12000)
             const spec = t.refs[t.projectMode.ref]?.spec
             const project = compileProject(JSON.parse(call.arguments),await current(uid),spec)
             for(const step of project.steps)
@@ -1396,14 +1399,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           } catch {
             t.answer = 'Не удалось собрать план из ответа модели. Уточни цель и главное ограничение.'
           }
-          state = t.stop ? 'cancelled' : 'done'
+          state = 'done'
         } else if (t.mapMode) {
           const mode = t.mapMode
           const call = message?.tool_calls?.[0]
           try {
             need(
-              !t.stop &&
-                message?.tool_calls?.length === 1 &&
+              message?.tool_calls?.length === 1 &&
                 call.function.name === 'buildMap' &&
                 call.function.arguments.length < 24000,
               'Нужен один buildMap',
@@ -1465,9 +1467,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               )
                 ? e.message
                 : 'Проверь формат расстановки'
-            if (t.stop) {
-              state = 'cancelled'
-            } else if (e instanceof Error && e.message.startsWith('Урок недоступен.') &&
+            if (e instanceof Error && e.message.startsWith('Урок недоступен.') &&
               !mode.reconsidered && t.spent < t.budget && t.step < 3 &&
               /подключ|черновик|вход|выход|схем|созда|сенсор|датчик|команд|модул|у юнита|конструктор|оружи/i.test(e.message) &&
               (await current(uid)).includes('mentorPlan')) {
@@ -1520,7 +1520,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             const name = call?.function?.name
             let report, args
             try {
-              need(t.stop !== 'cancel' && Object.hasOwn(defs, name))
+              need(Object.hasOwn(defs, name))
               if (name === 'planLesson') need(!t.reports.some((r) => r.preset))
               if (name === 'analyzeNetwork') {
                 need(
@@ -1628,7 +1628,6 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           state = 'done'
         } else state = 'error'
       }
-      if (t.stop === 'cancel' && state !== 'uncertain') state = 'cancelled'
       await end(uid, t, state)
       t.step++
       await save(uid, t)

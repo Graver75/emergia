@@ -31,6 +31,7 @@ const ai = await mentor(
     calls.push(payload)
     const coach = payload.tools?.[0]?.function.name === 'reviewLesson'
     const project = payload.tools?.[0]?.function.name === 'buildProject'
+    if (coach || project) await ai.handle(user, {action:'pause',id:coach?'check_bag_002':'combat-revise'})
     const message =
       payload.messages.at(-1).role === 'tool'
         ? { role: 'assistant', content: 'Зелёный' }
@@ -188,6 +189,7 @@ await db.q(
 assert.deepEqual((await list(thread)).resources, { bank: 123.75, spores: 4, passed: ['trips'] })
 const updated = await send(thread, 'combat-revise', adjustment, miner(true))
 assert.equal(updated.state, 'done')
+assert.equal(updated.stop, 'pause')
 assert.equal(calls.length, 1)
 assert.equal(calls[0].tools[0].function.name, 'buildProject')
 assert.ok(calls[0].messages.at(-1).content.startsWith(adjustment))
@@ -229,6 +231,8 @@ console.log(
 await research(['mentorPlan'])
 const coach = {index:0,env:'practice-2',course:{id:'miner',count:2,index:1},check:{status:'failed'},outputs:['drill'],wires:[60],values:{fullPickup:0.5,drillFull:0.5},stats:{fullPickup:{count:2,sum:-1}}}
 const analyzed = await run({action:'step',step:0,text:'Почему штраф за полный мешок?',refs:[],id:'check_bag_002',thread,model:model.id,budget:10,device:'local-test',coach})
+assert.equal(analyzed.state,'done')
+assert.equal(analyzed.stop,'pause')
 assert.equal(analyzed.answer,'Два касания')
 assert.equal(analyzed.reports[0].report.verdict,'retry')
 assert.deepEqual(analyzed.reports[0].report.scoring,{fullPickup:0,drillFull:0})
