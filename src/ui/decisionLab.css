@@ -35,6 +35,12 @@ dialog.decision-lab[open] {
   display: flex;
   flex-direction: column;
 }
+dialog.decision-lab.dl-full {
+  width: 100%;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
 dialog.decision-lab::backdrop {
   background: #030b14f2;
 }
@@ -137,6 +143,9 @@ dialog.decision-lab::backdrop {
     color: #74f6e1;
     background: #113638;
     border-color: #308075;
+  }
+  button.dl-expand {
+    padding: 9px;
   }
   .dl-body {
     display: grid;
@@ -650,6 +659,9 @@ dialog.decision-lab::backdrop {
   }
 }
 @media (max-width: 1000px) {
+  .decision-lab button.dl-expand {
+    display: none;
+  }
   dialog.decision-lab {
     width: 100%;
     height: 100dvh;

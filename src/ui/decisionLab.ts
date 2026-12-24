@@ -146,6 +146,7 @@ function openDecisionLab(
       <div class="dl-title">${cosIcon('adjust', 22)}<h2 id="dl-title">Что, если?</h2></div>
       <div class="dl-context"><strong></strong><span></span></div>
       <button class="dl-reset">${cosIcon('history', 16)}Сбросить</button>
+      <button class="dl-expand"></button>
       <button class="dl-return" autofocus>${cosIcon('back', 16)}К монитору</button>
     </div>
     <div class="dl-body">
@@ -182,6 +183,15 @@ function openDecisionLab(
     update()
   }
   q('.dl-return').onclick = () => dialog.close()
+  const expand = q<HTMLButtonElement>('.dl-expand')
+  function setExpanded(full: boolean) {
+    dialog.classList.toggle('dl-full', full)
+    expand.title = full ? 'Свернуть до обычного размера' : 'Развернуть на весь экран'
+    expand.setAttribute('aria-label', expand.title)
+    expand.innerHTML = cosIcon(full ? 'collapse' : 'expand', 18)
+  }
+  setExpanded(false)
+  expand.onclick = () => setExpanded(!dialog.classList.contains('dl-full'))
   q('.dl-diagnose').onclick = async () => {
     const { openDiagnostics } = await import('./diagnosticPanel')
     if (!dialog.open) return
@@ -448,7 +458,8 @@ function openDecisionLab(
     e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()
-      dialog.close()
+      if (dialog.classList.contains('dl-full') && expand.offsetWidth) setExpanded(false)
+      else dialog.close()
     }
   }
   const host = window as Window & { onDecisionLab?: (open: boolean) => void }

@@ -36,6 +36,7 @@ const paths: Record<string, string> = {
   clip: 'M3 4h18v16H3zM10 9l5 3-5 3z',
   check: 'M4 12l5 5L20 6',
   expand: 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+  collapse: 'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6',
   play: 'M6 4l13 8-13 8z',
   adjust: 'M2 7h6m4 0h10M2 17h10m4 0h6M8 4h4v6H8zM12 14h4v6h-4z',
   star: 'M12 2l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
