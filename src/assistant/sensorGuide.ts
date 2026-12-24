@@ -6,6 +6,7 @@ import type { EscortConfig } from './escort'
 // Only connected, sampled inputs belong here. No world objects, objective
 // coordinates, true inventory, unsampled contacts or future marker position.
 export type GuideFrame = {
+  routes?: import('../brain/routes').Route[]
   inputs: { index: number; value: number }[]
   angle: number
   side: number
@@ -42,6 +43,11 @@ export function guide(frame: GuideFrame, step: string): Tip {
   const values = new Map(
     frame.inputs.filter((r) => Number.isFinite(r.value)).map((r) => [r.index, r.value]),
   )
+  // Evaluate every gate against the same raw sample, even for cross-gated flags.
+  const muted = frame.routes?.filter(
+    r => r.gate != null && ((values.get(r.gate) ?? 0) > 0.5) === !!r.invert,
+  )
+  for (const r of muted ?? []) values.delete(r.wire)
   const has = (i: number) => values.has(i),
     read = (i: number) => values.get(i) ?? 0
   const [kind, amount] = step.split(' ')
@@ -58,7 +64,7 @@ export function guide(frame: GuideFrame, step: string): Tip {
   const op = nav(125, operatorRange)
   const mark = nav(87, span) ?? (kit?.source === 'marker' ? nav(93, span) : undefined)
   const home = !kit || kit.source === 'home' ? nav(93, span) : undefined
-  const cargo = has(55) ? read(55) * 12 : has(107) ? read(107) * 12 : undefined
+  const cargo = read(147) ? 12 : has(55) ? read(55) * 12 : has(107) ? read(107) * 12 : undefined
   const atSaw = has(113) ? read(113) > 0 : [42, 46, 50].some((i) => read(i) > 0)
   const slots = (type: 0 | 3) => {
     const list: Vec[] = []
@@ -200,7 +206,7 @@ export function guide(frame: GuideFrame, step: string): Tip {
         'Это условие зачёта. Для показа направления используй метку с приёмником.',
       )
     if (kind === 'home') return toBase()
-    if (kind === 'gather' && frame.returning && cargo == null)
+    if (kind === 'gather' && frame.returning && cargo == null && !has(147))
       return tip(
         'missing',
         'Не видно заполнения мешка',
@@ -238,13 +244,13 @@ export function guide(frame: GuideFrame, step: string): Tip {
         cyan,
       )
     }
-    if (kind === 'deliver' && cargo == null)
+    if (kind === 'deliver' && cargo == null && !(has(147) && +amount === 12))
       return tip(
         'missing',
         'Не видно заполнения мешка',
         'Подключи заполнение мешка или количество материала для решения о возврате.',
       )
-    if (kind === 'deliver' && cargo! + 1e-5 >= +amount) return toBase()
+    if (kind === 'deliver' && cargo != null && cargo + 1e-5 >= +amount) return toBase()
     if (cargo != null && cargo >= 11.9999)
       return frame.returning
         ? toBase()
@@ -328,7 +334,7 @@ export function guide(frame: GuideFrame, step: string): Tip {
       (r) =>
         r.hit && Math.cos(r.a - dir) > 0.9 && r.d < radius + Math.min(96, length(result.points.at(-1)!)),
     )
-    if (near || read(105)) {
+    if (near || read(105) || (read(148) && !atSaw)) {
       const free = rays
         .filter((r) => r.on && r.d > radius + 48 && Math.cos(r.a - dir) < 0.9)
         .sort((a, b) => Math.cos(b.a - dir) - Math.cos(a.a - dir))[0]

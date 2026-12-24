@@ -251,6 +251,7 @@ export function observe(
       signal = pointSignal(x, y, Math.hypot(w.side / 2, w.side / 2))
     v.set([...signal, m.vx, m.vy], 87)
   }
+  const oreLidar = v.length >= 147 && wires.some(i=>i>=131 && i<147)
   if (v.length >= 107) {
     const previous = t.samples?.lidar
     const cached = kit && previous !== undefined && w.ticks - previous < 60 / (kit.scans.lidar ?? 10)
@@ -259,11 +260,11 @@ export function observe(
   }
   if (
     v.length >= 107 &&
-    (hasBarriers(w) || v.length >= 147) &&
+    (hasBarriers(w) || oreLidar) &&
     (!kit || w.ticks - (t.samples?.lidar ?? -Infinity) >= 60 / (kit.scans.lidar ?? 10))
   ) {
     const range = kit?.lidar ?? 256
-    const veins = v.length >= 147 ? (index?.veins(t, range + 10) ?? w.ores) : null
+    const veins = oreLidar ? (index?.veins(t, range + 10) ?? w.ores) : null
     for (let i = 0; i < 8; i++) {
       const a = t.angle + (i * Math.PI) / 4
       const dx = Math.cos(a), dy = Math.sin(a)
@@ -393,6 +394,10 @@ export function observe(
   } else contacts.slice(0, 3).forEach((q, i) => (v[42 + 4 * i + touchIndex[q.k]] = 1))
   const speed = stats(t.l.b.s).speed
   v.set([t.hp / 100, load(t) / 12, Math.cos(t.angle), Math.sin(t.angle), t.vx / speed, t.vy / speed], 54)
+  if (v.length >= 149) {
+    v[147] = Number(load(t) >= 12)
+    v[148] = Number(t.jamTicks === 30)
+  }
   let memoryDue = true
   if (kit) {
     const samples = t.samples ?? {}
@@ -402,6 +407,7 @@ export function observe(
       const last = samples[key]
       if (last !== undefined && w.ticks - last < 60 / (kit.scans[key] ?? 10)) {
         v.set(t.last.subarray(start, end), start)
+        if (key === 'body' && v.length >= 149) v.set(t.last.subarray(147,149),147)
         if (key === 'lidar' && v.length >= 147) v.set(t.last.subarray(131, 147), 131)
         if (key === 'memory') memoryDue = false
       } else if (commit) samples[key] = w.ticks

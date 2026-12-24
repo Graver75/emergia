@@ -1,3 +1,4 @@
+import { routeSchema } from './signalRoutes'
 import { adaptiveSchema, metrics, actions, validateAdaptive, type Adaptive } from './adaptive'
 import { escortRates, mapPresets, miningRules } from '../engine/rules'
 import { checkedScoring, scoringSchema } from './lessonRules'
@@ -130,6 +131,7 @@ export function lessonTool(ids: string[], outputs?: string[], previous?: Plan, r
       type:'object', additionalProperties:false,
       description:'Дополнения к учебной копии на весь курс. Только недостающие сигналы и команды. Исходный вид не меняется.',
       properties:{
+        routes:routeSchema(access.wires, access.layers),
         wires:{type:'array',uniqueItems:true,maxItems:access.wires.length,items:{type:'integer',enum:access.wires}},
         outputs:{type:'array',uniqueItems:true,maxItems:access.outputs.length,items:{type:'string',enum:access.outputs}},
         ...Object.fromEntries(Object.entries(access.ranges).filter(([k])=>['ring','hull','radius','core','thrust'].includes(k)).map(([k,[minimum,maximum]])=>[k,{type:'integer',minimum,maximum}]))
@@ -179,7 +181,11 @@ export function simplePickupEdit(text: string, previous?: Plan) {
     layout: previous.layout.filter((p) => p.kind !== 'home'),
   }
 }
+export function wantsRoutes(text: string) {
+  return /(?:маршрут[а-яё]*|связ[ьи]|сло[яйеюв]|вход[а-яё]*)[\s\S]*(?:сигнал|сенсор|датчик|вход|сло[яйеюв]|нейрон|напрямую|выход|команд|услови)|(?:сигнал|мешок|баз[аеыу]|маркер|метк|направлени|датчик)[\s\S]*(?:сло[яйеюв]|напрямую|прямо к команд|к выход)/i.test(text)
+}
 export function wantsMap(text: string, previous: boolean) {
+  if (wantsRoutes(text) && !/урок|тренир|обучи|научи|упражнен|карт[ауые]|наград|штраф/i.test(text)) return false
   if(buildAndTeach(text) || escortRequest(text)) return true
   if (
     /объясни|почему|можно ли|как мне|как (создать|сделать)|как (?:мне )?научить|что такое|не (?:создавай|делай)/i.test(

@@ -1,3 +1,4 @@
+import {layout} from '../brain/routes'
 import type { Spec } from '../brain/net'
 export const frequencies = [2, 3, 4, 5, 6, 10, 12, 15, 20, 30] as const
 export const channels = [
@@ -159,7 +160,7 @@ export const spans: Record<Channel, [number, number]> = {
 }
 export function channelHas(key: Channel, i: number) {
   const [lo, hi] = spans[key]
-  return (i >= lo && i < hi) || (key === 'lidar' && i >= 131 && i < 147)
+  return (key==='body' && (i===147||i===148)) || (i >= lo && i < hi) || (key === 'lidar' && i >= 131 && i < 147)
 }
 // Miniaturisation saves propulsion power. Sensors, modules and the network
 // still consume the same amount at a given configuration.
@@ -167,13 +168,14 @@ export function drivePowerFactor(radius: number) {
   return Math.min(1, radius / 12)
 }
 export function describe(
-  s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit'>,
+  s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit' | 'routes'>,
   kit = s.kit ?? standard(),
 ) {
-  const sizes = [s.wires.length, ...s.hidden, s.outputs.length]
+  const taps = s.routes?.length ? layout(s).taps : undefined
+  const sizes = [taps?.[0].length ?? s.wires.length, ...s.hidden, s.outputs.length]
   const m = 'activations' in s && (s as Spec).activations[0] === 'gru' ? s.hidden[0] : 0
   const links =
-    2 * m * (s.wires.length + m) + m * m + sizes.slice(1).reduce((a, v, i) => a + v * sizes[i], 0)
+    2 * m * (sizes[0] + m) + m * m + sizes.slice(1).reduce((a, v, i) => a + v * (sizes[i] + (i ? taps?.[i].length ?? 0 : 0)), 0)
   const sensors = channels.map((key) => {
     const count = s.wires.filter((i) => channelHas(key, i)).length
     const range =
@@ -258,6 +260,7 @@ export function invalidate(s: Spec) {
   cache.delete(s)
 }
 export function widthOf(wires: number[]) {
+  if (wires.some(i=>i>=147)) return 149
   if (wires.some(i => i >= 131)) return 147
   if (wires.some((i) => i >= spans.operator[0])) return spans.operator[1]
   if (wires.includes(124)) return spans.field[1]

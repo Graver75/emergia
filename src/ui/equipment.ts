@@ -1,3 +1,5 @@
+import {editRoutes} from './routeEditor'
+import {filteredRoutes} from '../brain/routes'
 import { repairQuote } from '../beta/economy'
 import { capacity as fleetSize, emptyUsage, swarmBudget } from '../beta/swarm'
 import { filterName } from './discovery'
@@ -458,4 +460,4 @@ function equipment(
   }
   update()
 }
-Object.assign(window, { canInherit, equipment, hullPods: pods, hullModules: modules })
+Object.assign(window, { editRoutes, filteredRoutes, canInherit, equipment, hullPods: pods, hullModules: modules })

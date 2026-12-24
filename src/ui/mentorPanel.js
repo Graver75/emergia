@@ -287,13 +287,21 @@ function diagram(s) {
   })
   const palette = cols.map((_, i) => (!i ? '#62dffa' : i === cols.length - 1 ? '#ffc472' : '#62f1c6'))
   for (let i = 1; i < cols.length; i++) {
-    for (const [x, y] of cols[i - 1])
+    const sources = [...cols[i - 1]]
+    if (s.routes?.length) {
+      if (i === 1) sources.length = 0
+      cols[0].forEach((point, index) => {
+        const to = s.routes.find(r => r.wire === s.wires[index])?.to ?? [0]
+        if (to.includes(i === cols.length - 1 ? -1 : i - 1)) sources.push(point)
+      })
+    }
+    for (const [x, y] of sources)
       for (const [u, v] of cols[i]) {
         const mid = (x + u) / 2
         draw('path', {
           d: 'M' + x + ' ' + y + ' C' + mid + ' ' + y + ' ' + mid + ' ' + v + ' ' + u + ' ' + v,
           fill: 'none',
-          stroke: palette[i],
+          stroke: i > 1 && x === cols[0][0]?.[0] ? '#ceafff' : palette[i],
           'stroke-opacity': 0.21,
           'stroke-width': 0.8,
         })
@@ -321,6 +329,26 @@ export function command(k) {
     { fx: 'Тяга X', fy: 'Тяга Y', turn: 'Поворот' }[k] ?? outputs.find((o) => o.key === k)?.label ?? k
   )
 }
+export function routeBoard(routes, source) {
+  const box = el('div', 'signalBoard route-summary')
+  const label = i => signalInfo(i, source).label
+  const heading = el('div', 'wireTitle')
+  heading.append(el('b', '', 'Маршруты сигналов'))
+  box.append(heading)
+  if (!routes.length) box.append(el('small', '', 'Все входы идут в первый слой без условий.'))
+  for (const path of routes) {
+    const lane = el('div', 'wireLane')
+    const targets = el('div', 'wireInputs')
+    for (const i of path.to)
+      targets.append(el('span', 'wireChip kept', i < 0 ? '→ Команды' : '→ Слой ' + (i + 1)))
+    if (path.gate != null)
+      targets.append(el('span', 'wireChip added', '◇ ' + label(path.gate) + (path.invert ? ' = 0' : ' = 1')))
+    lane.append(el('span', 'wireLabel', label(path.wire)), targets)
+    box.append(lane)
+  }
+  return box
+}
+
 export function architecture(row, { spec: s, audit, fleet }) {
   row.append(diagram(s))
   const groups = new Map()
@@ -348,6 +376,7 @@ export function architecture(row, { spec: s, audit, fleet }) {
     rack.append(b)
   }
   row.append(rack, desc, line('Управление', s.outputs.map(command).join(' · ') || 'Нет команд'))
+  if (s.routes?.length) row.append(routeBoard(s.routes, s.kit?.source))
   if (s.wires.includes(95) && s.wires.includes(96))
     row.append(
       line(

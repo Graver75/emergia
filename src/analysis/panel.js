@@ -1,3 +1,4 @@
+import {inputColumn,layout} from '../brain/routes'
 import { catalogBase } from '../brain/net'
 import { field } from '../episodes/field'
 import { signalLink } from '../ui/signalLinks'
@@ -82,13 +83,13 @@ const matrixNames = {
 }
 function linkName(t, spec) {
   const head = matrixNames[t.matrix] || 'Слой ' + (t.layer + 1)
-  const last = spec.hidden[t.layer - 1]
+  const input = inputColumn(spec,t.layer,t.from)
   const origin =
     t.matrix === 'hidden.memory'
       ? 'Память ' + (t.from + 1)
-      : last
-        ? 'Слой ' + t.layer + ' №' + (t.from + 1)
-        : catalogBase.wires[spec.wires[t.from]]?.label || 'Память ' + (t.from - spec.wires.length + 1)
+      : input != null
+        ? catalogBase.wires[spec.wires[input]].label
+        : t.layer ? 'Слой ' + t.layer + ' №' + (t.from + 1) : 'Память ' + (t.from - layout(spec).taps[0].length + 1)
   const target = t.matrix.startsWith('policy')
     ? spec.outputs.filter((x) => ['fx', 'fy', 'turn'].includes(x) === (t.matrix === 'policy_mean'))[
         t.index

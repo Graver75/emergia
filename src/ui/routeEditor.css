@@ -1,0 +1,405 @@
+#editor .schema-title {
+  align-items: center;
+  flex-wrap: wrap;
+}
+#editor .schema-title .wr-open {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  background: #102e39;
+  color: #69efda;
+  border: 1px solid #22756e;
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+}
+#editor .wr-open:hover {
+  background: #16424b;
+}
+#editor .wr-open:disabled {
+  opacity: 0.55;
+}
+#editor .schema .wire-tip button.wr-go {
+  display: block;
+  color: #62e8ce;
+  background: #0e343a;
+  border: 1px solid #22756e;
+  border-radius: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+#editor .schema .wire.routed[aria-pressed='true'] {
+  border-color: #b59aff;
+  background: #30264b;
+  position: relative;
+}
+#editor .schema .wire.routed[aria-pressed='true']::after {
+  border-color: #ceb4ff;
+}
+#editor .schema .wire.routed[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+  background: #d3afff;
+}
+dialog.wire-routes {
+  --a: #60ecd6;
+  --l: #c3a6ff;
+  --edge: #264557;
+  color: #e4f2ff;
+  background: #091827;
+  border: 1px solid #33586d;
+  border-radius: 17px;
+  padding: 0;
+  width: min(865px, 95vw);
+  max-width: 95vw;
+  max-height: 92dvh;
+  margin: auto;
+  box-shadow: 0 24px 96px #000b;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color-scheme: dark;
+  scrollbar-color: #325467 #0b1a28;
+}
+.wire-routes::backdrop {
+  background: #010a15c4;
+  backdrop-filter: blur(5px);
+}
+.wire-routes * {
+  box-sizing: border-box;
+}
+.wire-routes button,
+.wire-routes input,
+.wire-routes select {
+  border: 1px solid #2a4b60;
+  color: #d7eaf8;
+  background: #102538;
+  min-height: 36px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  min-width: 0;
+}
+.wire-routes button {
+  cursor: pointer;
+  font-weight: 600;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.wire-routes button[hidden] {
+  display: none;
+}
+.wire-routes button:not(:disabled):hover,
+.wire-routes select:hover {
+  border-color: var(--a);
+  color: white;
+  background: #194052;
+}
+.wire-routes button:disabled {
+  cursor: default;
+}
+.wire-routes :focus-visible {
+  outline: 2px solid #9de7ff;
+  outline-offset: -2px;
+}
+.wire-routes :is(header, footer, .wr-head, .wr-controls, .wr-stats) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wire-routes header {
+  background: linear-gradient(112deg, #123440, #101f32 65%);
+  border-bottom: 1px solid var(--edge);
+  padding: 15px 20px;
+}
+.wire-routes header strong {
+  font-size: 18px;
+}
+.wire-routes header > svg {
+  color: var(--a);
+}
+.wire-routes .wr-model {
+  color: #9dbece;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+.wire-routes header button {
+  margin-left: auto;
+  font-size: 0;
+  gap: 0;
+  padding: 9px;
+}
+.wire-routes .wr-body {
+  display: grid;
+  grid-template-columns: minmax(200px, 32%) 1fr;
+}
+.wire-routes .wr-nav {
+  padding: 14px 10px;
+  border-right: 1px solid var(--edge);
+  background: #0b1c2b;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+.wire-routes input {
+  background: #061523;
+  margin: 0 3px;
+}
+.wire-routes .wr-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.wire-routes .wr-list button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  border-color: transparent;
+  background: none;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+}
+.wire-routes .wr-list button[aria-pressed='true'] {
+  background: #113a40;
+  color: var(--a);
+  border-color: #267565;
+}
+.wire-routes small {
+  color: #8eacbf;
+  font:
+    12px/1.45 Consolas,
+    monospace;
+}
+.wire-routes .wr-list small {
+  text-align: right;
+  min-width: 30px;
+}
+.wire-routes .custom small {
+  color: var(--l);
+}
+.wire-routes section {
+  min-width: 0;
+  padding: 18px 22px 14px;
+}
+.wire-routes .wr-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.wire-routes .wr-reset {
+  margin-left: auto;
+  font-size: 12px;
+}
+.wire-routes .wr-hint,
+.wire-routes .wr-note {
+  font-size: 13px;
+  color: #a6bfd2;
+  margin-top: 7px;
+}
+.wire-routes .wr-note {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.wire-routes .wr-scene {
+  display: grid;
+  grid-template-columns: 39% 61%;
+  background:
+    radial-gradient(ellipse at 10% 50%, #104e523d, transparent 58%),
+    radial-gradient(#294256 0.8px, transparent 1px) center / 16px 16px,
+    #071522;
+  border: 1px solid var(--edge);
+  padding: 16px;
+  border-radius: 13px;
+  margin: 15px 0;
+}
+.wire-routes .wr-arc {
+  position: relative;
+}
+.wire-routes .wr-orbit {
+  position: absolute;
+  left: 29%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  color: var(--a);
+  background: #0d3540;
+  border-radius: 50%;
+  border: 1px solid var(--a);
+  height: 48px;
+  width: 48px;
+  box-shadow: 0 0 25px #49ffe32b;
+  z-index: 1;
+}
+.wire-routes .wr-orbit::before,
+.wire-routes .wr-orbit::after {
+  content: '';
+  inset: -9px;
+  position: absolute;
+  border: 1px solid #58dfd788;
+  border-radius: 50%;
+}
+.wire-routes .wr-orbit::after {
+  inset: -18px;
+  border: 1px dashed #5eacc488;
+}
+.wire-routes .wr-arc > svg {
+  position: absolute;
+  left: 29%;
+  width: 71%;
+  height: 100%;
+  fill: none;
+}
+.wire-routes .wr-arc > svg path {
+  stroke: #436074;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.wire-routes .wr-arc > svg path:is(.active, .out) {
+  stroke: var(--a);
+  stroke-dasharray: none;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px #46f7d888);
+}
+.wire-routes .wr-arc > svg path.out {
+  stroke: var(--l);
+}
+.wire-routes .wr-targets {
+  display: grid;
+  grid-auto-rows: 59px;
+  align-items: center;
+}
+.wire-routes .wr-targets button {
+  justify-content: start;
+  padding: 9px 13px;
+  gap: 10px;
+  min-height: 46px;
+  color: #97b5c9;
+}
+.wire-routes .wr-targets small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.wire-routes .wr-targets i {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #38576d;
+  border-radius: 5px;
+}
+.wire-routes .wr-targets button[aria-pressed='true'] {
+  color: var(--a);
+  background: #103439;
+  border-color: #339e92;
+}
+.wire-routes .wr-targets button[aria-pressed='true'][data-to='-1'] {
+  color: var(--l);
+  background: #2c2442;
+  border-color: #8467ba;
+}
+.wire-routes .wr-targets [aria-pressed='true'] i {
+  background: currentColor;
+  border-color: currentColor;
+}
+.wire-routes .wr-targets [aria-pressed='true'] i::before {
+  content: '✓';
+  font: 900 13px/14px system-ui;
+  display: block;
+  color: #08222c;
+}
+.wire-routes .wr-controls select {
+  flex: 1;
+}
+.wire-routes .wr-controls .wr-when {
+  flex: 0 0 95px;
+}
+.wire-routes footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--edge);
+  background: #0d2031;
+}
+.wire-routes .wr-stats {
+  margin-right: auto;
+  gap: 22px;
+}
+.wire-routes .wr-stats b {
+  display: block;
+  color: var(--a);
+  font:
+    600 15px/1.4 Consolas,
+    monospace;
+}
+.wire-routes .warn,
+.wire-routes .warn b {
+  color: #ffbc74;
+}
+.wire-routes .wr-save {
+  color: #072328;
+  background: var(--a);
+  padding-inline: 19px;
+}
+.wire-routes .wr-save:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 720px) {
+  .wire-routes .wr-body {
+    display: block;
+  }
+  .wire-routes .wr-nav {
+    height: 170px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .wire-routes .wr-model,
+  .wire-routes .wr-targets button > svg {
+    display: none;
+  }
+  .wire-routes .wr-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .wire-routes section,
+  .wire-routes footer {
+    padding: 12px;
+  }
+  .wire-routes footer,
+  .wire-routes .wr-controls {
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+  .wire-routes .wr-controls label {
+    width: 100%;
+  }
+  .wire-routes .wr-scene {
+    padding: 9px;
+    grid-template-columns: 33% 67%;
+  }
+  .wire-routes .wr-targets button {
+    gap: 4px;
+    padding: 7px;
+    font-size: 12px;
+  }
+  .wire-routes .wr-orbit {
+    width: 32px;
+    height: 32px;
+  }
+}

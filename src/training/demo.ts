@@ -1,3 +1,4 @@
+import {layout} from '../brain/routes'
 import { addExample, finishReport, closeReport } from './results'
 import { geometry } from '../engine/geometry'
 import { pickupInput } from '../engine/cargo'
@@ -139,7 +140,8 @@ function imitate(g: Group, batch: Lesson[], replay = false) {
   const key = 'hidden.0.weight'
   const weights = b.p[key],
     previous = weights.slice()
-  const gains = b.s.wires.map((index) => {
+  const gains = layout(b.s).taps[0].map((column) => {
+    const index = b.s.wires[column]
     let peak = 0
     for (const x of batch) peak = Math.max(peak, Math.abs(x.obs[index]))
     return peak ? Math.min(16, 1 / peak) : 1

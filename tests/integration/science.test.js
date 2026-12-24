@@ -1,7 +1,9 @@
+import { wantsMap } from '../../src/assistant/mapCommands'
 import { test, expect } from 'vitest'
 import { starter } from '../../src/beta/policy'
 import { create, deterministic } from '../../src/brain/net'
 import {
+  courseDesign,
   uniqueDesignReports,
   returnPatch,
   analyze,
@@ -12,6 +14,20 @@ import {
 } from '../../src/assistant/science'
 import { world, spawn } from '../../src/engine/state'
 import { advanceDrill } from '../../src/engine/loop'
+test('assistant configures a course without dropping unrelated paths or bypassing research', () => {
+  const original = structuredClone(starter.spec)
+  original.routes = [{ wire: 95, to: [0, -1] }]
+  const routes = [{ wire: 96, to: [0, -1], gate: 147 }]
+  const proposal = courseDesign(original, [{ goal: 'delivery' }], [], { routes })
+  expect(proposal.spec.routes).toEqual([...original.routes, ...routes])
+  expect(proposal.spec.wires).toContain(147)
+  expect(proposal.reset).toBe(false)
+  expect(design(original, proposal.patch, []).spec).toEqual(proposal.spec)
+  expect(design(proposal.spec, {routes: [{wire:96,to:[0]}]}, []).spec.routes).toEqual(original.routes)
+  expect(() => design(original, {routes:[{wire:95,to:[0],gate:148}]}, [])).toThrow()
+  expect(original.wires).not.toContain(147)
+  expect(wantsMap('Направь вход к базе по X во второй слой при полном мешке', true)).toBe(false)
+})
 test('mentor design reports follow research without changing the blueprint', () => {
   const spec = structuredClone(starter.spec)
   expect(inspectDesign(spec, [])).toEqual({})

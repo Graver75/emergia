@@ -375,6 +375,14 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
   const circles = (b: Body) =>
     mounted(b) ? hull(b as Tank, w.side) : [{ x: b.x, y: b.y, r: radius(b) }]
   const dangerous = w.worldId && worldRules(w.worldId).collisions
+  // Track resisted thrust separately from the wall-only legacy signal.
+  let blocked: Set<Body> | undefined
+  function pressure(body: Body, nx: number, ny: number) {
+    if (!('l' in body)) return
+    const t = body as Tank
+    if (t.l.b.s.wires.includes(148) && nx*t.action[0]+ny*t.action[1] < -0.1)
+      (blocked ??= new Set()).add(t)
+  }
   function resolve(a: Point, b: Body, other?: Body) {
     const bound = reach(b) + (other ? reach(other) : 10)
     if (Math.abs(delta(a.x - b.x)) >= bound || Math.abs(delta(a.y - b.y)) >= bound) return
@@ -399,6 +407,8 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
     const dir = d > 1e-9 ? Math.atan2(delta(cb.y - ca.y), delta(cb.x - ca.x)) : tau * uniform(w.stream),
       x = Math.cos(dir),
       y = Math.sin(dir)
+    pressure(b,x,y)
+    if (other) pressure(other,-x,-y)
     const vn = (b.vx - (other?.vx ?? 0)) * x + (b.vy - (other?.vy ?? 0)) * y
     if (dangerous && vn <= -80 && other && 'l' in other && 'l' in b) {
       const left = other as Tank,
@@ -517,15 +527,20 @@ export function move(w: World, p: Rates, drivers: DriverBody[] = []) {
       }
     }
     for (const t of w.tanks) {
-      if (!t.l.b.s.wires.includes(106)) continue
+      if (!t.l.b.s.wires.includes(106) && !t.l.b.s.wires.includes(148)) continue
       const stuck =
         Math.hypot(t.vx, t.vy) < 5 &&
         circles(t).some((c) => {
           const h = contact(w, c, c.r)
           return h && h.x * t.action[0] + h.y * t.action[1] < -0.1
         })
-      t.wallTicks = stuck ? Math.min(30, (t.wallTicks ?? 0) + 1) : 0
+      if (stuck && t.l.b.s.wires.includes(148)) (blocked ??= new Set()).add(t)
+      if (t.l.b.s.wires.includes(106)) t.wallTicks = stuck ? Math.min(30, (t.wallTicks ?? 0) + 1) : 0
     }
+  }
+  for (const t of w.tanks) {
+    if (!t.jamTicks && !blocked?.has(t)) continue
+    t.jamTicks = blocked?.has(t) && Math.hypot(t.vx,t.vy) < 5 ? Math.min(30,(t.jamTicks ?? 0)+1) : 0
   }
 }
 function advance(w: World, b: Projectile, p: Rates, drivers: DriverBody[]) {

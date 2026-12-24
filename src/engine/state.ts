@@ -252,6 +252,7 @@ type TankData = Point & {
   splits: number
   friendly: number
   enemy: number
+  jamTicks?: number
   wallTicks?: number
   decisionInput?: Float32Array
   decisionNo?: number

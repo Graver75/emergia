@@ -15,6 +15,7 @@ import {
   attachment,
   costStrip,
   signalBoard,
+  routeBoard,
   panel,
   metrics,
   gauge,
@@ -459,6 +460,10 @@ export function setupScience(index, colony) {
         changes.append(node('summary', 'Изменения конструкции'))
         changes.open = r.type === 'blueprint'
         for (const [key, value] of Object.entries(v.patch)) {
+          if(key==='routes'){
+            changes.append(routeBoard(value, v.patch.source ?? r.spec.kit?.source))
+            continue
+          }
           if (key === 'wires') {
             changes.append(signalBoard(r.spec.wires, value))
             continue
@@ -543,7 +548,9 @@ export function setupScience(index, colony) {
           row.append(
             node(
               'small',
-              'Изменится только черновик. Для уверенного возвращения нужен показ или обучение.',
+              v.patch.routes
+                ? 'Изменится только черновик. В обученной копии новые связи начнут с нулевым весом. Удаление пути или смена условия может сразу изменить команды.'
+                : 'Изменится только черновик. Для закрепления навыка нужен показ или обучение.',
             ),
             apply,
             result,
@@ -1290,12 +1297,12 @@ export function setupScience(index, colony) {
       if (stamp !== epoch || !dialog.open) return
       if (local.size >= 16) local.delete(local.keys().next().value)
       local.set(d.ticket, { ...d, index: i })
-      const { name, kit, wires, outputs, hidden, activations } = d.model.spec
+      const { name, kit, wires, outputs, hidden, activations, routes } = d.model.spec
       r = {
         type: 'local',
         id: d.ticket,
         label: name + (r.editorIndex != null ? ' · до правок' : ' · копия'),
-        spec: { name, kit, wires, outputs, hidden, activations },
+        spec: { name, kit, wires, outputs, hidden, activations, ...(routes?.length ? {routes}:{}) },
         world: d.world,
       }
     }

@@ -1,3 +1,4 @@
+import { layout, validateRoutes } from '../src/brain/routes.ts'
 import { checkLayout } from '../src/assistant/lessonMap.ts'
 import { boostDuration, boostCooldown } from '../src/engine/boost.ts'
 import { validateReport, validateGoal, goals, check, exact, count, text, range } from './diagnostics.mjs'
@@ -37,7 +38,7 @@ function initial(values, outputs) {
 export function validateDiagnosticRef(r, tech) {
   check(tech.includes('diagnose') && exact(r, ['type', 'id', 'label', 'diagnostic']))
   const d = r.diagnostic
-  check(exact(d, ['report', 'history', 'wires', 'hidden', 'outputs', 'lesson', 'available']))
+  check(exact(d, ['report', 'history', 'wires', 'routes', 'hidden', 'outputs', 'lesson', 'available']))
   if (d.available)
     check(
       Array.isArray(d.available) &&
@@ -49,6 +50,7 @@ export function validateDiagnosticRef(r, tech) {
   const { history: h, wires, hidden, outputs, lesson } = d
   check(Array.isArray(wires) && wires.length < 256 && wires.every((i) => count(i, 255)))
   check(Array.isArray(hidden) && hidden.length <= 16 && hidden.every((i) => count(i, 512)))
+  validateRoutes(d)
   check(Array.isArray(outputs) && outputs.length <= 40 && outputs.every((k) => text(k, 32)))
   check(exact(lesson, ['initial', 'layout', 'goal']))
   initial(lesson.initial, outputs)
@@ -82,6 +84,7 @@ export function diagnosticView(ref) {
     выходы: outputs,
     размерыСлоёв: hidden,
     подключённыеВходы: wires,
+    маршруты: ref.diagnostic.routes,
     доступныеПроверки: ref.diagnostic.available,
     проектУрока: lesson,
   }
@@ -235,7 +238,7 @@ function validateProbe(a, d, tech, paired = false) {
           (layer === n && a.kind === 'link' ? d.outputs.length : (d.hidden[layer] ?? 0)) - 1,
         ),
     )
-    if (a.kind === 'link') check(count(a.from, (layer ? d.hidden[layer - 1] : d.wires.length) - 1))
+    if (a.kind === 'link') check(count(a.from, (d.hidden[layer - 1] ?? 0) + layout(d).taps[layer].length - 1))
   }
   if (a.kind === 'input') check(d.wires.includes(a.index))
   if (a.value !== undefined) check(range(a.value, -1, 1))

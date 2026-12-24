@@ -37,7 +37,7 @@ export function inspect(s: Session, index: number, goal: Goal, level?: import('.
     warnings.push('Для свободного движения нужны обе оси тяги.')
   if (goal === 'wall') {
     if (!has(89) || !has(90)) warnings.push('Нет полного направления X и Y к маркеру.')
-    if (!spec.wires.some((i) => (i >= 97 && i < 105) || i >= 139))
+    if (!spec.wires.some((i) => (i >= 97 && i < 105) || (i >= 139 && i<147)))
       warnings.push('Нет лучей лидара для обнаружения стены заранее.')
   } else {
     const kind = goal === 'ore' ? 0 : 3
@@ -52,7 +52,7 @@ export function inspect(s: Session, index: number, goal: Goal, level?: import('.
           '» и направление (угол купола или обе оси круга).',
       )
     if (goal === 'delivery') {
-      if (!has(55)) warnings.push('Вход «Мешок» поможет отличить возвращение с грузом от поиска.')
+      if (!has(55) && !has(147)) warnings.push('Вход «Мешок» поможет отличить возвращение с грузом от поиска.')
       if (!has(95) || !has(96)) warnings.push('Нет полного направления X и Y на базу.')
     } else {
       if (!spec.outputs.includes('drill')) warnings.push('Для добычи руды нужен выход «Пила».')

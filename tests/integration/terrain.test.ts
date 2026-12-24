@@ -10,7 +10,7 @@ test('starter needs no research, and distance remains available to the player', 
   const b = unpack(structuredClone(starter), [])
   expect(b.s.kit?.ring).toBe(64)
   expect(b.s.wires).toEqual([55, 63, 67, 68, 95, 96])
-  expect(limits([]).wires).toEqual([55, 63, 66, 67, 68, 95, 96])
+  expect(limits([]).wires).toEqual([55, 63, 66, 67, 68, 95, 96, 147])
   expect(b.s.outputs).toEqual(['fx', 'fy'])
   expect(b.s.hidden).toEqual([5])
 })

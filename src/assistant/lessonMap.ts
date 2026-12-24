@@ -126,6 +126,7 @@ export function miningPreset(): Placement[] {
 export function oreBearing(spec: { wires: number[]; kit?: { filters?: string[] } }) {
   const has = (id: number) => spec.wires.includes(id)
   return (
+    spec.wires.some(i=>i>=131 && i<139) ||
     [0, 7, 14].some((i) => has(i) && has(i + 6)) ||
     [60, 69, 78].some((i, slot) => {
       const filter = spec.kit?.filters?.[slot] ?? 'any'

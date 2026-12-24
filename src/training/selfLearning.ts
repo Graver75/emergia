@@ -148,7 +148,7 @@ export function selfUpdate(g: Owner, b: Net, rows: Step[], gae: Float32Array, se
   const r = { seed: (seed ^ 0x52e170a1) >>> 0 }
   const serial = ++m.serial
   const fresh: Sample[] = []
-  const lidar = b.s.wires.flatMap((wire, i) => ((wire >= 97 && wire <= 106) || wire >= 139 ? [i] : []))
+  const lidar = b.s.wires.flatMap((wire, i) => ((wire >= 97 && wire <= 106) || (wire >= 139 && wire<147) ? [i] : []))
   const blocked = new Set<number>()
   if (k.successes || k.mistakes || k.rare || k.share || lidar.length) {
     for (const s of rows) {

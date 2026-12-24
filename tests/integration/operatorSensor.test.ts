@@ -24,7 +24,7 @@ function escort() {
 test('operator unlock, independent signal, scan period, network recording and legacy widths', () => {
   const spec = escort()
   expect(limits(['receptor']).wires).not.toContain(125)
-  expect(limits(['operator']).wires.filter((i) => i >= 125)).toEqual(wires)
+  expect(limits(['operator']).wires.filter((i) => i >= 125 && i < 131)).toEqual(wires)
   expect(() => validateSpecies(spec, ['receptor'])).toThrow()
   validateSpecies(spec, access)
   expect(widthOf([124])).toBe(125)

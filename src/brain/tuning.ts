@@ -13,7 +13,7 @@ export type Tune = {
   signature: string
 }
 export function signature(s: Spec) {
-  return JSON.stringify([s.wires, s.hidden, s.activations, s.outputs, s.name])
+  return JSON.stringify([s.wires, s.hidden, s.activations, s.outputs, s.name, s.routes])
 }
 export function tune(session: Session, m: Tune, access?: string[]) {
   const w = session.runs[session.active],

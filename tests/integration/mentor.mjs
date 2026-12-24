@@ -256,5 +256,44 @@ await db.q('update research set data=$1 where uid=$2', JSON.stringify([...tech, 
 await assert.rejects(tryDesign(noBeams), /Подключи лучи/)
 assert.equal((await tryDesign(rays)).report.lidarBeams, 8)
 assert.equal(describeEquipment({ ...withDefaults, wires: rays.patch.wires }).kit.lidar, 256)
+const pathways = [{ wire: 95, to: [0, -1], gate: 147 }, { wire: 96, to: [0, -1], gate: 147 }]
+const configure = (routes) => ai.handle(second, {
+  ...lidarQuery, text:'Направь оба входа базы прямо к командам при полном мешке',
+  action: 'manual', name: 'proposeDesign', args: { ref: 0, patch: { routes } },
+})
+const routed = await configure(pathways)
+assert.deepEqual(routed.report.patch.routes, pathways)
+assert.ok([95,96,147].every(i => routed.report.patch.wires.includes(i)))
+assert.equal(routed.report.reset, false)
+await assert.rejects(configure([{ wire:95, to:[1] }]), /маршрут/)
+await assert.rejects(configure([{ wire:95, to:[0], gate:55 }]), /маршрут/)
+// Exercise chat dispatch, schema and the server's real proposal/course builders.
+// Only the paid provider is stubbed.
+await db.q('update research set data=$1 where uid=$2', JSON.stringify([...tech, 'mentorPlan']), second.id)
+const payloads = []
+const agent = await mentor(db, serial, async p => {
+  payloads.push(p)
+  const map = p.tools.some(t => t.function.name === 'buildMap')
+  const args = map
+    ? { goal:'delivery', commands:[], cargo:12, equipment:{ routes:pathways } }
+    : { ref:0, patch:{ routes:pathways } }
+  return {
+    choices:[{message:{role:'assistant',tool_calls:[{id:'one',type:'function',function:{
+      name:map?'buildMap':'proposeDesign', arguments: JSON.stringify(args),
+    }}]}}],
+    usage:{prompt_tokens:120, completion_tokens:10,total_tokens:130},
+  }
+})
+const chat = (id,text) => agent.handle(second, {...msg,refs,id,thread:id,text})
+const proposal = await chat('routes-dialog', 'Настрой входы к базе по X и Y напрямую к командам только при полном мешке')
+assert.deepEqual(proposal.reports[0]?.report.patch.routes, pathways)
+const tool = payloads[0].tools.find(t=>t.function.name==='proposeDesign')
+const routeFields = tool.function.parameters.properties.patch.properties.routes.items.properties
+assert.ok(routeFields.gate.enum.includes(147) && !routeFields.gate.enum.includes(148))
+assert.match(payloads[0].messages[0].content, /patch.routes/)
+const lesson = await chat('routes-lesson','Сделай урок возврата с полным мешком. Направь сигналы базы прямо к командам при полном мешке.')
+assert.equal(lesson.reports[0]?.name,'planCourse',JSON.stringify(lesson.answer))
+assert.deepEqual(lesson.reports[0].report.setup.patch.routes, pathways)
+assert.ok(payloads[1].tools[0].function.parameters.properties.equipment.properties.routes)
 console.log('mentor OK')
 process.exit(0)

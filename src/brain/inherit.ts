@@ -1,3 +1,4 @@
+import { layout } from './routes'
 import { create, type Net, type Spec } from './net'
 
 // Only extensions of the I/O interface are lossless. The units of hidden
@@ -20,38 +21,56 @@ export function inherit(parent: Net, spec: Spec) {
   // create allocates independent buffers and validates the new architecture.
   // This copy has no live recurrent state, optimiser or demonstration history.
   const b = create(next, { seed: 1 })
+  // Match columns by their actual source, including skipped layers. A new
+  // shortcut starts at zero so adding a path cannot perturb an old decision.
+  const mappings = layout(next).taps.map((indices, layer) => {
+    const prefix = next.hidden[layer - 1] ?? 0
+    const old = layout(parent.s).taps[layer]
+    return [
+      ...Array.from({ length: prefix }, (_, i) => i),
+      ...indices.map((i) => {
+        const source = old.indexOf(columns[i])
+        return source === -1 ? -1 : prefix + source
+      }),
+    ]
+  })
   for (const [key, values] of Object.entries(b.p)) {
-    if (key === 'hidden.0.weight' || key === 'hidden.keep.weight' || key === 'hidden.reset.weight') {
-      const recurrent = key !== 'hidden.0.weight' ? next.hidden[0] : 0
-      const from = parent.s.wires.length + recurrent
-      const to = next.wires.length + recurrent
-      const old = parent.p[key]
-      for (let row = 0; row < next.hidden[0]; row++) {
-        columns.forEach((source, i) => {
-          values[row * to + i] = source < 0 ? 0 : old[row * from + source]
+    const policy = key.startsWith('policy_') || key === 'log_std'
+    const old = parent.p[key]
+    if (key.startsWith('hidden.memory.') || (!policy && !key.endsWith('.weight'))) {
+      values.set(old)
+      continue
+    }
+    const binary = key.startsWith('policy_binary')
+    const previous = binary ? parent.bin : parent.cont
+    const outputs = binary ? b.bin : b.cont
+    const recurrent = key === 'hidden.keep.weight' || key === 'hidden.reset.weight'
+    const layer = recurrent
+      ? 0
+      : key.startsWith('hidden.')
+        ? Number(key.split('.')[1])
+        : next.hidden.length
+    const rows = policy ? outputs.length : key === 'value_head.weight' ? 1 : next.hidden[layer]
+    const stride = old ? old.length / (policy ? previous.length : rows) : 0
+    const map = !key.endsWith('.weight')
+      ? [0]
+      : recurrent
+        ? [
+            ...mappings[0],
+            ...Array.from({ length: next.hidden[0] }, (_, i) => stride - next.hidden[0] + i),
+          ]
+        : mappings[layer]
+    for (let row = 0; row < rows; row++) {
+      const source = policy ? previous.indexOf(outputs[row]) : row
+      if (source < 0) {
+        if (key !== 'log_std')
+          values.fill(key === 'policy_binary.bias' ? -0.05 : 0, row * map.length, (row + 1) * map.length)
+      } else {
+        map.forEach((column, i) => {
+          values[row * map.length + i] = column < 0 ? 0 : old[source * stride + column]
         })
-        if (recurrent)
-          values.set(
-            old.subarray((row + 1) * from - recurrent, (row + 1) * from),
-            (row + 1) * to - recurrent,
-          )
       }
-    } else if (key.startsWith('policy_') || key === 'log_std') {
-      const binary = key.startsWith('policy_binary')
-      const previous = binary ? parent.bin : parent.cont
-      const outputs = binary ? b.bin : b.cont
-      const stride = values.length / outputs.length
-      outputs.forEach((slot, row) => {
-        const source = previous.indexOf(slot)
-        if (source < 0) {
-          // A zero logit would activate a new binary command immediately.
-          if (key !== 'log_std')
-            values.fill(key === 'policy_binary.bias' ? -0.05 : 0, row * stride, (row + 1) * stride)
-        } else {
-          values.set(parent.p[key].subarray(source * stride, (source + 1) * stride), row * stride)
-        }
-      })
-    } else values.set(parent.p[key])
+    }
   }
   return b
 }

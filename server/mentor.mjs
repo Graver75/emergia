@@ -1,3 +1,4 @@
+import { routeHelp, routeSchema } from '../src/assistant/signalRoutes.ts'
 import {defaultAdaptive, validateAdaptive} from '../src/assistant/adaptive.ts'
 import { lessonFacts } from '../src/assistant/lessonFacts.ts'
 import { coachTool, prepareCoach, coachReport } from './mentorCoach.mjs'
@@ -11,6 +12,7 @@ import {
   compileStages,
   mapPrompt,
   wantsMap,
+  wantsRoutes,
   mapContext,
   simplePickupEdit,
   withoutHome,
@@ -61,12 +63,13 @@ import {
 
 const json = JSON.stringify
 // Only send the selected equipment's sensor settings. No model parameters or saved state.
-function sensorSettings({ kit, wires }) {
+function sensorSettings({ kit, wires, routes, hidden }) {
   if (!kit) return
   const on = (start, end) => wires.some(i => i >= start && i < end)
   const hz = key => kit.scans?.[key] ?? 10
   return {
     decisionsHz: kit.hz,
+    routes, hidden, bodyHz: on(54,60)||on(147,149) ? hz('body') : undefined,
     ring: on(60,87) ? {radius:kit.ring, hz:hz('ring'), filters:kit.filters} : undefined,
     dome: on(0,21) ? {radius:kit.dome, arc:kit.arc, hz:hz('dome')} : undefined,
     lidar: on(97,107) || on(131,147) ? {range:kit.lidar ?? 256, hz:hz('lidar')} : undefined,
@@ -80,6 +83,7 @@ function availableDesign(tech) {
   const {wires,outputs,ranges,width,layers} = limits(tech)
   const names = signalNames({wires})
   return '\nМожешь собрать учебную копию для всех этапов, даже с пустого черновика. В buildMap передай equipment один раз на верхнем уровне. wires и outputs только добавляют сигналы и команды. Цели, действия и награды также подбирают модули автоматически. Не требуй от игрока подключить то, что доступно. Не выдавай копию за сохранённую версию. Новые задачи задавай через adaptive.replace=true с обязательными измеримыми правилами и событиями. Проверь достижимость каждого условия и соответствие сигналам, задавай награды и штрафы. Не меняй цель, чтобы скрыть ограничение.' +
+    '\nДля настройки связей укажи equipment.routes в buildMap. ' + routeHelp +
     '\nДоступные дополнения к копии ' + json({outputs,width,layers,ranges,wires:wires.map((id,i)=>id+' '+names[i])})
 }
 const lessonPrompt = (tech, previous, spec, roster) =>
@@ -154,6 +158,7 @@ const fields = {
       ),
       source: { type: 'string', enum: ['home'] },
       wires: { type: 'array', items: fixed },
+      routes: routeSchema(),
       hidden: { type: 'array', items: fixed },
       outputs: { type: 'array', items: { type: 'string' } },
       activations: { type: 'array', items: { type: 'string' } },
@@ -498,7 +503,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           reset,
           before,
           after,
-          patch: args.patch,
+          patch: args.patch.routes && json(next.wires) !== json(spec.wires)
+            ? { ...args.patch, wires: next.wires }
+            : args.patch,
           capacity,
           swarm,
           lidarBeams: beams(next.wires).length,
@@ -598,7 +605,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               'Для движения по метке подключи оба направления к маркеру.',
             hasLayout && args.layout.some(row=>row.kind==='wall') && !beams(spec.wires).length && 'Нет подключённых лучей лидара. Проверь, видит ли юнит стену до столкновения.',
             checks?.includes('home') && (![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') && 'Для возвращения без сигнала подключи оба направления к базе.',
-            args.returnHome && (!spec.wires.includes(55) || ![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') &&
+            args.returnHome && (!(spec.wires.includes(55)||spec.wires.includes(147)) || ![95,96].every(i => spec.wires.includes(i)) || spec.kit.source !== 'home') &&
               'Для возврата с полным мешком подключи заполнение мешка и оба направления к базе.',
           ].filter(Boolean).join(' '),
         }
@@ -705,9 +712,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         )
         need(
           ident(id) &&
-            json(ref).length < 5000 &&
+            json(ref).length < 16000 &&
             Object.keys(spec).every((k) =>
-              ['name', 'kit', 'wires', 'outputs', 'hidden', 'activations'].includes(k),
+              ['name', 'kit', 'wires', 'outputs', 'hidden', 'activations','routes'].includes(k),
             ),
         )
         design(spec, {}, tech)
@@ -756,7 +763,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       }
       if (r.type === 'local' || r.type === 'blueprint') {
         view[i].цельНавигации = navigation(r.spec)
-        view[i].сигналы = signalNames(r.spec)
+        view[i].сигналы = signalNames(r.spec).map((label, j) => r.spec.wires[j] + ' ' + label)
         view[i].сенсоры = sensorSettings(r.spec)
         view[i].подключеноЛучейЛидара = beams(r.spec.wires).length
       }
@@ -809,6 +816,10 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       вложения: view,
       доступныеКнопки: actions,
       доступныеОбъекты: availableObjects(tech),
+      ...(refs.some(r => r.type === 'blueprint' || r.type === 'local') && {
+        доступныеВходы: Object.fromEntries(limits(tech).wires.map(i => [i, signalNames({ wires: [i] })[0]])),
+        пределСлоёв: limits(tech).layers,
+      }),
     }
   }
   const viewRefs = (refs) =>
@@ -1031,16 +1042,17 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const ref = b.refs.findIndex((r) => r.type === 'blueprint')
         let note = ''
         const target = ref >= 0 ? ref : b.refs.findIndex((r) => r.type === 'local')
-        const escortIntent = !coach && !diagnostic && b.project!==true && escortRequest(b.text)
+        const routing = wantsRoutes(b.text)
+        const escortIntent = !routing && !coach && !diagnostic && b.project!==true && escortRequest(b.text)
         const project = !coach && tech.includes('mentorPlan') && !diagnostic && b.lesson !== true &&
           (b.project === true || wantsProject(b.text, !!previousProject))
         const lesson = !coach && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           (b.lesson === true || wantsMap(b.text, !!previousMap))
         const team = lesson && crewRequest(b.text)
         const facts = lesson && b.lessonFacts && tech.includes('mentorPlan') ? lessonFacts(b.lessonFacts) : undefined
-        const course = lesson && !team && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
+        const course = lesson && !routing && !team && !simplePickupEdit(b.text,previousMap) && planCourse(b.text,tech)
         if (
-          !coach && !course && !team && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
+          !routing && !coach && !course && !team && !project && !diagnostic && target >= 0 && tech.includes('mentorMaps') &&
           !/сигнал|метк|маркер|маяк|исчез|наград|штраф|поощр|коэффициент/i.test(b.text) &&
           /создай|сделай|собери|подготовь|настрой|составь/i.test(b.text) &&
           /карт|урок|тренир|упражнен/i.test(b.text) &&
@@ -1057,7 +1069,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             note = 'Проверь параметры карты. ' + e.message
           }
         } else if (
-          !coach && !lesson && !project && !requestsLidar(b.text) &&
+          !routing && !coach && !lesson && !project && !requestsLidar(b.text) &&
           !/карт|урок|тренир|упражнен/i.test(b.text) &&
           ref >= 0 &&
           /сделай|настрой|собери|подготовь|добавь|исправь|переделай/i.test(b.text) &&
@@ -1104,7 +1116,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               role: 'system',
               content:
                 instruction +
-                ' Установленные датчики определяй только по подключённым входам. Диапазон и частота в настройках не означают подключение. Лучам лидара соответствует по 8 направлений от носа по часовой стрелке с шагом 45°. Стены 97–104, руда 131–138, ближайшая преграда (стена или руда) 139–146. Касание стены и застревание 105–106. Учитывай доступ по исследованиям. Не обещай изменения без подтверждённой инструментом карточки.' +
+                ' Установленные датчики определяй только по подключённым входам. Диапазон и частота в настройках не означают подключение. Лучам лидара соответствует по 8 направлений от носа по часовой стрелке с шагом 45°. Стены 97–104, руда 131–138, ближайшая преграда (стена или руда) 139–146. Касание стены и застревание 105–106. Для изменения связей вызови proposeDesign с patch.routes. Передавай только изменяемые пути. Нужные входы и условия добавятся автоматически. Чтобы сохранить исходное поведение при добавлении пути, включи старые получатели этого входа в to. ' + routeHelp + ' Учитывай доступ по исследованиям. Не обещай изменения без подтверждённой инструментом карточки.' +
                 ' ' +
                 note,
             },
@@ -1138,9 +1150,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         if (t.analysis)
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
-        const simple = simplePickupEdit(b.text, previousMap)
+        const simple = !routing && simplePickupEdit(b.text, previousMap)
         const missingCombat = lesson && markerCombat(b.text) && combatResearch.find(id => !tech.includes(id))
-        const priority = lesson && !team && priorityDelivery(b.text, tech)
+        const priority = lesson && !routing && !team && priorityDelivery(b.text, tech)
         const needed = escortIntent && !priority && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
         if (coach) {
           t.coachMode = coach.scope
@@ -1245,6 +1257,12 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                     (t.analysis && analysisEnabled() && tech.includes('neuroMap'))),
               ).map(tool => {
                 const fn = tool.function
+                if (fn.name === 'proposeDesign') {
+                  const copy = structuredClone(tool)
+                  const access = limits(tech)
+                  copy.function.parameters.properties.patch.properties.routes = routeSchema(access.wires, access.layers)
+                  return copy
+                }
                 if (fn.name !== 'measureSignal' && fn.name !== 'planLesson') return tool
                 const copy = structuredClone(tool)
                 const properties = copy.function.parameters.properties
@@ -1488,7 +1506,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               (x) =>
                 typeof x?.id === 'string' &&
                 typeof x.function?.arguments === 'string' &&
-                x.function.arguments.length < 4096,
+                x.function.arguments.length < (x.function.name === 'proposeDesign' ? 16000 : 4096),
             )
           t.messages.push({ role: 'assistant', content: null, tool_calls: calls })
           for (const call of calls) {
@@ -1537,7 +1555,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
                       ? 'Проверь inputs из episodeSummary. Нужен index с нуля, время в секундах от 0 до конца записи. Для сравнения материала с точкой используй kind=material, index=0.'
                       : (name === 'planLesson' || name === 'proposeDesign') &&
                           error instanceof Error &&
-                          /^(Подключи лучи|Превышена мощность|Нужн|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой)/.test(
+                          /^(Недопустимый маршрут|Оставь хотя бы один вход|Подключи лучи|Превышена мощность|Нужн|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой)/.test(
                             error.message,
                           )
                         ? error.message

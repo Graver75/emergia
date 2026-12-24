@@ -1,3 +1,4 @@
+import { filteredRoutes } from '../brain/routes'
 import type { Spec } from '../brain/net'
 import { describe, type Kit } from '../engine/design'
 import './networkAdvice.css'
@@ -47,7 +48,10 @@ export function showAdvice(
     .slice(0, access?.layers ?? 6)
     .map((w) => Math.min(w, access?.width ?? 32))
   const current = describe(spec, kit)
-  const assess = (hidden: number[]) => describe({ ...spec, hidden }, kit)
+  const assess = (hidden: number[]) => {
+    const candidate = { ...spec, hidden }
+    return describe({ ...candidate, routes: filteredRoutes(candidate) }, kit)
+  }
   const fits = (hidden: number[]) => classic || assess(hidden).maxHz >= kit.hz
   let recommended = target
   if (!fits(target)) {

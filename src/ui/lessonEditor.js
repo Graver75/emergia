@@ -6,7 +6,7 @@ import { lessonRules, checkedScoring } from '../assistant/lessonRules'
 import { escortRates, mapPresets, miningRules, requires, sections } from '../engine/rules'
 import { labCapacity } from '../beta/policy'
 import { cosIcon } from './cosmos'
-import { command, signalBoard } from './mentorPanel'
+import { command, signalBoard, routeBoard } from './mentorPanel'
 
 function el(tag, label = '', cls = '') {
   const x = document.createElement(tag)
@@ -112,6 +112,8 @@ export function copyComparison(spec, setup, fresh) {
   const after = setup.spec
   if (spec && after) {
     panel.append(signalBoard(spec.wires, after.wires))
+    if (after.routes?.length || spec.routes?.length)
+      panel.append(routeBoard(after.routes ?? [], after.kit?.source))
     function pair(key, from, to) {
       const row = el('div', '', 'mpCompareLine')
       row.append(el('span', key), el('span', from), el('strong', to, from !== to ? 'mpNew' : ''))
@@ -125,6 +127,7 @@ export function copyComparison(spec, setup, fresh) {
     const stat = (title, read) => pair(title, ...specs.map(([s, d]) => read(s, d)))
     if (spec.name !== after.name) stat('Имя', (s) => s.name)
     if (spec.hidden.join() !== after.hidden.join()) stat('Слои', (s) => s.hidden.join(' × '))
+    if (spec.routes?.length || after.routes?.length) stat('Связи', (_,d) => fmt(d.links))
     stat('Команды', (s) => s.outputs.map(command).join(', '))
     stat('Ядро', (s, d) => fmt(Math.ceil(d.load)) + ' / ' + fmt(s.kit.core))
     stat('Решений/с', (s, d) => fmt(d.hz))

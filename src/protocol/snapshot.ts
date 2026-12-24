@@ -1,3 +1,4 @@
+import {layout, inputColumn} from '../brain/routes'
 import { passedLesson } from '../assistant/courseReview'
 import { eligible, sharingProgress, sharingInterval } from '../training/sharing'
 import { timings } from '../training/demo'
@@ -174,7 +175,7 @@ export function networkDetails(
   function top(weights: number[], x: Float32Array, layer: number) {
     return weights
       .map((weight, j) => ({
-        name: layer ? 'слой ' + layer + ' · ' + (j + 1) : inputs[j].name,
+        name: inputs[inputColumn(b.s,layer,j) ?? -1]?.name ?? ('слой ' + layer + ' · ' + (j + 1)),
         weight,
         value: x[j],
         product: weight * x[j],
@@ -219,7 +220,8 @@ export function networkDetails(
     arc: b.s.kit?.arc ?? 67,
     inputs,
     // Keep the gauge readings raw. Links use the same scaled signals as top().
-    effectiveInputs: b.s.gains ? Array.from(f.layers[0].x) : undefined,
+    effectiveInputs: b.s.gains || b.s.routes?.length ? Array.from(f.effective) : undefined,
+    taps: b.s.routes?.length ? layout(b.s).taps : undefined,
     layers,
     commands,
     value: f.value,

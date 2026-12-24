@@ -105,7 +105,8 @@ function drawLinks(
       const dest = points[layer + 1][i]
       const focus = last && i === selected
       weights.forEach((weight, j) => {
-        const src = points[layer][j]
+        const input = frame.taps?.[layer]?.[j-(frame.layers[layer-1]?.units.length ?? 0)]
+        const src = input == null ? points[layer][j] : points[0][input]
         const v = muted[layer]?.has(i) ? 0 : x[j] * weight
         const power = Math.min(1, Math.sqrt(Math.abs(v) / 3))
         if (weights.length * rows.length > 300 && !focus && power < 0.15) return
@@ -249,6 +250,9 @@ function openDecisionLab(
       toggle ? (v ? '1' : '0') : [54, 55, 107, 108].includes(index) ? percent(v) : number(v, 2)
     control.oninput = () => {
       values[index] = toggle ? Number(control.checked) : control.valueAsNumber
+      if (index === 55) values[147] = Number(values[index] >= 1)
+      if (index === 147 && frame.inputs.some(x=>x.index===55))
+        values[55] = values[index] ? 1 : Math.min(values[55],11/12)
       update()
     }
     row.append(caption, readout)
@@ -374,7 +378,7 @@ function openDecisionLab(
     header.append(node('span', '', 'Вклад'), node('span', '', 'Было'), node('span', '', 'Стало'))
     table.replaceChildren(header)
     const parts = cmd.weights.map((weight, i) => ({
-      label: 'Нейрон ' + (i + 1),
+      label: frame.inputs[frame.taps?.[frame.layers.length]?.[i-frame.layers.at(-1)!.units.length] ?? -1]?.name ?? 'Нейрон ' + (i + 1),
       a: before.pass.h[i] * weight,
       b: current.pass.h[i] * weight,
     }))

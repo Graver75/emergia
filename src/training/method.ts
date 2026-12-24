@@ -91,6 +91,7 @@ export function references(net: Net, history: Lesson[]) {
       o[54] = 1
       o[55] = [0, 1, 0.08, 0.5][i >> 3]
       o[107] = o[55]
+      o[147] = Number(o[55] >= 1)
       o[57] = -1
       o[93] = 1
       o[94] = 0.1
@@ -160,7 +161,7 @@ export function diagnose(b: Net, items: Lesson[]) {
     warnings.push(
       'Сеть не видит скорость и контакт. Затор может выглядеть как свободный путь. Проверь «Ориентацию» и «Лидар».',
     )
-  if (!w.includes(55)) warnings.push('Сеть не знает, заполнен ли мешок.')
+  if (!w.includes(55) && !w.includes(147)) warnings.push('Сеть не знает, заполнен ли мешок.')
   if (!w.includes(95) || !w.includes(96)) warnings.push('Нет полного направления к точке.')
   else if (!w.includes(94)) warnings.push('Сеть знает направление, но не расстояние до точки.')
   const rows = items.slice(-128)

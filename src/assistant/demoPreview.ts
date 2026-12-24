@@ -111,6 +111,7 @@ export function demoPreview(world: World, original: Tank, plan: Plan) {
         const obs = observe(w, t, scale)
         const advice = guide(
           {
+            routes: spec.routes,
             inputs: spec.wires.map((index) => ({ index, value: obs[index] })),
             angle: t.angle,
             side: w.side,

@@ -1,8 +1,10 @@
+import { layout, validateRoutes, type Route } from './routes'
 import { switches, compatible, validateKit, type Kit } from '../engine/design'
 import { signals } from './signals'
 import defaults from '../protocol/defaults.json'
 export type Spec = {
   kit?: Kit
+  routes?: Route[]
   gains?: number[]
   thresholds?: number[]
   name: string
@@ -37,8 +39,14 @@ export const catalogBase = {
   ...defaults.snapshot.catalog,
   activations: [...defaults.snapshot.catalog.activations, { key: 'gru', label: 'GRU · память' }],
   // Ore beams are appended to preserve existing network indices.
-  inputs: wireGroups.map(g => g.key === 'lidar' ? {...g, count: 26} : g),
-  wires: [...wireGroups, { key: 'lidar', start: 131, count: 16 }].flatMap(({ key, start, count }) =>
+  inputs: wireGroups.map((g) =>
+    g.key === 'lidar' ? { ...g, count: 26 } : g.key === 'body' ? { ...g, count: g.count + 2 } : g,
+  ),
+  wires: [
+    ...wireGroups,
+    { key: 'lidar', start: 131, count: 16 },
+    { key: 'body', start: 147, count: 2 },
+  ].flatMap(({ key, start, count }) =>
     Array.from({ length: count }, (_, i) => ({
       index: start + i,
       group: key,
@@ -110,6 +118,7 @@ export function validate(s: Spec) {
     new Set(s.wires).size !== s.wires.length
   )
     throw Error('Несовместимая архитектура модели')
+  validateRoutes(s)
 }
 export function zeros(p: Params): Params {
   return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, new Float32Array(v.length)]))
@@ -149,7 +158,8 @@ export function create(s: Spec, r: RNG, source?: Record<string, ArrayLike<number
     add(k + '.weight', w)
     add(k + '.bias', new Float32Array(m))
   }
-  let n = s.wires.length
+  const routed = s.routes?.length ? layout(s) : undefined
+  let n = routed?.taps[0].length ?? s.wires.length
   s.hidden.forEach((m, i) => {
     layer('hidden.' + i, n, m, Math.SQRT2)
     if (s.activations[i] === 'gru') {
@@ -157,7 +167,7 @@ export function create(s: Spec, r: RNG, source?: Record<string, ArrayLike<number
       layer('hidden.reset', n + m, m, 1)
       layer('hidden.memory', m, m, 1)
     }
-    n = m
+    n = m + (routed?.taps[i + 1].length ?? 0)
   })
   const indices = s.outputs.map((x) => slots.indexOf(x))
   const cont = indices.filter(isContinuous),
@@ -293,11 +303,29 @@ function passFromInputs(
     }
     return y
   }
-  let h = b.s.gains ? input.map((v, i) => v * b.s.gains![i]) : input
+  const routed = b.s.routes?.length ? layout(b.s) : undefined
+  const effective = b.s.gains
+    ? input.map((v, i) => v * b.s.gains![i])
+    : routed?.gates.length
+      ? input.slice()
+      : input
+  if (routed)
+    for (const { index, control, invert } of routed.gates)
+      if (input[control] > 0.5 === invert) effective[index] = 0
+  function join(layer: number, prior?: Float32Array) {
+    const taps = routed?.taps[layer]
+    if (!taps?.length) return prior ?? effective
+    const base = prior?.length ?? 0
+    const result = new Float32Array(base + taps.length)
+    if (prior) result.set(prior)
+    for (let j = 0; j < taps.length; j++) result[base + j] = effective[taps[j]]
+    return result
+  }
+  let h = join(0)
   const layers = b.s.activations.map((a, i) => {
-    const x = h,
+    const x = i ? join(i, h) : h,
       k = 'hidden.' + i,
-      z = linear(k, h)
+      z = linear(k, x)
     if (recorded) {
       if (recorded[i]?.length !== z.length) throw Error('Размер слоя не совпадает с версией')
       const threshold = a === 'gru' ? 0 : (b.s.thresholds?.[i] ?? 0)
@@ -323,8 +351,10 @@ function passFromInputs(
     if (mask) for (const j of mask.neurons[i]) h[j] = 0
     return { k, x, z, y: h, a }
   })
+  h = join(layers.length, h)
   return {
     input,
+    effective,
     layers,
     h,
     mean: linear('policy_mean', h),
@@ -361,6 +391,8 @@ export function backward(
   back('value_head', f.h, Float32Array.of(dv), d)
   for (let i = f.layers.length - 1; i >= 0; i--) {
     const { a, x, k, z, y } = f.layers[i]
+    // Routed sensor columns contribute to weight gradients only.
+    if (d.length !== y.length) d = d.subarray(0, y.length)
     const cell = f.layers[i].cell
     if (cell) {
       const { both, prev, keep, reset, gated, candidate } = cell

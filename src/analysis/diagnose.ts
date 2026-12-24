@@ -388,7 +388,7 @@ export function diagnose(frame: DecisionFrame, title: string, goal: Goal, histor
   }
 
   const cargo = s ? s.material + s.spores : v(55) != null ? d.obs[55] * 12 : undefined
-  if (motion && (sees(55) || sees(107))) {
+  if (motion && (sees(55) || sees(147) || sees(107))) {
     const other = s?.spores ?? Math.round((v(108) ?? 0) * 12)
     const space = Math.max(0, 12 - other)
     const target =
@@ -399,6 +399,7 @@ export function diagnose(frame: DecisionFrame, title: string, goal: Goal, histor
     const samples = levels.map((n) => {
       const test = decisionExperiment(frame)
       if (sees(55)) test.values[55] = (n + other) / 12
+      if (sees(147)) test.values[147] = Number(n + other >= 12)
       if (sees(107)) test.values[107] = n / 12
       const q = vector(b, test.calculate())
       return { n, q, impact: distance(a, q) }
@@ -447,7 +448,7 @@ export function diagnose(frame: DecisionFrame, title: string, goal: Goal, histor
       ],
       { kind: 'material' },
     )
-  if (goal.rules.some((r) => r.kind === 'return') && !sees(55) && !sees(107))
+  if (goal.rules.some((r) => r.kind === 'return') && !sees(55) && !sees(147) && !sees(107))
     add(
       'no-cargo',
       76,

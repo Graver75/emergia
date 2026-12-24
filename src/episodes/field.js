@@ -1,3 +1,4 @@
+import {inputColumn} from '../brain/routes'
 import { paintPilot } from '../beta/fog'
 import { appearance } from '../beta/appearance'
 import defaults from '../protocol/defaults.json'
@@ -218,7 +219,7 @@ export function thumbnail(canvas, m) {
 export function network(canvas, brain, pass) {
   const ctx = canvas.getContext('2d')
   const columns = [
-    pass.layers[0]?.x ?? pass.input,
+    pass.effective ?? pass.input,
     ...pass.layers.map((l) => l.y),
     pass.mean.map(Math.tanh),
   ]
@@ -230,14 +231,16 @@ export function network(canvas, brain, pass) {
   const y = (i, j) => 10 + ((j + 0.5) * (height - 20)) / columns[i].length
   columns.slice(1).forEach((col, i) => {
     const weights = brain.p[(pass.layers[i]?.k ?? 'policy_mean') + '.weight']
+    const xValues = pass.layers[i]?.x ?? pass.h
     col.forEach((v, j) =>
-      columns[i].forEach((a, k) => {
-        const contribution = weights[j * columns[i].length + k] * a
+      xValues.forEach((a, k) => {
+        const input = inputColumn(brain.s,i,k)
+        const contribution = weights[j * xValues.length + k] * a
         if (Math.abs(contribution) < 0.02) return
         ctx.globalAlpha = Math.min(0.85, Math.abs(contribution) * 0.7)
         ctx.strokeStyle = contribution > 0 ? '#64e7cb' : '#ff848c'
         ctx.beginPath()
-        ctx.moveTo(x(i), y(i, k))
+        ctx.moveTo(x(input == null ? i : 0), y(input == null ? i : 0, input ?? k))
         ctx.lineTo(x(i + 1), y(i + 1, j))
         ctx.stroke()
       }),

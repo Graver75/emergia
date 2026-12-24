@@ -1,4 +1,5 @@
 import { swarmBudget } from './swarm'
+import {validateRoutes} from '../brain/routes'
 import { create, validateTuning, catalogBase, type Spec } from '../brain/net'
 import { stats, validateKit } from '../engine/design'
 import courier from '../protocol/courier.json'
@@ -46,6 +47,8 @@ export function limits(access: Access) {
 }
 export function canRead(i: number, access: Access) {
   const ids = typeof access === 'number' ? legacy(access) : access
+  if (i===147) return true
+  if (i===148) return ids.includes('lidar')
   if (i >= 131) return i < catalogBase.wires.length && ids.includes('lidar')
   if (i >= 125 && i < catalogBase.wires.length) return ids.includes('operator')
   if (i === 124) return ids.includes('boost')
@@ -67,6 +70,7 @@ export function validateSpecies(spec: Spec, level: Access) {
   if (!k || spec.removed || !spec.name.trim()) throw Error('Нужны корпус и имя')
   validateKit(k)
   validateTuning(spec)
+  validateRoutes(spec)
   const l = limits(level)
   const defaults = { hull: 10, radius: 16, thrust: 300, core: 1000, ring: 64, lidar: 256 }
   for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {

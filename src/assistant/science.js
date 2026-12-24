@@ -1,3 +1,4 @@
+import { filteredRoutes, validateRoutes } from '../brain/routes'
 import { canInherit } from '../brain/inherit'
 import { navigation } from './mentorLanguage'
 import { capacity, emptyUsage } from '../beta/swarm'
@@ -41,7 +42,7 @@ export function inspectDecision(b, raw, mem, recorded) {
     !obs ||
     !(
       (obs.length === wires.length && obs.length < 87) ||
-      ([87, 93, 97, 107, 124, 125, 131, 147].includes(obs.length) && wires.every((i) => i < obs.length))
+      ([87, 93, 97, 107, 124, 125, 131, 147, 149].includes(obs.length) && wires.every((i) => i < obs.length))
     )
   )
     return { reason: 'Нет полного набора входов' }
@@ -80,7 +81,7 @@ export function inspectDesign(spec, tech) {
       task,
       missing: [
         ...ids
-          .filter((id) => !spec.wires.includes(id))
+          .filter((id) => !spec.wires.includes(id) && !(id === 55 && spec.wires.includes(147)))
           .map((id) => catalogBase.wires[id].label ?? String(id)),
         ...['fx', 'fy']
           .filter((key) => !spec.outputs.includes(key))
@@ -126,7 +127,10 @@ export function courseDesign(spec, stages, tech, equipment = {}) {
     throw Error('Проверь дополнения учебной копии')
   const patch = {}
   for (const [k,v] of Object.entries(equipment)) {
-    if (k === 'outputs' || k === 'wires') {
+    if (k === 'routes') {
+      if (!Array.isArray(v)) throw Error('Проверь маршруты учебной копии')
+      patch.routes = v
+    } else if (k === 'outputs' || k === 'wires') {
       if (!Array.isArray(v) || v.length > access[k].length || !v.every(i => access[k].includes(i)))
         throw Error('Проверь доступные ' + (k === 'wires' ? 'входы' : 'команды') + ' учебной копии')
     } else {
@@ -138,6 +142,7 @@ export function courseDesign(spec, stages, tech, equipment = {}) {
     }
   }
   const wants = new Set([...spec.wires,...(equipment.wires??[])])
+  for (const id of routeInputs(patch.routes)) wants.add(id)
   const paid = (...keys) => stages.some(s => keys.some(k => s.scoring?.[k] > 0))
   const add = (...ids) => ids.forEach(id => wants.add(id))
   const escort = stages.some(p=>p.escort || p.layout?.some(o=>o.kind==='operator'))
@@ -245,6 +250,7 @@ export function courseDesign(spec, stages, tech, equipment = {}) {
   if (patch.outputs) notes.push('новые команды · '+patch.outputs.filter(k=>!spec.outputs.includes(k)).map(k=>({fx:'тяга X',fy:'тяга Y',turn:'поворот',fire:'огонь',boost:'ускоритель',heal:'лечение',pickup:'подбор',drill:'пила'})[k]??k).join(', '))
   if (escort || rules.length || Object.keys(equipment).length || stages.some(s=>s.scoring)) {
     const proposed={...spec,kit:{...spec.kit,filters:patch.filters??spec.kit.filters,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
+    if (patch.routes) proposed.routes = mergedRoutes(proposed, patch.routes)
     const limit=tech.includes('core2')?9000:tech.includes('core1')?2500:1000
     const calc=stats({...proposed,kit:{...proposed.kit,core:limit}})
     if(calc.load>limit) throw Error(limit<9000?'Для новых входов нужно исследование «Ядро '+(limit===1000?'I':'II')+'» или более лёгкая схема':'Для новых входов требуется более лёгкая схема')
@@ -257,9 +263,29 @@ export function courseDesign(spec, stages, tech, equipment = {}) {
   return {patch, notes, ...check}
 }
 
+// A proposal edits only the named inputs. Keep the player's other paths intact.
+function routeInputs(changes = []) {
+  if (!Array.isArray(changes) || changes.length > catalogBase.wires.length)
+    throw Error('Проверь число маршрутов')
+  const ids = new Set()
+  for (const r of changes) {
+    for (const i of [r?.wire, ...(r?.gate === undefined ? [] : [r.gate])]) {
+      if (!Number.isInteger(i) || !catalogBase.wires[i]) throw Error('Проверь номер входа или условия')
+      ids.add(i)
+    }
+  }
+  return ids
+}
+function mergedRoutes(spec, changes) {
+  if (!changes.length) return []
+  const routes = [...(filteredRoutes(spec) ?? []).filter(r => !changes.some(c => c.wire === r.wire)), ...changes]
+  validateRoutes({...spec, routes})
+  return routes.filter(r => r.gate != null || r.to.length !== 1 || r.to[0] !== 0)
+}
 export function design(spec, patch, tech) {
   const next = structuredClone(spec)
   for (const [k, v] of Object.entries(patch)) {
+    if (k === 'routes') continue
     if (k === 'source' && v === 'home') next.kit.source = v
     else if (k === 'filters' && Array.isArray(v) && v.length<=3 &&
       v.every(key=>Object.hasOwn(ringFilters,key))) next.kit.filters = [...v]
@@ -273,13 +299,18 @@ export function design(spec, patch, tech) {
       next[k] = v
     else throw Error('Недоступная настройка')
   }
+  if (patch.routes !== undefined) {
+    next.wires = [...next.wires]
+    for (const id of routeInputs(patch.routes)) if (!next.wires.includes(id)) next.wires.push(id)
+    next.routes = mergedRoutes(next, patch.routes)
+  } else if (next.routes && (patch.hidden || patch.wires)) next.routes = filteredRoutes(next)
   const reset = !canInherit(spec, next)
   if (!reset && spec.gains) next.gains = next.wires.map(id => spec.gains[spec.wires.indexOf(id)] ?? 1)
   if (reset) {
     delete next.gains
     delete next.thresholds
   }
-  if (!next.inputs || patch.wires)
+  if (!next.inputs || patch.wires || patch.routes)
     next.inputs = [...new Set(next.wires.map((i) => catalogBase.wires[i]?.group))]
   validate({
     ...next,
@@ -439,7 +470,7 @@ export function analyze(c, tech, probe) {
   const b = create(model.spec, { seed: 1 }, model.weights),
     s = b.s
   const key = layer === s.hidden.length ? 'policy_mean' : 'hidden.' + layer,
-    width = layer ? s.hidden[layer - 1] : s.wires.length
+    width = b.p[key+'.weight']?.length / b.p[key+'.bias']?.length
   if (
     kind === 'material'
       ? !s.wires.includes(63)

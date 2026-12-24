@@ -1081,8 +1081,9 @@
     (inspect.layers || []).forEach((layer, layerIndex) => {
       (layer.weights || []).forEach((row, neuron) => {
         (row || []).forEach((weight, src) => {
-          const from = layerIndex === 0
-            ? { kind: "in", index: src }
+          const input = inspect.taps?.[layerIndex]?.[src - (inspect.layers[layerIndex-1]?.units.length ?? 0)];
+          const from = layerIndex === 0 || input != null
+            ? { kind: "in", index: input ?? src }
             : { kind: "hid", layer: layerIndex - 1, index: src };
           pushEdge(from, { kind: "hid", layer: layerIndex, index: neuron }, weight);
         });
@@ -1093,7 +1094,8 @@
       const row = command.weights;
       if (row && last >= 0) {
         row.forEach((weight, src) => {
-          pushEdge({ kind: "hid", layer: last, index: src }, { kind: "out", index: index }, weight);
+          const input = inspect.taps?.[last+1]?.[src-inspect.layers[last].units.length];
+          pushEdge(input != null ? {kind:"in",index:input} : {kind:"hid",layer:last,index:src}, {kind:"out",index}, weight);
         });
         return;
       }
@@ -1972,10 +1974,43 @@
     return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
   }
 
+  function routeFields(){
+    return draft.routes?.length ? {routes:structuredClone(draft.routes)} : {};
+  }
+  function cleanRoutes(){
+    if(!draft.routes?.length)return;
+    const wires=enabledWires();
+    draft.routes=window.filteredRoutes({routes:draft.routes,wires,hidden:draft.hidden})
+      .filter(r=>r.gate!=null||r.to.length!==1||r.to[0]!==0);
+    if(wires.length && !wires.some(i=>targetLayers(i).includes(0)))
+      draft.routes.find(r=>r.wire===wires[0]).to.unshift(0);
+  }
+  function targetLayers(id){
+    return draft.routes?.find(r=>r.wire===id)?.to ?? [0];
+  }
+  function showRoutes(index){
+    const wires=enabledWires();
+    window.editRoutes({...draftRecipe(),name:draft.name,wires},index ?? allWires().find(w=>w.group===selectedSensor&&wireOn(w))?.index,
+      routes=>{
+        draft.routes=routes;
+        notice="";
+        paintError();
+        paintTally();
+        refreshLinks();
+      });
+  }
+  function paintRoutes(){
+    const button=editor.querySelector(".wr-open");
+    if(!button)return;
+    button.disabled=!enabledWires().length;
+    button.querySelector('b').textContent="Маршруты"+(draft.routes?.length?" · "+draft.routes.length:"");
+    const chosen=new Set(draft.routes?.map(r=>r.wire));
+    editor.querySelectorAll(".wire[data-index]").forEach(b=>b.classList.toggle("routed",chosen.has(+b.dataset.index)));
+  }
   function draftRecipe() {
     syncInputsFromWires();
     return {
-      kit:draft.kit, inputs: catalog().inputs.filter((item) => draft.inputs[item.key]).map((item) => item.key),
+      ...routeFields(),kit:draft.kit, inputs: catalog().inputs.filter((item) => draft.inputs[item.key]).map((item) => item.key),
       hidden: draft.hidden.slice(),
       activations: draft.activations.slice(),
       outputs: catalog().outputs.filter((item) => draft.outputs[item.key]).map((item) => item.key),
@@ -2004,6 +2039,7 @@
   function resetDraft() {
     lessonReturn = null;
     selectedSensor = undefined;
+    draft.routes=[];
     draft.kit=undefined;
     draft.rules = {};
     draft.name = "вид";
@@ -2032,6 +2068,7 @@
     lessonReturn = null;
     selectedSensor = undefined;
     const spec = (item && item.spec) || {};
+    draft.routes=structuredClone(spec.routes??[]);
     draft.kit=structuredClone(spec.kit);draft.name = spec.name || item.name || "вид";
     draft.population = Math.min(window.colonyLimits?.count ?? 24, spec.population || 1);
     draft.color = rgbToHex(spec.color);
@@ -2072,6 +2109,7 @@
     const spec = item.spec;
     const wires = enabledWires().slice().sort((a, b) => a - b);
     const saved = (spec.wires || []).slice().sort((a, b) => a - b);
+    if(JSON.stringify(draft.routes??[])!==JSON.stringify(spec.routes??[]))return false;
     if (wires.join(",") !== saved.join(",")) return false;
     if (draft.hidden.join(",") !== (spec.hidden || []).join(",") || draft.activations.join(",")!==(spec.activations||[]).join(",")) return false;
     const outputs = catalog().outputs.filter((entry) => draft.outputs[entry.key]).map((entry) => entry.key);
@@ -2106,6 +2144,7 @@
       activations: ["tanh"],
       outputs: ["fx", "fy", "turn", "fire", "divide"],
     };
+    draft.routes=structuredClone(body.routes??[]);
     draft.kit=structuredClone(body.kit);draft.name = row.name || "вид";
     draft.population = row.cap || 2;
     draft.color = row.color || palette()[0];
@@ -2395,6 +2434,7 @@
   }
 
   function setNetwork(next,reset) {
+    draft.routes=structuredClone(next.routes??[]);
     draft.kit=structuredClone(next.kit);
     draft.hidden=next.hidden.slice();
     draft.activations=next.activations.slice();
@@ -2601,7 +2641,14 @@
     tally.className = "schema-tally";
     tally.id = "schema-tally";
     tally.textContent = schemaTally();
-    cardTitle.append(cardName, tally);
+    const routesButton=document.createElement("button");
+    routesButton.className="wr-open";
+    routesButton.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 10h3c3 0 1-6 4-6h2M8 10c3 0 1 6 4 6h2"/><circle cx="3" cy="10" r="2"/><circle cx="16" cy="4" r="2"/><circle cx="16" cy="16" r="2"/></svg><b>Маршруты</b>';
+    routesButton.type="button";
+    routesButton.title="Выбрать слои, прямые связи и условия для входов";
+    routesButton.onclick=()=>showRoutes();
+    cardTitle.append(cardName,routesButton,tally);
+    requestAnimationFrame(paintRoutes);
     const graph = document.createElement("div");
     graph.className = "graph schema";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -2629,7 +2676,7 @@
     legend.innerHTML = "<span><i></i>1–8 бусины</span><span><i class=\"substrate\"></i>9–16 бусины на подложке</span><span><i class=\"ring\"></i>17–32 сплошное кольцо</span>";
     const hintText = document.createElement("p");
     hintText.className = "hint";
-    hintText.textContent = "Выберите сенсор и отметьте сигналы. Цифры над столбцами обозначают номера объектов. Нажмите на команду, чтобы переключить её.";
+    hintText.textContent = "Подключи сигналы и открой «Маршруты», чтобы выбрать слои и условия. Фиолетовым отмечены изменённые входы.";
     card.append(cardTitle, graph, addLayer, legend, hintText);
     if (window.equipment) cardTitle.after(advisor);
 
@@ -2672,6 +2719,7 @@
           diff('Активации',activations.join(', '),next.activations.join(', '));
           const names=keys=>catalog().outputs.filter(o=>keys.includes(o.key)).map(shortLabel).join(', ') || '—';
           diff('Команды',names(outputs),names(next.outputs));
+          if(JSON.stringify(next.routes??[])!==JSON.stringify(draft.routes??[]))changes.push('Маршруты сигналов обновлены');
           const targets={home:'своя база',marker:'метка Оператора',scout:'сообщение разведчика'};
           diff('Цель',targets[kit.source],targets[next.kit.source]);
           for(const [key,label] of Object.entries({hull:'Масса корпуса',radius:'Радиус',thrust:'Тяга',core:'Ядро',hz:'Частота',ring:'Ближний круг'}))
@@ -2706,7 +2754,7 @@
           };
         };
         const ref={lessonSource,applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
-          spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})};
+          spec:structuredClone({...routeFields(),name,kit,hidden,activations,outputs,wires:enabledWires()})};
         if(!lessonReturn)return window.openScience(ref);
         try {
           lessonReturn(ref);
@@ -2920,6 +2968,7 @@
       refreshLinks();
     },advisor,(widths)=>{
       draft.hidden = widths.slice();
+      cleanRoutes();
       draft.activations = widths.map((_,i)=>draft.activations[i] || "tanh");
       born.clear();
       const top = editor.querySelector(".editor-main")?.scrollTop || 0;
@@ -2944,6 +2993,7 @@
   }
 
   function paintTally(focus) {
+    paintRoutes();
     const host=document.getElementById("draft-rules");
     ruleDraft(host,focus);
     const frame = editor.querySelector(".stage-frame");
@@ -3040,7 +3090,12 @@
         }
         function change(list, value) {
           materializeWires();
+          if (!value && draft.routes?.some(r=>list.some(w=>w.index===r.gate)&&!list.some(w=>w.index===r.wire)) &&
+              !confirm("Этот вход управляет другими сигналами. Убрать условие и передавать их всегда?"))return;
           for (const wire of list) draft.wires[wire.index] = value;
+          cleanRoutes();
+          tip.hidden=true;
+          grid.querySelectorAll(".signal-name").forEach(el=>el.setAttribute("aria-expanded","false"));
           syncInputsFromWires();
           notice = "";
           paintError();
@@ -3067,6 +3122,12 @@
             if (!opened) {
               name.setAttribute("aria-expanded", "true");
               tip.textContent = info?.hint || label;
+              for(const wire of row.filter(w=>w&&wireOn(w))){
+                const link=make("button","wr-go","Маршрут"+(slots>1?" · №"+(row.indexOf(wire)+1):"")+" → "+targetLayers(wire.index).map(i=>i===-1?"команды":"слой "+(i+1)).join(", "));
+                link.type="button";
+                link.onclick=()=>{tip.hidden=true;name.setAttribute("aria-expanded","false");showRoutes(wire.index)};
+                tip.append(link);
+              }
               rowEnd.after(tip);
             }
             refreshLinks();
@@ -3132,6 +3193,8 @@
       removeLayer.addEventListener("click", () => {
         if (draft.hidden.length <= 1) return;
         draft.hidden.splice(layer, 1);
+        for(const r of draft.routes??[])r.to=r.to.filter(i=>i!==layer).map(i=>i>layer?i-1:i);
+        cleanRoutes();
         draft.activations.splice(layer, 1);
         born.clear();
         renderEdit();
@@ -3237,7 +3300,10 @@
     });
     for (let index = 0; index < groups.length - 1; index += 1) {
       groups[index].forEach((from) => {
-        groups[index + 1].forEach((to) => {
+        const destinations=index===0&&from.dataset.sensor
+          ? [...new Set(allWires().filter(w=>wireOn(w)&&w.group===from.dataset.sensor).flatMap(w=>targetLayers(w.index)).map(i=>i===-1?groups.length-1:i+1))]
+          : [index+1];
+        for(const dest of destinations) groups[dest]?.forEach((to) => {
           const a = from.getBoundingClientRect();
           const b = to.getBoundingClientRect();
           const x1 = a.left + a.width - box.left + graph.scrollLeft;
@@ -3250,6 +3316,14 @@
           path.setAttribute("fill", "none");
           path.setAttribute("stroke", "rgba(80, 190, 210, 0.35)");
           path.setAttribute("stroke-width", "1.2");
+          if(dest>index+1){
+            path.dataset.skip="1";
+            path.setAttribute("stroke","#b993ff88");
+            const top=7+(+from.dataset.pin.split(":")[1]%5)*4;
+            const start=x1+Math.min(52,Math.max(14,(groups[1][0].getBoundingClientRect().left-a.right)*.35));
+            const end=x2-Math.min(66,Math.max(18,(b.left-groups[dest-1][0].getBoundingClientRect().right)*.4));
+            path.setAttribute("d",`M ${x1} ${y1} C ${start} ${y1} ${start} ${top} ${start+22} ${top} H ${end-22} C ${end} ${top} ${end} ${y2} ${x2} ${y2}`);
+          }
           path.dataset.a = from.dataset.pin;
           path.dataset.b = to.dataset.pin;
           svg.append(path);
@@ -3261,7 +3335,7 @@
   function emphasize(svg, pin) {
     svg.querySelectorAll("path").forEach((path) => {
       const on = pin && (path.dataset.a === pin || path.dataset.b === pin);
-      path.setAttribute("stroke", on ? "rgba(190, 248, 255, 0.95)" : "rgba(80, 190, 210, 0.22)");
+      path.setAttribute("stroke", path.dataset.skip ? (on?"#e1caff":"#b993ff88") : on ? "rgba(190, 248, 255, 0.95)" : "rgba(80, 190, 210, 0.22)");
       path.setAttribute("stroke-width", on ? "1.8" : "1.2");
     });
   }
@@ -3291,7 +3365,7 @@
       versionId:draft.versionId,
       weights: withWeights ? draft.reference : undefined,
       spec: {
-        kit:draft.kit, name: draft.name.trim() || "вид",
+        ...routeFields(),kit:draft.kit, name: draft.name.trim() || "вид",
         color: hexToRgb(draft.color),
         population: population,
         inputs: inputs,
@@ -3998,6 +4072,7 @@
     if (!followRoute()) open("catalog");
   });
   window.addEventListener("keydown", (event) => {
+    if (document.querySelector("dialog.wire-routes[open]")) return;
     if (event.key !== "Escape") return;
     if (view === "edit" && event.target && (event.target.tagName === "INPUT" || event.target.tagName === "SELECT")) return;
     if (view === "edit" || view === "monitor" || view === "world") close();
@@ -4017,7 +4092,7 @@
         renderEdit();
         originalDraft=JSON.stringify(draft);
       }
-      Object.assign(draft,data);
+      Object.assign(draft,{routes:[]},data);
       renderEdit();
     },
     fresh:openFresh, dirty:changed, open: open, openNet: openNet, sync: sync };

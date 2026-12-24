@@ -70,6 +70,7 @@ export function updateDemoGuide(s: Snapshot) {
   const tip = guide(
     {
       inputs,
+      routes: spec.routes,
       angle: t.angle,
       side: s.arena,
       radius: t.radius,

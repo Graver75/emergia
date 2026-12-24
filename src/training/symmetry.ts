@@ -42,7 +42,7 @@ export function symmetry({ wires, outputs, kit }: Pick<Spec, 'kit' | 'wires' | '
     ? 'none'
     : !bothAxes || (fixed && !closed(2))
       ? 'half'
-      : fixed && wires.some((i) => (i >= 97 && i <= 106) || i >= 131)
+      : fixed && wires.some((i) => (i >= 97 && i <= 106) || (i >= 131 && i<147))
         ? 'quarter'
         : 'free'
   return { fixed, rotation, rotationBlock, mirrorBlock } as const

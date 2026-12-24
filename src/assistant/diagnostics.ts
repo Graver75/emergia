@@ -164,6 +164,7 @@ export function diagnosticRef(ctx: Datum, id: string) {
       report: { ...report, findings: report.findings.slice(0, 12) },
       history: similarDecisions(frame),
       wires: Array.from(spec?.wires ?? []),
+      ...(spec?.routes?.length ? {routes:spec.routes}:{}),
       hidden: Array.from(spec?.hidden ?? []),
       outputs: Array.from(spec?.outputs ?? []),
       available,

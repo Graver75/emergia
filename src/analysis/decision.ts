@@ -23,7 +23,7 @@ export function signalKind(i: number) {
   if (i < 54) return 'switch'
   if (i < 60) return i < 56 ? 'level' : 'axis'
   if (i < 87) return (i - 60) % 9 < 6 ? 'switch' : (i - 60) % 9 === 6 ? 'level' : 'axis'
-  if ([87, 93, 105, 106, 109, 110, 112, 113, 115, 117, 124, 125].includes(i)) return 'switch'
+  if ([87, 93, 105, 106, 109, 110, 112, 113, 115, 117, 124, 125, 147, 148].includes(i)) return 'switch'
   return [89, 90, 91, 92, 95, 96, 119, 120, 127, 128, 129, 130].includes(i) ? 'axis' : 'level'
 }
 

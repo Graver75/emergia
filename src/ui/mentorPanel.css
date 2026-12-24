@@ -429,6 +429,27 @@
 #science .wireTitle {
   gap: 12px;
 }
+#science .route-summary .wireLane {
+  grid-template-columns: minmax(0, 34%) 1fr;
+}
+#science .route-summary .wireLabel {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#science .route-summary .wireLabel:before {
+  flex: none;
+  border-color: #baa3ff;
+}
+#science .route-summary .wireChip.added {
+  color: #d6bdff;
+  background: #282242;
+  border-color: #58478a;
+}
+@media (max-width: 550px) {
+  #science .route-summary .wireLane { grid-template-columns: 1fr; gap: 5px; }
+}
 #science .wireTitle b {
   font: 600 12px system-ui;
   letter-spacing: 1.55px;
