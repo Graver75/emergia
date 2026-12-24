@@ -69,7 +69,7 @@ function sensorSettings({ kit, wires }) {
     decisionsHz: kit.hz,
     ring: on(60,87) ? {radius:kit.ring, hz:hz('ring'), filters:kit.filters} : undefined,
     dome: on(0,21) ? {radius:kit.dome, arc:kit.arc, hz:hz('dome')} : undefined,
-    lidar: on(97,107) ? {range:kit.lidar ?? 256, hz:hz('lidar')} : undefined,
+    lidar: on(97,107) || on(131,147) ? {range:kit.lidar ?? 256, hz:hz('lidar')} : undefined,
     point: on(93,97) ? {source:kit.source, hz:hz('point')} : undefined,
     markerHz: on(87,93) ? hz('marker') : undefined,
     operatorHz: on(125,131) ? hz('operator') : undefined,
@@ -491,7 +491,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
 
       if (name === 'proposeDesign') {
         const { reset, before, after, spec: next } = design(spec, args.patch, tech)
-        if (requestsLidar(t.text)) need(beams(next.wires).length, 'Подключи лучи лидара. Входы 97–104.')
+        if (requestsLidar(t.text)) need(beams(next.wires).length, 'Подключи лучи лидара. Стены 97–104, руда 131–138, общая преграда 139–146.')
         const swarm = budget(tech)
         const capacity = fitSwarm(swarm, emptyUsage, 0, after).count
         return {
@@ -1104,7 +1104,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               role: 'system',
               content:
                 instruction +
-                ' Установленные датчики определяй только по подключённым входам. Диапазон и частота в настройках не означают подключение. Лучи лидара 97–104, касание и застревание 105–106. Учитывай доступ по исследованиям. Не обещай изменения без подтверждённой инструментом карточки.' +
+                ' Установленные датчики определяй только по подключённым входам. Диапазон и частота в настройках не означают подключение. Лучам лидара соответствует по 8 направлений от носа по часовой стрелке с шагом 45°. Стены 97–104, руда 131–138, ближайшая преграда (стена или руда) 139–146. Касание стены и застревание 105–106. Учитывай доступ по исследованиям. Не обещай изменения без подтверждённой инструментом карточки.' +
                 ' ' +
                 note,
             },

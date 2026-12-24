@@ -7,7 +7,7 @@ import { hull, rates, spawn } from '../../src/engine/state'
 import { move, mote, objects } from '../../src/engine/physics'
 import { tick } from '../../src/engine/loop'
 import { checkpoint, importFile, upgrade } from '../../src/storage/codec'
-function setup() {
+function setup(extra: number[] = []) {
   const s = session()
   command(s, { op: 'env', add: 'empty', side: 2048 })
   const w = s.runs[s.active]
@@ -20,7 +20,7 @@ function setup() {
       seeded: 1,
       population: 1,
       inputs: ['ring', 'dome', 'lidar', 'point'],
-      wires: [3, 5, 63, 66, 93, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106],
+      wires: [3, 5, 63, 66, 93, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, ...extra],
       outputs: ['fx', 'fy'],
     },
   })
@@ -29,6 +29,31 @@ function setup() {
   const wall = (x: number, y: number) => command(s, { op: 'place', kind: 'wall', x, y })
   return { s, w, t, wall, kit }
 }
+test('ore and solid beams use live chunk edges, separate walls and cache one scan', () => {
+  const {w,t,wall,s} = setup([131,139])
+  w.ores.push({id:900, chunks:[{x:210,y:80},{x:120,y:86}]})
+  const scan = observe(w,t,1)
+  expect(scan[97]).toBe(0)
+  expect(scan[131]).toBeCloseTo(1 - 48/256)
+  expect(scan[139]).toBe(scan[131])
+  w.ores[0].chunks.pop()
+  w.ticks++
+  expect(observe(w,t,1,false)[131]).toBe(scan[131])
+  w.ticks+=6
+  wall(129,80)
+  const blocked = observe(w,t,1)
+  expect(blocked[97]).toBeCloseTo(.75)
+  expect(blocked[139]).toBe(blocked[97])
+  expect(blocked[131]).toBe(0)
+  expect(importFile(checkpoint(s),session()).runs[s.active].tanks.at(-1)!.last.length).toBe(147)
+})
+test('solid-only scan reaches across world seam and ignores depleted ore', () => {
+  const {w,t} = setup([143])
+  w.ores.push({id:900,chunks:[{x:w.side-10,y:80}]})
+  expect(observe(w,t,1,false)[143]).toBeCloseTo(.75)
+  w.ores.length=0
+  expect(observe(w,t,1,false)[143]).toBe(0)
+})
 test('walls hide targets from eye and ring, preserve base signal and clear on erase', () => {
   const { s, w, t, wall } = setup()
   mote(w, { x: 200, y: 80 })

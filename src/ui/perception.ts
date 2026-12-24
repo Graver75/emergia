@@ -213,21 +213,23 @@ export function paintSensor(
     dot(0, 0, Math.min(4, r * 0.08), '#edfaff')
     if (key === 'lidar') {
       for (const v of items) {
-        if (v.index >= 105) {
+        if (v.index === 105 || v.index === 106) {
           if (v.value) parts.push(v.name)
           continue
         }
-        const a = ((v.index - 97) * Math.PI) / 4,
+        const start = v.index >= 139 ? 139 : v.index >= 131 ? 131 : 97,
+          color = start === 139 ? '#ceafff' : start === 131 ? '#ff9d46' : mint,
+          a = ((v.index - start) * Math.PI) / 4,
           d = r * (1 - v.value),
           x = Math.sin(a) * d,
           y = -Math.cos(a) * d
-        line(x, y, v.value ? mint : '#57748c', 2)
+        line(x, y, v.value ? color : '#57748c66', 2)
         if (v.value) {
-          dot(x, y, 4, amber)
+          dot(x, y, start === 139 ? 3 : 4, color)
           parts.push(v.name + ' ' + Math.round(lidar * (1 - v.value)))
         }
       }
-      if (!parts.length && items.some((v) => v.index < 105)) parts.push('Свободно до ' + lidar + ' ед.')
+      if (!parts.length && items.some((v) => v.index < 105 || v.index >= 131)) parts.push((items.some(v => v.index >= 139) ? 'Свободно до ' : items.some(v => v.index >= 131) ? 'Нет отражений до ' : 'Нет стен до ') + lidar + ' ед.')
     } else {
       if (key !== 'body')
         for (const s of project(key, items, arc)) {

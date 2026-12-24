@@ -3,7 +3,7 @@ import { catalogBase } from '../src/brain/net.ts'
 import { route } from '../src/assistant/science.js'
 
 const [first, end] = spans.lidar
-export const beams = (wires) => wires.filter((i) => i >= first && i < end - 2)
+export const beams = (wires) => wires.filter((i) => (i >= first && i < end - 2) || (i >= 131 && i < 147))
 
 export function requestsLidar(text) {
   return (

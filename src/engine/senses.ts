@@ -259,14 +259,29 @@ export function observe(
   }
   if (
     v.length >= 107 &&
-    hasBarriers(w) &&
+    (hasBarriers(w) || v.length >= 147) &&
     (!kit || w.ticks - (t.samples?.lidar ?? -Infinity) >= 60 / (kit.scans.lidar ?? 10))
   ) {
     const range = kit?.lidar ?? 256
+    const veins = v.length >= 147 ? (index?.veins(t, range + 10) ?? w.ores) : null
     for (let i = 0; i < 8; i++) {
       const a = t.angle + (i * Math.PI) / 4
-      const d = ray(w, t, Math.cos(a), Math.sin(a), range)
+      const dx = Math.cos(a), dy = Math.sin(a)
+      const d = ray(w, t, dx, dy, range)
       v[97 + i] = Math.max(0, 1 - d / range)
+      if (!veins || (!wires.includes(131 + i) && !wires.includes(139 + i))) continue
+      // Intersect live chunks (radius 10) up to the first opaque surface.
+      let closest = Math.min(d, range)
+      for (const vein of veins) for (const c of vein.chunks) {
+        const x = delta(c.x - t.x), y = delta(c.y - t.y)
+        const along = x * dx + y * dy, cross = x * dy - y * dx
+        if (along < -10 || along > closest + 10 || Math.abs(cross) > 10) continue
+        const halfChord = Math.sqrt(100 - cross * cross)
+        if (along + halfChord < 0) continue
+        closest = Math.min(closest, Math.max(0, along - halfChord))
+      }
+      if (closest < d) v[131 + i] = 1 - closest / range
+      v[139 + i] = 1 - closest / range
     }
     v[106] = Number(t.wallTicks === 30)
     v[105] = Number(hull(t, w.side).some((c) => contact(w, c, c.r)))
@@ -387,6 +402,7 @@ export function observe(
       const last = samples[key]
       if (last !== undefined && w.ticks - last < 60 / (kit.scans[key] ?? 10)) {
         v.set(t.last.subarray(start, end), start)
+        if (key === 'lidar' && v.length >= 147) v.set(t.last.subarray(131, 147), 131)
         if (key === 'memory') memoryDue = false
       } else if (commit) samples[key] = w.ticks
     }

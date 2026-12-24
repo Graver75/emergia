@@ -36,8 +36,9 @@ const wireGroups = [
 export const catalogBase = {
   ...defaults.snapshot.catalog,
   activations: [...defaults.snapshot.catalog.activations, { key: 'gru', label: 'GRU · память' }],
-  inputs: wireGroups,
-  wires: wireGroups.flatMap(({ key, start, count }) =>
+  // Ore beams are appended to preserve existing network indices.
+  inputs: wireGroups.map(g => g.key === 'lidar' ? {...g, count: 26} : g),
+  wires: [...wireGroups, { key: 'lidar', start: 131, count: 16 }].flatMap(({ key, start, count }) =>
     Array.from({ length: count }, (_, i) => ({
       index: start + i,
       group: key,

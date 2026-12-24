@@ -223,7 +223,7 @@ export function eyes(controls?: Controls) {
         } else if (key === 'marker') summary = caption.replaceAll('маркер скорость ', 'V')
         else if (key === 'touch' && items.some((i) => i.value))
           summary = 'Касания · ' + items.filter((i) => i.value).length
-        else if (key === 'lidar' && items.filter((i) => i.index < 105 && i.value).length > 1) {
+        else if (key === 'lidar' && !items.some(i => i.index >= 131 && i.value) && items.filter((i) => i.index < 105 && i.value).length > 1) {
           const near = Math.max(...items.filter((i) => i.index < 105).map((i) => i.value))
           summary =
             'Ближайшая стена · ' +

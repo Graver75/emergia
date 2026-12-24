@@ -745,16 +745,18 @@ function drawScene(view, tanks, scale, visual, loop, camera = mainView) {
   if(origin&&scan.id===followId){
     ctx.save();ctx.lineWidth=1.3/visual;
     for(const input of scan.inputs){
-      if(input.index<97||input.index>=105)continue;
-      const a=origin.angle+(input.index-97)*Math.PI/4,d=scan.lidar*(1-input.value);
+      if(input.index<97||(input.index>=105&&input.index<131)||input.index>=147)continue;
+      const start=input.index>=139?139:input.index>=131?131:97;
+      const color=start===139?'#ceafff':start===131?'#ff9d46':'#58e2cd';
+      const a=origin.angle+(input.index-start)*Math.PI/4,d=scan.lidar*(1-input.value);
       const dx=Math.cos(a)*d,dy=Math.sin(a)*d;
-      ctx.strokeStyle=input.value?"#58e2cdcc":"#66c6e14a";
+      ctx.strokeStyle=input.value?color+"cc":"#66c6e14a";
       const offsetsX = loop ? [0] : [0, dx < 0 ? snap.arena : -snap.arena];
       const offsetsY = loop ? [0] : [0, dy < 0 ? snap.arena : -snap.arena];
       for(const ox of offsetsX) for(const oy of offsetsY){
         const x=origin.x+ox,y=origin.y+oy;
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
-        if(input.value){ctx.fillStyle="#ffc366";ctx.beginPath();ctx.arc(x+dx,y+dy,3/visual,0,Math.PI*2);ctx.fill()}
+        if(input.value){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x+dx,y+dy,3/visual,0,Math.PI*2);ctx.fill()}
       }
     }
     ctx.restore();

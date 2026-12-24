@@ -46,6 +46,7 @@ export function limits(access: Access) {
 }
 export function canRead(i: number, access: Access) {
   const ids = typeof access === 'number' ? legacy(access) : access
+  if (i >= 131) return i < catalogBase.wires.length && ids.includes('lidar')
   if (i >= 125 && i < catalogBase.wires.length) return ids.includes('operator')
   if (i === 124) return ids.includes('boost')
   if (i >= 107 && i < catalogBase.wires.length)

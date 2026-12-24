@@ -37,11 +37,12 @@ export function inspect(s: Session, index: number, goal: Goal, level?: import('.
     warnings.push('Для свободного движения нужны обе оси тяги.')
   if (goal === 'wall') {
     if (!has(89) || !has(90)) warnings.push('Нет полного направления X и Y к маркеру.')
-    if (!spec.wires.some((i) => i >= 97 && i < 105))
+    if (!spec.wires.some((i) => (i >= 97 && i < 105) || i >= 139))
       warnings.push('Нет лучей лидара для обнаружения стены заранее.')
   } else {
     const kind = goal === 'ore' ? 0 : 3
     const bearing =
+      (kind === 0 && spec.wires.some(i => i >= 131 && i < 139)) ||
       [0, 7, 14].some((i) => has(i + kind) && has(i + 6)) ||
       [60, 69, 78].some((i) => has(i + kind) && has(i + 7) && has(i + 8))
     if (!bearing)

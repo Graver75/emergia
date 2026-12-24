@@ -70,7 +70,7 @@ try {
       spec: {
         ...body,
         inputs: ['dome', 'ring', 'touch', 'body', 'memory', 'marker', 'point', 'lidar'],
-        wires: Array.from({ length: 107 }, (_, i) => i),
+        wires: [...Array.from({ length: 107 }, (_, i) => i), 131, 139],
         name: 'Тест',
         population: 1,
         seeded: 1,
@@ -84,6 +84,7 @@ try {
   })
   await p.waitForFunction(() => window.snap.telemetry?.inputs?.find((x) => x.index === 87)?.value === 1)
   await p.waitForSelector('#sense-inputs canvas[data-gauge=body]')
+  assert(await p.evaluate(() => [131, 139].every(id => window.snap.telemetry.inputs.some(input => input.index === id))))
   assert.equal(await p.locator('#sense-inputs canvas').count(), 8)
   await p.waitForTimeout(500)
   await capture('allSensors')

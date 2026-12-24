@@ -606,7 +606,7 @@ export function showSensors(s: Snapshot) {
         : 'По умолчанию · ' + method.steps + ' обновл.'
   get('#correctHint').hidden = teaching || s.mode !== 'train'
   get('#practice').hidden = s.mode !== 'train'
-  const lidar = group.body.wires.some((i) => i >= 97 && i <= 106)
+  const lidar = group.body.wires.some((i) => (i >= 97 && i <= 106) || i >= 139)
   const rules = symmetry(group.body)
   const options =
     practice.remaining || teaching ? { rotate: practice.augment, mirror: practice.mirror } : next

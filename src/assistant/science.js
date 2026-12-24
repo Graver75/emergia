@@ -41,7 +41,7 @@ export function inspectDecision(b, raw, mem, recorded) {
     !obs ||
     !(
       (obs.length === wires.length && obs.length < 87) ||
-      ([87, 93, 97, 107, 124, 125, 131].includes(obs.length) && wires.every((i) => i < obs.length))
+      ([87, 93, 97, 107, 124, 125, 131, 147].includes(obs.length) && wires.every((i) => i < obs.length))
     )
   )
     return { reason: 'Нет полного набора входов' }

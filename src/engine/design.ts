@@ -157,6 +157,10 @@ export const spans: Record<Channel, [number, number]> = {
   field: [107, 125],
   operator: [125, 131],
 }
+export function channelHas(key: Channel, i: number) {
+  const [lo, hi] = spans[key]
+  return (i >= lo && i < hi) || (key === 'lidar' && i >= 131 && i < 147)
+}
 // Miniaturisation saves propulsion power. Sensors, modules and the network
 // still consume the same amount at a given configuration.
 export function drivePowerFactor(radius: number) {
@@ -171,8 +175,7 @@ export function describe(
   const links =
     2 * m * (s.wires.length + m) + m * m + sizes.slice(1).reduce((a, v, i) => a + v * sizes[i], 0)
   const sensors = channels.map((key) => {
-    const [start, end] = spans[key],
-      count = s.wires.filter((i) => i >= start && i < end).length
+    const count = s.wires.filter((i) => channelHas(key, i)).length
     const range =
       key === 'lidar'
         ? (kit.lidar ?? 256) / 256
@@ -255,6 +258,7 @@ export function invalidate(s: Spec) {
   cache.delete(s)
 }
 export function widthOf(wires: number[]) {
+  if (wires.some(i => i >= 131)) return 147
   if (wires.some((i) => i >= spans.operator[0])) return spans.operator[1]
   if (wires.includes(124)) return spans.field[1]
   if (wires.some((i) => i >= 107)) return 124

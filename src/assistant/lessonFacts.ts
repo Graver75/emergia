@@ -42,7 +42,7 @@ export function lessonFacts(data: Record<string, any>, lead?: number) {
     enabled: typeof data.enabled === 'boolean' ? data.enabled : undefined,
     home: typeof data.home === 'boolean' ? data.home : undefined,
     wires: Array.isArray(data.wires)
-      ? data.wires.filter((i: unknown) => (count(i) ?? Infinity) <= 130).slice(0, 131)
+      ? data.wires.filter((i: unknown) => (count(i) ?? Infinity) <= 146).slice(0, 147)
       : undefined,
     outputs: outputs(data.outputs),
     values: amounts(data.values, keys),

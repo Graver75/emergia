@@ -10,11 +10,11 @@ export function symmetry({ wires, outputs, kit }: Pick<Spec, 'kit' | 'wires' | '
   const paired = (i: number) => has(i) === has(i + 1)
   const fixed = !outputs.includes('turn')
   const mounts = !!kit?.mounts?.some(Boolean)
-  const rays = Array.from({ length: 8 }, (_, i) => has(97 + i))
-  const closed = (shift: number) => rays.every((on, i) => on === rays[(i + shift) % 8])
+  const rays = [97, 131, 139].map(start => Array.from({ length: 8 }, (_, i) => has(start + i)))
+  const closed = (shift: number) => rays.every(row => row.every((on, i) => on === row[(i + shift) % 8]))
   const mirrorBlock = mounts
     ? 'Боковые модули могут поменяться местами.'
-    : !rays.every((on, i) => on === rays[(8 - i) % 8])
+    : !rays.every(row => row.every((on, i) => on === row[(8 - i) % 8]))
       ? 'Для зеркала нужны парные боковые лучи лидара.'
       : ''
   const rotationBlock = !fixed
@@ -42,7 +42,7 @@ export function symmetry({ wires, outputs, kit }: Pick<Spec, 'kit' | 'wires' | '
     ? 'none'
     : !bothAxes || (fixed && !closed(2))
       ? 'half'
-      : fixed && wires.some((i) => i >= 97 && i <= 106)
+      : fixed && wires.some((i) => (i >= 97 && i <= 106) || i >= 131)
         ? 'quarter'
         : 'free'
   return { fixed, rotation, rotationBlock, mirrorBlock } as const
@@ -93,10 +93,10 @@ export function transform<T extends Frame>(x: T, angle: number, mirror: boolean)
     s = Math.sin(angle)
   for (const i of worldPairs) pair(obs, i, c, s, mirror)
   if (mirror) {
-    if (obs.length >= 106)
+    for (const start of [97, 131, 139]) if (obs.length >= start + 8)
       for (const i of [1, 2, 3]) {
-        const a = 97 + i,
-          b = 105 - i
+        const a = start + i,
+          b = start + 8 - i
         ;[obs[a], obs[b]] = [obs[b], obs[a]]
       }
     for (const i of coneAngles) obs[i] *= -1
@@ -133,8 +133,10 @@ export function transformFixed<T extends Frame>(x: T, rotation: number, mirror: 
   if (o.length >= 105 && rotation) {
     const quarters = Math.round(rotation / (Math.PI / 2))
     if (Math.abs(rotation - (quarters * Math.PI) / 2) < 1e-8) {
-      const rays = o.slice(97, 105)
-      for (let i = 0; i < 8; i++) o[97 + ((i + 2 * quarters) & 7)] = rays[i]
+      for (const start of [97, 131, 139]) if (o.length >= start + 8) {
+        const rays = o.slice(start, start + 8)
+        for (let i = 0; i < 8; i++) o[start + ((i + 2 * quarters) & 7)] = rays[i]
+      }
     }
   }
   return result

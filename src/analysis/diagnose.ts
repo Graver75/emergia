@@ -15,7 +15,7 @@ import { geometry } from '../engine/geometry'
 import { boostCooldown, boosting } from '../engine/boost'
 import { commands } from '../brain/net'
 import { appliedAction } from '../engine/physics'
-import { channels, spans } from '../engine/design'
+import { channels, channelHas } from '../engine/design'
 import type { DecisionTrace } from './telemetry'
 
 export type Finding = {
@@ -169,9 +169,8 @@ export function diagnose(frame: DecisionFrame, title: string, goal: Goal, histor
   const forceLine = 'X ' + signed(a.x) + ' · Y ' + signed(a.y) + ' · длина ' + fmt(a.thrust)
   if (s?.samples) {
     const ages = channels.flatMap((key) => {
-      const last = s.samples?.[key],
-        [lo, hi] = spans[key]
-      if (last == null || last >= s.tick || !b.s.wires.some((i) => i >= lo && i < hi)) return []
+      const last = s.samples?.[key]
+      if (last == null || last >= s.tick || !b.s.wires.some((i) => channelHas(key, i))) return []
       const name = {
         body: 'Тело',
         ring: 'Круг',

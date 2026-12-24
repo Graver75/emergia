@@ -94,6 +94,12 @@ export function guide(frame: GuideFrame, step: string): Tip {
         } else if (read(cone + type) > 0) partial = true
       }
     }
+    if (type === 0) for (let i = 0; i < 8; i++) {
+      if (!has(131 + i)) continue
+      connected = true
+      const signal = read(131 + i)
+      if (signal > 0) list.push({ ...polar(angle + i * Math.PI / 4, 1), d: (1 - signal) * (kit?.lidar ?? 256) + 10 })
+    }
     return { connected, partial, list: list.sort((a, b) => (a.d ?? Infinity) - (b.d ?? Infinity)) }
   }
   const local = kind.startsWith('local'),
@@ -272,7 +278,8 @@ export function guide(frame: GuideFrame, step: string): Tip {
       if (read(112)) return tip('wait', 'Пила перегрета', 'Отключи пилу и дождись охлаждения.', gold)
       return tip('saw', 'Руда в контакте', 'Включи пилу и сохраняй контакт до распила.', gold)
     }
-    if (mining && rock)
+    if (mining && rock) {
+      approachingOre = true
       return move(
         rock,
         'Руда в обзоре',
@@ -280,6 +287,7 @@ export function guide(frame: GuideFrame, step: string): Tip {
         gold,
         radius + 11,
       )
+    }
     const slot = mining ? ore : material
     if (!slot.connected)
       return tip(
@@ -304,15 +312,17 @@ export function guide(frame: GuideFrame, step: string): Tip {
       return tip('wait', 'Цель вне района', 'Держись в заданном районе и ищи другую цель.', sky)
     return search(mining, anchor)
   }
+  let approachingOre = false
   const result = advice()
-  // Only react to a wall the unit has actually sampled.
+  // A solid return can be the mining target itself.
   if (result.points.length) {
     const dir = bearing(result.points[0])
+    const obstacle = (i: number) => Math.max(read(97 + i), approachingOre ? 0 : read(139 + i))
     const rays = Array.from({ length: 8 }, (_, i) => ({
       a: angle + (i * Math.PI) / 4,
-      d: (1 - read(97 + i)) * (kit?.lidar ?? 256),
-      on: has(97 + i),
-      hit: read(97 + i) > 0,
+      d: (1 - obstacle(i)) * (kit?.lidar ?? 256),
+      on: has(97 + i) || has(139 + i),
+      hit: obstacle(i) > 0,
     }))
     const near = rays.find(
       (r) =>
