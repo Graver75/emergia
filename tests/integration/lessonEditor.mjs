@@ -181,6 +181,28 @@ try {
     ]),
     [true, 1, null],
   )
+  // Resuming a reviewed lesson must advance the world even after a failed exam.
+  const reviewedAt = await page.evaluate(() => {
+    document.querySelector('#toggle').click()
+    return window.snap.ticks
+  })
+  await page.waitForFunction((t) => window.snap.ticks > t && !window.snap.paused, reviewedAt)
+  await page.evaluate(() => window.arena.send({ op: 'stop' }))
+  await page.waitForFunction(() => window.snap.paused)
+  // Also send Start immediately after asking for a second exam. The live world
+  // must stay frozen at the exam tick and then continue without another click.
+  const examTick = await page.evaluate(async () => {
+    const active = window.snap.courseResults.find((r) => r.active)
+    const ticks = window.snap.ticks
+    await window.speciesTree.science({ exam: true, task: active.id, env: active.env })
+    window.arena.send({ op: 'start' })
+    return ticks
+  })
+  await page.waitForFunction((t) => {
+    const review = window.snap.courseResults.find((r) => r.active).review
+    return review.ticks === t && review.status === 'failed' && window.snap.ticks > t
+  }, examTick)
+  await page.evaluate(() => window.arena.send({ op: 'stop' }))
   assert.deepEqual(errors, [])
   console.log(
     'OK: custom lesson, rewards, priority, hints, strictness, real frozen exam, paused correction and mobile layout',

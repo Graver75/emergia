@@ -84,7 +84,8 @@ export type Command =
   | { op: 'operator'; action: 'place' | 'pilot' | 'leave' | 'remove'; x?: number; y?: number }
   | { op: 'marker'; x?: number; y?: number; active?: boolean; targets?: number[] | null }
   | { op: 'control'; control: Control }
-  | { op: 'pause' | 'restart' | 'networks' | 'stop' | 'save' | 'start' | 'checkpoint' | 'hidden' }
+  | { op: 'pause'; paused?: boolean }
+  | { op: 'restart' | 'networks' | 'stop' | 'save' | 'start' | 'checkpoint' | 'hidden' }
   | { op: 'drive'; fx: number; fy: number }
   | { op: 'manual'; control: Control }
   | { op: 'mode'; mode: Mode }
@@ -184,6 +185,12 @@ export function replace(w: World, i: number, b: Net) {
       delete t.lesson
     }
   for (const s of w.shots) if (s.species === i) delete s.decision
+}
+function resume(s: Session) {
+  // Advancing a course parks the previous map. Explicit play wakes just the selected map.
+  s.runs[s.active].enabled = true
+  s.paused = false
+  s.speed ||= 1
 }
 export function command(s: Session, m: Command, tech?: string[]) {
   const w = s.runs[s.active]
@@ -526,12 +533,11 @@ export function command(s: Session, m: Command, tech?: string[]) {
       break
     case 'pause':
       w.pressed = {}
-      s.paused = !s.paused
-      if (!s.paused && !s.speed) s.speed = 1
+      if (m.paused ?? (!s.paused && w.enabled)) s.paused = true
+      else resume(s)
       break
     case 'start':
-      s.paused = false
-      s.speed ||= 1
+      resume(s)
       break
     case 'stop':
     case 'hidden':
@@ -541,7 +547,8 @@ export function command(s: Session, m: Command, tech?: string[]) {
       break
     case 'speed':
       s.speed = clamp(m.speed, 0, 40)
-      s.paused = !s.speed
+      if (s.speed) resume(s)
+      else s.paused = true
       break
     case 'budget':
       s.budget = clamp(m.speed, 10, 95)

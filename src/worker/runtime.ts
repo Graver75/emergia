@@ -162,9 +162,9 @@ function beginExam(w: World, stages: Exercise[]) {
   examining = {run:w, iterator:examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review, w)}
   dirty = true
 }
-function progressExam() {
+function startPendingExam(resuming = false) {
   const active = s.runs[s.active]
-  if (!examining && active.course && active.curriculum && active.teacher === null && !active.piloting &&
+  if (!examining && (active.enabled || resuming) && active.course && active.curriculum && active.teacher === null && !active.piloting &&
       (active.course.demonstrations??0)>=(active.practiceStage?.shows??0) &&
       (!active.review && passedLesson(active) || active.review?.status === 'running') &&
       accessIds().includes('mentorPlan') && accessIds().includes('mentorMaps')) {
@@ -177,6 +177,9 @@ function progressExam() {
       }
     }
   }
+}
+function progressExam() {
+  startPendingExam()
   if (!examining) return
   const {run,iterator} = examining
   if (!s.runs.includes(run) || !run.review) { examining = undefined; return }
@@ -219,7 +222,7 @@ function loop() {
       while (acc >= 1 && performance.now() < until) {
         for (const w of activeWorlds) if (!seriesFinished(w.drill)) tick(w, false)
         const active = s.runs[s.active]
-        if (active.enabled) steps++
+        if (active.enabled && active !== examining?.run) steps++
         acc--
         if (seriesFinished(active.drill)) {
           active.pressed = {}
@@ -239,7 +242,8 @@ function loop() {
       dirty = true
       queueSave()
     }
-    if (now - measured >= 1000) {
+    // Give the HUD its first measured speed promptly after resuming.
+    if (now - measured >= (actual === 0 && steps > 0 ? 150 : 1000)) {
       actual = steps / ((now - measured) * 0.06)
       steps = 0
       measured = now
@@ -882,6 +886,10 @@ function receive(m: Request) {
       let g = index == null ? undefined : w.groups[index]
       watchLaboratory(w)
       const previous = w.groups[w.tanks.find((t) => t.id === w.teacher)?.species ?? -1]?.demo.backup
+      // A pending exam pauses the session when it opens. Open it before applying
+      // an explicit resume so the selected map can continue once the exam finishes.
+      if ((was || !w.enabled) && (m.op === 'start' || (m.op === 'pause' && m.paused !== true) ||
+          (m.op === 'speed' && m.speed > 0))) startPendingExam(true)
       command(s, m, m.op === 'restart' || m.op === 'practice' || m.op === 'selfLearning' ? accessIds() : undefined)
       const active = s.runs[s.active]
       if (m.op === 'wallLab' || m.op === 'drill') {

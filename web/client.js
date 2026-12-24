@@ -3186,7 +3186,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.code === "Space") {
     event.preventDefault();
-    send({ op: "pause" });
+    if (!event.repeat) send({ op: "pause" });
   }
 });
 

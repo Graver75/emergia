@@ -163,6 +163,8 @@ let startNonce = 0
     })
   })
 function send(m: Command) {
+  // Two clicks before the next worker snapshot request the same visible action.
+  if (m.op === 'pause' && snap && m.paused == null) m = { op: 'pause', paused: !snap.paused }
   // A teaching snapshot always follows the teacher. Keep telemetry on the first autonomous frame.
   if (m.op === 'teach' && m.on === false && window.followedTankId === m.id) {
     focused = m.id
@@ -529,6 +531,16 @@ function render(next: Snapshot, actual: number) {
   eye.update(next.telemetry, 'Лаборатория', next)
 
   const toggle = el<HTMLButtonElement>('toggle')
+  const inactive = next.envs.some((env) => env.id === next.env.id && !env.on)
+  const review = next.courseResults.find((course) => course.active)?.review
+  const checking = review?.status === 'running' && !inactive
+  toggle.title = checking
+    ? next.paused
+      ? 'Продолжить после проверки'
+      : 'Отменить запуск после проверки'
+    : inactive
+      ? 'Включить эту карту и продолжить'
+      : ''
   toggle.disabled = false
   toggle.dataset.state = next.paused ? 'paused' : 'active'
   toggle.textContent = seriesFinished(next.drill) ? 'Ещё 5 попыток' : next.paused ? 'Старт' : 'Пауза'
@@ -546,13 +558,15 @@ function render(next: Snapshot, actual: number) {
         : !drill && (next.env.id.startsWith('practice-') || next.env.id.startsWith('living-'))
           ? 'Свободная карта · без лимита'
           : ''
-  el('metrics').textContent =
-    (next.paused
-      ? 'Пауза'
-      : actual.toFixed(1) +
-        '× · ' +
-        (input('headless').checked ? Math.floor(next.time) + ' с' : fps + ' FPS')) +
-    (lessonStatus ? ' · ' + lessonStatus : ' · PPO ' + next.updates)
+  const performanceLabel = input('headless').checked ? Math.floor(next.time) + ' с' : fps + ' FPS'
+  const stateLabel = next.paused
+    ? inactive
+      ? 'Карта выключена'
+      : 'Пауза'
+    : (actual > 0 ? actual.toFixed(1) + '×' : 'Запуск') + ' · ' + performanceLabel
+  el('metrics').textContent = checking
+    ? `Проверка ${review.done}/${review.total} · ${next.paused ? 'Пауза' : 'Старт после проверки'}`
+    : stateLabel + (lessonStatus ? ' · ' + lessonStatus : ' · PPO ' + next.updates)
   el('metrics').title = next.ticks + ' шагов · последнее обновление ' + next.updateMs.toFixed(2) + ' мс'
   mode.value = next.mode
   el('hint').textContent =

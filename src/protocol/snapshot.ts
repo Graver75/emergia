@@ -407,7 +407,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     catalog: discovered ? catalog : undiscoveredCatalog,
     mode: w.mode,
     speed: s.speed,
-    paused: s.paused,
+    paused: s.paused || !w.enabled,
     budget: s.budget,
     time: w.time,
     ticks: w.ticks,

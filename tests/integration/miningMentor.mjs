@@ -279,6 +279,33 @@ try {
     { same: true, home: true, cargo: 0, marker: true, ore: 18 },
   ])
   await page.waitForFunction(() => window.snap.courseResults.some((x) => x.active && x.index === 2))
+  // Return to a parked course map. Both clicks land before the next worker frame.
+  const prior = await page.evaluate(() => window.snap.courseResults.find((x) => x.index === 0).env)
+  await page.evaluate((key) => {
+    window.arena.send({ op: 'env', key })
+    window.arena.send({ op: 'mode', mode: 'frozen' })
+  }, prior)
+  await page.waitForFunction((id) => window.snap.env.id === id && window.snap.paused, prior)
+  assert.equal(await page.evaluate(() => window.snap.envs.find((x) => x.id === window.snap.env.id).on), false)
+  const clickTwice = () => page.evaluate(() => {
+    const button = document.querySelector('#toggle')
+    button.click()
+    button.click()
+    return window.snap.ticks
+  })
+  const before = await clickTwice()
+  await page.waitForFunction((t) => !window.snap.paused && window.snap.ticks > t, before)
+  await clickTwice()
+  await page.waitForFunction(() => window.snap.paused)
+  await page.evaluate((key) => window.arena.send({ op: 'env', key, enabled: false }), prior)
+  await page.waitForFunction((id) => !window.snap.envs.find((x) => x.id === id).on, prior)
+  const pausedAt = await page.evaluate(() => {
+    document.querySelector('#presets button').click()
+    return window.snap.ticks
+  })
+  await page.waitForFunction((t) => !window.snap.paused && window.snap.ticks > t, pausedAt)
+  await page.evaluate(() => window.arena.send({ op: 'stop' }))
+  await page.waitForFunction(() => window.snap.paused)
   // Unlock custom placements only now. Earlier exercises must work without them.
   tech.push('mentorStarts', 'density', 'mentorResources')
   await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), user.id)
