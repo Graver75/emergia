@@ -9,7 +9,7 @@ import { center } from '../engine/ore'
 import { recentOreBreaks } from '../engine/oreBreak'
 import defaults from './defaults.json'
 import { boosting } from '../engine/boost'
-import { catalogBase, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
+import { catalogBase, connected, forward, sigmoid, outputs, slots, isContinuous } from '../brain/net'
 import courier from './courier.json'
 import { stats, type Kit } from '../engine/design'
 import { signalInfo } from '../brain/signals'
@@ -172,7 +172,9 @@ export function networkDetails(
   function row(k: string, i: number, x: Float32Array) {
     return Array.from(b!.p[k + '.weight'].subarray(i * x.length, (i + 1) * x.length))
   }
-  function top(weights: number[], x: Float32Array, layer: number) {
+  const plan = connected(b.s)
+  function top(weights: number[], x: Float32Array, layer: number, matrix: string, index: number) {
+    const cols = plan?.[matrix]?.[index]
     return weights
       .map((weight, j) => ({
         name: inputs[inputColumn(b.s,layer,j) ?? -1]?.name ?? ('слой ' + layer + ' · ' + (j + 1)),
@@ -180,6 +182,7 @@ export function networkDetails(
         value: x[j],
         product: weight * x[j],
       }))
+      .filter((_, j) => !cols || cols.includes(j))
       .sort((a, b) => Math.abs(b.product) - Math.abs(a.product))
       .slice(0, 3)
   }
@@ -193,7 +196,7 @@ export function networkDetails(
         out,
         sum: z[j],
         bias: b.p[k + '.bias'][j] - (b.s.thresholds?.[i] ?? 0),
-        top: top(weights[j], x, i),
+        top: top(weights[j], x, i, k, j),
       })),
     }
   })
@@ -212,7 +215,7 @@ export function networkDetails(
       raw,
       weights,
       bias: b.p[k + '.bias'][i],
-      top: top(weights, f.h, layers.length),
+      top: top(weights, f.h, layers.length, k, i),
     }
   })
   return {
@@ -221,7 +224,8 @@ export function networkDetails(
     inputs,
     // Keep the gauge readings raw. Links use the same scaled signals as top().
     effectiveInputs: b.s.gains || b.s.routes?.length ? Array.from(f.effective) : undefined,
-    taps: b.s.routes?.length ? layout(b.s).taps : undefined,
+    taps: b.s.routes?.length || b.s.cuts?.length ? layout(b.s).taps : undefined,
+    cuts: b.s.cuts?.length ? b.s.cuts : undefined,
     layers,
     commands,
     value: f.value,

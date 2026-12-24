@@ -1,3 +1,4 @@
+import { filteredCuts } from '../brain/links'
 import { gateSignals, validateRoutes, type Route } from '../brain/routes'
 import type { Spec } from '../brain/net'
 import { describe } from '../engine/design'
@@ -170,6 +171,7 @@ export function editRoutes(spec: Spec, first: number, apply: (routes: Route[]) =
       controls.append(when)
     }
     const next = { ...spec, routes: [...routes.values()] }
+    if (next.cuts) next.cuts = filteredCuts(next)
     const stats = describe(next)
     const delta = stats.links - base.links
     const classic = !spec.kit || spec.kit.classic

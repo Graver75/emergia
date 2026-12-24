@@ -1082,6 +1082,7 @@
       (layer.weights || []).forEach((row, neuron) => {
         (row || []).forEach((weight, src) => {
           const input = inspect.taps?.[layerIndex]?.[src - (inspect.layers[layerIndex-1]?.units.length ?? 0)];
+          if(inspect.cuts?.some(([l,f,off])=>l===layerIndex&&f===(layerIndex===0||input!=null?~inspect.inputs[input??src].index:src)&&off.includes(neuron)))return;
           const from = layerIndex === 0 || input != null
             ? { kind: "in", index: input ?? src }
             : { kind: "hid", layer: layerIndex - 1, index: src };
@@ -1095,6 +1096,7 @@
       if (row && last >= 0) {
         row.forEach((weight, src) => {
           const input = inspect.taps?.[last+1]?.[src-inspect.layers[last].units.length];
+          if(inspect.cuts?.some(([l,f,off])=>l===-1&&f===(input==null?src:~inspect.inputs[input].index)&&off.includes(command.key)))return;
           pushEdge(input != null ? {kind:"in",index:input} : {kind:"hid",layer:last,index:src}, {kind:"out",index}, weight);
         });
         return;
@@ -1975,7 +1977,13 @@
   }
 
   function routeFields(){
-    return draft.routes?.length ? {routes:structuredClone(draft.routes)} : {};
+    const fields = draft.routes?.length ? {routes:structuredClone(draft.routes)} : {};
+    if(draft.cuts?.length) {
+      const current={...fields,hidden:draft.hidden,wires:enabledWires(),outputs:catalog().outputs.filter(o=>draft.outputs[o.key]).map(o=>o.key)};
+      draft.cuts=window.filteredCuts({...current,cuts:draft.cuts});
+      if(draft.cuts.length)fields.cuts=structuredClone(draft.cuts);
+    }
+    return fields;
   }
   function cleanRoutes(){
     if(!draft.routes?.length)return;
@@ -2003,6 +2011,8 @@
     const button=editor.querySelector(".wr-open");
     if(!button)return;
     button.disabled=!enabledWires().length;
+    const sheet=editor.querySelector(".net-expand");
+    if(sheet)sheet.disabled=button.disabled||!catalog().outputs.some(o=>draft.outputs[o.key]);
     button.querySelector('b').textContent="Маршруты"+(draft.routes?.length?" · "+draft.routes.length:"");
     const chosen=new Set(draft.routes?.map(r=>r.wire));
     editor.querySelectorAll(".wire[data-index]").forEach(b=>b.classList.toggle("routed",chosen.has(+b.dataset.index)));
@@ -2039,7 +2049,7 @@
   function resetDraft() {
     lessonReturn = null;
     selectedSensor = undefined;
-    draft.routes=[];
+    draft.routes=[];draft.cuts=[];
     draft.kit=undefined;
     draft.rules = {};
     draft.name = "вид";
@@ -2069,6 +2079,7 @@
     selectedSensor = undefined;
     const spec = (item && item.spec) || {};
     draft.routes=structuredClone(spec.routes??[]);
+    draft.cuts=structuredClone(spec.cuts??[]);
     draft.kit=structuredClone(spec.kit);draft.name = spec.name || item.name || "вид";
     draft.population = Math.min(window.colonyLimits?.count ?? 24, spec.population || 1);
     draft.color = rgbToHex(spec.color);
@@ -2109,7 +2120,7 @@
     const spec = item.spec;
     const wires = enabledWires().slice().sort((a, b) => a - b);
     const saved = (spec.wires || []).slice().sort((a, b) => a - b);
-    if(JSON.stringify(draft.routes??[])!==JSON.stringify(spec.routes??[]))return false;
+    if(JSON.stringify(draft.routes??[])!==JSON.stringify(spec.routes??[])||JSON.stringify(draft.cuts??[])!==JSON.stringify(spec.cuts??[]))return false;
     if (wires.join(",") !== saved.join(",")) return false;
     if (draft.hidden.join(",") !== (spec.hidden || []).join(",") || draft.activations.join(",")!==(spec.activations||[]).join(",")) return false;
     const outputs = catalog().outputs.filter((entry) => draft.outputs[entry.key]).map((entry) => entry.key);
@@ -2145,6 +2156,7 @@
       outputs: ["fx", "fy", "turn", "fire", "divide"],
     };
     draft.routes=structuredClone(body.routes??[]);
+    draft.cuts=structuredClone(body.cuts??[]);
     draft.kit=structuredClone(body.kit);draft.name = row.name || "вид";
     draft.population = row.cap || 2;
     draft.color = row.color || palette()[0];
@@ -2435,6 +2447,7 @@
 
   function setNetwork(next,reset) {
     draft.routes=structuredClone(next.routes??[]);
+    draft.cuts=structuredClone(next.cuts??[]);
     draft.kit=structuredClone(next.kit);
     draft.hidden=next.hidden.slice();
     draft.activations=next.activations.slice();
@@ -2647,7 +2660,30 @@
     routesButton.type="button";
     routesButton.title="Выбрать слои, прямые связи и условия для входов";
     routesButton.onclick=()=>showRoutes();
-    cardTitle.append(cardName,routesButton,tally);
+    const expand=document.createElement("button");
+    expand.type="button";
+    expand.className="net-expand";
+    expand.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>Полный экран';
+    expand.title="Развернуть нейросхему и настроить отдельные связи";
+    expand.onclick=()=>{
+      const spec={...draftRecipe(),name:draft.name,wires:enabledWires()};
+      const cfg=catalog();
+      window.openNetworkSheet(spec, {
+        width:window.colonyLimits?.width??32, layers:window.colonyLimits?.layers??6,
+        groups:cfg.inputs, activations:cfg.activations, outputs:cfg.outputs.map(o=>({...o,label:shortLabel(o)}))
+      }, next=>{
+        draft.hidden=next.hidden;
+        draft.activations=next.activations;
+        draft.routes=next.routes??[];
+        draft.cuts=next.cuts??[];
+        born.clear();
+        notice="";
+        const top=editor.querySelector(".editor-main")?.scrollTop||0;
+        renderEdit();
+        editor.querySelector(".editor-main").scrollTop=top;
+      });
+    };
+    cardTitle.append(cardName,routesButton,expand,tally);
     requestAnimationFrame(paintRoutes);
     const graph = document.createElement("div");
     graph.className = "graph schema";
@@ -2666,7 +2702,8 @@
     addLayer.hidden = draft.hidden.length >= (window.colonyLimits?.layers??6);
     addLayer.addEventListener("click", () => {
       if (draft.hidden.length >= (window.colonyLimits?.layers??6)) return;
-      draft.hidden.push(8);
+      if(draft.cuts)draft.cuts=draft.cuts.filter(c=>c[0]!==-1||c[1]<0);
+      draft.hidden.push(Math.min(8,window.colonyLimits?.width??32));
       draft.activations.push("tanh");
       born.add("h-" + (draft.hidden.length - 1) + "-0");
       renderEdit();
@@ -3192,10 +3229,8 @@
       removeLayer.title = removeLayer.disabled ? "В сети должен остаться хотя бы один скрытый слой" : "Удалить слой и его нейроны";
       removeLayer.addEventListener("click", () => {
         if (draft.hidden.length <= 1) return;
-        draft.hidden.splice(layer, 1);
-        for(const r of draft.routes??[])r.to=r.to.filter(i=>i!==layer).map(i=>i>layer?i-1:i);
+        window.removeNetworkLayer(draft,layer);
         cleanRoutes();
-        draft.activations.splice(layer, 1);
         born.clear();
         renderEdit();
       });
@@ -3208,7 +3243,7 @@
         const id = "h-" + layer + "-" + neuron;
         const bead = nodeButton(String(neuron + 1), true, () => {
           if (draft.hidden[layer] <= 1) return;
-          draft.hidden[layer] -= 1;
+          window.removeNetworkNeuron(draft,layer,neuron);
           renderEdit();
         }, id, false);
         bead.style.width = size + "px";
@@ -3258,6 +3293,7 @@
         paintTally(mount?"Модули корпуса":item.key.startsWith("drill")?"Руда и пила":"Действия");
         refreshLinks();
       }, "out-" + item.key, true);
+      button.dataset.command=item.key;
       if (item.key === "drillPower" && !draft.outputs.drill) {
         button.disabled = true;
         button.title = "Сначала подключи команду «Пила»";
@@ -3303,7 +3339,12 @@
         const destinations=index===0&&from.dataset.sensor
           ? [...new Set(allWires().filter(w=>wireOn(w)&&w.group===from.dataset.sensor).flatMap(w=>targetLayers(w.index)).map(i=>i===-1?groups.length-1:i+1))]
           : [index+1];
-        for(const dest of destinations) groups[dest]?.forEach((to) => {
+        for(const dest of destinations) groups[dest]?.forEach((to, ti) => {
+          if(draft.cuts?.length) {
+            const layer=to.dataset.command?-1:dest-1;
+            const sourceIds=index===0?allWires().filter(w=>wireOn(w)&&w.group===from.dataset.sensor&&targetLayers(w.index).includes(layer)).map(w=>~w.index):[groups[index].indexOf(from)];
+            if(sourceIds.every(id=>draft.cuts.some(([l,f,off])=>l===layer&&id===f&&off.includes(to.dataset.command??ti))))return;
+          }
           const a = from.getBoundingClientRect();
           const b = to.getBoundingClientRect();
           const x1 = a.left + a.width - box.left + graph.scrollLeft;
@@ -4072,7 +4113,7 @@
     if (!followRoute()) open("catalog");
   });
   window.addEventListener("keydown", (event) => {
-    if (document.querySelector("dialog.wire-routes[open]")) return;
+    if (document.querySelector("dialog.wire-routes[open],dialog.network-sheet[open]")) return;
     if (event.key !== "Escape") return;
     if (view === "edit" && event.target && (event.target.tagName === "INPUT" || event.target.tagName === "SELECT")) return;
     if (view === "edit" || view === "monitor" || view === "world") close();
@@ -4092,7 +4133,7 @@
         renderEdit();
         originalDraft=JSON.stringify(draft);
       }
-      Object.assign(draft,{routes:[]},data);
+      Object.assign(draft,{routes:[],cuts:[]},data);
       renderEdit();
     },
     fresh:openFresh, dirty:changed, open: open, openNet: openNet, sync: sync };

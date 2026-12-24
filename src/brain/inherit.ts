@@ -1,5 +1,5 @@
 import { layout } from './routes'
-import { create, type Net, type Spec } from './net'
+import { clearDisconnected, create, type Net, type Spec } from './net'
 
 // Only extensions of the I/O interface are lossless. The units of hidden
 // layers (including a GRU's previous state) must retain their identities.
@@ -72,5 +72,6 @@ export function inherit(parent: Net, spec: Spec) {
       }
     }
   }
+  clearDisconnected(next, b.p)
   return b
 }

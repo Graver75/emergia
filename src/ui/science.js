@@ -1297,12 +1297,12 @@ export function setupScience(index, colony) {
       if (stamp !== epoch || !dialog.open) return
       if (local.size >= 16) local.delete(local.keys().next().value)
       local.set(d.ticket, { ...d, index: i })
-      const { name, kit, wires, outputs, hidden, activations, routes } = d.model.spec
+      const { name, kit, wires, outputs, hidden, activations, routes, cuts } = d.model.spec
       r = {
         type: 'local',
         id: d.ticket,
         label: name + (r.editorIndex != null ? ' · до правок' : ' · копия'),
-        spec: { name, kit, wires, outputs, hidden, activations, ...(routes?.length ? {routes}:{}) },
+        spec: { name, kit, wires, outputs, hidden, activations, ...(routes?.length ? {routes}:{}), ...(cuts?.length ? {cuts}:{}) },
         world: d.world,
       }
     }

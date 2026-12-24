@@ -168,14 +168,15 @@ export function drivePowerFactor(radius: number) {
   return Math.min(1, radius / 12)
 }
 export function describe(
-  s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit' | 'routes'>,
+  s: Pick<Spec, 'hidden' | 'outputs' | 'wires' | 'kit' | 'routes' | 'cuts'>,
   kit = s.kit ?? standard(),
 ) {
   const taps = s.routes?.length ? layout(s).taps : undefined
   const sizes = [taps?.[0].length ?? s.wires.length, ...s.hidden, s.outputs.length]
   const m = 'activations' in s && (s as Spec).activations[0] === 'gru' ? s.hidden[0] : 0
+  const excluded = s.cuts?.reduce((sum, [layer,,off]) => sum + off.length * (m && layer === 0 ? 3 : 1), 0) ?? 0
   const links =
-    2 * m * (sizes[0] + m) + m * m + sizes.slice(1).reduce((a, v, i) => a + v * (sizes[i] + (i ? taps?.[i].length ?? 0 : 0)), 0)
+    2 * m * (sizes[0] + m) + m * m + sizes.slice(1).reduce((a, v, i) => a + v * (sizes[i] + (i ? taps?.[i].length ?? 0 : 0)), 0) - excluded
   const sensors = channels.map((key) => {
     const count = s.wires.filter((i) => channelHas(key, i)).length
     const range =

@@ -106,6 +106,9 @@ function drawLinks(
       const focus = last && i === selected
       weights.forEach((weight, j) => {
         const input = frame.taps?.[layer]?.[j-(frame.layers[layer-1]?.units.length ?? 0)]
+        if (frame.cuts?.some(([l, from, off]) => l === (last ? -1 : layer) &&
+          from === (input == null ? j : ~frame.inputs[input].index) &&
+          off.includes(last ? frame.commands[i].key : i))) return
         const src = input == null ? points[layer][j] : points[0][input]
         const v = muted[layer]?.has(i) ? 0 : x[j] * weight
         const power = Math.min(1, Math.sqrt(Math.abs(v) / 3))

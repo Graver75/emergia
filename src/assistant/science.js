@@ -1,3 +1,4 @@
+import { filteredCuts } from '../brain/links'
 import { filteredRoutes, validateRoutes } from '../brain/routes'
 import { canInherit } from '../brain/inherit'
 import { navigation } from './mentorLanguage'
@@ -251,6 +252,7 @@ export function courseDesign(spec, stages, tech, equipment = {}) {
   if (escort || rules.length || Object.keys(equipment).length || stages.some(s=>s.scoring)) {
     const proposed={...spec,kit:{...spec.kit,filters:patch.filters??spec.kit.filters,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
     if (patch.routes) proposed.routes = mergedRoutes(proposed, patch.routes)
+    if (proposed.cuts) proposed.cuts = filteredCuts(proposed)
     const limit=tech.includes('core2')?9000:tech.includes('core1')?2500:1000
     const calc=stats({...proposed,kit:{...proposed.kit,core:limit}})
     if(calc.load>limit) throw Error(limit<9000?'Для новых входов нужно исследование «Ядро '+(limit===1000?'I':'II')+'» или более лёгкая схема':'Для новых входов требуется более лёгкая схема')
@@ -304,6 +306,7 @@ export function design(spec, patch, tech) {
     for (const id of routeInputs(patch.routes)) if (!next.wires.includes(id)) next.wires.push(id)
     next.routes = mergedRoutes(next, patch.routes)
   } else if (next.routes && (patch.hidden || patch.wires)) next.routes = filteredRoutes(next)
+  if (next.cuts && (patch.hidden || patch.wires || patch.routes || patch.outputs)) next.cuts = filteredCuts(next)
   const reset = !canInherit(spec, next)
   if (!reset && spec.gains) next.gains = next.wires.map(id => spec.gains[spec.wires.indexOf(id)] ?? 1)
   if (reset) {

@@ -1,3 +1,4 @@
+import { filteredCuts } from '../brain/links'
 import { filteredRoutes } from '../brain/routes'
 import type { Spec } from '../brain/net'
 import { describe, type Kit } from '../engine/design'
@@ -50,7 +51,8 @@ export function showAdvice(
   const current = describe(spec, kit)
   const assess = (hidden: number[]) => {
     const candidate = { ...spec, hidden }
-    return describe({ ...candidate, routes: filteredRoutes(candidate) }, kit)
+    candidate.routes = filteredRoutes(candidate)
+    return describe({ ...candidate, cuts: filteredCuts(candidate) }, kit)
   }
   const fits = (hidden: number[]) => classic || assess(hidden).maxHz >= kit.hz
   let recommended = target

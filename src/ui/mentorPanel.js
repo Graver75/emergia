@@ -295,8 +295,14 @@ function diagram(s) {
         if (to.includes(i === cols.length - 1 ? -1 : i - 1)) sources.push(point)
       })
     }
-    for (const [x, y] of sources)
-      for (const [u, v] of cols[i]) {
+    for (const point of sources) {
+      const [x, y] = point
+      const sensor = cols[0].indexOf(point)
+      const source = sensor < 0 ? cols[i - 1].indexOf(point) : ~s.wires[sensor]
+      const layer = i === cols.length - 1 ? -1 : i - 1
+      const muted = s.cuts?.find(([l, f]) => l === layer && f === source)?.[2]
+      for (const [j, [u, v]] of cols[i].entries()) {
+        if (muted?.includes(layer < 0 ? s.outputs[j] : j)) continue
         const mid = (x + u) / 2
         draw('path', {
           d: 'M' + x + ' ' + y + ' C' + mid + ' ' + y + ' ' + mid + ' ' + v + ' ' + u + ' ' + v,
@@ -306,6 +312,7 @@ function diagram(s) {
           'stroke-width': 0.8,
         })
       }
+    }
   }
   cols.forEach((col, i) =>
     col.forEach(([cx, cy]) => {

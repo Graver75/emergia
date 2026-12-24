@@ -132,7 +132,7 @@ export async function audit({ base, model, tech, clip, settings, family, items =
       try {
         const s = clip.models[clip.actors[clip.tank].version].spec
         if (
-          ['wires', 'outputs', 'hidden', 'activations', 'gru'].some(
+          ['wires', 'outputs', 'hidden', 'activations', 'gru', 'routes', 'cuts'].some(
             (k) => JSON.stringify(s[k]) !== JSON.stringify(m.spec[k]),
           )
         )

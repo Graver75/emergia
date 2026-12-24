@@ -1,3 +1,5 @@
+import { openSheet } from './networkSheet'
+import { filteredCuts, removeLayer, removeNeuron } from '../brain/links'
 import {editRoutes} from './routeEditor'
 import {filteredRoutes} from '../brain/routes'
 import { repairQuote } from '../beta/economy'
@@ -460,4 +462,4 @@ function equipment(
   }
   update()
 }
-Object.assign(window, { editRoutes, filteredRoutes, canInherit, equipment, hullPods: pods, hullModules: modules })
+Object.assign(window, { openNetworkSheet:openSheet, filteredCuts, removeNetworkLayer:removeLayer, removeNetworkNeuron:removeNeuron, editRoutes, filteredRoutes, canInherit, equipment, hullPods: pods, hullModules: modules })

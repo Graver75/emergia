@@ -1,4 +1,5 @@
 import { swarmBudget } from './swarm'
+import { validateCuts } from '../brain/links'
 import {validateRoutes} from '../brain/routes'
 import { create, validateTuning, catalogBase, type Spec } from '../brain/net'
 import { stats, validateKit } from '../engine/design'
@@ -71,6 +72,7 @@ export function validateSpecies(spec: Spec, level: Access) {
   validateKit(k)
   validateTuning(spec)
   validateRoutes(spec)
+  validateCuts(spec)
   const l = limits(level)
   const defaults = { hull: 10, radius: 16, thrust: 300, core: 1000, ring: 64, lidar: 256 }
   for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {

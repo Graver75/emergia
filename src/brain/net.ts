@@ -1,3 +1,4 @@
+import { validateCuts, linkPlan, type Cut } from './links'
 import { layout, validateRoutes, type Route } from './routes'
 import { switches, compatible, validateKit, type Kit } from '../engine/design'
 import { signals } from './signals'
@@ -5,6 +6,7 @@ import defaults from '../protocol/defaults.json'
 export type Spec = {
   kit?: Kit
   routes?: Route[]
+  cuts?: Cut[]
   gains?: number[]
   thresholds?: number[]
   name: string
@@ -119,9 +121,27 @@ export function validate(s: Spec) {
   )
     throw Error('Несовместимая архитектура модели')
   validateRoutes(s)
+  validateCuts(s)
 }
 export function zeros(p: Params): Params {
   return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, new Float32Array(v.length)]))
+}
+export function connected(s: Spec) {
+  return linkPlan(s, key => !isContinuous(slots.indexOf(key)))
+}
+
+export function clearDisconnected(s: Spec, p: Params) {
+  const plan = connected(s)
+  if (!plan) return
+  for (const [key, rows] of Object.entries(plan)) {
+    const w = p[key + '.weight']
+    const stride = w.length / p[key + '.bias'].length
+    rows.forEach((cols, row) => {
+      if (!cols) return
+      const keep = new Set(cols)
+      for (let j = 0; j < stride; j++) if (!keep.has(j)) w[row * stride + j] = 0
+    })
+  }
 }
 export function create(s: Spec, r: RNG, source?: Record<string, ArrayLike<number>>) {
   validate(s)
@@ -176,6 +196,7 @@ export function create(s: Spec, r: RNG, source?: Record<string, ArrayLike<number
   layer('policy_binary', n, bin.length, 0.01)
   layer('value_head', n, 1, 1)
   if (cont.length) add('log_std', new Float32Array(cont.length).fill(-0.3))
+  clearDisconnected(s, p)
   if (source && Object.keys(p).length !== Object.keys(source).length) throw Error('Лишние тензоры')
   return {
     s,
@@ -293,12 +314,16 @@ function passFromInputs(
   mask?: Intervention,
 ) {
   const input = Float32Array.from(ordered)
+  const plan = connected(b.s)
   function linear(k: string, x: Float32Array) {
     const w = mask?.weights[k + '.weight'] ?? b.p[k + '.weight'],
       y = new Float32Array(b.p[k + '.bias'] ?? [])
     for (let i = 0; i < y.length; i++) {
       let sum = y[i]
-      for (let j = 0; j < x.length; j++) sum += w[i * x.length + j] * x[j]
+      const cols = plan?.[k]?.[i]
+      if (cols) {
+        for (const j of cols) sum += w[i * x.length + j] * x[j]
+      } else for (let j = 0; j < x.length; j++) sum += w[i * x.length + j] * x[j]
       y[i] = sum
     }
     return y
@@ -372,14 +397,17 @@ export function backward(
   dv: number,
   future?: Float32Array,
 ) {
+  const plan = connected(b.s)
   function back(k: string, x: Float32Array, d: Float32Array, dx: Float32Array) {
     const w = b.p[k + '.weight'],
       gw = g[k + '.weight'],
       gb = g[k + '.bias']
     for (let i = 0; i < d.length; i++) {
       gb[i] += d[i]
-      for (let j = 0; j < x.length; j++) {
-        let q = i * x.length + j
+      const cols = plan?.[k]?.[i]
+      for (let c = 0; c < (cols?.length ?? x.length); c++) {
+        const j = cols ? cols[c] : c
+        const q = i * x.length + j
         gw[q] += d[i] * x[j]
         dx[j] += d[i] * w[q]
       }

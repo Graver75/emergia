@@ -63,13 +63,19 @@ import {
 
 const json = JSON.stringify
 // Only send the selected equipment's sensor settings. No model parameters or saved state.
-function sensorSettings({ kit, wires, routes, hidden }) {
+function sensorSettings({ kit, wires, routes, hidden, cuts }) {
   if (!kit) return
   const on = (start, end) => wires.some(i => i >= start && i < end)
   const hz = key => kit.scans?.[key] ?? 10
   return {
     decisionsHz: kit.hz,
-    routes, hidden, bodyHz: on(54,60)||on(147,149) ? hz('body') : undefined,
+    routes, hidden,
+    ...(cuts?.length ? {отключённыеСвязи: cuts.map(([layer,from,off]) => ({
+      слой: layer < 0 ? 'команды' : layer + 1,
+      источник: from < 0 ? 'вход '+(~from) : 'нейрон '+(from+1)+' предыдущего слоя',
+      исключены: off.map(i => typeof i === 'number' ? i+1 : i),
+    }))} : {}),
+    bodyHz: on(54,60)||on(147,149) ? hz('body') : undefined,
     ring: on(60,87) ? {radius:kit.ring, hz:hz('ring'), filters:kit.filters} : undefined,
     dome: on(0,21) ? {radius:kit.dome, arc:kit.arc, hz:hz('dome')} : undefined,
     lidar: on(97,107) || on(131,147) ? {range:kit.lidar ?? 256, hz:hz('lidar')} : undefined,
@@ -712,9 +718,9 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         )
         need(
           ident(id) &&
-            json(ref).length < 16000 &&
+            json(ref).length < (spec.cuts?.length ? 64000 : 16000) &&
             Object.keys(spec).every((k) =>
-              ['name', 'kit', 'wires', 'outputs', 'hidden', 'activations','routes'].includes(k),
+              ['name', 'kit', 'wires', 'outputs', 'hidden', 'activations','routes','cuts'].includes(k),
             ),
         )
         design(spec, {}, tech)
