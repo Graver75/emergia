@@ -108,6 +108,9 @@ function publish() {
     lastRegions = regions
   }
   const data = snapshot(s, drawing ? focused : null, migoDiscovered)
+  for (const [i, env] of data.envs.entries()) {
+    if (i !== s.active) env.on = backgroundEnabled(s.runs[i])
+  }
   const copy = data.inspect?.inputs && data.inspect.decisionCopy
   if (copy) {
     copy.uid = userId || undefined
@@ -129,15 +132,20 @@ function publish() {
   published = performance.now()
   dirty = false
 }
+// Local pause state in a saved world never grants background execution.
+const background = new WeakSet<World>()
+function backgroundEnabled(w: World) {
+  return w.enabled && background.has(w) && (!lab || tech.includes('parallel'))
+}
 function runningWorlds() {
-  return lab && !tech.includes('parallel') ? [s.runs[s.active]] : s.runs
+  return s.runs.filter((w, i) => i === s.active || backgroundEnabled(w))
 }
 function speed() {
   return s.speed && runningWorlds().some((w) => w.enabled && (w.teacher != null || w.piloting))
     ? 1
     : s.speed
 }
-let examining: { run: World; iterator: ReturnType<typeof examine> } | undefined
+const exams = new WeakMap<World, ReturnType<typeof examine>>()
 function checkProgram(w: World, stages: Exercise[]) {
   if (!w.course || !Array.isArray(stages) || stages.length !== w.course.count || stages.length > 4 ||
       !stages.every(x => x && typeof x === 'object' && JSON.stringify(x).length < 16000) ||
@@ -153,18 +161,18 @@ function beginExam(w: World, stages: Exercise[]) {
   if (!accessIds().includes('mentorPlan') || !accessIds().includes('mentorMaps')) throw Error('Нужно планирование уроков')
   if (w.teacher !== null || w.piloting) throw Error('Заверши показ перед проверкой')
   if ((w.course?.demonstrations??0)<(w.practiceStage?.shows??0))throw Error('Заверши запланированные показы')
-  if (examining) throw Error('Дождись завершения проверки')
+  if (exams.has(w)) throw Error('Дождись завершения проверки')
   w.curriculum = checkProgram(w, stages)
   // Do not advance queued replays or PPO on the original during a frozen review.
   s.paused = true
   acc = 0
   w.review = newReview(w)
-  examining = {run:w, iterator:examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review, w)}
+  exams.set(w, examine(w.groups[0].b, w.curriculum, w.course!.index, accessIds(), w.review, w))
   dirty = true
 }
 function startPendingExam(resuming = false) {
   const active = s.runs[s.active]
-  if (!examining && (active.enabled || resuming) && active.course && active.curriculum && active.teacher === null && !active.piloting &&
+  if (!exams.has(active) && (active.enabled || resuming) && active.course && active.curriculum && active.teacher === null && !active.piloting &&
       (active.course.demonstrations??0)>=(active.practiceStage?.shows??0) &&
       (!active.review && passedLesson(active) || active.review?.status === 'running') &&
       accessIds().includes('mentorPlan') && accessIds().includes('mentorMaps')) {
@@ -180,9 +188,10 @@ function startPendingExam(resuming = false) {
 }
 function progressExam() {
   startPendingExam()
-  if (!examining) return
-  const {run,iterator} = examining
-  if (!s.runs.includes(run) || !run.review) { examining = undefined; return }
+  const run = s.runs[s.active]
+  const iterator = exams.get(run)
+  if (!iterator) return
+  if (!run.review) { exams.delete(run); return }
   const deadline = performance.now() + (s.paused ? 7 : 2)
   try {
     do {
@@ -190,7 +199,7 @@ function progressExam() {
       const result = iterator.next()
       if (run.review.done !== n) dirty = true
       if (result.done) {
-        examining = undefined
+        exams.delete(run)
         dirty = true
         queueSave()
         return
@@ -199,7 +208,7 @@ function progressExam() {
   } catch (err) {
     run.review.status = 'error'
     run.review.error = err instanceof Error ? err.message : 'Не удалось проверить навык'
-    examining = undefined
+    exams.delete(run)
     dirty = true
   }
 }
@@ -210,7 +219,7 @@ function loop() {
   try {
     progressComparison()
     progressExam()
-    const activeWorlds = runningWorlds().filter((w) => w.enabled && w !== examining?.run)
+    const activeWorlds = runningWorlds().filter((w) => w.enabled && !exams.has(w))
     const starts = activeWorlds.map((w) => {
       watchLaboratory(w)
       return w.ticks
@@ -222,7 +231,7 @@ function loop() {
       while (acc >= 1 && performance.now() < until) {
         for (const w of activeWorlds) if (!seriesFinished(w.drill)) tick(w, false)
         const active = s.runs[s.active]
-        if (active.enabled && active !== examining?.run) steps++
+        if (active.enabled && !exams.has(active)) steps++
         acc--
         if (seriesFinished(active.drill)) {
           active.pressed = {}
@@ -256,7 +265,7 @@ function loop() {
   }
   const cost = performance.now() - now
   const idle = s.paused ? 1 : Math.min(12, (1 - acc) / (speed() * 0.06))
-  setTimeout(loop, s.paused && !comparing && !examining ? 20 : Math.max(1, cost * (100 / s.budget - 1), idle))
+  setTimeout(loop, s.paused && !comparing && !exams.has(s.runs[s.active]) ? 20 : Math.max(1, cost * (100 / s.budget - 1), idle))
 }
 let comparing:
   | { group: object; test: ReturnType<typeof compareDelivery> | ReturnType<typeof compareWalls> }
@@ -264,6 +273,11 @@ let comparing:
 function progressComparison() {
   if (!comparing) return
   const { test, group } = comparing
+  if (!s.runs[s.active].groups.some(g => g === group)) {
+    comparisons.delete(group)
+    comparing = undefined
+    return
+  }
   // When the arena is paused its frame allowance can go to the trial.
   const deadline = performance.now() + (s.paused ? 10 : 3)
   do {
@@ -901,6 +915,14 @@ function receive(m: Request) {
           (m.op === 'speed' && m.speed > 0))) startPendingExam(true)
       command(s, m, m.op === 'restart' || m.op === 'practice' || m.op === 'selfLearning' ? accessIds() : undefined)
       const active = s.runs[s.active]
+      if (active !== w) background.delete(active)
+      if (m.op === 'env' && m.enabled !== undefined) {
+        const target = s.runs.find(run => run.id === m.key)
+        if (target && target !== active) {
+          if (m.enabled) background.add(target)
+          else background.delete(target)
+        }
+      }
       if (m.op === 'wallLab' || m.op === 'drill') {
         const source = w.groups[m.index]
         g = active.groups[0]

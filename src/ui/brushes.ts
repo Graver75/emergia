@@ -110,6 +110,10 @@ export function createBrushes(host: HTMLElement) {
       !!cap || s.envs.some((env) => env.id === 'arena')
     others.replaceChildren()
     const parallel = !cap || cap.ids.includes('parallel')
+    const count = s.envs.filter(env => env.id !== s.env.id && env.on).length
+    panel.querySelector('summary')!.textContent = count ? `Другие среды · в фоне ${count}` : 'Другие среды · фон выключен'
+    if (parallel && s.envs.length > 1)
+      others.append('Отметь среды для совместного запуска. При переходе в отмеченную среду или перезагрузке её фоновый запуск отключится.')
     for (const env of s.envs) {
       if (env.id === s.env.id) continue
       const label = document.createElement('label')
