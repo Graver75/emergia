@@ -4,6 +4,8 @@ import { escortPoint } from '../assistant/escort'
 import { demoPlayer } from './demoPlayer'
 import { cosIcon } from './cosmos'
 const labels = {
+  operator: 'Оператор',
+  marker: 'Метка',
   home: 'База',
   spawn: 'Старт',
   ore: 'Руда',
@@ -119,8 +121,8 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
     return [plan.side / 2 + p.x, plan.side / 2 + p.y]
   }
   const path = escort ? [at(-180, -80), at(-180, 80)] : null
-  const pilot = escort ? {
-    point: path[0], label: 'Оператор', color: '#72d9ff',
+  const pilot = escort || plan.operator ? {
+    point: path?.[0] ?? plan.operator, label: 'Оператор', color: '#72d9ff',
     icon: new Path2D('M0 -16L13 13L0 7L-13 13Z'),
   } : null
   const beacon = plan.marker ?? (escort && chain.steps.some(s => s.kind === 'marker') ? at(240, 0) : null)
@@ -217,7 +219,7 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
       if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) continue
       ctx.save()
       ctx.translate(x, y)
-      if (pin === pilot) {
+      if (pin === pilot && path) {
         ctx.rotate(Math.atan2(path[1][1] - path[0][1], path[1][0] - path[0][0]) + (backward ? -1 : 1) * Math.PI / 2)
         ctx.fillStyle = '#091b29'
         ctx.strokeStyle = '#091b29'
@@ -599,8 +601,8 @@ export function lessonRadar(plan, spec, layout, tech, button, update, chain, les
     if (moved && d.move) return apply(layout.map((v, i) => (i === selected ? { ...v, ...world(p) } : v)))
     if (moved) return
     if (update && mode.value && size.reportValidity()) {
-      const item = { kind: mode.value, ...world(p), size: +size.value, vertical: vertical.checked }
-      return apply([...layout.filter((v) => item.kind !== 'home' || v.kind !== 'home'), item])
+      const item = { kind: mode.value, ...world(p), size: ['operator','marker'].includes(mode.value) ? 1 : +size.value, vertical: vertical.checked }
+      return apply([...layout.filter((v) => !['home','operator','marker'].includes(item.kind) || v.kind !== item.kind), item])
     }
     const tank = tanks.find((t) => {
       const [x, y] = screen(t.x, t.y)

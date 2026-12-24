@@ -289,6 +289,7 @@ export async function openScenario(ctx: Context) {
     }
     host.append(button('Выбор', () => set(null), !brush ? 'on' : ''))
     for (const k of Object.keys(labels) as Item['kind'][]) {
+      if (k === 'operator' && tech && !tech.includes('operator')) continue
       if (k === 'nest' && s.worldId !== 'frontier') continue
       if (
         tech &&
@@ -713,7 +714,7 @@ export async function openScenario(ctx: Context) {
     if (brush) {
       const kind = brush
       change(() => {
-        if (['marker', 'home', 'nest'].includes(kind)) s.layout = s.layout.filter((p) => p.kind !== kind)
+        if (['operator', 'marker', 'home', 'nest'].includes(kind)) s.layout = s.layout.filter((p) => p.kind !== kind)
         if (kind === 'spawn') s.actors.push({ version: name(), initial: {} })
         selected =
           s.layout.push({

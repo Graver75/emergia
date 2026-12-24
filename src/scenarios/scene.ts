@@ -219,9 +219,9 @@ export function startWorld(scene: Scene, models: Models, tech?: string[], candid
   if (!Number.isSafeInteger(scene.seed) || !worldRules(scene.worldId))
     throw Error('Проверь параметры мира')
   if (scene.layout.length > 40) throw Error('Максимум 40 объектов')
-  for (const key of ['home', 'marker', 'nest'])
+  for (const key of ['home', 'marker', 'operator', 'nest'])
     if (scene.layout.filter((p) => p.kind === key).length > 1)
-      throw Error('Оставь одну базу, метку и гнездо')
+      throw Error('Оставь по одному объекту каждого типа — база, метка, оператор, гнездо')
   for (const item of scene.layout) {
     if (!inLab(item) || !['marker', 'nest', 'spore', ...kinds].includes(item.kind))
       throw Error('Объект за границей поля')
@@ -247,6 +247,11 @@ export function startWorld(scene: Scene, models: Models, tech?: string[], candid
   const home = scene.layout.find((p) => p.kind === 'home'),
     marker = scene.layout.find((p) => p.kind === 'marker')
   w.home = home ? at(home) : null
+  const operator = scene.layout.find(p => p.kind === 'operator')
+  if (operator) {
+    if (tech && !tech.includes('operator')) throw Error('Нужен «Оператор»')
+    w.operator = { ...at(operator), vx: 0, vy: 0, angle: -Math.PI / 2 }
+  }
   if (marker) Object.assign(w.marker, at(marker), { active: true, at: 0 })
   const { dist } = geometry(w.side)
   scene.actors.forEach(({ initial: s, prior }, i) => {
@@ -326,6 +331,7 @@ export function startWorld(scene: Scene, models: Models, tech?: string[], candid
         throw Error('Образец пересекает препятствие, другой ресурс или юнит')
       spawnSpore(w, p)
     }
+  if (operator && contact(w, at(operator), 16)) throw Error('Оператор внутри стены')
   if (marker && contact(w, at(marker), 2)) throw Error('Метка внутри стены')
   const nest = scene.layout.find((p) => p.kind === 'nest')
   if (nest) {

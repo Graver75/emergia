@@ -7,8 +7,10 @@ import { miningRules } from '../engine/rules'
 import { spawn, type World } from '../engine/state'
 import { contact, visible, addWall } from '../engine/walls'
 
-export const kinds = ['spawn', 'home', 'wall', 'ore', 'material', 'ice', 'sand', 'moss'] as const
+export const kinds = ['spawn', 'home', 'operator', 'marker', 'wall', 'ore', 'material', 'ice', 'sand', 'moss'] as const
 export const mapTools = {
+  operator: ['operator'],
+  receptor: ['marker'],
   mentorStarts: ['spawn', 'home'],
   mentorResources: ['ore', 'material'],
   mentorWalls: ['wall'],
@@ -97,6 +99,10 @@ export function checkLayout(items: Placement[], ids: string[]) {
       throw Error('Проверь координаты и размеры объектов')
     if (!allowed.includes(p.kind))
       throw Error('Открой расстановку этого объекта в ветке «Учебные карты»')
+    if (p.kind === 'operator' || p.kind === 'marker') {
+      if ((p.size ?? 1) !== 1 || items.filter(q => q?.kind === p.kind).length > 1)
+        throw Error('На карте можно разместить одного оператора и одну метку')
+    }
     if (p.kind === 'spawn' && ++starts > labCapacity(ids))
       throw Error('Проверь лимит численности колонии')
     if (p.kind === 'home' && ++homes > 1) throw Error('На карте одна база')
@@ -195,7 +201,12 @@ export function arrange(
   const center = base ? at(base) : { x: returnHome ? 520 : 800, y: 800 }
   w.home = noBase ? null : center
   w.miningRoute = returnHome || followMarker ? { returnHome, followMarker } : undefined
+  const operator = items.find(p => p.kind === 'operator')
+  const marker = items.find(p => p.kind === 'marker')
+  w.operator = operator ? { ...at(operator), vx: 0, vy: 0, angle: -Math.PI / 2 } : null
+  if (marker && followMarker) throw Error('Выбери свою метку или автоматическую метку у жилы')
   w.marker.active = false
+  if (marker) w.marker = { ...at(marker), active: true, vx: 0, vy: 0, at: -1, targets: null }
   const starts = items.filter((p) => p.kind === 'spawn').map(at)
   if (!starts.length)
     starts.push(
@@ -221,6 +232,8 @@ export function arrange(
     tank.material = cargo
   }
   placeObjects(w, items)
+  if (w.operator && contact(w, w.operator, 16)) throw Error('Оператор внутри стены')
+  if (marker && contact(w, w.marker, 2)) throw Error('Метка внутри стены')
   if (mining) {
     if (
       returnHome &&
@@ -273,6 +286,8 @@ export function placeObjects(w: World, items: Placement[]) {
 }
 
 const names = {
+  operator: 'Оператор',
+  marker: 'Метка',
   home: 'База',
   spawn: 'Старт',
   wall: 'Стена',

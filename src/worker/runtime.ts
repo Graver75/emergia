@@ -583,6 +583,7 @@ function shelf(data: any) {
           ore: next.ores.flatMap((o) => o.chunks.map(point)),
           loot: next.loot.map(point),
           home: next.home ? point(next.home) : null,
+          operator: next.operator ? point(next.operator) : null,
           marker: next.marker.active ? point(next.marker) : null,
           target: next.marker.active ? point(next.marker) : next.home ? point(next.home) : null,
           walls: next.walls.slice(0, 1500),

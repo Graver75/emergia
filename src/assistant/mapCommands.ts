@@ -14,7 +14,7 @@ import {
 import { labCapacity } from '../beta/policy'
 import { checkSchema, examTurns } from './checks'
 import { escortRequest, escortSchema, escortDefaults, escortStage, validateEscortPlan, type EscortConfig } from './escort'
-import { oneLesson } from './course'
+import { buildAndTeach, oneLesson } from './course'
 import type { Roster } from './lessonFacts'
 import type { Crew } from '../engine/crew'
 type Item = Parameters<typeof checkLayout>[0][number]
@@ -170,7 +170,7 @@ export function simplePickupEdit(text: string, previous?: Plan) {
   }
 }
 export function wantsMap(text: string, previous: boolean) {
-  if(escortRequest(text)) return true
+  if(buildAndTeach(text) || escortRequest(text)) return true
   if (
     /объясни|почему|можно ли|как мне|как (создать|сделать)|как (?:мне )?научить|что такое|не (?:создавай|делай)/i.test(
       text,
@@ -237,6 +237,7 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = [], ro
       'Для сопровождения своего оператора майнером используй commands=[], goal=mining, escort={mode}. Без layout, checks, cargo и других флагов. Режимы follow — держаться на ходу, local — затем распил и сбор рядом с оператором.'+
       (ids.includes('receptor')?' signal — только добыча у метки, switch — сопровождение, добыча у оператора, затем добыча у метки и возврат к оператору после выключения сигнала, delivery — как switch, с полной разгрузкой перед возвратом.':'')+
       ' В escort можно задать min и max дистанции, speed скорости, hold секунд рядом, delay секунд до метки после подбора, axis поворот всей схемы по часовой стрелке от 0 до 3 четвертей. Нельзя менять объекты. Награды и штрафы настраивай через scoring. Не подменяй оператора меткой.',
+    ids.includes('mentorPlan') && 'По просьбе создать вид и уроки собери этапы для учебной копии. Опиши нужные навыки через adaptive.rules. Игра добавит недостающие сигналы и команды на копию по целям. Отсутствие их в исходной схеме не причина отказа. Для стрельбы используй hit, для подхода к метке toMarker. Доступные исследования: '+ids.join(', '),
     'Сам выбери цель и собери урок по описанию через buildMap за один вызов. Не проси выбрать тему. Выходы схемы: ' +
       outputs.join(', ') +
       '. При ошибке повтори исправленную пачку. Если цель или обязательный объект недоступны, верни commands=[] и unavailable с короткой причиной, без подмены задачи.',
@@ -274,6 +275,8 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = [], ro
       '. Без метки markerToward и markerLeave равны нулю. markerAway поощряет удаление и конфликтует с приближением. fullPickup за каждый контакт с отдельным кусочком при 12/12, drillFull в секунду пиления при 12/12 с учётом мощности. Без возврата оба выключены. Не включай их без явного запроса.',
     ids.includes('operator') && 'Только при сопровождении есть дополнительные коэффициенты '+JSON.stringify(escortRates)+'. Действуют на приближение к кольцу и движение с оператором, в обратном направлении штраф. В режиме follow только они.',
     plan?.scoring && 'Уже заданные изменения правил '+JSON.stringify(plan.scoring),
+    available.includes('operator') && 'Для неподвижного оператора добавь команду operator X Y. Работает независимо от escort, в том числе в delivery с грузом 0–12. Только для движущегося сопровождения нужен escort.',
+    available.includes('marker') && 'Для активной с начала метки добавь marker X Y в commands. Это отдельный объект, совместим с operator, без followMarker и escort. Для приоритета базы при 12/12 используй goal=delivery, cargo=12, scoring={pointMin:12,pointProgress:2,markerToward:0,markerLeave:0}. pointProgress даёт плюс за приближение, минус за удаление, ниже pointMin оба выключены. При доступных checks укажи ["deliver 12"].',
     'Предусмотри показ и самообучение. В scoring каждого урока можно изменить любые доступные правила вида. Штрафы положительными числами, 0 отключает. Пропущенные ключи сохраняют набор урока. Учитывай входы и команды. Для сопровождения scoring допустим вместе с escort. Не придумывай отсутствующие правила.',
     ids.includes('repeat') && 'repeats от 1 до 20 — обновления сети после показа.',
     available.length
@@ -307,6 +310,19 @@ export function mapPrompt(ids: string[], plan?: Plan, outputs: string[] = [], ro
     .filter(Boolean)
     .join('\n')
 }
+// A delivery with competing signals is not a request for the mining escort sequence.
+export function priorityDelivery(text: string, ids: string[]) {
+  if (!['operator','receptor','mentorMaps','mentorPlan'].every(id => ids.includes(id)) ||
+      !/оператор/i.test(text) || !/метк|маркер/i.test(text) ||
+      !/достав|разгруз|сда[её]т/i.test(text) || !/12\s*\/\s*12/i.test(text) ||
+      !/начни с|старт|сразу с/i.test(text) || !/приоритет|выше|важнее|мимо/i.test(text) ||
+      !/сближен|приближен/i.test(text) || !/удален|удалён/i.test(text) ||
+      /без (?:метки|оператора)|отключи метку|движущ|подвижн|едущ|стен|препят|координат|совместн|несколько|слева|справа|внизу|наверху|секунд|распил|показов|только показ|не награждай|не штрафуй/i.test(text)) return
+  return { goal: 'delivery' as const, loaded: true, cargo: 12, distance: 180,
+    commands: ['operator 180 96', 'marker 90 0'], checks: ['deliver 12'],
+    scoring: { pointMin: 12, pointProgress: 2, delivery: 5, markerToward: 0, markerLeave: 0, markerStay: 0, markerAvoid: 0, markerAway: 0 } }
+}
+
 export function compileLesson(
   input: Route &
     Omit<Parameters<typeof compileMap>[0], 'goal'> & {
@@ -361,7 +377,7 @@ export function compileLesson(
     const {title,...stage}=escortStage(config)
     return {...stage, ...extra, ...(scoring && {scoring})}
   }
-  if(escortRequest(text)) throw Error('Нужен сценарий с оператором. Укажи escort или сообщи, каких условий не хватает')
+  if(escortRequest(text) && !input.commands.some(c=>/^operator\s/i.test(c.trim())) && !(input.edit && previous?.layout?.some(p=>p.kind==='operator'))) throw Error('Нужен сценарий с оператором. Укажи escort или сообщи, каких условий не хватает')
   if (!previous?.layout?.length) {
     if (input.commands.some((c) => typeof c === 'string' && /^\s*(move|copy|del)\s/i.test(c)))
       throw Error('Нужна новая карта с координатами объектов. Перемещать пока нечего.')

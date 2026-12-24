@@ -115,6 +115,10 @@ export function projectPrompt(tech, spec, previous, known = tech?.includes('diag
     запасМатериала: resources?.bank,
     ...(known && resources ? { запасСпор: resources.spores } : {}),
     готовыеУроки: goals,
+    ...(goals.includes('delivery') && { доставка: {
+      грузНаСтарте: '0–12', операторНаМесте: tech.includes('operator'), активнаяМетка: tech.includes('receptor'),
+      приоритетБазы: 'Можно совместить оба сигнала. Поощрение сближения и штраф удаления зависят от порога груза. Движущееся сопровождение с добычей начинается с пустого мешка.',
+    }}),
   }
   const metrics = spec?.kit?.scans && spec.hidden && spec.outputs ? stats(spec) : null
   const catalog = visibleResearch(known)

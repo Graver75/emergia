@@ -1,3 +1,4 @@
+import { validateAdaptive } from './adaptive'
 import { escortRequest, escortProposal, escortRequired, type EscortConfig } from './escort'
 import { lessonGoals, miningRequest, pickupPreset, type MapGoal, type Placement } from './lessonMap'
 
@@ -24,6 +25,7 @@ export function oneLesson(text: string) {
 // ordinary questions, map commands or an acknowledgement into a new project.
 export function wantsProject(text: string, previous = false) {
   const q = text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
+  if (buildAndTeach(q)) return false
   if (escortRequest(q)) return false
   // A concrete lesson takes priority over words like «юнит» in its description.
   if (/(?:создай|сделай|построй|подготовь|составь|собери|нарисуй|хочу|нужна?) (?:[а-яё-]+ ){0,3}(?:карту|карта|урок|полигон|упражнение|тренировку)(?:$|[^а-я])/.test(q) &&
@@ -65,6 +67,44 @@ export function wantsProject(text: string, previous = false) {
   return object && intent
 }
 
+
+export function buildAndTeach(text: string) {
+  return /создай|собери|подготовь|сделай|научи/i.test(text) &&
+    /урок|трениров|обуч/i.test(text) && /вид|юнит|танчик|бойц/i.test(text) &&
+    !/не (?:создавай|делай)|план |почему|объясни|[?]/i.test(text)
+}
+
+export function markerCombat(text: string) {
+  return buildAndTeach(text) && /метк|маркер|маяк/i.test(text) &&
+    /стрел|атак|огонь/i.test(text) && /враг|противник|ми-?го/i.test(text) &&
+    !/без |не стрел|союз|прикры|оператор|руд|добы|достав|стен|патр[уо]лир|уничтож|убив|движущ|подвижн|[0-9]/i.test(text)
+}
+
+export const combatResearch = ['mentorMaps','mentorPlan','diagnose','receptor','turn','gun','filters']
+
+function guardCourse(single: boolean) {
+  function stage(title: string, x: number, y: number, combat: boolean, patrol = false) {
+    const approach = { title:'Подойти к метке на 70 ед.', metric:'toMarker', op:'<=', value:70, reward:2 }
+    return {
+      title, goal:'delivery' as const, loaded:false, distance:160,
+      layout:[{kind:'marker' as const, x,y}],
+      scoring:{markerToward:2, markerLeave:1, pointProgress:0, delivery:0, material:0,
+        enemy:combat?3:0, miss:combat?0.15:0.3},
+      adaptive:validateAdaptive({replace:true,rules:combat ? [
+        {title:patrol?'Появится патруль':'Появится турель',metric:'seconds',value:0,
+          action:patrol?'patrol':'nest',x:x-80,y,required:false},
+        approach,
+        {title:'Попасть во врага в радиусе 120 ед. от метки',metric:'hit',value:1,x,y,zone:120,reward:5},
+      ] : [{...approach,action:'marker',x:80,y:160},
+        {...approach,title:'Проследовать за новой меткой',after:1}]})
+    }
+  }
+  const last = stage('Бой у метки · патруль',-180,120,true,true)
+  return {stages:single?[last]:[stage('Следование за меткой',-160,0,false),
+    stage('Огонь по турели у метки',-160,0,true),last],
+    warning:'Для зачёта в бою подойди к метке и попади по врагу рядом с ней. Выстрел в пустоту не засчитывается.'}
+}
+
 // Only compose standard exercises locally. Specific layouts, counts and unusual
 // constraints belong to the planner, which can explicitly report limitations.
 export function planCourse(
@@ -72,6 +112,7 @@ export function planCourse(
   ids: string[],
 ): { stages: Stage[]; warning: string } | undefined {
   if (/наград|штраф|поощр|коэффициент|scoring|метеорит|опасност|перегрев|здоровь|потер[ия]|спор[аыуе]|командн|совместн|вдво[её]м|ускорител|после двух|секунд|показ[аоу]|приоритет|услови|аварийн|щит[ау]?|буксир|радио|переда(?:ть|ёт|ет) груз/i.test(text)) return
+  if (markerCombat(text) && combatResearch.every(id => ids.includes(id))) return guardCourse(oneLesson(text))
   if(escortRequest(text)) {
     const proposal=escortProposal(text,oneLesson(text))
     if(proposal && proposal.stages.every(stage=>escortRequired(stage.escort).every(id=>ids.includes(id)))) return proposal

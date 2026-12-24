@@ -47,7 +47,7 @@ const ai = await mentor(
         p.messages.at(-1).content,
         ['Поиск и добыча руды', 'Сначала жила в 90 единицах, пустой мешок', miningQuestion][maps - 1],
       )
-      assert.equal(commands.maxItems, maps === 3 ? 40 : 0)
+      assert.equal(commands.maxItems, 40) // Receptor unlocks marker placement.
       if (maps === 3) assert.ok(checks)
     }
     const message =
@@ -534,6 +534,33 @@ try {
   assert.ok(trained[0].spec.outputs.includes('drill'))
   assert.deepEqual(trained[1].spec,trained[0].spec)
   assert.deepEqual(trained[1].weights,trained[0].weights)
+  await page.evaluate(() => window.studio.fresh())
+  await page.click('#editorScience')
+  await page.click('#sNew')
+  await panel.locator('textarea').fill('Собери урок. С полным мешком ставь базу выше метки и оператора. В уроке доставки начни с 12/12. Покажи путь домой мимо активной метки. При самообучении награждай за сближение с базой, штрафуй за удаление только при 12/12. После разгрузки отключи оба правила. Проверь, что майнер сам сдаёт 12 единиц.')
+  await page.click('#sSend')
+  await project.getByText('Полный мешок · приоритет базы',{exact:true}).first().waitFor()
+  await project.getByText('Посмотреть первую карту').click()
+  await first.getByText('Открыть на паузе').click()
+  await panel.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(()=>window.snap.tanks[0].material),12)
+  tech.push('turn','gun')
+  await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), user.id)
+  await page.reload()
+  await page.waitForSelector('#toggle:enabled')
+  await page.evaluate(() => window.studio.fresh())
+  await page.click('#editorScience')
+  await page.click('#sNew')
+  await panel.locator('textarea').fill('создай вид и уроки - нужен юнит ккоторый двигается за меткой и стреляет во врагов рядом с меткой')
+  await page.click('#sSend')
+  await project.getByText('Бой у метки · патруль',{exact:true}).first().waitFor()
+  await project.getByRole('button',{name:'Применить',exact:true}).click()
+  assert.equal((await draft()).outputs.fire,true)
+  assert.equal((await draft()).outputs.turn,true)
+  await page.click('#editorScience')
+  await project.getByText('Посмотреть первую карту').click()
+  await first.getByText('Открыть на паузе').click()
+  await panel.waitFor({state:'hidden'})
   assert.equal(maps, 3)
   assert.deepEqual(errors, [])
   console.log(

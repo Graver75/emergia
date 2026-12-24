@@ -356,3 +356,36 @@ test('the patrol is simulated and the same health is installed on a practice cop
     expect(w.living!.mobs.some((m) => m.kind === 'scout')).toBe(true)
   }
 })
+
+import { planCourse } from '../../src/assistant/course'
+import { reviewScene } from '../../src/assistant/courseReview'
+
+test('marker guard follows the next signal and only hits in the marked area pass the exam', () => {
+  const plan = planCourse('Создай вид и уроки, юнит следует за меткой и стреляет по врагам у метки',ids)!
+  expect(plan.stages).toHaveLength(3)
+  const {spec} = courseDesign(starter.spec,plan.stages,ids)
+  const net = create(spec,{seed:7})
+  for (const turn of [0,1,2,3]) {
+    for (const [i,stage] of plan.stages.entries()) {
+      const w = reviewScene(net,stage,ids,turn,432)
+      const t = w.tanks[0]
+      const step = () => { w.ticks++; beforeLessonTick(w); afterLessonTick(w) }
+      step()
+      const reach = () => { t.x = w.marker.x; t.y = w.marker.y; step() }
+      reach()
+      expect(w.adaptive!.passed).toBe(false)
+      if (!i) {
+        expect(Math.hypot(w.marker.x-t.x,w.marker.y-t.y)).toBeGreaterThan(70)
+        reach()
+      } else {
+        expect(w.living!.mobs.some(m=>m.kind==='turret')).toBe(true)
+        recordLessonEvent(w,t,'hit',1,{x:800,y:800})
+        step()
+        expect(w.adaptive!.passed).toBe(false)
+        recordLessonEvent(w,t,'hit',1,w.marker)
+        step()
+      }
+      expect(w.adaptive!.passed).toBe(true)
+    }
+  }
+})

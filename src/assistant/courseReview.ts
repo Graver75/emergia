@@ -131,6 +131,7 @@ function rotate(w: World, steps: string[] | undefined, turn: number) {
   for (const p of [...w.tanks, ...w.loot, ...w.ground, ...w.ores.flatMap((o) => o.chunks)]) move(p)
   if (w.home) move(w.home)
   if (w.marker.active) move(w.marker)
+  if (w.operator && !w.escort) move(w.operator)
   const n = w.side / 32
   w.walls = w.walls.map((id) => {
     const p = { x: ((id % n) + 0.5) * 32, y: (Math.floor(id / n) + 0.5) * 32 }

@@ -124,12 +124,12 @@ export function courseDesign(spec, stages, tech) {
   const wants = new Set(spec.wires)
   const patch = {}
   const add = (...ids) => ids.forEach(id => wants.add(id))
-  const escort = stages.some(p=>p.escort)
+  const escort = stages.some(p=>p.escort || p.layout?.some(o=>o.kind==='operator'))
   const rules = stages.flatMap(s=>s.adaptive?.rules??[]).filter(r=>r.scope!=='self'||!(r.actor>0))
   const needs = (...keys)=>rules.some(r=>keys.includes(r.metric))
   const home = stages.some(p => p.returnHome || p.goal === 'delivery') || needs('toBase','deliver','deliverSpore','firstTrip','trip','trips','sameTrip','tripSpores','minedDelivery','minedSporeDelivery','assistedDelivery','assistedSporeDelivery','killSporeDelivery')
   const mining = stages.some(p => p.goal === 'mining') || needs('cut','remoteCut','sharedCut','work','minedDelivery','minedSporeDelivery','regrown')
-  const marker = stages.some(p => p.followMarker || (p.goal === 'wall' && !p.layout)) || needs('marker','toMarker','remotePickup','remoteCut')
+  const marker = stages.some(p => p.followMarker || p.layout?.some(o=>o.kind==='marker') || (p.goal === 'wall' && !p.layout)) || needs('marker','toMarker','remotePickup','remoteCut')
   const pickup = stages.some(p => p.goal === 'pickup' || (p.goal === 'delivery' && !p.loaded) || p.returnHome)
   const outputs = [...new Set(['fx','fy',...spec.outputs,...(mining ? ['drill'] : [])])]
   const notes = []

@@ -270,3 +270,41 @@ test('a follow-up can remove the base without moving any objects or charging for
   expect(moved.goal).toBe('pickup')
   expect(() => arrange(lab(), moved.layout, tech, 120, false, moved.goal)).not.toThrow()
 })
+
+import { move, objects } from '../../src/engine/physics'
+import { rates } from '../../src/engine/state'
+import { checkedScoring } from '../../src/assistant/lessonRules'
+import { priorityDelivery } from '../../src/assistant/mapCommands'
+
+test('priority delivery keeps both signals and scores only a full bag', () => {
+  const tech = ['mentorMaps','mentorPlan','operator','receptor']
+  const request = 'Собери урок доставки с оператором, начни с 12/12. Мимо метки. Сближение и удаление.'
+  const input = priorityDelivery(request, tech)!
+  const plan = compileLesson(input, tech, undefined, request)
+  const w = lab()
+  if (!('layout' in plan)) throw Error('missing layout')
+  arrange(w, plan.layout, tech, 180, true, 'delivery', plan)
+  const t = w.tanks[0]
+  w.groups[0].overrides = checkedScoring(input.scoring, t.l.b.s)
+  expect(w.marker.active).toBe(true)
+  expect(w.operator).toMatchObject({ x:980, y:896 })
+  expect(t.material).toBe(12)
+  const delta = (vx:number) => {
+    t.vx = vx
+    const before = t.score
+    move(w, rates(w))
+    return t.score - before
+  }
+  expect(delta(-60)).toBeGreaterThan(0)
+  expect(delta(60)).toBeLessThan(0)
+  t.x = w.home!.x + 20
+  objects(w,rates(w))
+  expect(w.delivered).toBe(12)
+  expect(t.material).toBe(0)
+  expect(delta(60)).toBe(0)
+  expect(delta(-60)).toBe(0)
+  expect(w.marker.active).toBe(true)
+  expect(() => compileLesson(input, tech.slice(0,3))).toThrow()
+  expect(() => compileLesson(input, tech.filter(id => id !== 'operator'))).toThrow()
+  expect(() => compileLesson({...input, commands:['marker 0 0','marker 0 1']},tech)).toThrow()
+})

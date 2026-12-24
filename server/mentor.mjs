@@ -7,6 +7,7 @@ import {
   crewRequest,
   checkedCrew,
   compileLesson,
+  priorityDelivery,
   compileStages,
   mapPrompt,
   wantsMap,
@@ -17,7 +18,8 @@ import {
 import { checkSchema, checkLabel, lessonChecks, examTurns } from '../src/assistant/checks.ts'
 import { initialCargo, checkRoute } from '../src/assistant/lessonMap.ts'
 import { escortSchema, escortDefaults, escortRequest, escortRequired, escortStage, validateEscortPlan } from '../src/assistant/escort.ts'
-import { planCourse, wantsProject } from '../src/assistant/course.ts'
+import { research } from '../src/beta/tree.ts'
+import { markerCombat, combatResearch, planCourse, wantsProject } from '../src/assistant/course.ts'
 import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
@@ -1124,6 +1126,8 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           t.messages[0].content +=
             analysisHint + ' Доступные режимы: ' + availableModes(tech).join(', ') + '.'
         const simple = simplePickupEdit(b.text, previousMap)
+        const missingCombat = lesson && markerCombat(b.text) && combatResearch.find(id => !tech.includes(id))
+        const priority = lesson && !team && priorityDelivery(b.text, tech)
         const needed = escortIntent && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
         if (coach) {
           t.coachMode = coach.scope
@@ -1132,6 +1136,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           t.answer = !tech.includes('mentorPlan')
             ? 'Для совместного урока изучи «Планирование». Кредиты не списаны.'
             : 'Урок роя недоступен. Добавь в лабораторию ещё одну версию юнита и повтори запрос. Кредиты не списаны.'
+        } else if (missingCombat) {
+          t.researchId = missingCombat
+          t.answer = 'Для боевой учебной копии сначала изучи «'+research.find(r=>r.id===missingCombat)?.name+'». Затем повтори запрос. Кредиты не списаны.'
+        } else if (priority) {
+          const stage = compileLesson(priority,tech,undefined,b.text)
+          t.reports = [await prepareCourse(uid,t,target,{stages:[{...stage,title:'Полный мешок · приоритет базы'}]},tech)]
+          t.answer = 'Старт с 12 ◆. Оператор стоит рядом, метка активна на пути к базе. Покажи прямой проезд без остановки у метки или включи самообучение. При полном мешке приближение к базе даёт очки, удаление их снимает. После разгрузки оба правила отключаются. Для зачёта юнит сам должен сдать 12 ◆.'
         } else if (needed) {
           const label={mentorMaps:'Учебные карты',mentorPlan:'Планирование',operator:'Оператор',receptor:'Рецептор',drill:'Пила'}[needed]
           t.answer = 'Для урока сопровождения сначала изучи «'+label+'». Кредиты не списаны.'
@@ -1363,7 +1374,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             const input = JSON.parse(call.function.arguments)
             const ids = await current(uid)
             if (typeof input.unavailable === 'string' && input.unavailable.trim())
-              throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 240))
+              throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 1600))
             const roster = mode.facts?.roster
             if(mode.team && !input.crew && !input.stages?.some(s=>s?.crew))
               throw Error('Проверь состав роя. Для совместного урока укажи crew.members из roster.')
@@ -1379,7 +1390,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
               state='done'
             } else if (input.stages !== undefined) {
               const stages = compileStages(input, ids, t.text,roster)
-              if(escortRequest(t.text)) need(stages.some(s=>s.escort),'Нужен этап с оператором')
+              if(escortRequest(t.text)) need(stages.some(s=>s.escort || s.layout?.some(p=>p.kind==='operator')),'Нужен этап с оператором')
               t.reports = [await prepareCourse(uid,t,mode.ref,{stages},ids)]
               t.answer = 'Проверь этапы и подготовку копии перед запуском.'
               state = 'done'
