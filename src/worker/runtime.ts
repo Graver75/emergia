@@ -345,6 +345,14 @@ function savedNet(parent?: { model: { spec: Spec; weights: Record<string, number
 }
 function shelf(data: any) {
   const active = s.runs[s.active]
+  if (data.action === 'science' && data.examReplay) {
+    const run = s.runs.find(r => r.id === data.env && r.course?.id === data.task)
+    const review = run?.review
+    const trial = review?.skills.find(s => s.index === data.skill)?.trials[data.attempt]
+    if (!trial?.recording || review?.ticks !== data.ticks || trial.seed !== data.seed)
+      throw Error('Запись недоступна. Открой актуальную проверку.')
+    return trial.recording
+  }
   if (data.action === 'science' && data.lessonContext) {
     if (!accessIds().includes('mentorMaps')) throw Error('Нужны учебные карты')
     const context = lessonContext(active,data.index)

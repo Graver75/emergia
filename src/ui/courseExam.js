@@ -1,3 +1,4 @@
+import { playAttempt } from './examReplay'
 import { missedLabel } from '../assistant/checks'
 import { escortStage } from '../assistant/escort'
 import { metrics as metricNames } from '../assistant/adaptive'
@@ -217,7 +218,7 @@ function contribution(j, member, skill, stage) {
   return memberBox
 }
 
-function trialRow(v, skill, i, stage) {
+function trialRow(v, skill, i, stage, run) {
   const row = tag('details', '', 'mpTrial')
   row.open = i === skill.trials.findIndex((t) => !t.passed)
   const summary = tag('summary')
@@ -282,6 +283,19 @@ function trialRow(v, skill, i, stage) {
       reasonBlock.append(tag('small', criterion))
     } else reasonBlock.append(tag('strong', reason))
     body.append(reasonBlock)
+    if(v.recorded){
+      const watch=tag('button','▶  Смотреть повтор','efWatch')
+      watch.type='button'
+      watch.onclick=async()=>{
+        watch.disabled=true
+        try{
+          const raw=await window.speciesTree.science({examReplay:true,task:run.id,env:run.env,ticks:run.review.ticks,skill:skill.index,attempt:i,seed:v.seed})
+          if(watch.isConnected)playAttempt(raw,stage.title+' · Попытка №'+(i+1),reasonBlock.querySelector('strong').textContent,v)
+        }catch(e){watch.textContent=e.message||'Запись недоступна'}
+        finally{watch.disabled=false}
+      }
+      body.append(watch)
+    }else body.append(tag('small','Записи этой попытки нет. Повторы сохраняются при новой проверке.'))
   }
   const metrics = [v.turn * 90 + '°']
   if (v.seed != null) metrics.push('карта ' + v.seed)
@@ -388,7 +402,7 @@ export function reviewPanel(run, stages, button, retry) {
         item.append(correction)
       }
     }
-    skill.trials.forEach((v, i) => item.append(trialRow(v, skill, i, stage)))
+    skill.trials.forEach((v, i) => item.append(trialRow(v, skill, i, stage, run)))
     panel.append(item)
   }
   if (r.history?.length) {

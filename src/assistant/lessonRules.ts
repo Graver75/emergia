@@ -1,3 +1,4 @@
+import { reviewSummary } from './examRecording'
 import { rates, type World } from '../engine/state'
 import { escortRates, totals, requires, sections } from '../engine/rules'
 import defaults from '../protocol/defaults.json'
@@ -104,7 +105,7 @@ export function lessonContext(w: World, index: number) {
             count: trials.length,
           })),
         }
-      : report
+      : reviewSummary(report)
   const roster = w.groups
     .flatMap(({ b }, index) => (b.s.removed ? [] : [{ index, name: b.s.name, outputs: b.s.outputs }]))
     .slice(0, 10)

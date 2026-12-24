@@ -1,3 +1,4 @@
+import { recordExam } from './examRecording'
 import type { Net } from '../brain/net'
 import { hull, spawn, world, type Point, type World } from '../engine/state'
 import { advanceDrill, tick } from '../engine/loop'
@@ -53,6 +54,7 @@ export type Attempt = {
   reason?: string
   moment?: Moment
   actor?: number
+  recording?: string
   trace?: Moment[]
   log?: { tick: number; title: string }[]
   conditions?: boolean[]
@@ -246,7 +248,7 @@ function obstacle(stage: Exercise, w: World, best: number, touched: boolean) {
   if (stage.goal === 'pickup' || (!c.picked && !stage.loaded && !stage.cargo)) return 'collect 1'
   return stage.returnHome ? 'deliver 12' : 'deliver 1'
 }
-function* race(w: World, stage: Exercise, turn: number): Generator<void, Attempt> {
+function* race(w: World, stage: Exercise, turn: number, record = true): Generator<void, Attempt> {
   const adaptive = w.adaptive
   const learner = w.groups[0]
   // Legacy courses get this counter from the per-item penalty latch. New
@@ -295,6 +297,7 @@ function* race(w: World, stage: Exercise, turn: number): Generator<void, Attempt
       trails.set(unit.species, path)
     }
   }
+  const tape = record ? recordExam(w) : undefined
   if (adaptive) sample()
   let incident: Moment | undefined
   let best = 0,
@@ -305,6 +308,7 @@ function* race(w: World, stage: Exercise, turn: number): Generator<void, Attempt
   for (let i = 0; i < limit * 60; i++) {
     const hp = first.hp
     tick(w)
+    if (w.ticks % 6 === 0) tape?.capture()
     // Frozen runs must not even accumulate examples for a later replay.
     for (const g of w.groups) g.obs.length = 0
     if (adaptive) {
@@ -384,6 +388,7 @@ function* race(w: World, stage: Exercise, turn: number): Generator<void, Attempt
       trial.reason = missed === 'adaptive' ? adaptive.missed : missedLabel(missed)
     }
   }
+  if (!passed && tape) trial.recording = tape.finish()
   return trial
 }
 
@@ -548,12 +553,12 @@ function* adaptiveSkill(
     }
     if (trials.length >= exam.min) review.total++
     const trial = yield* race(scene, stage, turn)
-    if (baseline) trial.before = comparison(yield* race(baseline, stage, turn))
+    if (baseline) trial.before = comparison(yield* race(baseline, stage, turn, false))
     if (stage.crew) {
       trial.without = []
       for (const [member, g] of scene.groups.entries()) {
         const reduced = reviewScene(model, stage, ids, turn, mapSeed, current, member)
-        const result = yield* race(reduced, stage, turn)
+        const result = yield* race(reduced, stage, turn, false)
         trial.without.push({ member, name: g.b.s.name, ...comparison(result) })
       }
     }

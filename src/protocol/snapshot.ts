@@ -1,4 +1,5 @@
 import {layout, inputColumn} from '../brain/routes'
+import {reviewSummary} from '../assistant/examRecording'
 import { passedLesson } from '../assistant/courseReview'
 import { eligible, sharingProgress, sharingInterval } from '../training/sharing'
 import { timings } from '../training/demo'
@@ -443,7 +444,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
           missed:run.adaptive.missed,events:run.adaptive.events,log:run.adaptive.log,
           progress:run.adaptive.progress.map(({count,seconds,satisfied,active,blocked})=>({count,seconds,satisfied,active,blocked}))}}),
         ...(run.crew && {crew:run.crew,crewState:run.crewState}),
-        programStages:run.curriculum,shows:run.practiceStage?.shows, review: run.review, outdated: !!run.review && run.ticks !== run.review.ticks,
+        programStages:run.curriculum,shows:run.practiceStage?.shows, review: reviewSummary(run.review), outdated: !!run.review && run.ticks !== run.review.ticks,
         rules: {...run.groups[0].overrides,...run.escort?.rates}, rewardsEnabled: run.rewardsEnabled !== false, training: run.mode === 'train',
         ...(c.goal === 'mining' && { oreSensor: run.groups[0].b.s.wires.some(i => [0,7,14,60,69,78].includes(i)) }),
         ...(run.escort && {escort:true, progress:lessonProgress(run)}), passed, active: run === w, env: run.id, seconds: Math.floor(run.time) }]

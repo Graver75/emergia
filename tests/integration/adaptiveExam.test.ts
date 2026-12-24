@@ -96,6 +96,11 @@ test('replays use the same held-out starts; retraining changes them and isometri
     expect(seen.has(examGeometry(replay))).toBe(false)
     seen.add(examGeometry(replay))
     expect(t.moment).toMatchObject({ seconds: 10, hp: 100, cargo: 12 })
+    const tape = JSON.parse(t.recording!)
+    expect(tape.frames[0].tick).toBe(0)
+    expect(tape.frames[0].units[0].slice(2,4)).toEqual([Math.round(t.start![0].x),Math.round(t.start![0].y)])
+    expect(tape.frames.at(-1).tick).toBe(600)
+    expect(tape.frames.at(-1).units[0][6]).toBe(12)
     expect(t.trace!.length).toBeLessThanOrEqual(12)
     expect(t.trace!.at(-1)).toEqual(t.moment)
   }

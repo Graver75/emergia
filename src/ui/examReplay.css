@@ -1,0 +1,133 @@
+dialog.examFilm {
+  width: min(94vw, 990px);
+  height: min(94dvh, 930px);
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0;
+  border: 1px solid #33586d;
+  border-radius: 17px;
+  color: #d9ecfa;
+  background: #0d1e2d;
+  font: 14px system-ui;
+  box-shadow: 0 20px 70px #0009;
+  overflow: hidden;
+}
+dialog.examFilm[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.examFilm::backdrop {
+  background: #020a13c9;
+  backdrop-filter: blur(5px);
+}
+.examFilm header,
+.examFilm .efBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.examFilm header,
+.examFilm footer {
+  padding: 14px 18px;
+  background: linear-gradient(115deg, #0f2c39, #112132 50%);
+}
+.examFilm h2 {
+  font-size: 16px;
+  margin: 4px 0 0;
+}
+.examFilm small {
+  color: #69efda;
+  font: bold 11px monospace;
+  letter-spacing: 1.6px;
+}
+.examFilm section {
+  min-height: 0;
+  position: relative;
+  background: radial-gradient(#224053 1px, transparent 1px) #081621;
+  background-size: 20px 20px;
+}
+.examFilm canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.examFilm .efHud,
+.examFilm .efView {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.examFilm .efHud {
+  left: 10px;
+  right: auto;
+  max-width: 65%;
+  padding: 8px;
+  color: #aff8ed;
+  background: #071723e8;
+  border: 1px solid #275164;
+  border-radius: 9px;
+  font: 600 13px system-ui;
+}
+.examFilm strong {
+  color: #ffbd89;
+  font-size: 13px;
+}
+.examFilm button,
+.examFilm select,
+#science .mpTrial .efWatch {
+  padding: 8px 12px;
+  border: 1px solid #34516a;
+  border-radius: 8px;
+  background: #10293b;
+  color: #dbf5ff;
+  cursor: pointer;
+  font: 600 13px system-ui;
+}
+.examFilm button:hover {
+  border-color: #6bfbe1;
+}
+.examFilm input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  accent-color: #5cecd3;
+  cursor: pointer;
+}
+.examFilm time {
+  margin-right: auto;
+  font: 600 14px monospace;
+}
+.examFilm .efPlay,
+#science .mpTrial .efWatch {
+  color: #082129;
+  background: #65ead4;
+  min-width: 100px;
+}
+#science .mpTrial .efWatch {
+  width: 100%;
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .examFilm .efBar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .examFilm time {
+    font-size: 12px;
+  }
+  .examFilm header,
+  .examFilm footer {
+    padding: 10px;
+  }
+  .examFilm .efHud {
+    font-size: 11px;
+    max-width: 56%;
+  }
+  .examFilm .efJump {
+    flex: 1;
+  }
+  .examFilm h2 {
+    font-size: 14px;
+  }
+}
