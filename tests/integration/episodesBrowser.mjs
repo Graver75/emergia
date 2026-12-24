@@ -307,7 +307,7 @@ try {
   await p.locator('#sRefs').getByText('публикация 0').click()
   await p.click('#sLocal')
   await chat.locator('input[type=checkbox]').check()
-  await chat.getByText('Проверка навыков', { exact: true }).click()
+  await chat.getByRole('button', { name:'Проверка навыков', exact: true }).click()
   await chat.getByText('Возврат', { exact: false }).first().waitFor()
   await chat.getByText('План урока', { exact: true }).click()
 
@@ -405,8 +405,15 @@ try {
   await p.locator('#sRefs').getByText('до правок').waitFor({ timeout: 5000 })
   await grip.dblclick()
   assert.equal((await chat.boundingBox()).width, 510)
-  await p.locator('#sResults .channel').first().click()
-  await p.locator('#sResults .signalDesc').waitFor()
+  async function inspectDraft() {
+    await p.locator('#sRefs .blueprint').waitFor()
+    if (!await p.locator('#sLab').evaluate(el=>el.open)) await p.locator('#sLab > summary').click()
+    await p.locator('#sManual').getByRole('button',{name:'Архитектура',exact:true}).first().click()
+  }
+  await inspectDraft()
+  const architecture = p.locator('#sResults .inspectSpecies, #sLog .architectureIntro')
+  await architecture.locator('.channel').first().click()
+  await architecture.locator('.signalDesc').waitFor()
   await chat.screenshot({ path: '.tools/mentor-scope.png' })
   await p.locator('#sQuick').getByText('Итоги экспедиций').click()
   await p.locator('#sResults').getByText('всего доставлено').waitFor({ timeout: 5000 })
@@ -426,8 +433,8 @@ try {
   await p.evaluate(() => window.studio.open('create'))
   await p.screenshot({ path: '.tools/mentor-editor.png' })
   await p.click('#editorScience', { timeout: 5000 })
-  await p
-    .locator('#sResults')
+  await inspectDraft()
+  await architecture
     .getByText('Рой с нуля', { exact: false })
     .first()
     .waitFor({ timeout: 5000 })
@@ -458,7 +465,8 @@ try {
   await p.locator('#sLog').getByText('Применить к черновику').click()
   await chat.waitFor({ state: 'hidden' })
   await p.click('#editorScience')
-  await p.locator('#sResults').getByText('Своя база').waitFor()
+  await inspectDraft()
+  await architecture.getByText('Своя база').waitFor()
   await chat.getByText('Настроить возврат', { exact: true }).click()
   await chat.getByText('обе команды тяги уже подключены', { exact: false }).waitFor()
   await p.fill('#science textarea', 'создай учебную карту для тренировки возврата домой')
@@ -510,7 +518,7 @@ try {
   await p.evaluate(() => window.studio.open('create'))
   await p.click('#editorScience')
   await p.locator('#sRefs .blueprint').waitFor()
-  await p.fill('#science textarea', 'создай урок объезда стены и подбора материала без базы')
+  await p.fill('#science textarea', 'создай урок объезда стены и подбора материала без базы, 5 стартов слева и 2 материала справа')
   await p.click('#sSend')
   const pickup = map.filter({ hasText: 'Объезд стены и подбор без базы' })
   async function openPickup(card) {
