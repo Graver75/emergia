@@ -219,7 +219,8 @@ export async function arion(payload) {
       'Content-Type': 'application/json',
     },
     body: json(payload),
-    signal: AbortSignal.timeout(45000),
+    // Leave headroom under the 200 s reverse proxy timeout.
+    signal: AbortSignal.timeout(150_000),
   })
   need(r.ok, 'Arion недоступен')
   return r.json()
@@ -1348,11 +1349,16 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
     })
     if (!result.payload) return result
     const start = Date.now()
-    const response = await invoke(result.payload).catch(() => null)
+    let timedOut = false
+    const response = await invoke(result.payload).catch((err) => {
+      timedOut = err?.name === 'TimeoutError'
+      return null
+    })
     return lock(async () => {
       const t = await get(uid, b.id)
       if (!t) return {}
       t.ms += Date.now() - start
+      if (timedOut) t.timedOut = true
       const usage = response?.usage
       let state = 'uncertain'
       if (

@@ -75,7 +75,7 @@ const states = {
   running: 'Идёт расчёт',
   paused: 'Пауза',
   cancelled: 'Остановлено',
-  uncertain: 'Расход не подтверждён. Без автоповтора',
+  uncertain: 'Ответ не получен',
   limit: 'Достигнут лимит',
   error: 'Нет ответа',
 }
@@ -1735,8 +1735,13 @@ export function setupScience(index, colony) {
       const status = t.lessonRepairs && t.state==='done' && t.reports?.length
         ? 'Готово · автокоррекций ' + t.lessonRepairs : states[t.state]
       log.append(costStrip(t, calculating ? progress+' · шаг '+(t.step+1) : status))
-      if (t.state === 'cancelled' && t.stop === 'pause' && !t.answer && !current) {
-        log.append(node('p', 'Ответ не сохранился при паузе. Можно вернуть текст вопроса и проверить вложения перед повторной отправкой.'),
+      if (t.state === 'uncertain') {
+        const reason = t.timedOut ? 'Истекло время ожидания ответа.' : 'Сервис не подтвердил выполнение запроса.'
+        const charge = t.spent ? `За предыдущие шаги списано ${t.spent} кр.` : 'Кредиты не списаны.'
+        log.append(node('p', reason + ' ' + charge + ' Автоматического повтора не будет.'))
+      }
+      if ((t.state === 'uncertain' || (t.state === 'cancelled' && t.stop === 'pause')) && !t.answer && !current) {
+        log.append(node('p', 'Можно вернуть текст вопроса и проверить вложения перед повторной отправкой.'),
           button('Вернуть вопрос', () => {
             if (text.value.trim() && text.value !== t.text && !confirm('Заменить текст в поле ввода исходным вопросом?')) return
             reading(false)

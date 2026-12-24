@@ -20,6 +20,7 @@ let calls = 0
 const ai = await mentor(db, serial, async (p) => {
   calls++
   if (calls === 5) throw Error('disconnect')
+  if (calls === 6) throw new DOMException('deadline', 'TimeoutError')
   const message =
     p.messages.at(-1).role === 'tool'
       ? { role: 'assistant', content: 'Зелёный' }
@@ -92,6 +93,11 @@ const next = await run({ ...msg, step: 1 })
 assert.equal(next.state, 'done')
 assert.equal((await list()).balance, 53)
 assert.equal((await run({ ...msg, id: 'request-456' })).state, 'uncertain')
+const timeout = await run({ ...msg, id: 'request-timeout' })
+assert.equal(timeout.state, 'uncertain')
+assert.equal(timeout.timedOut, true)
+assert.equal(timeout.spent, 0)
+assert.equal(calls, 6)
 assert.equal((await list()).balance, 53)
 const cancelled = await run({ ...msg, id: 'request-789' })
 assert.equal(cancelled.state, 'paused')
