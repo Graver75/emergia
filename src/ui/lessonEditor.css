@@ -113,6 +113,10 @@
   background: linear-gradient(130deg, #12293b, #0d1c30);
   border-color: #49708b;
 }
+#science .mpActions .mpEditHint {
+  color: #b6cadd;
+  font-size: 12px;
+}
 #science .mpList :is(.mpEditor, .mpCompare, .mpTelemetry) {
   margin: 8px 12px 12px 44px;
 }

@@ -1705,6 +1705,8 @@
   let previewTimer = 0;
   let baseline = null;
   let originalDraft="",pendingRelease=null;
+  // A plan owns only the current editing session. Never put its callback in a saved draft.
+  let lessonReturn = null;
   function hasEdits(){return view==="edit"&&!!originalDraft&&originalDraft!==JSON.stringify(draft)}
   function changed(){return !!window.colonyLimits&&hasEdits()}
   function discard(){return !changed()||confirm("В конструкторе есть несохранённые изменения. Выйти без них?")}
@@ -1825,6 +1827,7 @@
 
   function open(next, force) {
     if(next!=="edit"&&!discard())return;
+    if(next!=="edit")lessonReturn=null;
     if(window.colonyLimits&&next==="edit"&&!force&&view!=="edit"){openFresh();return}
     if (next === "create") {
       openFresh();
@@ -1865,6 +1868,7 @@
 
   function close() {
     if(!discard())return;
+    lessonReturn = null;
     const leaveWatch = view === "monitor";
     catalogDismissed = false;
     view = "catalog";
@@ -1998,6 +2002,7 @@
   }
 
   function resetDraft() {
+    lessonReturn = null;
     selectedSensor = undefined;
     draft.kit=undefined;
     draft.rules = {};
@@ -2024,6 +2029,7 @@
   }
 
   function applyVersion(item) {
+    lessonReturn = null;
     selectedSensor = undefined;
     const spec = (item && item.spec) || {};
     draft.kit=structuredClone(spec.kit);draft.name = spec.name || item.name || "вид";
@@ -2092,6 +2098,7 @@
     return l&&b&&(b.hidden.length>l.layers||b.hidden.some(n=>n>l.width)||b.wires?.some(i=>!l.wires.includes(i)));
   }
   function loadSpecies(row) {
+    lessonReturn = null;
     if(lockedDesign(row))return openFresh();
     const body = row.body || {
       inputs: ["dome", "memory", "touch", "body"],
@@ -2387,6 +2394,37 @@
     });
   }
 
+  function setNetwork(next,reset) {
+    draft.kit=structuredClone(next.kit);
+    draft.hidden=next.hidden.slice();
+    draft.activations=next.activations.slice();
+    draft.wires=Object.fromEntries(allWires().map(w=>[w.index,next.wires.includes(w.index)]));
+    draft.outputs=Object.fromEntries(catalog().outputs.map(o=>[o.key,next.outputs.includes(o.key)]));
+    syncInputsFromWires();
+    if(reset)draft.wantWeights=false;
+    notice="";
+  }
+
+  function editLesson({spec,index,reset,back}) {
+    if(!spec.wires.every(i=>allWires().some(w=>w.index===i)) ||
+        !spec.outputs.every(key=>catalog().outputs.some(o=>o.key===key)))
+      throw Error("Часть сигналов или команд недоступна в конструкторе.");
+    if (view!=="edit") {
+      const row=snap?.species.find(x=>x.index===index && !x.gone);
+      if (row && !lockedDesign(row)) loadSpecies(row);
+      else {
+        openFresh();
+        draft.name=spec.name;
+      }
+    }
+    captureBaseline();
+    selectedSensor=allWires().find(w=>spec.wires.includes(w.index)&&!wireOn(w))?.group;
+    setNetwork(spec,reset);
+    lessonReturn=back;
+    renderEdit();
+    editor.querySelector(".lesson-draft").scrollIntoView({block:"nearest"});
+  }
+
   function renderEdit() {
     if (editor.hidden) window.speciesTree?.refreshCatalog();
     if (draft.editing == null && !draft.wires) draft.wires = starterWires();
@@ -2440,7 +2478,7 @@
     release.className = "primary";
     release.textContent = window.colonyLimits?"Выпустить в лаборатории":"Выпустить на арену";
     release.addEventListener("click", ()=>releaseDraft());
-    if(!draft.versionId&&window.openTuning&&snap.species.some(x=>!x.gone)&&(!window.colonyLimits||window.colonyLimits.ids.some(k=>k==="gain"||k==="threshold"))){
+    if(!lessonReturn&&!draft.versionId&&window.openTuning&&snap.species.some(x=>!x.gone)&&(!window.colonyLimits||window.colonyLimits.ids.some(k=>k==="gain"||k==="threshold"))){
       const tune = document.createElement("button");
       tune.id = "tuneNetwork";
       tune.type = "button";
@@ -2548,7 +2586,10 @@
       notice = "";
       paintError();
     });
-    people.append(peopleText, peopleInput, peopleOut);
+    if (lessonReturn) {
+      peopleText.textContent = "Состав роя и награды";
+      people.append(peopleText, document.createTextNode("Настраиваются в плане"));
+    } else people.append(peopleText, peopleInput, peopleOut);
 
     const card = document.createElement("section");
     card.className = "schema-card";
@@ -2637,14 +2678,7 @@
             diff(label,kit[key],next.kit[key]);
           if(!changes.length)return false;
           if(changedWires.length)selectedSensor=changedWires.at(-1).group;
-          draft.kit=structuredClone(next.kit);
-          draft.hidden=next.hidden.slice();
-          draft.activations=next.activations.slice();
-          draft.wires=Object.fromEntries(allWires().map(w=>[w.index,next.wires.includes(w.index)]));
-          draft.outputs=Object.fromEntries(catalog().outputs.map(o=>[o.key,next.outputs.includes(o.key)]));
-          syncInputsFromWires();
-          if(reset)draft.wantWeights=false;
-          notice='';
+          setNetwork(next,reset);
           renderEdit();
           const result=document.createElement('div');
           result.className='design-result';
@@ -2671,13 +2705,34 @@
             spec:structuredClone({...draftRecipe(),name,color:hexToRgb(draft.color),population:1,wires:enabledWires()})
           };
         };
-        window.openScience({lessonSource,applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
-          spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})});
+        const ref={lessonSource,applyDesign,editorIndex:draft.editing,type:'blueprint',id:crypto.randomUUID(),label:'Снимок схемы · '+name,
+          spec:structuredClone({name,kit,hidden,activations,outputs,wires:enabledWires()})};
+        if(!lessonReturn)return window.openScience(ref);
+        try {
+          lessonReturn(ref);
+        } catch(e) {
+          const message=editor.querySelector(".lesson-draft [role=status]");
+          message.textContent=e.message;
+          message.scrollIntoView({block:"nearest"});
+        }
       };
-      actions.insertBefore(mentor,actions.firstChild);
+      if (lessonReturn) {
+        const banner=document.createElement("div");
+        banner.className="design-result lesson-draft";
+        banner.innerHTML='<strong>Учебная копия</strong><small>Измени схему и нажми «К плану». Все этапы пройдут на этой конфигурации. Исходный вид сохранится.</small><span role="status"></span>';
+        main.prepend(banner);
+        mentor.textContent="К плану →";
+        mentor.title="Использовать эту конфигурацию во всех уроках плана";
+        save.remove();
+        release.replaceWith(mentor);
+      } else actions.insertBefore(mentor,actions.firstChild);
     }
     const body = document.createElement("div");
     body.className = "editor-body";
+    if (lessonReturn) {
+      const status = main.querySelector(".lesson-draft [role=status]");
+      body.oninput = body.onclick = () => { status.textContent = ""; };
+    }
     body.append(versionPicker(), stage, main);
     editor.append(bar, body);
     requestAnimationFrame(() => drawLinks(graph, svg));
@@ -2871,6 +2926,10 @@
       renderEdit();
       editor.querySelector(".editor-main").scrollTop = top;
     });
+    if (lessonReturn) {
+      host.hidden = true;
+      return;
+    }
     draft.rules ||= {};
     if(gear) gear.onchange=(event)=>{if(event.target.id==="pointSource")ruleDraft(host,"Точка")};
     window.behavior.render(host,snap,{spec,overrides:draft.rules,copy(){
@@ -3947,6 +4006,7 @@
   window.emptyEnvName = () => String(emptyName || "").trim() || "пустая";
   window.addEventListener("tech-access",()=>{if(view==="edit"&&!editor.hidden)renderEdit();if(view==="catalog")renderCatalog();if(view==="world")renderWorld()});
   window.studio = {
+    editLesson,
     editorDraft:()=>hasEdits()?structuredClone(draft):null,
     refreshVersions:()=>{if(view==="edit")editor.querySelector(".design-source")?.replaceWith(versionPicker())},
     resumeDraft:data=>{

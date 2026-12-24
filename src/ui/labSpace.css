@@ -1242,6 +1242,30 @@ body #editor .design-result,
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+body #editor .lesson-draft {
+  padding: 11px 16px;
+  margin-bottom: 10px;
+  border-color: #29706e;
+  background:
+    radial-gradient(ellipse at 0% 50%, #12505577, transparent 70%),
+    radial-gradient(#4bcbb720 1px, transparent 1px) 0 0 / 16px 16px, #0b2333;
+}
+body #editor .lesson-draft strong::before {
+  content: "◈";
+  margin-right: 8px;
+  text-shadow: 0 0 10px #6cffe6;
+}
+body #editor .lesson-draft [role='status'] {
+  color: #ffba83;
+}
+body #editor .lesson-draft [role='status']:empty {
+  display: none;
+}
+body #editor:has(.lesson-draft) .topbar #editorScience {
+  background: #64e6d0;
+  color: #06282b;
+  font-weight: 750;
+}
 body #editor .design-result strong {
   color: #74efda;
 }

@@ -3,7 +3,7 @@ import {cosIcon} from './cosmos'
 import scienceStyles from './science.css?inline'
 import mentorStyles from './mentorPanel.css?inline'
 import { courseCard, projectCard, courseShortcut } from './mentorPlan'
-import { copyComparison, rewardsPanel, examLabel } from './lessonEditor'
+import { chosenDesign, copyComparison, rewardsPanel, examLabel } from './lessonEditor'
 import lessonStyles from './lessonEditor.css?inline'
 import { planCourse, wantsProject } from '../assistant/course'
 import { escortDefaults, escortRequired, escortTitles } from '../assistant/escort'
@@ -130,6 +130,7 @@ export function setupScience(index, colony) {
   open.id = 'labScience'
   if (index) document.querySelector('#context')?.prepend(open)
   let replay
+  let courseCopy
   let mapDraft
   let lessonMode = false, projectMode = false, hasProject = false, coachTarget
   const canProject = () => colony && !diagnostic() && tech().includes('mentorPlan')
@@ -570,7 +571,7 @@ export function setupScience(index, colony) {
               if (fromDraft || setup?.notes.length) {
                 if (fromDraft && editor?.id !== r.id) throw Error('Прикрепи актуальную схему')
                 const bp = fromDraft ? editor.lessonSource() : { index:data.index, spec:structuredClone(data.model.spec) }
-                if (setup || (v.goal === 'delivery' && initialCargo(v) > 0)) {
+                if (!setup?.chosen && (setup || (v.goal === 'delivery' && initialCargo(v) > 0))) {
                   const patch = setup?.patch ?? returnPatch(bp.spec)
                   if (Object.keys(patch).length) {
                     const result = design(bp.spec, patch, tech())
@@ -639,7 +640,9 @@ export function setupScience(index, colony) {
                     ' · в общий фонд '+Math.round((v.crew.share??0.5)*100)+'%')] : []),
                   ...v.adaptive.rules.map((rule,i)=>node('small',(i+1)+' · '+rule.title+(rule.required?' · обязательно':''))),
                 ] : []),
-                ...(setup ? [copyComparison(r.spec,setup,plan.fresh)] : []),
+                ...(setup ? [copyComparison(setup.original ?? r.spec,setup,plan.fresh)] : []),
+                ...(setup?.editCopy ? [button(setup.chosen ? 'Редактировать копию' : 'Применить',
+                  () => setup.editCopy(v.course.program,setup))] : []),
                 ...(!building && !v.course && canProject() && index && v.goal!=='ore' && !(v.goal==='wall' && v.layout)
                   ? [button('Настроить в редакторе',()=>localCourse(r,v))] : []),
                 ...(escort ? [] : [node(
@@ -689,7 +692,10 @@ export function setupScience(index, colony) {
                           approval: plan.approval,
                         })
                         replay?.leave()
-                        if (fromDraft) editor.lessonSource(true)
+                        if (fromDraft) {
+                          editor.lessonSource(true)
+                          courseCopy = undefined
+                        }
                         dialog.close()
                       }),
                       button('Отмена', () => stage.remove()),
@@ -1330,6 +1336,34 @@ export function setupScience(index, colony) {
     card.querySelector('.mpEditor').open=true
     card.scrollIntoView({block:'start'})
   }
+  // Return to the same plan (including local unsaved stages), with a new
+  // blueprint stamp and no approval from a preview of the old configuration.
+  function returnToPlan(t, x, planThread, stages, next) {
+    const { editorIndex, applyDesign, lessonSource, ...snapshot } = next
+    const source = lessonSource()
+    design(source.spec,{},tech())
+    if (!['fx','fy'].every(key=>next.spec.outputs.includes(key)))
+      throw Error('Для уроков нужны обе команды тяги. Включи силу X и силу Y.')
+    if (stages.some(s=>s.goal==='mining') && !next.spec.outputs.includes('drill'))
+      throw Error('Для добычи руды подключи команду «Пила».')
+    thread = planThread
+    editor = next
+    courseCopy = {task:t.id,thread,editor,stages,snapshot,
+      fresh:editorIndex==null && !source.versionId && !source.weights}
+    refs = [snapshot,...refs.filter(item=>item.type!=='blueprint').slice(0,7)]
+    $('#sLocal').hidden = true
+    answer.replaceChildren()
+    render()
+    const previous = [...log.querySelectorAll('.mentorPlan')].find(card=>card.dataset.task===t.id)
+    const updated = planPanel(t,x)
+    if (previous) previous.replaceWith(updated)
+    else log.append(updated)
+    if (!dialog.open) dialog.showModal()
+    reading(true)
+    updated.querySelector('.mpCompare').open=true
+    updated.querySelector('.mpActions button')?.focus({preventScroll:true})
+    updated.querySelector('.mpActions')?.scrollIntoView({block:'center'})
+  }
   function planPanel(t,x) {
     const report = x.report
     const edit = () => {
@@ -1379,15 +1413,49 @@ export function setupScience(index, colony) {
       }),
     })
     const ref = t.refs[x.args.ref]
-    const lead = ref.type==='blueprint' ? editor?.editorIndex : (local.get(ref.id)?.index ?? index?.())
+    const bound = courseCopy?.task === t.id && courseCopy.thread === thread && courseCopy.editor === editor
     const roster = window.speciesTree?.lessonRoster?.() ?? []
+    const lead = editor ? editor.editorIndex : (local.get(ref.id)?.index ?? index?.())
+    const stages = bound ? courseCopy.stages : report.stages
     let setup = report.setup
-    try { setup = courseDesign(ref.spec,report.stages,tech()) } catch { /* Older plans can reference locked research. */ }
-    const program = { ...report,setup }
+    if (bound) {
+      setup = chosenDesign(ref.spec,editor.spec)
+      setup.reset ||= courseCopy.fresh
+    } else {
+      try { setup = courseDesign(ref.spec,stages,tech()) } catch { /* Older plans can reference locked research. */ }
+    }
+    const program = { ...report,stages,setup }
+    const editCopy = index && window.studio?.editLesson && setup.spec && ((draftStages, proposal=setup) => {
+      if (current) throw Error('Дождись завершения текущего вопроса.')
+      if (bound) {
+        courseCopy.stages = draftStages
+        answer.replaceChildren()
+        dialog.close()
+        return
+      }
+      if (editor) editor.lessonSource()
+      const row = roster.find(item=>item.index===lead)
+      const sameSource = row?.name === ref.spec.name && ref.type === 'local'
+      if (!editor && !sameSource && !confirm('Исходная сеть не прикреплена. Открыть учебную копию с новыми весами?')) return
+      if (editor && editor.id !== ref.id && JSON.stringify(editor.spec) !== JSON.stringify(ref.spec) &&
+          !confirm('Заменить текущую схему в конструкторе на учебную копию из этого плана?')) return
+      const planThread = thread
+      const { spec, reset } = proposal
+      design(spec,{},tech())
+      window.studio.editLesson({
+        spec, reset, index:sameSource ? lead : null,
+        back:next => returnToPlan(t,x,planThread,courseCopy?.task===t.id ? courseCopy.stages : draftStages,next),
+      })
+      answer.replaceChildren()
+      dialog.close()
+    })
     return courseCard(t,program,{
-      button, edit, unit:ref.spec.name,
+      button, edit, editCopy, unit:setup.spec?.name ?? ref.spec.name,
       source:ref.spec, lead, roster, tech:tech(),
-      dirty:()=>answer.querySelector('.planLesson')?.remove(),
+      dirty:stages=>{
+        if (bound && courseCopy?.task===t.id) courseCopy.stages = stages
+        answer.querySelector('.planLesson')?.remove()
+      },
       show:async member=>{
         dialog.close()
         await window.speciesTree.train(member)
@@ -1410,7 +1478,9 @@ export function setupScience(index, colony) {
         if (!index) throw Error('Открой этот диалог из лаборатории')
         if ((i || retry) && editor) throw Error('Заверши редактирование и вернись к учебной карте')
         const id = thread
-        let r = editor && refs.find(r=>r.id===editor.id)
+        if (bound && (courseCopy?.task!==t.id || courseCopy.editor!==editor))
+          throw Error('Открой актуальную учебную копию в конструкторе.')
+        let r = bound ? courseCopy.snapshot : editor && refs.find(r=>r.id===editor.id)
         if (!r) {
           window.arena.send({op:'stop'})
           const at = i || retry ? 0 : (local.get(ref.id)?.index ?? index())
@@ -1420,13 +1490,15 @@ export function setupScience(index, colony) {
           local.set(d.ticket,{...d,index:at})
           r={type:'local',id:d.ticket,spec:d.model.spec,label:d.model.spec.name+' · копия'}
         }
-        if (!i && !retry && r.spec.name!==ref.spec.name)
+        if (!bound && !i && !retry && r.spec.name!==ref.spec.name)
           throw Error('Открой вид «'+ref.spec.name+'» в конструкторе или на учебной карте')
-        const setup = i===0 && !retry ? courseDesign(r.spec,stages,tech()) : null
+        const firstSetup = i===0 && !retry
+          ? { ...(bound ? setup : courseDesign(r.spec,stages,tech())), editCopy }
+          : null
         answer.replaceChildren()
         reading(true)
         preview(answer,'planLesson',{...stage,...(revise && {revise:true}),course:{thread,index:i,count:stages.length,program:stages,...(retry && {retry:retry.env})}},
-          r,t.id,false,true,setup,routeOnly)
+          r,t.id,false,true,firstSetup,routeOnly)
         answer.scrollIntoView({block:'start'})
       },
     })
@@ -1924,6 +1996,7 @@ export function setupScience(index, colony) {
     selectedProject = undefined
     const wasEditor = !!editor
     editor = ref?.type === 'blueprint' ? ref : null
+    if (courseCopy?.editor !== editor) courseCopy = undefined
     origin = null
     episodes = []
     if (editor || wasEditor) {

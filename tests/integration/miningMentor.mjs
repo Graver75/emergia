@@ -126,7 +126,7 @@ try {
         },
       })
     if (path === '/api/model/0') return r.fulfill({ json: { ...starter, version: 1, kind: 'model' } })
-    if (path === '/api/library') return r.fulfill({ json: { nodes: [] } })
+    if (path === '/api/library') return r.fulfill({ json: { nodes: [], families: [] } })
     if (path === '/api/episodes') return r.fulfill({ json: [] })
     if (path !== '/api/mentor') return r.abort()
     try {
@@ -472,6 +472,68 @@ try {
   assert.equal(await first.getByText('Открыть на паузе').count(),0)
   await first.getByText('Закрыть маршрут').click()
   assert.equal(await page.evaluate(()=>window.snap.lessonProgress.index),0)
+  // Use the real constructor. The suggested ring is 120; a manual edit below
+  // that recommendation must survive both the preview and the next lesson.
+  await page.click('#sClose')
+  await page.evaluate(() => window.studio.fresh())
+  await page.click('#editorScience')
+  await page.click('#sNew')
+  await panel.getByRole('button', { name: 'Добыча с оператором' }).click()
+  await page.click('#sSend')
+  await project.getByRole('button', { name: 'Применить', exact: true }).waitFor()
+  await page.waitForSelector('#sSend:enabled')
+  await project.locator('.mpCompare summary').first().click()
+  if (process.env.MENTOR_CAPTURE) {
+    await project.locator('.mpActions button').first().evaluate(b=>b.scrollIntoView({block:'end'}))
+    await page.screenshot({path:'.tools/lesson-copy-apply.png'})
+  }
+  await project.getByRole('button', { name: 'Применить', exact: true }).click()
+  await page.locator('#editor .lesson-draft').waitFor()
+  const draft = () => page.evaluate(() => window.studio.editorDraft())
+  assert.equal((await draft()).kit.ring,120)
+  assert.ok((await draft()).outputs.drill)
+  await page.locator('#editor .species-settings input:not([type=range])').first().fill('Орбита')
+  const saw = page.locator('#editor .commands').getByText('Пила',{exact:true})
+  await saw.click()
+  await page.click('#editorScience')
+  await page.locator('#editor .lesson-draft').getByText(/подключи команду «Пила»/).waitFor()
+  await saw.click()
+  const radius = page.locator('#editor input[data-parameter=ring]')
+  await radius.evaluate((input) => {
+    input.value='96'
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  })
+  assert.equal((await draft()).kit.ring,96)
+  if (process.env.MENTOR_CAPTURE) await page.screenshot({path:'.tools/lesson-copy.png'})
+  await page.click('#editorScience')
+  await project.getByText('Учебная копия · Орбита').waitFor()
+  await project.locator('.mpCompareLine').filter({hasText:'Обзор'}).getByText('96',{exact:true}).waitFor()
+  if (process.env.MENTOR_CAPTURE) await page.screenshot({path:'.tools/lesson-copy-plan.png'})
+  await project.getByText('Посмотреть первую карту').click()
+  await first.getByText('Редактировать копию').click()
+  await page.locator('#editor .lesson-draft').waitFor()
+  assert.equal((await draft()).kit.ring,96)
+  await page.click('#editorScience')
+  await project.getByText('Посмотреть первую карту').click()
+  await first.getByText('Открыть на паузе').click()
+  await page.waitForFunction(()=>window.snap.species[0].name==='Орбита')
+  const trained = await page.evaluate(async () => {
+    const run = window.snap.courseResults.find((r) => r.active)
+    const science = (args) => window.speciesTree.science({ index: 0, ...args })
+    const current = await science({})
+    const source = {ticket:current.ticket,task:run.id,plan:{...run.programStages[1],course:{
+      thread:run.thread,index:1,count:run.count,program:run.programStages,
+    }}}
+    const preview = await science({...source,preview:true})
+    await science({...source,approval:preview.approval})
+    const next = await science({})
+    return [current.model,next.model]
+  })
+  assert.equal(trained[0].spec.kit.ring,96)
+  assert.equal(trained[0].spec.name,'Орбита')
+  assert.ok(trained[0].spec.outputs.includes('drill'))
+  assert.deepEqual(trained[1].spec,trained[0].spec)
+  assert.deepEqual(trained[1].weights,trained[0].weights)
   assert.equal(maps, 3)
   assert.deepEqual(errors, [])
   console.log(

@@ -1,3 +1,5 @@
+import { canInherit } from '../brain/inherit'
+import { stats } from '../engine/design'
 import { defaultAdaptive, metrics, actions, validateAdaptive } from '../assistant/adaptive'
 import { examSettings } from '../assistant/examPolicy'
 import { lessonRules, checkedScoring } from '../assistant/lessonRules'
@@ -94,6 +96,17 @@ export function validateProgram(stages, tech) {
   })
 }
 
+// A confirmed draft is descriptive only. Never feed an inferred patch back into it.
+export function chosenDesign(original, spec) {
+  const patch = {}
+  for (const key of ['filters', 'hull', 'radius', 'thrust'])
+    if (JSON.stringify(original.kit[key]) !== JSON.stringify(spec.kit[key])) patch[key] = spec.kit[key]
+  return {
+    chosen: true, original, spec, patch, notes: [], reset: !canInherit(original, spec),
+    before: stats(original), after: stats(spec),
+  }
+}
+
 export function copyComparison(spec, setup, fresh) {
   const panel = section('Исходная версия и учебная копия', 'net', 'mpCompare')
   const after = setup.spec
@@ -110,13 +123,15 @@ export function copyComparison(spec, setup, fresh) {
       [after, setup.after],
     ]
     const stat = (title, read) => pair(title, ...specs.map(([s, d]) => read(s, d)))
+    if (spec.name !== after.name) stat('Имя', (s) => s.name)
+    if (spec.hidden.join() !== after.hidden.join()) stat('Слои', (s) => s.hidden.join(' × '))
     stat('Команды', (s) => s.outputs.map(command).join(', '))
     stat('Ядро', (s, d) => fmt(Math.ceil(d.load)) + ' / ' + fmt(s.kit.core))
     stat('Решений/с', (s, d) => fmt(d.hz))
     stat('Масса', (s, d) => fmt(+d.mass.toFixed(2)))
     stat('Обзор', (s) => fmt(s.kit.ring))
     if (setup.patch.filters)
-      stat('Фильтры', (s) => s.kit.filters.map((k) => (k === 'any' ? 'все' : k)).join(', '))
+      stat('Фильтры', (s) => (s.kit.filters ?? []).map((k) => (k === 'any' ? 'все' : k)).join(', '))
     for (const k of ['hull', 'radius', 'thrust']) {
       if (setup.patch[k] != null)
         stat({ hull: 'Корпус', radius: 'Радиус', thrust: 'Тяга' }[k], (s) => fmt(s.kit[k]))

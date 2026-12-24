@@ -1,4 +1,4 @@
-import { copyComparison, crewEditor, lessonEditor, lessonTelemetry, normalizeStage, validateProgram } from './lessonEditor'
+import { chosenDesign, copyComparison, crewEditor, lessonEditor, lessonTelemetry, normalizeStage, validateProgram } from './lessonEditor'
 import { reviewPanel } from './courseExam'
 import { courseFeedback } from './courseFeedback'
 import { scoringSummary } from '../assistant/lessonRules'
@@ -199,6 +199,7 @@ function shell(t, title, steps, button, edit) {
     if (s.actions?.length) {
       const actions = el('div', 'mpActions')
       for (const [label, fn] of s.actions) actions.append(button(label, fn))
+      if (s.kind === 'prep') actions.append(el('small', 'mpEditHint', 'Открыть в конструкторе'))
       details.append(actions)
     }
     row.append(details)
@@ -336,10 +337,15 @@ export function courseCard(t, report, options) {
   })
   return card
 }
-function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach, tech, source, lead, roster, show, dirty }, host) {
+function buildCourse(t, report, { button, edit, stage:preview, editCopy, back, unit, coach, tech, source, lead, roster, show, dirty }, host) {
   const runs = results.filter((x) => x.id === t.id)
   const final = runs.findLast(r => r.review?.final || r.finalRetry)
   const active = runs.find(r=>r.active) ?? runs.at(-1)
+  const live = active?.active && roster.find((member) => member.index === 0)?.spec
+  if (live && source) {
+    report = { ...report, setup: chosenDesign(source, live) }
+    unit = live.name
+  }
   const current = report.stages[active?.index ?? 0]
   const goal = () => {
     const goals = new Map()
@@ -353,7 +359,7 @@ function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach
     return [...goals.values()].map(options=>options.join(' или ')).join(' · ') || 'Добавь обязательное условие'
   }
   const changed = (rosterChanged=false) => {
-    dirty?.()
+    dirty?.(report.stages)
     const root = host ?? card
     if (rosterChanged) for (const field of root.querySelectorAll('.mpWho')) field.update()
     root.querySelector('.mpObjective b').textContent = goal()
@@ -369,15 +375,20 @@ function buildCourse(t, report, { button, edit, stage:preview, back, unit, coach
     return preview(retry && !revise ? structuredClone(s) : program[i], i, retry, program, revise, routeOnly)
   }
   const approved = r => r?.review ? r.review.status === 'passed' && !r.outdated : r?.passed && !r.program
+  const chosen = report.setup.chosen
   const steps = [
     {
-      title: 'Подготовить копию · ' + unit,
+      title: (chosen ? 'Учебная копия · ' : 'Подготовить копию · ') + unit,
       kind: 'prep',
       panel: source && report.setup.spec ? copyComparison(source,report.setup) : null,
       done: !!runs.length,
-      status: runs.length ? 'копия создана' : 'перед стартом',
-      detail:
-        (report.setup.notes.length
+      status: runs.length ? 'копия создана' : chosen ? 'из конструктора' : 'перед стартом',
+      actions: !runs.length && editCopy
+        ? [[chosen ? 'Редактировать копию' : 'Применить', () => editCopy(report.stages)]]
+        : [],
+      detail: chosen
+        ? 'Эта конфигурация используется во всех этапах. Веса переходят из урока в урок.'
+        : (report.setup.notes.length
           ? 'Добавим на копии ' + report.setup.notes.join(', ') + '. '
           : 'Подключённые входы и команды подходят. ') +
         (report.setup.reset ? 'Изменение схемы потребует новых весов. ' : '') +

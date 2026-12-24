@@ -39,7 +39,7 @@ try {
         migoDiscovered: true,
       })
     if (path === '/api/model/0') return reply({ ...starter, version: 1, kind: 'model' })
-    if (path === '/api/library') return reply({ nodes: [] })
+    if (path === '/api/library') return reply({ nodes: [], families: [] })
     if (path === '/api/episodes') return reply([])
     if (path === '/api/mentor') {
       assert.equal(route.request().postDataJSON().action, 'list')
@@ -109,6 +109,17 @@ try {
   await card.getByText('Экзамен', { exact: true }).click()
   await label('Строгость').selectOption('quick')
   await label('Лимит на карту, с').fill('10')
+  // A local, unsaved plan must keep the crew, conditions and rewards when the
+  // player edits the active species' proposed copy on a narrow screen.
+  const sourceSpec = await page.evaluate(() => window.snap.species[0].body)
+  await click('Применить')
+  await page.locator('#editor .lesson-draft').waitFor()
+  await page.locator('#editor .species-settings input:not([type=range])').first().fill('Дозор')
+  if (process.env.MENTOR_CAPTURE) await page.screenshot({path:'.tools/lesson-copy-mobile.png'})
+  await page.click('#editorScience')
+  await card.getByText('Учебная копия · Дозор').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.snap.species[0].body), sourceSpec)
+  await fits()
   await click('Посмотреть первую карту')
   await scene.locator('canvas').waitFor()
   await scene.getByText('Все начисления · до и после', { exact: true }).click()
@@ -125,6 +136,7 @@ try {
   await page.waitForFunction(() => window.snap?.courseResults.some((r) => r.active))
   const run = await page.evaluate(() => window.snap.courseResults.find((r) => r.active))
   assert.equal(await page.evaluate(() => window.snap.paused), true)
+  assert.equal(await page.evaluate(() => window.snap.species[0].name), 'Дозор')
   assert.equal(run.crewState.members.length, 2)
   assert.equal(run.crew.share, 0.4)
   assert.equal(run.adaptive.rules[0].actor, 1)
