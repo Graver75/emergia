@@ -389,3 +389,20 @@ test('marker guard follows the next signal and only hits in the marked area pass
     }
   }
 })
+
+test('lesson design merges equipment, scores and events across unrelated stages within research limits', () => {
+  const source = structuredClone(starter.spec)
+  const tech = [...ids,'r1','heal']
+  const stages = [
+    {goal:'delivery', scoring:{enemy:2, miss:0.25}},
+    {goal:'pickup', adaptive:{rules:[{metric:'boost'}, {metric:'seconds',action:'marker'}]}},
+  ]
+  const equipment = {wires:[58,59],outputs:['heal'],ring:96}
+  const {spec} = courseDesign(source,stages,tech,equipment)
+  expect(spec.outputs).toEqual(expect.arrayContaining(['heal','boost','turn','fire']))
+  expect(spec.wires).toEqual(expect.arrayContaining([58,59,87,89,90,124]))
+  expect(spec.kit.ring).toBe(96)
+  expect(source).toEqual(starter.spec)
+  for(const blocked of [{ring:121},{wires:[999]},{outputs:['admin']},{weights:[1]}])
+    expect(()=>courseDesign(source,stages,tech,blocked)).toThrow()
+})

@@ -23,6 +23,8 @@ const tech = [
 await db.q('insert into accounts(id,created) values($1,1)', user.id)
 await db.q('insert into research values($1,$2)', user.id, JSON.stringify(tech))
 let maps = 0
+let repairs = 0
+const custom = 'Собери урок для юнита. Маневрируй рывком к сигналу и считывай скорость. Обзор 96.'
 const miningQuestion =
   'Создай одну учебную карту для шахтёра. База слева, старт с 8 из 12 материалов в мешке в центре, жила из пяти кусков в 140 единицах справа. Поставь метку на жилу. Юнит должен добыть недостающие 4 и отвезти на базу полный мешок.'
 const miningRoute = {
@@ -38,6 +40,17 @@ const ai = await mentor(
   (fn) => fn(),
   async (p) => {
     const map = p.tools?.[0]?.function.name === 'buildMap'
+    if (map && p.messages.some(m=>m.content===custom)) {
+      const equipment = p.tools[0].function.parameters.properties.equipment
+      assert.ok(equipment.properties.outputs.items.enum.includes('boost'))
+      assert.ok(equipment.properties.wires.items.enum.includes(58))
+      assert.match(p.messages[0].content,/Доступные дополнения/)
+      repairs++
+      const args = repairs === 1 ? {commands:[],unavailable:'Нет выхода ускорителя в схеме'} :
+        {commands:['marker -90 0'],goal:'delivery',equipment:{wires:[58,59],ring:repairs===2?500:96},
+          adaptive:{replace:true,rules:[{title:'Рывок',metric:'boost',value:1},{title:'Дойти до сигнала',metric:'toMarker',op:'<=',value:40}]}}
+      return {choices:[{message:{role:'assistant',tool_calls:[{id:'variation',type:'function',function:{name:'buildMap',arguments:JSON.stringify(args)}}]}}],usage:{prompt_tokens:120,completion_tokens:10}}
+    }
     if (map) {
       maps++
       const { goal, commands, checks } = p.tools[0].function.parameters.properties
@@ -544,7 +557,7 @@ try {
   await first.getByText('Открыть на паузе').click()
   await panel.waitFor({state:'hidden'})
   assert.equal(await page.evaluate(()=>window.snap.tanks[0].material),12)
-  tech.push('turn','gun')
+  tech.push('turn','gun','boost')
   await db.q('update research set data=$1 where uid=$2', JSON.stringify(tech), user.id)
   await page.reload()
   await page.waitForSelector('#toggle:enabled')
@@ -561,6 +574,16 @@ try {
   await project.getByText('Посмотреть первую карту').click()
   await first.getByText('Открыть на паузе').click()
   await panel.waitFor({state:'hidden'})
+  await page.evaluate(() => window.studio.fresh())
+  await page.click('#editorScience')
+  await page.click('#sNew')
+  await panel.locator('textarea').fill(custom)
+  await page.click('#sSend')
+  await project.getByRole('button',{name:'Применить',exact:true}).click()
+  assert.equal(repairs,3)
+  assert.equal((await draft()).outputs.boost,true)
+  assert.equal((await draft()).kit.ring,96)
+  assert.equal((await draft()).wires[58],true)
   assert.equal(maps, 3)
   assert.deepEqual(errors, [])
   console.log(

@@ -19,7 +19,7 @@ import { checkSchema, checkLabel, lessonChecks, examTurns } from '../src/assista
 import { initialCargo, checkRoute } from '../src/assistant/lessonMap.ts'
 import { escortSchema, escortDefaults, escortRequest, escortRequired, escortStage, validateEscortPlan } from '../src/assistant/escort.ts'
 import { research } from '../src/beta/tree.ts'
-import { markerCombat, combatResearch, planCourse, wantsProject } from '../src/assistant/course.ts'
+import { buildAndTeach, markerCombat, combatResearch, planCourse, wantsProject } from '../src/assistant/course.ts'
 import { projectPrompt, projectTool, compileProject, combatProject } from './mentorProject.mjs'
 import { world } from '../src/engine/state.ts'
 import { create } from '../src/brain/net.ts'
@@ -75,8 +75,15 @@ function sensorSettings({ kit, wires }) {
     operatorHz: on(125,131) ? hz('operator') : undefined,
   }
 }
+function availableDesign(tech) {
+  if (!tech.includes('mentorPlan')) return ''
+  const {wires,outputs,ranges,width,layers} = limits(tech)
+  const names = signalNames({wires})
+  return '\nМожешь собрать учебную копию для всех этапов, даже с пустого черновика. В buildMap передай equipment один раз на верхнем уровне. wires и outputs только добавляют сигналы и команды. Цели, действия и награды также подбирают модули автоматически. Не требуй от игрока подключить то, что доступно. Не выдавай копию за сохранённую версию. Новые задачи задавай через adaptive.replace=true с обязательными измеримыми правилами и событиями. Проверь достижимость каждого условия и соответствие сигналам, задавай награды и штрафы. Не меняй цель, чтобы скрыть ограничение.' +
+    '\nДоступные дополнения к копии ' + json({outputs,width,layers,ranges,wires:wires.map((id,i)=>id+' '+names[i])})
+}
 const lessonPrompt = (tech, previous, spec, roster) =>
-  mapPrompt(tech, previous, spec.outputs, roster) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
+  mapPrompt(tech, previous, spec.outputs, roster) + availableDesign(tech) + '\nВходы юнита: ' + signalNames(spec).join(', ') +
   (spec.kit ? '. Параметры сенсоров ' + json(sensorSettings(spec)) : '') +
   '. Учитывай подключённые сенсоры. Составь выполнимое упражнение в рамках доступных инструментов.'
 const lessonMessages = (tech, previous, spec, facts, text) => [
@@ -288,7 +295,13 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
   }
   for (const r of await q("select uid,data from ai_tasks where data->>'state'='running'"))
     await tx(() => end(r.uid, r.data, 'uncertain'))
-  const publicTask = ({ messages, coachMode, device, mapMode, projectMode, ...t }) => t
+  const publicTask = ({ messages, coachMode, device, mapMode, projectMode, ...t }) => {
+    if (mapMode && (mapMode.errors || mapMode.reconsidered)) {
+      t.lessonRepairs = mapMode.errors + Number(!!mapMode.reconsidered)
+      t.checkingEquipment = !!mapMode.reconsidered && !mapMode.errors
+    }
+    return t
+  }
   const cost = (m, i, o) => Math.ceil(((i * m.input + o * m.output) * m.markup) / 1000)
   const lock = (fn) => serial(() => tx(fn))
   async function admin(b) {
@@ -621,7 +634,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       report.warning = [warning,report.warning].filter(Boolean).join(' ')
       return {name:'planLesson', version:1, args, report}
     }
-    const {spec, patch, notes, reset} = courseDesign(original.spec, stages, tech)
+    const {spec, patch, notes, reset} = courseDesign(original.spec, stages, tech, proposal.equipment)
     const source = {refs: [{...original,spec}],mapMode:t.mapMode}
     const validated = []
     for (const {title, ...stage} of stages) {
@@ -629,7 +642,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
       const report = await tool(uid,source,'planLesson',{...stage,ref:0},tech)
       validated.push({...report, adaptive:report.adaptive??defaultAdaptive(), shows:report.shows??(report.demoOnly?1:0), title: title || ({mining:'Добыча руды', delivery:'Доставка на базу', wall:'Обход стены', pickup:'Сбор материала'})[report.goal]})
     }
-    return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset}}}
+    return {name:'planCourse',version:1,args:{ref},report:{stages:validated,warning,setup:{patch,notes,reset,equipment:proposal.equipment}}}
   }
   function projectReport(report) {
     return {name:'project', version:1, args:{}, report}
@@ -1128,7 +1141,7 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
         const simple = simplePickupEdit(b.text, previousMap)
         const missingCombat = lesson && markerCombat(b.text) && combatResearch.find(id => !tech.includes(id))
         const priority = lesson && !team && priorityDelivery(b.text, tech)
-        const needed = escortIntent && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
+        const needed = escortIntent && !priority && escortRequired({...escortDefaults,mode: /метк|маркер|маяк/i.test(b.text)?'switch':'local'}).find(id=>!tech.includes(id))
         if (coach) {
           t.coachMode = coach.scope
           t.messages = coach.messages
@@ -1376,22 +1389,26 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
             if (typeof input.unavailable === 'string' && input.unavailable.trim())
               throw Error('Урок недоступен. ' + input.unavailable.trim().slice(0, 1600))
             const roster = mode.facts?.roster
+            const equipment = input.equipment
+            if (equipment !== undefined) need(ids.includes('mentorPlan') && !input.more && input.goal!=='ore' && !(input.goal==='wall' && input.commands?.length),'Проверь подготовку копии. Нужен законченный урок с планированием.')
+            const prepare = ids.includes('mentorPlan') && input.goal!=='ore' && !(input.goal==='wall' && input.commands?.length) &&
+              (equipment!==undefined || buildAndTeach(t.text) || input.scoring || input.commands?.some(c=>/^(operator|marker)\s/i.test(c)))
             if(mode.team && !input.crew && !input.stages?.some(s=>s?.crew))
               throw Error('Проверь состав роя. Для совместного урока укажи crew.members из roster.')
-            if (!input.stages && !input.more && !input.escort && (input.crew||input.adaptive!==undefined||input.shows!==undefined||input.demoOnly|| (ids.includes('mentorPlan')&&input.goal==='mining'&&!t.refs[mode.ref].spec.outputs.includes('drill')))) {
+            if (!input.stages && !input.more && !input.escort && (prepare||input.crew||input.adaptive!==undefined||input.shows!==undefined||input.demoOnly|| (ids.includes('mentorPlan')&&input.goal==='mining'&&!t.refs[mode.ref].spec.outputs.includes('drill')))) {
               const stage=compileLesson(input,ids,mode.previous,t.text,roster)
-              t.reports=[await prepareCourse(uid,t,mode.ref,{stages:[stage]},ids)]
+              t.reports=[await prepareCourse(uid,t,mode.ref,{equipment,stages:[stage]},ids)]
               t.answer='Урок готов. Проверь условия зачёта, награды и состав учебной копии. Запуск обучения за тобой.'
               state='done'
             } else if (input.escort !== undefined && !input.stages) {
               const stage = compileLesson(input, ids, undefined, t.text,roster)
-              t.reports = [await prepareCourse(uid,t,mode.ref,{stages:[{...stage,title:escortStage(stage.escort).title}]},ids)]
+              t.reports = [await prepareCourse(uid,t,mode.ref,{equipment,stages:[{...stage,title:escortStage(stage.escort).title}]},ids)]
               t.answer = 'Собрал маршрут сопровождения. Проверь подготовку копии и открой урок на паузе.'
               state='done'
             } else if (input.stages !== undefined) {
               const stages = compileStages(input, ids, t.text,roster)
               if(escortRequest(t.text)) need(stages.some(s=>s.escort || s.layout?.some(p=>p.kind==='operator')),'Нужен этап с оператором')
-              t.reports = [await prepareCourse(uid,t,mode.ref,{stages},ids)]
+              t.reports = [await prepareCourse(uid,t,mode.ref,{equipment,stages},ids)]
               t.answer = 'Проверь этапы и подготовку копии перед запуском.'
               state = 'done'
             } else {
@@ -1419,23 +1436,30 @@ export async function mentor({ q, tx }, serial, invoke = arion) {
           } catch (e) {
             const why =
               e instanceof Error &&
-              /^(Нуж|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой|Нет предыдущей|Лимит)/.test(
+              /^(Нуж|Для |Укажи|Правило |Подключ|Оставь|Изучи|Недоступная|Проверь|На схеме|Стена|Раздвинь|Точка|Ресурс|Ряд|Открой|Нет предыдущей|Лимит)/.test(
                 e.message,
               )
                 ? e.message
                 : 'Проверь формат расстановки'
             if (t.stop) {
               state = 'cancelled'
+            } else if (e instanceof Error && e.message.startsWith('Урок недоступен.') &&
+              !mode.reconsidered && t.spent < t.budget && t.step < 3 &&
+              /подключ|черновик|вход|выход|схем|созда|сенсор|датчик|команд|модул|у юнита|конструктор|оружи/i.test(e.message) &&
+              (await current(uid)).includes('mentorPlan')) {
+              mode.reconsidered = true
+              t.messages.push({role:'user',content:'Проверь ещё раз причину отказа с учётом ДОСТУПНЫХ дополнений учебной копии. '+e.message+' Если не хватает только оснащения, собери урок и добавь его через equipment, без просьбы к игроку. Если действительно не хватает исследований или механики, объясни это конкретно.'})
+              state = 'paused'
             } else if (e instanceof Error && e.message.startsWith('Урок недоступен.')) {
               t.answer = e.message
               state = 'done'
-            } else if (++mode.errors < 2 && t.step < 2 && t.spent < t.budget) {
+            } else if (++mode.errors <= 2 && t.step < 3 && t.spent < t.budget) {
               t.messages.push({
                 role: 'user',
                 content:
                   why +
                   '. Исправь предыдущую попытку ' +
-                  (call?.function?.arguments ?? '').slice(0, 1200),
+                  (call?.function?.arguments ?? '').slice(0, 24000),
               })
               state = 'paused'
             } else {

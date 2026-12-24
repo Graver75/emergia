@@ -11,7 +11,7 @@ import {
   miningRequest,
   type MapGoal,
 } from './lessonMap'
-import { labCapacity } from '../beta/policy'
+import { labCapacity, limits } from '../beta/policy'
 import { checkSchema, examTurns } from './checks'
 import { escortRequest, escortSchema, escortDefaults, escortStage, validateEscortPlan, type EscortConfig } from './escort'
 import { buildAndTeach, oneLesson } from './course'
@@ -124,7 +124,17 @@ export function lessonTool(ids: string[], outputs?: string[], previous?: Plan, r
   // labels once at the top level, where the model already sees all rules.
   for (const rate of Object.values(stage.scoring.properties)) Reflect.deleteProperty(rate,'description')
   for (const key of ['edit', 'more', 'unavailable']) Reflect.deleteProperty(stage, key)
+  const access = limits(ids)
   Object.assign(props, {
+    equipment: {
+      type:'object', additionalProperties:false,
+      description:'Дополнения к учебной копии на весь курс. Только недостающие сигналы и команды. Исходный вид не меняется.',
+      properties:{
+        wires:{type:'array',uniqueItems:true,maxItems:access.wires.length,items:{type:'integer',enum:access.wires}},
+        outputs:{type:'array',uniqueItems:true,maxItems:access.outputs.length,items:{type:'string',enum:access.outputs}},
+        ...Object.fromEntries(Object.entries(access.ranges).filter(([k])=>['ring','hull','radius','core','thrust'].includes(k)).map(([k,[minimum,maximum]])=>[k,{type:'integer',minimum,maximum}]))
+      }
+    },
     stages: {
       type: 'array',
       minItems: 2,

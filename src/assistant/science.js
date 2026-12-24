@@ -4,7 +4,7 @@ import { capacity, emptyUsage } from '../beta/swarm'
 import { create, forward, slots, isContinuous, validate, catalogBase, commands, intervention } from '../brain/net'
 import { stats, ringFilters } from '../engine/design'
 import { appliedAction } from '../engine/physics'
-import { budget, validateSpecies } from '../beta/policy'
+import { budget, limits, validateSpecies } from '../beta/policy'
 import { research, tests } from '../beta/tree'
 const round = (n) => Math.round(n * 10000) / 10000
 
@@ -120,26 +120,50 @@ export function returnPatch(spec) {
   return patch
 }
 // Prepare the same set of signals for every stage, before the first lesson starts.
-export function courseDesign(spec, stages, tech) {
-  const wants = new Set(spec.wires)
+export function courseDesign(spec, stages, tech, equipment = {}) {
+  const access = limits(tech)
+  if (!equipment || typeof equipment !== 'object' || Array.isArray(equipment))
+    throw Error('Проверь дополнения учебной копии')
   const patch = {}
+  for (const [k,v] of Object.entries(equipment)) {
+    if (k === 'outputs' || k === 'wires') {
+      if (!Array.isArray(v) || v.length > access[k].length || !v.every(i => access[k].includes(i)))
+        throw Error('Проверь доступные ' + (k === 'wires' ? 'входы' : 'команды') + ' учебной копии')
+    } else {
+      const range = access.ranges[k]
+      if (!['ring','hull','radius','core','thrust'].includes(k) || !range ||
+          !Number.isInteger(v) || v < range[0] || v > range[1])
+        throw Error('Проверь доступные настройки корпуса и сенсоров')
+      patch[k] = v
+    }
+  }
+  const wants = new Set([...spec.wires,...(equipment.wires??[])])
+  const paid = (...keys) => stages.some(s => keys.some(k => s.scoring?.[k] > 0))
   const add = (...ids) => ids.forEach(id => wants.add(id))
   const escort = stages.some(p=>p.escort || p.layout?.some(o=>o.kind==='operator'))
   const rules = stages.flatMap(s=>s.adaptive?.rules??[]).filter(r=>r.scope!=='self'||!(r.actor>0))
   const needs = (...keys)=>rules.some(r=>keys.includes(r.metric))
   const home = stages.some(p => p.returnHome || p.goal === 'delivery') || needs('toBase','deliver','deliverSpore','firstTrip','trip','trips','sameTrip','tripSpores','minedDelivery','minedSporeDelivery','assistedDelivery','assistedSporeDelivery','killSporeDelivery')
   const mining = stages.some(p => p.goal === 'mining') || needs('cut','remoteCut','sharedCut','work','minedDelivery','minedSporeDelivery','regrown')
-  const marker = stages.some(p => p.followMarker || p.layout?.some(o=>o.kind==='marker') || (p.goal === 'wall' && !p.layout)) || needs('marker','toMarker','remotePickup','remoteCut')
+  const marker = paid('markerToward','markerLeave','markerAvoid','markerAway','markerStay') || rules.some(r=>r.action==='marker') || stages.some(p => p.followMarker || p.layout?.some(o=>o.kind==='marker') || (p.goal === 'wall' && !p.layout)) || needs('marker','toMarker','remotePickup','remoteCut')
   const pickup = stages.some(p => p.goal === 'pickup' || (p.goal === 'delivery' && !p.loaded) || p.returnHome)
-  const outputs = [...new Set(['fx','fy',...spec.outputs,...(mining ? ['drill'] : [])])]
+  const outputs = [...new Set(['fx','fy',...spec.outputs,...(equipment.outputs??[]),...(mining ? ['drill'] : [])])]
   const notes = []
   function module(id,command,label,...wires) {
     if (!tech.includes(id)) throw Error('Для учебной копии нужно исследование «'+label+'»')
     if (!outputs.includes(command))outputs.push(command)
     add(...wires)
   }
-  if (rules.length) {
-    const combat=needs('turretDown','hit','kill','killSpore','killSporeDelivery','tentacle','chargingTentacle')
+  if (paid('fullPickup','pointMin','searchMax')) add(55)
+  if (paid('aim','aimAway','approachMaterial','cruise')) add(63,66,67,68)
+  if (paid('dodgeBullet','chaseBullet')) add(64,66,67,68)
+  if (needs('collector')) module('pickup','pickup','Управляемый подбор',107,108,109,110)
+  if (paid('healGain')) module('heal','heal','Лечение',55)
+  if (paid('approachOre','awayOre')) add(60,66,67,68)
+  if (paid('ore') || stages.some(s=>Object.keys(s.scoring??{}).some(k=>k.startsWith('drill') && s.scoring[k]>0)))
+    module('drill','drill','Пила',111,112,113)
+  if (rules.length || paid('enemy','miss','friendly') || equipment.outputs?.includes('fire')) {
+    const combat=paid('enemy') || equipment.outputs?.includes('fire') || needs('turretDown','hit','kill','killSpore','killSporeDelivery','tentacle','chargingTentacle')
     const spores=needs('spore','spores','deliverSpore','choiceSpore','minedSporeDelivery','killSpore','killSporeDelivery','tripSpores','sameTrip','assistedSporeDelivery')
     if (marker && !tech.includes('receptor')) throw Error('Для метки нужен Рецептор')
     if (needs('load','material','spores','fullContact','sameTrip'))add(55)
@@ -158,7 +182,7 @@ export function courseDesign(spec, stages, tech) {
     if (mining)module('drill','drill','Пила',111,112,113)
     if(needs('toOre')&&!tech.includes('filters'))throw Error('Для обнаружения руды нужны Фильтры круга')
     if(needs('toOre'))add(60,66,67,68)
-    if (combat||rules.some(r=>r.metric==='shots'&&r.value>0&&r.op!== '<=')) {
+    if (combat||paid('miss','friendly')||rules.some(r=>r.metric==='shots'&&r.value>0&&r.op!== '<=')) {
       module('turn','turn','Маневрирование')
       module('gun','fire','Курсовая пушка',114,115,116)
     }
@@ -202,7 +226,7 @@ export function courseDesign(spec, stages, tech) {
         patch.filters = ['any',...(patch.filters??spec.kit.filters).slice(1)]
         notes.push('общий обзор руды и материала в первом слоте')
       }
-      if (tech.includes('r1') && spec.kit.ring<120) {
+      if (tech.includes('r1') && patch.ring===undefined && spec.kit.ring<120) {
         patch.ring=120
         notes.push('радиус обзора 120')
       }
@@ -219,12 +243,12 @@ export function courseDesign(spec, stages, tech) {
   if (added.some(i=>i>=87 && i<=90)) notes.push('сигналы метки')
   if (added.some(i=>i>=60 && i<=68)) notes.push('сигналы ближнего круга')
   if (patch.outputs) notes.push('новые команды · '+patch.outputs.filter(k=>!spec.outputs.includes(k)).map(k=>({fx:'тяга X',fy:'тяга Y',turn:'поворот',fire:'огонь',boost:'ускоритель',heal:'лечение',pickup:'подбор',drill:'пила'})[k]??k).join(', '))
-  if (escort || rules.length) {
+  if (escort || rules.length || Object.keys(equipment).length || stages.some(s=>s.scoring)) {
     const proposed={...spec,kit:{...spec.kit,filters:patch.filters??spec.kit.filters,ring:patch.ring??spec.kit.ring},wires:patch.wires??spec.wires,outputs}
     const limit=tech.includes('core2')?9000:tech.includes('core1')?2500:1000
     const calc=stats({...proposed,kit:{...proposed.kit,core:limit}})
     if(calc.load>limit) throw Error(limit<9000?'Для новых входов нужно исследование «Ядро '+(limit===1000?'I':'II')+'» или более лёгкая схема':'Для новых входов требуется более лёгкая схема')
-    if(calc.load>spec.kit.core) {
+    if(calc.load>(patch.core??spec.kit.core)) {
       patch.core=Math.min(limit,Math.ceil(calc.load/100)*100)
       notes.push('ядро до '+patch.core+' ед/с')
     }

@@ -1422,7 +1422,7 @@ export function setupScience(index, colony) {
       setup = chosenDesign(ref.spec,editor.spec)
       setup.reset ||= courseCopy.fresh
     } else {
-      try { setup = courseDesign(ref.spec,stages,tech()) } catch { /* Older plans can reference locked research. */ }
+      try { setup = courseDesign(ref.spec,stages,tech(),report.setup?.equipment) } catch { /* Older plans can reference locked research. */ }
     }
     const program = { ...report,stages,setup }
     const editCopy = index && window.studio?.editLesson && setup.spec && ((draftStages, proposal=setup) => {
@@ -1493,7 +1493,7 @@ export function setupScience(index, colony) {
         if (!bound && !i && !retry && r.spec.name!==ref.spec.name)
           throw Error('Открой вид «'+ref.spec.name+'» в конструкторе или на учебной карте')
         const firstSetup = i===0 && !retry
-          ? { ...(bound ? setup : courseDesign(r.spec,stages,tech())), editCopy }
+          ? { ...(bound ? setup : courseDesign(r.spec,stages,tech(),report.setup?.equipment)), editCopy }
           : null
         answer.replaceChildren()
         reading(true)
@@ -1717,7 +1717,12 @@ export function setupScience(index, colony) {
         log.append(card)
       }
       const calculating = current===t.id && t.state==='paused' && !t.stop
-      log.append(costStrip(t, calculating ? 'Анализирую · шаг '+(t.step+1) : states[t.state]))
+      const progress = t.lessonRepairs
+        ? (t.checkingEquipment ? 'Проверяю оснащение копии' : 'Исправляю урок')
+        : 'Анализирую'
+      const status = t.lessonRepairs && t.state==='done' && t.reports?.length
+        ? 'Готово · автокоррекций ' + t.lessonRepairs : states[t.state]
+      log.append(costStrip(t, calculating ? progress+' · шаг '+(t.step+1) : status))
       if (t.state === 'paused' && !current)
         log.append(
           button('Продолжить', () => run(t)),
