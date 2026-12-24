@@ -154,8 +154,11 @@ export function endTeaching(w: World) {
 function switchMode(w: World, mode: Mode) {
   endTeaching(w)
   w.mode = mode
+  w.popups = []
   w.queue = []
   for (const t of w.tanks) {
+    t.drip = {}
+    t.dripTime = {}
     t.l.rows = []
     t.action.fill(0)
     delete t.samples

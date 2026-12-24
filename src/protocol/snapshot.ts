@@ -474,7 +474,7 @@ export function snapshot(s: Session, focused: number | null = null, discovered =
     livingTick: w.ticks,
     oreBreaks: recentOreBreaks(w),
     deliveredSpores: w.deliveredSpores,
-    popups: discovered
+    popups: w.mode === 'frozen' ? [] : discovered
       ? w.popups
       : w.popups.map((p) =>
           p.reason === 'споры'

@@ -566,7 +566,8 @@ function render(next: Snapshot, actual: number) {
     : (actual > 0 ? actual.toFixed(1) + '×' : 'Запуск') + ' · ' + performanceLabel
   el('metrics').textContent = checking
     ? `Проверка ${review.done}/${review.total} · ${next.paused ? 'Пауза' : 'Старт после проверки'}`
-    : stateLabel + (lessonStatus ? ' · ' + lessonStatus : ' · PPO ' + next.updates)
+    : stateLabel + (next.mode === 'frozen' ? ' · Без обучения' : '') +
+      (lessonStatus ? ' · ' + lessonStatus : next.mode === 'train' ? ' · PPO ' + next.updates : '')
   el('metrics').title = next.ticks + ' шагов · последнее обновление ' + next.updateMs.toFixed(2) + ' мс'
   mode.value = next.mode
   el('hint').textContent =

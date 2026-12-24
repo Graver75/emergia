@@ -372,6 +372,8 @@ export function reward(
   if (w.crewState) amount = shareReward(w,t,amount,reason,small)
   t.score += amount
   track(w.groups[t.species], w.ticks, reason, amount)
+  // Keep evaluation scores, without training credit or floating reward labels.
+  if (w.mode === 'frozen') return
   if (record) record.reward += amount
   if (!small && record && 'logp' in record && w.groups[t.species].selfLearning.enabled)
     selfEvent(w.groups[t.species], record as Step, reason, amount)
