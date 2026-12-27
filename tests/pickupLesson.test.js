@@ -4,6 +4,8 @@ import { standard } from '../src/engine/design'
 import { tick } from '../src/engine/loop'
 import { mote } from '../src/engine/physics'
 import { spawnSpore } from '../src/engine/cargo'
+import { sensorFrame } from '../src/protocol/snapshot'
+import { transfers } from '../src/ui/cargoEffects'
 import { checkpoint, importFile, exportModel } from '../src/storage/codec'
 import { actionWidth, binaryLogp, create, evaluate, forwardInput } from '../src/brain/net'
 import { train } from '../src/training/population'
@@ -42,6 +44,30 @@ function setup(activation) {
     command(s, { op: 'control', control: { fx: 0, fy: 0, pickup: held, drill: held, heal: held } })
   return { s, w, t, g: w.groups[0], control }
 }
+
+test('cockpit distinguishes a same-tick pickup and delivery from healing', () => {
+  const { t, w, control } = setup('tanh')
+  const read = () => sensorFrame(t, t.last).cargo
+  const start = read()
+  w.home = {x:t.x,y:t.y}
+  control(true)
+  mote(w,t)
+  spawnSpore(w,t)
+  tick(w)
+  const result = read()
+  expect(transfers(start,result)).toEqual([
+    {kind:'material', amount:1},
+    {kind:'spores', amount:1},
+    {kind:'delivered', amount:2},
+  ])
+  expect(t.material).toBe(0)
+  w.home = null
+  t.hp = 80
+  t.material = 1
+  tick(w)
+  expect(t.material).toBeLessThan(1)
+  expect(transfers(result,read())).toEqual([])
+})
 
 test.each(['tanh', 'gru'])(
   'short contacts at 2 Hz train pickup independently of movement (%s)',

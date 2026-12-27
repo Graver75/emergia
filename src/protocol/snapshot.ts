@@ -7,6 +7,7 @@ import { totals } from '../engine/rules'
 import { sizes } from '../engine/geometry'
 import { lessonProgress } from '../engine/objectives'
 import { center } from '../engine/ore'
+import { cargoTelemetry } from '../engine/cargo'
 import { recentOreBreaks } from '../engine/oreBreak'
 import defaults from './defaults.json'
 import { boosting } from '../engine/boost'
@@ -76,6 +77,7 @@ export function sensorFrame(
   const f = pass ?? forward(b, observation, b.lastMemory)
   return {
     id: tank.id,
+    cargo: cargoTelemetry(tank),
     memory:
       tank.l.b.s.activations[0] === 'gru'
         ? {

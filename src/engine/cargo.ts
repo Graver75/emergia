@@ -33,6 +33,19 @@ export function spawnSpore(w: World, pos: Point, droppedBy?: Tank) {
 
 export const load = (t: Tank) => t.material + (t.spores ?? 0)
 
+// Cumulative transfers survive skipped display frames, but never enter saved worlds.
+export type CargoTotals = { material: number; spores: number; delivered: number }
+const cargoTotals = new WeakMap<Tank, CargoTotals>()
+export function cargoTelemetry(t: Tank): CargoTotals {
+  return { material: 0, spores: 0, delivered: 0, ...cargoTotals.get(t) }
+}
+export function recordCargo(t: Tank, key: keyof CargoTotals, amount: number) {
+  if (amount <= 0) return
+  let totals = cargoTotals.get(t)
+  if (!totals) cargoTotals.set(t, totals = cargoTelemetry(t))
+  totals[key] += amount
+}
+
 // Rebuild the contact observation from the normal step and a compact label.
 // The same operation is used by inference, demonstration training and reports.
 export function pickupInput(

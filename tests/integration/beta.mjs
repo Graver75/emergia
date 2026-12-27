@@ -39,7 +39,7 @@ async function stop() {
 const errors = []
 try {
   await start()
-  browser = await chromium.launch()
+  browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || undefined})
   const pages = []
   for (let i = 0; i < 4; i++) {
     const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
@@ -62,6 +62,11 @@ try {
   await p.waitForSelector('#telemetry .neurons')
   await p.click('#serverEyes')
   await p.waitForSelector('#eyes canvas[data-sensor=ring]')
+  await p.waitForSelector('#eyes .eye-chat .eye-log span')
+  await p.click('#eyes .eye-requests button:has-text("База")')
+  assert.match(await p.locator('#eyes .eye-radio-log').innerText(), /На складе/)
+  assert.match(await p.locator('#eyes .eye-stats').innerText(), /\/ 100/)
+  if(process.env.PREVIEW) await p.screenshot({path:'.tools/eyesOnline.png'})
   assert.equal(await p.locator('#eyeTeach').isVisible(),false)
   assert.equal(await p.locator('#eyePause').isVisible(),false)
   await p.click('#diagnose')
@@ -123,6 +128,7 @@ try {
   const [, invalid] = await api('model/0')
   invalid.spec.kit.core = 100000
   assert.equal((await api('model', invalid))[0], 400)
+  await p.click('#expedition')
   await p.click('#lab')
   await p.waitForSelector('#toggle:enabled')
   await p.click('[data-view=edit]')

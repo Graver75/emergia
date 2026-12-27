@@ -2,12 +2,17 @@ import type { Snapshot } from '../protocol/snapshot'
 import { axis, instruments, paintSensor } from './perception'
 import { migoDiscovered, sampleAmount, signalInfo } from './discovery'
 import './eyes.css'
+import { camera, paintCabin, type Camera } from './cockpit'
+import { decisionLog } from './decisionLog'
+import { cargoEffects } from './cargoEffects'
+import { teamRadio } from './teamRadio'
 
 type Frame = Pick<
   NonNullable<Snapshot['telemetry']>,
   'id' | 'hz' | 'memory' | 'inputs' | 'arc' | 'lidar'
 > & {
-  actions: { label: string; value: number; predicted?: number }[]
+  cargo?: NonNullable<Snapshot['telemetry']>['cargo']
+  actions: { key?: string; label: string; value: number; predicted?: number }[]
 }
 interface Controls {
   clear: () => void
@@ -15,19 +20,48 @@ interface Controls {
   teach: () => void
   pause: () => void
 }
-export function eyes(controls?: Controls) {
+export function eyes(controls?: Controls, onlineCamera?: (id: number) => Camera | undefined) {
   const root = document.createElement('dialog')
   root.id = 'eyes'
   root.setAttribute('aria-label', 'Глазами юнита')
   root.innerHTML = `<div class="eye-bar"><button id="leaveEyes">← Вернуться</button><strong></strong>
  <nav><button id="perceive" aria-pressed="true">Восприятие</button><button id="diagnose" aria-pressed="false">Диагностика</button></nav>
  <div><button id="eyeTeach" hidden></button><button id="eyePause" aria-keyshortcuts="Space" title="Старт / пауза · Пробел" hidden></button></div></div>
- <div class="eye-content"><div class="eye-grid"></div><div class="eye-info" hidden></div></div>
+ <div class="eye-content">
+ <div class="eye-view"><div class="eye-heading">Из кабины <small>Камера видит и за пределами датчиков</small></div>
+ <div class="eye-windshield"><canvas aria-label="Вид вперёд по направлению корпуса"></canvas>
+ <canvas class="eye-transfer" aria-hidden="true"></canvas>
+ <div class="eye-stats">
+ <div class="eye-health"><span>♥ Здоровье</span><b></b></div>
+ <div class="eye-cargo"><span>◆ Груз</span><b></b></div>
+ <div title="Горизонтальная тяга по карте"><span>↔ Тяга X</span><b></b></div>
+ <div title="Вертикальная тяга по карте"><span>↕ Тяга Y</span><b></b></div>
+ </div></div></div>
+ <div class="eye-radars"><div class="eye-heading">Радары <small>Сигналы юнита</small></div><div class="eye-grid"></div></div>
+ <div class="eye-chat"><div class="eye-heading">Ход мыслей <small></small></div>
+ <div class="eye-log" role="log" tabindex="0" aria-label="Журнал решений юнита"></div></div>
+ <div class="eye-readouts"><div class="eye-heading"><span>Чат команды и базы</span><small class="eye-radio-count"></small></div>
+ <div class="eye-radio"><div class="eye-log eye-radio-log" role="log" tabindex="0" aria-label="Радиообмен команды и базы"></div>
+ <div class="eye-requests" role="group" aria-label="Быстрые запросы"><small>Запросить</small></div></div>
+ <div class="eye-info" hidden></div></div></div>
  <div class="eye-footer"><span></span><button id="allEyes" hidden>Все приборы</button><small>Esc · вернуться</small></div>`
   document.body.append(root)
   const get = (q: string) => root.querySelector<HTMLElement>(q)!
   const grid = get('.eye-grid'),
     info = get('.eye-info')
+  const cabin = root.querySelector('canvas')!
+  const cargo = cargoEffects(root.querySelector<HTMLCanvasElement>('.eye-transfer')!, get('.eye-cargo'))
+  const log = decisionLog(get('.eye-log'))
+  const radio = teamRadio(get('.eye-readouts'))
+  const health = get('.eye-health')
+  const stats = root.querySelectorAll('.eye-stats b')
+  function renderCamera() {
+    if (!open() || !frame) return
+    const view = onlineCamera ? onlineCamera(frame.id) : camera(frame.id, lab)
+    paintCabin(cabin, view)
+    radio.update(view?.radio)
+    return view
+  }
   let frame: Frame | undefined,
     lab: Snapshot | undefined,
     source = '',
@@ -43,10 +77,17 @@ export function eyes(controls?: Controls) {
       watch = 0
       selected = ''
       pilot = false
+      log.reset()
+      radio.reset()
+      cargo.reset()
     }
   }
   const diagnosis = (on: boolean) => {
     info.hidden = !on
+    get('.eye-radio').hidden = on
+    get('.eye-radio-count').hidden = on
+    get('.eye-readouts .eye-heading span').textContent = on ? 'Диагностика' : 'Чат команды и базы'
+    if (!on) get('.eye-radio-log').scrollTop = get('.eye-radio-log').scrollHeight
 
     get('#perceive').setAttribute('aria-pressed', String(!on))
     get('#diagnose').setAttribute('aria-pressed', String(on))
@@ -115,18 +156,37 @@ export function eyes(controls?: Controls) {
   function draw() {
     if (!frame || !open()) return
     const data = frame
+    const cam = renderCamera()
+    cargo.update(data.cargo, cam)
+    const { x, y } = log.update(data, cam, pilot)
+    const hp = cam ? Math.max(0, Math.ceil(cam.hp)) : 0
+    health.style.setProperty('--health', hp + '%')
+    health.classList.toggle('low', !!cam && hp < 40)
+    const thrust = (v: number, negative: string, positive: string) => {
+      const percent = Math.round(Math.abs(v) * 100)
+      return percent ? (v < 0 ? negative : positive) + ' ' + percent + '%' : '0%'
+    }
+    const values = [
+      cam ? hp + ' / 100' : '—',
+      cam ? Number(cam.load.toFixed(1)) + ' / 12' : '—',
+      thrust(x, '←', '→'),
+      thrust(y, '↑', '↓'),
+    ]
+    stats.forEach((b, i) => {
+      if (b.textContent !== values[i]) b.textContent = values[i]
+    })
+    get('.eye-chat small').textContent = 'По датчикам и командам · ' + data.hz + ' Гц'
     const groups = Object.keys(instruments).filter((key) => data.inputs.some((i) => i.group === key))
     if (!groups.includes(selected)) selected = ''
     const sig = data.inputs.map((i) => i.index).join('/') + ':' + selected + ':' + migoDiscovered
     if (signature !== sig) {
       signature = sig
       grid.replaceChildren()
+      if (!groups.length) grid.textContent = 'Нет подключённых датчиков'
       const shown = groups.filter((k) => !selected || selected === k)
       grid.classList.toggle('many', shown.length > 1)
       grid.dataset.count = String(shown.length)
-      const cols = shown.length <= 3 ? shown.length : Math.ceil(shown.length / 2)
-      grid.style.setProperty('--cols', String(cols))
-      grid.style.setProperty('--rows', shown.length <= 3 ? '1' : '2')
+      grid.scrollTop = 0
       get('#allEyes').hidden = !selected
       for (const k of shown) {
         const card = document.createElement('article')
@@ -223,7 +283,11 @@ export function eyes(controls?: Controls) {
         } else if (key === 'marker') summary = caption.replaceAll('маркер скорость ', 'V')
         else if (key === 'touch' && items.some((i) => i.value))
           summary = 'Касания · ' + items.filter((i) => i.value).length
-        else if (key === 'lidar' && !items.some(i => i.index >= 131 && i.value) && items.filter((i) => i.index < 105 && i.value).length > 1) {
+        else if (
+          key === 'lidar' &&
+          !items.some((i) => i.index >= 131 && i.value) &&
+          items.filter((i) => i.index < 105 && i.value).length > 1
+        ) {
           const near = Math.max(...items.filter((i) => i.index < 105).map((i) => i.value))
           summary =
             'Ближайшая стена · ' +
@@ -328,6 +392,7 @@ export function eyes(controls?: Controls) {
     open,
     close,
     update,
+    renderCamera,
     show: () => {
       if (!frame || open()) return
       controls?.clear()

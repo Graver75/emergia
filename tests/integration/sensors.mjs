@@ -32,7 +32,33 @@ try {
   await capture('sensed')
   await p.click('#tankEyes')
   await p.waitForSelector('#eyes[open] canvas')
+  await p.waitForSelector('#eyes .eye-chat .eye-log span')
+  assert.ok(await p.locator('#eyes .eye-view canvas[aria-label]').isVisible())
+  assert.match(await p.locator('#eyes .eye-stats').innerText(), /\/ 100/)
   assert.equal(await p.locator('#eyes .eye-info').isVisible(), false)
+  assert.equal(await p.locator('#eyes .eye-windshield .eye-stats b').count(), 4)
+  await p.click('#eyes .eye-requests button:has-text("Груз")')
+  assert.match(await p.locator('#eyes .eye-radio-log').innerText(), /Сколько груза в пути/)
+  await capture('radioLab')
+  // Both transfers can fall between two display frames with no net inventory change.
+  await p.evaluate(() => {
+    const ingest = window.arena.ingest
+    window.arena.ingest = (snapshot) => {
+      window.arena.ingest = ingest
+      snapshot.telemetry.cargo.material += 2
+      snapshot.telemetry.cargo.delivered += 2
+      ingest(snapshot)
+    }
+    window.arena.send({ op: 'budget', speed: 65 })
+  })
+  for (const kind of ['material', 'delivered']) {
+    await p.waitForSelector('#eyes .eye-transfer[data-transfer=' + kind + ']')
+    if (process.env.PREVIEW) {
+      await p.waitForTimeout(425)
+      await capture('cargo-' + kind)
+    }
+  }
+  await p.waitForSelector('#eyes .eye-transfer[data-transfer]', {state:'detached'})
   await p.keyboard.down('Space')
   await p.waitForFunction(() => !window.snap.paused)
   await p.keyboard.down('Space')
@@ -50,8 +76,12 @@ try {
     window.snap.telemetry.actions.some((a) => a.key === 'fx' && a.value === 1),
   )
   await p.keyboard.up('d')
+  assert.match(await p.locator('#eyes .eye-chat .eye-log').innerText(), /Пилот/)
   await p.click('#diagnose')
   await p.waitForSelector('#eyes .eye-info b')
+  assert.ok(await p.locator('#eyes .eye-stats').isVisible())
+  await p.click('#perceive')
+  assert.match(await p.locator('#eyes .eye-radio-log').innerText(), /Сколько груза в пути/)
   await p.keyboard.press('Space')
   await p.waitForFunction(() => window.snap.paused && window.snap.teacher != null)
   await p.click('#eyeTeach')
@@ -118,6 +148,13 @@ try {
   assert.equal(await p.locator('#eyes article').count(), 1)
   assert.equal(await p.locator('#eyes [data-input]').count(), 27)
   await capture('eyesZoom')
+  await p.setViewportSize({width:390,height:844})
+  const cabin = await p.locator('#eyes .eye-view').boundingBox()
+  const chat = await p.locator('#eyes .eye-chat').boundingBox()
+  assert.ok(cabin && chat && chat.y >= cabin.y + cabin.height)
+  assert.ok(await p.locator('#eyes').evaluate(el => el.scrollWidth <= el.clientWidth))
+  await capture('eyesMobile')
+  await p.setViewportSize({width:1366,height:768})
   await p.click('#allEyes')
   await p.click('#leaveEyes')
   await p.click('[data-view=monitor]')

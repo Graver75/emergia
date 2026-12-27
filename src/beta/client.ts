@@ -581,7 +581,8 @@ function focusTechnology(id: string) {
 let observed = 0,
   polling = false
 import { liveNet } from './liveNet'
-const eye = eyes()
+import {camera as unitCamera} from '../ui/cockpit'
+const eye = eyes(undefined, id=>unitCamera(id,undefined,live,scene))
 const net = liveNet(
   (v) => request('model/' + v),
   () => {
@@ -992,6 +993,7 @@ function connect() {
     if (m.costumes) Object.assign(costumes,m.costumes)
     if (m.tanks[0]?.length === 7) resolveLegacy(m.tanks)
     live = m
+    if (eye.open()) eye.renderCamera()
     const own = m.players[me.owner]
     if (!own || own.name !== me.name) {
       void refreshProfile()

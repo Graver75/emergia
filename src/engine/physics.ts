@@ -16,7 +16,7 @@ import { value, protectedTank } from './rules'
 import { damage } from './state'
 import { uniform, below } from './random'
 import { grow } from './ore'
-import { accepts, healFromBag, load, recordLiving, unloadSpores } from './cargo'
+import { accepts, healFromBag, load, recordCargo, recordLiving, unloadSpores } from './cargo'
 import { armoredLoss, atBase, contactHit } from './combat'
 import { damageMigo, migoHit } from './migo'
 import { worldRules } from '../beta/worlds'
@@ -858,6 +858,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
         if (collectedAtRange) recordLessonEvent(w, t, 'collector', m.spores, m)
         const provenance = packCargo(w, t, m, m.spores)
         t.spores = (t.spores ?? 0) + m.spores
+        recordCargo(t, 'spores', m.spores)
         transfers.get(w)?.(t, 'picked', m.spores, m.id)
         transferEvent(w, t, 'pickedSpores', m.spores)
         recordLiving(w, {
@@ -900,6 +901,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
           ...provenance,
         })
       t.material += stored
+      recordCargo(t, 'material', stored)
       if (w.objectives && stored > 0) objectiveEvent(w, t, 'collect', stored, m)
       if (
         stored > 0 &&
@@ -941,6 +943,7 @@ export function objects(w: World, p: Rates, drivers: DriverBody[] = []) {
       const base = w.bases?.[t.species] ?? w.home
       if (base && t.hp > 0 && load(t) > 0 && dist(t, base) <= 40) {
         const total = load(t)
+        recordCargo(t, 'delivered', total)
         const participant = t.species === 0 || !!w.crewState?.members[t.species]
         const passed =
           !w.miningRoute?.returnHome || !participant || (total >= 12 && escortDelivery(w, t))
