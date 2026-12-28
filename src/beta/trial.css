@@ -1,0 +1,125 @@
+#sparkTrial {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: min(94vw, 680px);
+  max-width: none;
+  max-height: 96dvh;
+  overflow: auto;
+  padding: clamp(12px, 2vw, 24px);
+  background: #091e2d;
+  color: #eefaff;
+  border: 1px solid #396274;
+  border-radius: 22px;
+  box-shadow: 0 24px 96px #0009;
+}
+#sparkTrial::backdrop {
+  background: #010a15dc;
+}
+.trialTop,
+.trialMeter,
+.trialButtons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.trialTop {
+  color: #74ead6;
+  letter-spacing: 0.08em;
+  font-size: clamp(10px, 2.4vw, 12px);
+  font-weight: bold;
+}
+#sparkTrial button {
+  width: auto;
+  margin: 0;
+}
+#trialClose {
+  padding: 3px 10px;
+  font-size: 22px;
+}
+#trialTitle {
+  margin: 8px 0 16px;
+  font-size: clamp(20px, 4.6vw, 27px);
+  line-height: 1.15;
+}
+.trialBoard {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #315364;
+  border-radius: 14px;
+}
+#sparkTrial canvas {
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 600/350;
+  display: block;
+  touch-action: manipulation;
+}
+.trialMeter {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  background: #031525ac;
+  padding: 9px 3%;
+  font-size: clamp(10px, 2.75vw, 14px);
+}
+#trialMode {
+  color: #74ead6;
+}
+#trialText {
+  font-size: clamp(15px, 3vw, 18px);
+  line-height: 1.4;
+  margin: 16px 0;
+  min-height: 2.8em;
+}
+.trialButtons button {
+  min-height: 46px;
+  padding: 9px 12px;
+}
+#trialNext {
+  background: #68ecd5;
+  color: #061c26;
+  font-weight: bold;
+  flex: 1;
+}
+#trialNext:hover {
+  background: #9affe8;
+}
+.trialNote {
+  color: #99b5c5;
+  line-height: 1.4;
+  margin-top: 12px;
+  font-size: 12px;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #sparkTrial {
+    width: 96vw;
+    padding: 10px;
+  }
+  .trialBoard {
+    float: left;
+    width: min(49%, 66vh);
+    margin-right: 14px;
+  }
+  #trialTitle {
+    font-size: 18px;
+    margin: 0 0 6px;
+  }
+  #trialText {
+    font-size: 14px;
+    margin: 6px 0;
+  }
+  .trialNote {
+    font-size: 11px;
+  }
+  .trialMeter {
+    font-size: 10px;
+    padding: 4px;
+  }
+  .trialButtons button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}

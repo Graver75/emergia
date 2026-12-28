@@ -24,7 +24,19 @@
     <main id="intro" hidden>
       <div class="word cos-label"><i class="map-dot"></i> Онлайн-лаборатория</div>
       <h1>Создай вид.<br />Научи его<br /><em>выживать.</em></h1>
-      <p>Покажи юнитам, как добывать материал. Наблюдай за решениями их нейросетей в общем мире.</p>
+      <p>Покажи роботам, как добывать кристаллы и возвращаться домой. Потом отправь их в самостоятельную экспедицию.</p>
+      <button id="trySpark" type="button">▷　Попробовать за 2 минуты</button>
+      <div id="spark" role="region" aria-label="Как играть в Emergia">
+        <div class="spark-top"><span id="sparkStep"></span><button id="sparkPause" type="button">Пауза</button></div>
+        <canvas id="sparkMap" width="600" height="350" aria-label="Учебная карта Искры. Слева база, справа кристалл."></canvas>
+        <div id="sparkScenes" role="group" aria-label="Выбрать сцену"></div>
+        <div id="sparkCaption" aria-live="polite"></div>
+        <div class="spark-bottom">
+          <button type="button" id="sparkTeach">Показать путь</button>
+          <button type="button" id="sparkReplay">↻ Сначала</button>
+        </div>
+      </div>
+      <div id="sparkPending" hidden>Искра готова. Сохраним её вместе с новой колонией. <button type="button" id="skipSpark">Без Искры</button></div>
       <form id="enter">
         <label
           >Название колонии<input
@@ -39,7 +51,7 @@
         <label
           >Приглашение<input id="invite" type="text" autocomplete="off" spellcheck="false" placeholder="Для локальной игры оставь пустым"
         /></label>
-        <button class="primary">Начать →</button>
+        <button class="primary">Создать мою колонию →</button>
       </form>
       <details>
         <summary>Уже есть колония?　<strong>Войти</strong></summary>

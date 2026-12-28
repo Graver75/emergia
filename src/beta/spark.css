@@ -1,0 +1,200 @@
+body:has(#intro:not([hidden])) {
+  background: radial-gradient(ellipse at 75% 47%, #104050 0%, #091d2d 40%, #06121e 79%);
+}
+body:has(#intro:not([hidden])) #sky {
+  opacity: 0.12;
+  pointer-events: none;
+}
+#intro #spark {
+  position: fixed;
+  left: 48.6vw;
+  top: calc(50dvh + 18px);
+  transform: translateY(-50%);
+  width: min(46vw, 760px);
+  max-height: calc(100dvh - 106px);
+  overflow: auto;
+  border: 1px solid #335866;
+  border-radius: 22px;
+  background: #0a1e2c;
+  box-shadow: 0 20px 60px #01081152;
+  --pad: clamp(14px, 1.8vw, 28px);
+}
+#intro #sparkMap {
+  position: static;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 600/350;
+  cursor: default;
+  background: #0b2132;
+}
+#intro #sparkMap.drawing {
+  cursor: crosshair;
+  touch-action: none;
+}
+#spark .spark-top,
+#spark .spark-bottom,
+#sparkScenes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px var(--pad);
+}
+#sparkStep {
+  font-weight: 650;
+  font-size: 15px;
+  color: #90f3de;
+}
+#spark button {
+  margin: 0;
+  width: auto;
+  color: #c4dbe8;
+  padding: 8px 12px;
+  font-size: 14px;
+  background: transparent;
+  border: 1px solid #39596b;
+}
+#spark button:hover,
+#spark button:focus-visible {
+  border-color: #76dfcc;
+  color: white;
+}
+#spark #sparkTeach {
+  background: #143c41;
+  color: #8ef8dd;
+  border-color: #33726d;
+}
+#spark #sparkTeach.finish {
+  background: #70efd4;
+  color: #08252b;
+}
+#spark #sparkReplay {
+  border-color: transparent;
+  padding-inline: 0;
+  color: #a6c1d1;
+}
+#spark .spark-bottom {
+  padding: 10px var(--pad) 18px;
+}
+#spark #sparkScenes {
+  padding-block: 3px;
+}
+#sparkScenes button {
+  flex: 1;
+  border: 0;
+  height: 32px;
+  padding: 0;
+  position: relative;
+}
+#sparkScenes button::before,
+#sparkScenes button::after {
+  content: '';
+  position: absolute;
+  inset: 14px 0;
+  background: #274356;
+  border-radius: 5px;
+}
+#sparkScenes button::after {
+  background: #66dfc7;
+  transform: scaleX(var(--part, 0));
+  transform-origin: left;
+}
+#sparkScenes button[aria-current]::after {
+  background: #ffcb71;
+}
+#sparkScenes button:hover::before {
+  background: #568192;
+}
+#sparkCaption {
+  margin: 0 var(--pad);
+  min-height: 2.8em;
+  font-size: clamp(17px, 1.5vw, 23px);
+  line-height: 1.4;
+  font-weight: 550;
+  color: #edfaff;
+}
+@media (min-width: 801px) {
+  .gameMap #intro {
+    width: min(460px, 40vw);
+  }
+  #intro #spark {
+    left: 49vw;
+    width: min(46vw, 760px, max(380px, calc((100dvh - 330px) * 1.71)));
+  }
+}
+@media (max-width: 800px) {
+  #intro #spark {
+    position: static;
+    width: 100%;
+    transform: none;
+    max-height: none;
+    overflow: visible;
+    margin: 0 0 16px;
+    border-radius: 16px;
+  }
+  #intro h1 {
+    font-size: clamp(28px, 6.6vw, 36px);
+    line-height: 1.08;
+    margin: 10px 0;
+  }
+  #intro h1 br {
+    display: none;
+  }
+  #intro h1 em::before {
+    content: ' ';
+  }
+  #intro h1 br:first-of-type {
+    display: block;
+  }
+  #intro p {
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  #spark .spark-top,
+  #spark .spark-bottom {
+    padding-block: 9px;
+  }
+  #spark button {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+  #sparkStep {
+    font-size: 13px;
+  }
+  #sparkCaption {
+    font-size: 16px;
+  }
+  #spark #sparkScenes {
+    padding-block: 0;
+  }
+}
+#intro #trySpark {
+  width: min(100%, 400px);
+  background: #ffda78;
+  color: #162537;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 750;
+  min-height: 46px;
+  margin: 0 0 16px;
+}
+#intro #trySpark:hover {
+  background: #ffe5a0;
+}
+#intro #sparkPending {
+  color: #81f1de;
+  max-width: 400px;
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+#skipSpark {
+  width: auto;
+  margin: 0;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 4px;
+}

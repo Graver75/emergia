@@ -24,7 +24,8 @@ import './mobile.css'
 import './mapPanels.css'
 import { attach, expedition, track } from './access'
 import { worldPicker } from './worldPicker'
-import { demo } from './welcome'
+import { demo } from './spark'
+import type { LessonModel } from '../onboarding/lesson'
 import '../../web/tank.js'
 import defaults from '../protocol/defaults.json'
 import { appearance, type Appearance } from './appearance'
@@ -89,7 +90,55 @@ function note(msg: string) {
   clearTimeout(timer)
   timer = window.setTimeout(() => (el('toast').hidden = true), 6000)
 }
+let pendingSpark: LessonModel | undefined
+const trySpark = el<HTMLButtonElement>('trySpark')
+trySpark.onclick = async () => {
+  trySpark.disabled = true
+  try {
+    const { openTrial } = await import('./trial')
+    openTrial((model) => {
+      pendingSpark = model
+      el('sparkPending').hidden = false
+      input('name').focus()
+      el('enter').scrollIntoView({ block: 'center' })
+    })
+  } catch {
+    note('Не удалось открыть лабораторию. Обнови страницу и попробуй ещё раз.')
+  } finally {
+    trySpark.disabled = false
+  }
+}
+el('skipSpark').onclick = () => {
+  pendingSpark = undefined
+  el('sparkPending').hidden = true
+}
 async function request(path: string, body?: unknown) {
+  if (path !== 'join' || !pendingSpark) return api(path, body)
+  const model = pendingSpark
+  const submit = el('enter').querySelector<HTMLButtonElement>('.primary')!
+  submit.disabled = trySpark.disabled = input('skipSpark').disabled = true
+  try {
+    const colony = await api(path, body)
+    pendingSpark = undefined
+    el('sparkPending').hidden = true
+    try {
+      const saved = await api('model', model)
+      return { ...colony, ...saved, secret: colony.secret, sparkVersion: saved.versions.length - 1 }
+    } catch {
+      if (confirm('Колония создана. Не удалось подтвердить сохранение Искры. Скачать её в файл для загрузки вручную?')) {
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(model)], { type: 'application/json' }))
+        link.download = 'iskra.json'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      }
+      return colony
+    }
+  } finally {
+    submit.disabled = trySpark.disabled = input('skipSpark').disabled = false
+  }
+}
+async function api(path: string, body?: unknown) {
   const r = await fetch(
     '/api/' + path,
     body
@@ -231,7 +280,7 @@ function goalProgress(bank: number) {
   el('researchLink').dataset.goal = next?.id ?? ''
 }
 let inCourse = false
-function profile(p: typeof me & { onboarding?: boolean }) {
+function profile(p: typeof me & { onboarding?: boolean; sparkVersion?: number }) {
   if (p.onboarding) {
     updateAccess(p)
     if (inCourse) return
@@ -363,7 +412,7 @@ function profile(p: typeof me & { onboarding?: boolean }) {
       observed = previous.observed
       version.selectedIndex = previous.version < p.versions.length ? previous.version : 0
     }
-    const published = new URLSearchParams(location.search).get('published')
+    const published = p.sparkVersion?.toString() ?? new URLSearchParams(location.search).get('published')
     if (published && p.versions[Number(published)]) {
       version.selectedIndex = Number(published)
       const deployed = me.fleetVersions?.includes(Number(published)) ?? p.slots.some((slot) => slot.version === Number(published))
@@ -1407,7 +1456,7 @@ function draw(alpha: number, live: ReturnType<typeof frame> | undefined, camera?
   const side = scene?.side ?? Math.max(w, h) * 2
   if (!scene) {
     drawGrid(ctx, zoom, side, w, h)
-    if (!me && !el('intro').hidden && innerWidth > 800) preview(performance.now())
+    if (!me && !el('intro').hidden) preview(performance.now())
     ctx.restore()
     return
   }
@@ -1592,7 +1641,7 @@ function resize() {
   canvas.height = innerHeight
   requestDraw()
 }
-const preview = demo(ctx)
+const preview = demo()
 const fingers = new Map<number, PointerEvent>()
 let oldDistance = 0
 canvas.addEventListener(
